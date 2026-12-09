@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AetherTerm Global v1.2.1-beta.dev — Terminal Financiera & Mapa Mundial 3D</title>
+  <title>AetherTerm Global — Terminal Financiera</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -558,18 +558,18 @@
   <!-- MOTOR JAVASCRIPT: GLOBO 3D TOPOJSON REAL, TRADINGVIEW, IA Y RIESGO    -->
   <!-- ===================================================================== -->
   <script>
-    // -----------------------------------------------------------------------
+   // -----------------------------------------------------------------------
     // 1. CONSTANTES, ACTIVOS Y CENTROS FINANCIEROS MUNDIALES
     // -----------------------------------------------------------------------
     const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     const QUICK_ASSETS = [
-      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', short: 'ORO', fxToEur: 0.925, defaultEntry: 3728.00, defaultSL: 3715.00, decimals: 2 },
-      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', short: 'PLATA', fxToEur: 0.925, defaultEntry: 44.50, defaultSL: 43.90, decimals: 2 },
-      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', short: 'NDX', fxToEur: 0.925, defaultEntry: 21480.00, defaultSL: 21400.00, decimals: 2 },
-      { label: 'EUR/USD', symbol: 'FX:EURUSD', short: 'EURUSD', fxToEur: 0.925, defaultEntry: 1.0850, defaultSL: 1.0825, decimals: 4 },
-      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', short: 'INDRA', fxToEur: 1.0, defaultEntry: 18.45, defaultSL: 18.05, decimals: 2 },
-      { label: 'Petróleo Brent', symbol: 'TVC:UKOIL', short: 'BRENT', fxToEur: 0.925, defaultEntry: 73.20, defaultSL: 72.10, decimals: 2 }
+      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', short: 'ORO', qEn: 'gold price XAU bullion central bank', qEs: 'precio oro cotizacion mercado', defaultEntry: 3728.00, defaultSL: 3715.00, decimals: 2 },
+      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', short: 'PLATA', qEn: 'silver price XAG industrial demand mining', qEs: 'precio plata cotizacion mercado', defaultEntry: 44.50, defaultSL: 43.90, decimals: 2 },
+      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', short: 'NDX', qEn: 'Nasdaq 100 tech stocks Wall Street Fed', qEs: 'Nasdaq Wall Street bolsa tecnologicas', defaultEntry: 21480.00, defaultSL: 21400.00, decimals: 2 },
+      { label: 'EUR/USD', symbol: 'FX:EURUSD', short: 'EURUSD', qEn: 'EUR USD euro dollar ECB Federal Reserve', qEs: 'euro dolar cotizacion BCE Reserva Federal', defaultEntry: 1.0850, defaultSL: 1.0825, decimals: 4 },
+      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', short: 'INDRA', qEn: 'Indra Sistemas defense stock Spain', qEs: 'Indra bolsa cotizacion contratos', defaultEntry: 18.45, defaultSL: 18.05, decimals: 2 },
+      { label: 'Petróleo Brent', symbol: 'TVC:UKOIL', short: 'BRENT', qEn: 'Brent crude oil price OPEC supply', qEs: 'petroleo Brent precio barril OPEP', defaultEntry: 73.20, defaultSL: 72.10, decimals: 2 }
     ];
 
     const FINANCIAL_HUBS = {
@@ -581,135 +581,26 @@
       SANTIAGO:  { name: 'Santiago / Lima Minería', lat: -33.4489, lng: -70.6693 }
     };
 
-    // Noticias geolocalizadas iniciales
-    let newsItems = [
-      {
-        id: 'n1',
-        region: '🇨🇳 Shanghái, China',
-        lat: 31.23,
-        lng: 121.47,
-        hubKey: 'SHANGHAI',
-        impactLevel: 'critical',
-        groups: ['CRITICAL', 'METALS'],
-        timeAgo: 'Hace 10 min',
-        title: 'El Banco Popular de China amplía compras de oro y dispara primas físicas en Shanghái',
-        summary: 'La fuerte demanda asiática de lingotes y plata industrial para paneles solares reduce la oferta disponible y empuja al alza ambos metales.',
-        impacts: [
-          { asset: 'ORO', direction: 'up', label: 'Oro XAU ↑ Alcista', tvSymbol: 'OANDA:XAUUSD' },
-          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }
-        ]
-      },
-      {
-        id: 'n2',
-        region: '🇺🇸 Nueva York / Washington, EE.UU.',
-        lat: 40.71,
-        lng: -74.00,
-        hubKey: 'NEWYORK',
-        impactLevel: 'critical',
-        groups: ['CRITICAL', 'METALS', 'INDICES'],
-        timeAgo: 'Hace 25 min',
-        title: 'La Reserva Federal (FED) modera el tono sobre tipos y debilita al dólar',
-        summary: 'Al bajar la presión del dólar en Nueva York, el Oro, la Plata y las acciones tecnológicas del Nasdaq 100 ganan impulso comprador.',
-        impacts: [
-          { asset: 'ORO', direction: 'up', label: 'Oro XAU ↑ Alcista', tvSymbol: 'OANDA:XAUUSD' },
-          { asset: 'NDX', direction: 'up', label: 'Nasdaq ↑ Alcista', tvSymbol: 'NASDAQ:NDX' }
-        ]
-      },
-      {
-        id: 'n3',
-        region: '🇬🇧 Londres, Reino Unido',
-        lat: 51.51,
-        lng: -0.12,
-        hubKey: 'LONDON',
-        impactLevel: 'high',
-        groups: ['METALS', 'EUROPE'],
-        timeAgo: 'Hace 42 min',
-        title: 'Caen los inventarios físicos de plata en bóvedas de Londres (LBMA)',
-        summary: 'Las reservas disponibles en Londres marcan mínimos trimestrales por pedidos industriales, dando soporte directo al precio de la Plata.',
-        impacts: [
-          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }
-        ]
-      },
-      {
-        id: 'n4',
-        region: '🇪🇸 Madrid, España',
-        lat: 40.41,
-        lng: -3.70,
-        hubKey: 'FRANKFURT',
-        impactLevel: 'high',
-        groups: ['INDICES', 'EUROPE'],
-        timeAgo: 'Hace 1 h',
-        title: 'Indra asegura nuevos contratos europeos de radares y defensa aérea',
-        summary: 'El aumento del gasto europeo en defensa refuerza la cartera de pedidos de Indra y favorece su cotización en la bolsa española.',
-        impacts: [
-          { asset: 'INDRA', direction: 'up', label: 'Indra ↑ Alcista', tvSymbol: 'BME:IDR' }
-        ]
-      },
-      {
-        id: 'n5',
-        region: '🇨🇱 Santiago de Chile, Sudamérica',
-        lat: -33.45,
-        lng: -70.67,
-        hubKey: 'NEWYORK',
-        impactLevel: 'high',
-        groups: ['METALS'],
-        timeAgo: 'Hace 2 h',
-        title: 'Ajustes de suministro minero en los Andes tensionan el mercado mundial de plata y cobre',
-        summary: 'Menores envíos desde Sudamérica hacia refinerías internacionales reducen la oferta a corto plazo y sostienen los precios de los metales.',
-        impacts: [
-          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Soporte', tvSymbol: 'OANDA:XAGUSD' }
-        ]
-      },
-      {
-        id: 'n6',
-        region: '🇩🇪 Fráncfort, Alemania',
-        lat: 50.11,
-        lng: 8.68,
-        hubKey: 'FRANKFURT',
-        impactLevel: 'medium',
-        groups: ['EUROPE', 'INDICES'],
-        timeAgo: 'Hace 3 h',
-        title: 'El Banco Central Europeo mantiene sin cambios su hoja de ruta monetaria',
-        summary: 'Estabilidad en la Eurozona; el cruce EUR/USD espera nuevos datos de empleo en Estados Unidos para definir dirección.',
-        impacts: [
-          { asset: 'EURUSD', direction: 'neutral', label: 'EUR/USD ↔ Rango', tvSymbol: 'FX:EURUSD' }
-        ]
-      },
-      {
-        id: 'n7',
-        region: '🇯🇵 Tokio, Japón',
-        lat: 35.68,
-        lng: 139.65,
-        hubKey: 'TOKYO',
-        impactLevel: 'medium',
-        groups: ['INDICES'],
-        timeAgo: 'Hace 4 h',
-        title: 'El Banco de Japón vigila la volatilidad del yen tras el cierre asiático',
-        summary: 'Movimientos moderados en los índices asiáticos sin contagio negativo a la apertura europea.',
-        impacts: [
-          { asset: 'NDX', direction: 'neutral', label: 'Índices ↔ Estable', tvSymbol: 'NASDAQ:NDX' }
-        ]
-      }
-    ];
+    let newsItems = [];
 
     let appState = {
       activeSymbol: 'OANDA:XAUUSD',
       activeTitle: 'Oro XAU/USD (OANDA:XAUUSD)',
+      activeAssetLabel: 'Oro XAU/USD',
+      activeQueryEn: 'gold price XAU bullion central bank',
+      activeQueryEs: 'precio oro cotizacion mercado',
       timeframe: '15',
-      selectedNewsId: 'n1',
+      selectedNewsId: null,
       newsFilter: 'ALL',
-      autoRotate: true
+      autoRotate: true,
+      isLoadingNews: false
     };
 
     // -----------------------------------------------------------------------
     // 2. GESTIÓN DE CLAVE API DE GEMINI EN LOCALSTORAGE
     // -----------------------------------------------------------------------
     function getSavedApiKey() {
-      try {
-        return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-      } catch (e) {
-        return '';
-      }
+      try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
     }
 
     function updateApiKeyStatusUI() {
@@ -732,44 +623,35 @@
     function openApiKeyModal() {
       document.getElementById('gemini-key-input').value = getSavedApiKey();
       const m = document.getElementById('apikey-modal');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
+      m.classList.remove('hidden'); m.classList.add('flex');
     }
 
     function saveApiKeyFromModal() {
       const val = document.getElementById('gemini-key-input').value.trim();
-      if (!val) {
-        showToast('Introduce una clave válida o pulsa Cerrar para usar el modo demo.', 'info');
-        return;
-      }
-      try {
-        localStorage.setItem(API_KEY_STORAGE, val);
-      } catch (e) {}
+      if (!val) { showToast('Introduce una clave válida o pulsa Cerrar.', 'info'); return; }
+      try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
       updateApiKeyStatusUI();
       closeModal('apikey-modal');
-      showToast('Clave IA guardada en tu navegador. ¡IA Conectada!', 'success');
+      showToast('Clave IA guardada. Traduciendo titulares reales...', 'success');
+      fetchLiveNewsForCurrentTopic(true);
     }
 
     function removeSavedApiKey() {
-      try {
-        localStorage.removeItem(API_KEY_STORAGE);
-      } catch (e) {}
+      try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
       document.getElementById('gemini-key-input').value = '';
       updateApiKeyStatusUI();
       closeModal('apikey-modal');
-      showToast('Clave IA eliminada. Modo demostración activo.', 'info');
+      showToast('Clave IA eliminada.', 'info');
     }
 
     function openChangelogModal() {
       const m = document.getElementById('changelog-modal');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
+      m.classList.remove('hidden'); m.classList.add('flex');
     }
 
     function closeModal(modalId) {
       const m = document.getElementById(modalId);
-      m.classList.add('hidden');
-      m.classList.remove('flex');
+      m.classList.add('hidden'); m.classList.remove('flex');
     }
 
     // -----------------------------------------------------------------------
@@ -778,95 +660,88 @@
     function updateMadridClock() {
       const now = new Date();
       document.getElementById('madrid-clock').textContent = now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
-
       const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
       const day = madridNow.getDay();
       const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
       const dot = document.getElementById('market-status-dot');
       const lbl = document.getElementById('market-session-label');
 
-      if (day === 0 || day === 6) {
-        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-        lbl.textContent = 'MAD · CERRADO';
-      } else if (hr >= 15.5 && hr <= 18.5) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        lbl.textContent = 'MAD · SOLAPE NY/EU';
-      } else if (hr >= 9 && hr < 22) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        lbl.textContent = 'MAD · ACTIVO';
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        lbl.textContent = 'MAD · ASIA';
-      }
+      if (day === 0 || day === 6) { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; lbl.textContent = 'MAD · CERRADO'; }
+      else if (hr >= 15.5 && hr <= 18.5) { dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; lbl.textContent = 'MAD · SOLAPE NY/EU'; }
+      else if (hr >= 9 && hr < 22) { dot.className = 'w-2 h-2 rounded-full bg-emerald-400'; lbl.textContent = 'MAD · ACTIVO'; }
+      else { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; lbl.textContent = 'MAD · ASIA'; }
     }
 
     // -----------------------------------------------------------------------
-    // 4. BUSCADOR UNIVERSAL Y GRÁFICO EN VIVO TRADINGVIEW
+    // 4. BUSCADOR UNIVERSAL (SINCRONIZA GRÁFICO + NOTICIAS + GLOBO)
     // -----------------------------------------------------------------------
     function renderQuickAssetsBar() {
       const container = document.getElementById('quick-assets-bar');
       container.innerHTML = QUICK_ASSETS.map(a => {
         const isActive = appState.activeSymbol === a.symbol;
         return `
-          <button type="button" onclick="selectActiveAsset('${a.symbol}', '${a.label} (${a.symbol})')"
+          <button type="button" onclick="selectActiveAsset('${a.symbol}', '${a.label} (${a.symbol})', '${a.label}', '${a.qEn}', '${a.qEs}')"
             class="px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
-              isActive
-                ? 'bg-cyan-500 text-slate-950 font-bold shadow'
-                : 'bg-term-card text-slate-300 hover:text-white border border-term-border'
-            }">
-            ${a.label}
-          </button>
-        `;
+              isActive ? 'bg-cyan-500 text-slate-950 font-bold shadow' : 'bg-term-card text-slate-300 hover:text-white border border-term-border'
+            }">${a.label}</button>`;
       }).join('');
     }
 
     function handleUniversalSearch(e) {
       e.preventDefault();
       const input = document.getElementById('universal-search-input');
-      const raw = input.value.trim().toUpperCase();
-      if (!raw) return;
+      const rawText = input.value.trim();
+      if (!rawText) return;
 
-      const aliases = {
-        'ORO': 'OANDA:XAUUSD',
-        'GOLD': 'OANDA:XAUUSD',
-        'XAUUSD': 'OANDA:XAUUSD',
-        'PLATA': 'OANDA:XAGUSD',
-        'SILVER': 'OANDA:XAGUSD',
-        'XAGUSD': 'OANDA:XAGUSD',
-        'INDRA': 'BME:IDR',
-        'NASDAQ': 'NASDAQ:NDX',
-        'US100': 'NASDAQ:NDX',
-        'PETROLEO': 'TVC:UKOIL',
-        'BRENT': 'TVC:UKOIL',
-        'EURUSD': 'FX:EURUSD',
-        'BITCOIN': 'BINANCE:BTCUSDT',
-        'BTC': 'BINANCE:BTCUSDT'
+      const upper = rawText.toUpperCase();
+      const catalog = {
+        'ORO':      { sym: 'OANDA:XAUUSD', label: 'Oro XAU/USD', qEn: 'gold price XAU bullion central bank', qEs: 'precio oro cotizacion mercado' },
+        'GOLD':     { sym: 'OANDA:XAUUSD', label: 'Oro XAU/USD', qEn: 'gold price XAU bullion central bank', qEs: 'precio oro cotizacion mercado' },
+        'PLATA':    { sym: 'OANDA:XAGUSD', label: 'Plata XAG/USD', qEn: 'silver price XAG industrial demand mining', qEs: 'precio plata cotizacion mercado' },
+        'SILVER':   { sym: 'OANDA:XAGUSD', label: 'Plata XAG/USD', qEn: 'silver price XAG industrial demand mining', qEs: 'precio plata cotizacion mercado' },
+        'INDRA':    { sym: 'BME:IDR', label: 'Indra (BME:IDR)', qEn: 'Indra Sistemas defense stock Spain', qEs: 'Indra bolsa cotizacion contratos' },
+        'NASDAQ':   { sym: 'NASDAQ:NDX', label: 'Nasdaq 100', qEn: 'Nasdaq 100 tech stocks Wall Street Fed', qEs: 'Nasdaq Wall Street bolsa tecnologicas' },
+        'PETROLEO': { sym: 'TVC:UKOIL', label: 'Petróleo Brent', qEn: 'Brent crude oil price OPEC supply', qEs: 'petroleo Brent precio barril OPEP' },
+        'BRENT':    { sym: 'TVC:UKOIL', label: 'Petróleo Brent', qEn: 'Brent crude oil price OPEC supply', qEs: 'petroleo Brent precio barril OPEP' },
+        'EURUSD':   { sym: 'FX:EURUSD', label: 'EUR/USD', qEn: 'EUR USD euro dollar ECB Federal Reserve', qEs: 'euro dolar cotizacion BCE Reserva Federal' },
+        'BITCOIN':  { sym: 'BINANCE:BTCUSDT', label: 'Bitcoin BTC', qEn: 'Bitcoin BTC crypto price ETF market', qEs: 'Bitcoin precio criptomonedas mercado' },
+        'BTC':      { sym: 'BINANCE:BTCUSDT', label: 'Bitcoin BTC', qEn: 'Bitcoin BTC crypto price ETF market', qEs: 'Bitcoin precio criptomonedas mercado' },
+        'APPLE':    { sym: 'NASDAQ:AAPL', label: 'Apple (AAPL)', qEn: 'Apple AAPL stock earnings market', qEs: 'Apple bolsa acciones cotizacion' },
+        'NVIDIA':   { sym: 'NASDAQ:NVDA', label: 'Nvidia (NVDA)', qEn: 'Nvidia NVDA AI chips stock market', qEs: 'Nvidia bolsa acciones inteligencia artificial' },
+        'TESLA':    { sym: 'NASDAQ:TSLA', label: 'Tesla (TSLA)', qEn: 'Tesla TSLA stock electric vehicles', qEs: 'Tesla bolsa acciones cotizacion' },
+        'SANTANDER':{ sym: 'BME:SAN', label: 'Santander (SAN)', qEn: 'Banco Santander stock earnings Europe', qEs: 'Banco Santander bolsa cotizacion' },
+        'BBVA':     { sym: 'BME:BBVA', label: 'BBVA (BME:BBVA)', qEn: 'BBVA bank stock Spain Europe', qEs: 'BBVA bolsa cotizacion' }
       };
 
-      const resolved = aliases[raw] || raw;
-      selectActiveAsset(resolved, `${resolved}`);
+      const match = catalog[upper];
+      if (match) {
+        selectActiveAsset(match.sym, `${match.label} (${match.sym})`, match.label, match.qEn, match.qEs);
+      } else {
+        selectActiveAsset(upper, rawText, rawText, `${rawText} stock market price news`, `${rawText} bolsa mercado cotizacion noticias`);
+      }
       input.value = '';
-      showToast(`Gráfico cargado: ${resolved}`, 'info');
     }
 
-    function selectActiveAsset(symbol, title) {
+    function selectActiveAsset(symbol, title, shortLabel, queryEn, queryEs) {
       appState.activeSymbol = symbol;
       appState.activeTitle = title || symbol;
-      document.getElementById('active-chart-title').textContent = appState.activeTitle;
+      appState.activeAssetLabel = shortLabel || symbol;
+      appState.activeQueryEn = queryEn || `${appState.activeAssetLabel} market price news`;
+      appState.activeQueryEs = queryEs || `${appState.activeAssetLabel} bolsa mercado noticias`;
 
+      document.getElementById('active-chart-title').textContent = appState.activeTitle;
       renderQuickAssetsBar();
       loadTradingViewWidget(symbol, appState.timeframe);
       syncCalculatorPreset(symbol);
+      fetchLiveNewsForCurrentTopic(false);
     }
 
     function changeTimeframe(tf) {
       appState.timeframe = tf;
       document.querySelectorAll('.tf-btn').forEach(btn => {
-        if (btn.getAttribute('data-tf') === tf) {
-          btn.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-500 text-slate-950 transition';
-        } else {
-          btn.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition';
-        }
+        btn.className = btn.getAttribute('data-tf') === tf
+          ? 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-500 text-slate-950 transition'
+          : 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition';
       });
       loadTradingViewWidget(appState.activeSymbol, tf);
     }
@@ -874,32 +749,14 @@
     function loadTradingViewWidget(symbol, interval) {
       const container = document.getElementById('tradingview_widget_container');
       container.innerHTML = '';
-
       if (typeof TradingView !== 'undefined' && TradingView.widget) {
         new TradingView.widget({
-          autosize: true,
-          symbol: symbol,
-          interval: interval,
-          timezone: 'Europe/Madrid',
-          theme: 'dark',
-          style: '1',
-          locale: 'es',
-          toolbar_bg: '#0c1220',
-          enable_publishing: false,
-          hide_top_toolbar: false,
-          hide_legend: false,
-          save_image: false,
-          container_id: 'tradingview_widget_container',
-          backgroundColor: '#060911',
-          gridColor: 'rgba(30, 45, 74, 0.35)'
+          autosize: true, symbol: symbol, interval: interval, timezone: 'Europe/Madrid',
+          theme: 'dark', style: '1', locale: 'es', toolbar_bg: '#0c1220',
+          enable_publishing: false, hide_top_toolbar: false, hide_legend: false,
+          save_image: false, container_id: 'tradingview_widget_container',
+          backgroundColor: '#060911', gridColor: 'rgba(30, 45, 74, 0.35)'
         });
-      } else {
-        container.innerHTML = `
-          <div class="w-full h-full flex flex-col items-center justify-center text-center p-6 bg-[#060911]">
-            <div class="text-cyan-400 font-mono text-sm font-bold mb-1">${symbol} · ${interval}</div>
-            <p class="text-xs text-slate-400 max-w-xs">Gráfico preparado. Usa la calculadora inferior con tus niveles de Trading 212.</p>
-          </div>
-        `;
       }
     }
 
@@ -911,161 +768,278 @@
     });
 
     // -----------------------------------------------------------------------
-    // 5. GLOBO TERRÁQUEO 3D CON SILUETA REAL DE LA TIERRA (TOPOJSON + FALLBACK)
+    // 5. MOTOR DE PRENSA REAL EN VIVO (GOOGLE NEWS RSS + TRADUCCIÓN GEMINI)
+    // -----------------------------------------------------------------------
+    function formatRelativeTimeEs(dateString) {
+      if (!dateString) return 'Hoy';
+      const pubDate = new Date(dateString);
+      if (isNaN(pubDate.getTime())) return 'Hoy';
+      const mins = Math.max(1, Math.floor((Date.now() - pubDate.getTime()) / 60000));
+      if (mins < 60) return `Hace ${mins} min`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `Hace ${hrs} h`;
+      const days = Math.floor(hrs / 24);
+      return days === 1 ? 'Ayer' : `Hace ${days} días`;
+    }
+
+    function inferGeoFromText(text, isSpanish) {
+      const t = (text || '').toLowerCase();
+      if (t.includes('china') || t.includes('shanghai') || t.includes('beijing')) return { region: '🇨🇳 Shanghái, China', lat: 31.23, lng: 121.47, hubKey: 'SHANGHAI' };
+      if (t.includes('japan') || t.includes('tokyo') || t.includes('yen')) return { region: '🇯🇵 Tokio, Japón', lat: 35.68, lng: 139.65, hubKey: 'TOKYO' };
+      if (t.includes('spain') || t.includes('españa') || t.includes('madrid') || t.includes('indra') || t.includes('ibex') || t.includes('santander') || t.includes('bbva')) return { region: '🇪🇸 Madrid, España', lat: 40.41, lng: -3.70, hubKey: 'FRANKFURT' };
+      if (t.includes('uk') || t.includes('london') || t.includes('londres') || t.includes('lbma')) return { region: '🇬🇧 Londres, Reino Unido', lat: 51.51, lng: -0.12, hubKey: 'LONDON' };
+      if (t.includes('ecb') || t.includes('bce') || t.includes('europe') || t.includes('europa') || t.includes('germany')) return { region: '🇩🇪 Fráncfort, Europa', lat: 50.11, lng: 8.68, hubKey: 'FRANKFURT' };
+      if (t.includes('chile') || t.includes('peru') || t.includes('perú') || t.includes('mexico') || t.includes('brazil')) return { region: '🇨🇱 Santiago / Lima, Sudamérica', lat: -33.45, lng: -70.67, hubKey: 'SANTIAGO' };
+      if (isSpanish) return { region: '🇪🇸 Madrid / Europa', lat: 40.41, lng: -3.70, hubKey: 'FRANKFURT' };
+      return { region: '🇺🇸 Nueva York / Washington, EE.UU.', lat: 40.71, lng: -74.00, hubKey: 'NEWYORK' };
+    }
+
+    async function fetchRssFeed(query, hl, gl, ceid, isSpanish) {
+      const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query + ' when:3d')}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
+      const proxyUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+      const res = await fetch(proxyUrl);
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (data.status !== 'ok' || !Array.isArray(data.items)) return [];
+
+      return data.items.slice(0, 5).map(item => {
+        let title = (item.title || '').trim();
+        let source = item.author || (isSpanish ? 'Prensa España' : 'Prensa Internacional');
+        const dash = title.lastIndexOf(' - ');
+        if (dash > 12) {
+          source = title.slice(dash + 3).trim();
+          title = title.slice(0, dash).trim();
+        }
+        return { originalTitle: title, link: item.link, pubDate: item.pubDate, source, isSpanish };
+      });
+    }
+
+    async function translateAndLocateWithGemini(articles, assetLabel) {
+      const key = getSavedApiKey();
+      if (!key || articles.length === 0) return null;
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+      const schema = {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            index: { type: 'INTEGER' },
+            titleEs: { type: 'STRING' },
+            summaryEs: { type: 'STRING' },
+            region: { type: 'STRING' },
+            lat: { type: 'NUMBER' },
+            lng: { type: 'NUMBER' },
+            impactLevel: { type: 'STRING' },
+            direction: { type: 'STRING' },
+            impactLabel: { type: 'STRING' }
+          },
+          required: ['index', 'titleEs', 'summaryEs', 'region', 'lat', 'lng', 'impactLevel', 'direction', 'impactLabel']
+        }
+      };
+
+      const prompt = `Traduce y analiza estos titulares REALES sobre "${assetLabel}" al español llano.
+Para cada uno devuelve: index, titleEs (traducido al español si está en inglés), summaryEs (1-2 frases explicando qué implica para el activo sin inventar datos), region (bandera + ciudad/país real de la noticia), lat, lng, impactLevel ("critical", "high" o "medium"), direction ("up", "down" o "neutral") e impactLabel (ej. "${assetLabel} ↑ Alcista").
+Titulares: ${JSON.stringify(articles.map((a, index) => ({ index, title: a.originalTitle, source: a.source })))}`;
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', responseSchema: schema }
+          })
+        });
+        if (!res.ok) return null;
+        const json = await res.json();
+        const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return txt ? JSON.parse(txt) : null;
+      } catch (e) { return null; }
+    }
+
+    async function fetchLiveNewsForCurrentTopic(notify = false) {
+      if (appState.isLoadingNews) return;
+      appState.isLoadingNews = true;
+
+      const btn = document.getElementById('btn-ai-refresh');
+      const icon = document.getElementById('ai-refresh-icon');
+      const list = document.getElementById('news-feed-list');
+      btn.disabled = true;
+      icon.classList.add('animate-spin');
+
+      list.innerHTML = `<div class="p-4 text-center text-xs text-cyan-300 font-mono animate-pulse">Descargando prensa real sobre ${appState.activeAssetLabel}...</div>`;
+
+      try {
+        const [enRes, esRes] = await Promise.allSettled([
+          fetchRssFeed(appState.activeQueryEn, 'en-US', 'US', 'US:en', false),
+          fetchRssFeed(appState.activeQueryEs, 'es', 'ES', 'ES:es', true)
+        ]);
+
+        const enList = enRes.status === 'fulfilled' ? enRes.value : [];
+        const esList = esRes.status === 'fulfilled' ? esRes.value : [];
+        const merged = [];
+        const seen = new Set();
+
+        for (let i = 0; i < Math.max(enList.length, esList.length); i++) {
+          for (const bucket of [enList, esList]) {
+            if (bucket[i]) {
+              const key = bucket[i].originalTitle.toLowerCase().slice(0, 40);
+              if (!seen.has(key)) { seen.add(key); merged.push(bucket[i]); }
+            }
+          }
+        }
+
+        const top = merged.slice(0, 8);
+        if (top.length === 0) throw new Error('Sin resultados');
+
+        const aiData = await translateAndLocateWithGemini(top, appState.activeAssetLabel);
+
+        newsItems = top.map((art, idx) => {
+          const ai = Array.isArray(aiData) ? aiData.find(x => x.index === idx) : null;
+          const geo = inferGeoFromText(art.originalTitle, art.isSpanish);
+          const lvl = ai?.impactLevel || (idx < 2 ? 'critical' : 'high');
+
+          const groups = [];
+          if (lvl === 'critical') groups.push('CRITICAL');
+          groups.push(art.isSpanish ? 'EUROPE' : 'METALS');
+
+          return {
+            id: `live_${Date.now()}_${idx}`,
+            region: ai?.region || geo.region,
+            lat: typeof ai?.lat === 'number' ? ai.lat : geo.lat,
+            lng: typeof ai?.lng === 'number' ? ai.lng : geo.lng,
+            hubKey: geo.hubKey,
+            impactLevel: ['critical', 'high', 'medium'].includes(lvl) ? lvl : 'high',
+            groups,
+            timeAgo: `${art.source} · ${formatRelativeTimeEs(art.pubDate)}`,
+            url: art.link,
+            title: ai?.titleEs || art.originalTitle,
+            summary: ai?.summaryEs || `Artículo real publicado en ${art.source}. Pulsa "Leer fuente ↗" para contrastarlo completo.`,
+            impacts: [{
+              asset: appState.activeAssetLabel,
+              direction: ai?.direction || 'neutral',
+              label: ai?.impactLabel || `${appState.activeAssetLabel} · Prensa real`,
+              tvSymbol: appState.activeSymbol
+            }]
+          };
+        });
+
+        rebuildGlobeMarkersAndArcs();
+        renderNewsFeed();
+        if (newsItems.length > 0) focusNewsItem(newsItems[0].id, true, false);
+        if (notify) showToast(`${newsItems.length} noticias reales cargadas sobre ${appState.activeAssetLabel}`, 'success');
+      } catch (err) {
+        list.innerHTML = `<div class="p-4 text-center text-xs text-amber-300">No se pudieron cargar titulares ahora. Pulsa "Analizar mercado con IA" para reintentar.</div>`;
+      } finally {
+        appState.isLoadingNews = false;
+        btn.disabled = false;
+        icon.classList.remove('animate-spin');
+      }
+    }
+
+    function refreshRadarWithAI() {
+      fetchLiveNewsForCurrentTopic(true);
+    }
+
+    async function handleCustomHeadlineGeolocate(e) {
+      e.preventDefault();
+      const input = document.getElementById('custom-headline-input');
+      const query = input.value.trim();
+      if (!query) return;
+      input.value = '';
+      appState.activeAssetLabel = query;
+      appState.activeQueryEn = query;
+      appState.activeQueryEs = query;
+      await fetchLiveNewsForCurrentTopic(true);
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. GLOBO TERRÁQUEO 3D CON SILUETA REAL DE LA TIERRA (TOPOJSON + FALLBACK)
     // -----------------------------------------------------------------------
     let scene, camera, renderer, globeGroup, earthMesh;
-    let pinMeshes = [];
-    let pulseRings = [];
-    let arcLines = [];
-    let isDragging = false;
-    let prevMouse = { x: 0, y: 0 };
-    let targetRotation = { x: 0.45, y: -1.75 };
+    let pinMeshes = [], pulseRings = [], arcLines = [];
+    let isDragging = false, prevMouse = { x: 0, y: 0 }, targetRotation = { x: 0.45, y: -1.75 };
     let raycaster, mouseVector;
 
     function latLngToVector3(lat, lng, radius) {
       const phi = (90 - lat) * (Math.PI / 180);
       const theta = (lng + 180) * (Math.PI / 180);
-      const x = -(radius * Math.sin(phi) * Math.cos(theta));
-      const z = (radius * Math.sin(phi) * Math.sin(theta));
-      const y = (radius * Math.cos(phi));
-      return new THREE.Vector3(x, y, z);
+      return new THREE.Vector3(
+        -(radius * Math.sin(phi) * Math.cos(theta)),
+        radius * Math.cos(phi),
+        radius * Math.sin(phi) * Math.sin(theta)
+      );
     }
 
-    function renderGeoJsonToTexture(geoJsonFeatures) {
+    function renderGeoJsonToTexture(features) {
       const canvas = document.createElement('canvas');
-      canvas.width = 2048;
-      canvas.height = 1024;
+      canvas.width = 2048; canvas.height = 1024;
       const ctx = canvas.getContext('2d');
-
-      ctx.fillStyle = '#050b18';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.12)';
-      ctx.lineWidth = 1;
-      [0.25, 0.5, 0.75].forEach(ratio => {
-        ctx.beginPath();
-        ctx.moveTo(0, canvas.height * ratio);
-        ctx.lineTo(canvas.width, canvas.height * ratio);
-        ctx.stroke();
-      });
-
-      ctx.fillStyle = '#0f2942';
-      ctx.strokeStyle = '#14b8a6';
-      ctx.lineWidth = 1.25;
-      ctx.lineJoin = 'round';
-
-      const projectPoint = ([lng, lat]) => {
-        const x = ((lng + 180) / 360) * canvas.width;
-        const y = ((90 - lat) / 180) * canvas.height;
-        return [x, y];
-      };
+      ctx.fillStyle = '#050b18'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#0f2942'; ctx.strokeStyle = '#14b8a6'; ctx.lineWidth = 1.25; ctx.lineJoin = 'round';
 
       const drawRing = (ring) => {
         if (!ring || ring.length < 3) return;
         ctx.beginPath();
         let prevX = null;
-        ring.forEach((coord, idx) => {
-          const [x, y] = projectPoint(coord);
-          if (idx === 0 || (prevX !== null && Math.abs(x - prevX) > canvas.width * 0.5)) {
-            ctx.moveTo(x, y);
-          } else {
-            ctx.lineTo(x, y);
-          }
+        ring.forEach(([lng, lat], idx) => {
+          const x = ((lng + 180) / 360) * canvas.width;
+          const y = ((90 - lat) / 180) * canvas.height;
+          if (idx === 0 || (prevX !== null && Math.abs(x - prevX) > canvas.width * 0.5)) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
           prevX = x;
         });
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       };
 
-      geoJsonFeatures.forEach(feature => {
-        const geom = feature.geometry;
-        if (!geom) return;
-        if (geom.type === 'Polygon') {
-          geom.coordinates.forEach(ring => drawRing(ring));
-        } else if (geom.type === 'MultiPolygon') {
-          geom.coordinates.forEach(polygon => {
-            polygon.forEach(ring => drawRing(ring));
-          });
-        }
+      features.forEach(f => {
+        const g = f.geometry;
+        if (!g) return;
+        if (g.type === 'Polygon') g.coordinates.forEach(drawRing);
+        else if (g.type === 'MultiPolygon') g.coordinates.forEach(p => p.forEach(drawRing));
       });
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.needsUpdate = true;
-      return tex;
+      const tex = new THREE.CanvasTexture(canvas); tex.needsUpdate = true; return tex;
     }
 
     function createOfflineContinentsTexture() {
       const canvas = document.createElement('canvas');
-      canvas.width = 1024;
-      canvas.height = 512;
+      canvas.width = 1024; canvas.height = 512;
       const ctx = canvas.getContext('2d');
-
-      ctx.fillStyle = '#050b18';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
+      ctx.fillStyle = '#050b18'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       const landmasses = [
         [[-168,66],[-140,70],[-95,72],[-65,60],[-55,47],[-75,35],[-81,25],[-97,26],[-105,20],[-84,9],[-78,9],[-88,16],[-110,24],[-124,40],[-135,58]],
         [[-78,10],[-60,8],[-35,-6],[-38,-15],[-48,-28],[-58,-38],[-68,-54],[-74,-52],[-71,-30],[-81,-5]],
         [[-9,37],[-9,43],[2,43],[5,48],[10,54],[8,58],[5,61],[15,69],[28,70],[40,66],[42,45],[28,41],[23,37],[16,38],[12,44],[6,43],[-5,36]],
-        [[-6,50],[-5,58],[1,57],[1,51]],
         [[-17,15],[-6,35],[10,37],[32,31],[43,12],[51,11],[40,-10],[35,-25],[20,-34],[14,-22],[9,4],[-8,5]],
         [[28,41],[42,45],[60,68],[105,75],[145,70],[170,65],[142,45],[122,40],[121,25],[109,20],[103,2],[98,16],[88,22],[78,8],[68,24],[56,26],[48,30],[36,35]],
-        [[131,32],[136,35],[141,41],[145,44],[139,36]],
-        [[114,-22],[130,-12],[142,-11],[153,-28],[147,-38],[130,-32],[115,-34]],
-        [[167,-46],[174,-41],[177,-37],[172,-43]]
+        [[114,-22],[130,-12],[142,-11],[153,-28],[147,-38],[130,-32],[115,-34]]
       ];
-
-      ctx.fillStyle = '#0f2942';
-      ctx.strokeStyle = '#14b8a6';
-      ctx.lineWidth = 1.6;
-      ctx.lineJoin = 'round';
-
+      ctx.fillStyle = '#0f2942'; ctx.strokeStyle = '#14b8a6'; ctx.lineWidth = 1.6;
       landmasses.forEach(poly => {
         ctx.beginPath();
         poly.forEach(([lng, lat], i) => {
           const x = ((lng + 180) / 360) * canvas.width;
           const y = ((90 - lat) / 180) * canvas.height;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         });
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       });
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.needsUpdate = true;
-      return tex;
+      const tex = new THREE.CanvasTexture(canvas); tex.needsUpdate = true; return tex;
     }
 
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
       try {
         const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
-        if (!res.ok) throw new Error('Error descargando atlas mundial');
         const topology = await res.json();
-
-        if (typeof topojson !== 'undefined' && topology.objects && topology.objects.countries) {
+        if (typeof topojson !== 'undefined' && topology.objects?.countries) {
           const geoData = topojson.feature(topology, topology.objects.countries);
-          const realTexture = renderGeoJsonToTexture(geoData.features);
-          if (earthMesh) {
-            earthMesh.material.map = realTexture;
-            earthMesh.material.needsUpdate = true;
-          }
-          if (badge) {
-            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
-            setTimeout(() => badge.classList.add('opacity-70'), 2500);
-          }
-          return;
+          earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
+          earthMesh.material.needsUpdate = true;
+          if (badge) badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
         }
-      } catch (err) {
-        console.warn('Usando cartografía local de respaldo:', err);
-      }
-
-      if (badge) {
-        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>Mapa Continental Activo</span>`;
-      }
+      } catch (e) {}
     }
 
     function initGlobe3D() {
@@ -1075,7 +1049,6 @@
 
       const width = container.clientWidth || 420;
       const height = container.clientHeight || 550;
-
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
       camera.position.z = 5.3;
@@ -1084,9 +1057,7 @@
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
-      scene.add(ambientLight);
-
+      scene.add(new THREE.AmbientLight(0xffffff, 0.95));
       const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
       dirLight.position.set(5, 3, 5);
       scene.add(dirLight);
@@ -1095,80 +1066,58 @@
       scene.add(globeGroup);
 
       const radius = 1.85;
-      const sphereGeo = new THREE.SphereGeometry(radius, 64, 64);
-      const sphereMat = new THREE.MeshPhongMaterial({
-        map: createOfflineContinentsTexture(),
-        shininess: 14,
-        specular: new THREE.Color(0x132f4c)
-      });
-      earthMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      earthMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 64, 64),
+        new THREE.MeshPhongMaterial({ map: createOfflineContinentsTexture(), shininess: 14, specular: new THREE.Color(0x132f4c) })
+      );
       globeGroup.add(earthMesh);
 
-      const atmosGeo = new THREE.SphereGeometry(radius * 1.04, 48, 48);
-      const atmosMat = new THREE.MeshBasicMaterial({
-        color: 0x06b6d4,
-        transparent: true,
-        opacity: 0.07,
-        side: THREE.BackSide
-      });
-      globeGroup.add(new THREE.Mesh(atmosGeo, atmosMat));
+      globeGroup.add(new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 1.04, 48, 48),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.07, side: THREE.BackSide })
+      ));
 
       raycaster = new THREE.Raycaster();
       mouseVector = new THREE.Vector2();
-
-      rebuildGlobeMarkersAndArcs();
       setupGlobeInteractions(canvas);
       loadRealWorldCartography();
 
       window.addEventListener('resize', () => {
         if (!renderer || !camera) return;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        camera.aspect = w / h;
+        camera.aspect = container.clientWidth / container.clientHeight;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        renderer.setSize(container.clientWidth, container.clientHeight);
       });
-
       animateGlobe();
     }
 
     function rebuildGlobeMarkersAndArcs() {
       if (!globeGroup) return;
-
       pinMeshes.forEach(m => globeGroup.remove(m));
       pulseRings.forEach(r => globeGroup.remove(r));
       arcLines.forEach(a => globeGroup.remove(a));
-      pinMeshes = [];
-      pulseRings = [];
-      arcLines = [];
+      pinMeshes = []; pulseRings = []; arcLines = [];
 
       const radius = 1.865;
+      newsItems.forEach((item, idx) => {
+        const jLat = item.lat + ((idx % 3) - 1) * 1.1;
+        const jLng = item.lng + (((idx + 1) % 3) - 1) * 1.3;
+        const colorHex = item.impactLevel === 'critical' ? 0xf43f5e : item.impactLevel === 'high' ? 0xfbbf24 : 0x22d3ee;
+        const pos = latLngToVector3(jLat, jLng, radius);
 
-      newsItems.forEach(item => {
-        const colorHex = item.impactLevel === 'critical'
-          ? 0xf43f5e
-          : item.impactLevel === 'high'
-            ? 0xfbbf24
-            : 0x22d3ee;
-
-        const pos = latLngToVector3(item.lat, item.lng, radius);
-
-        const pinGeo = new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.044, 16, 16);
-        const pinMat = new THREE.MeshBasicMaterial({ color: colorHex });
-        const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+        const pinMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.044, 16, 16),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
         pinMesh.position.copy(pos);
         pinMesh.userData = { newsId: item.id, newsItem: item };
         globeGroup.add(pinMesh);
         pinMeshes.push(pinMesh);
 
-        const ringGeo = new THREE.RingGeometry(0.068, 0.098, 24);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.8,
-          side: THREE.DoubleSide
-        });
-        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.068, 0.098, 24),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+        );
         ringMesh.position.copy(pos.clone().multiplyScalar(1.004));
         ringMesh.lookAt(pos.clone().multiplyScalar(2));
         ringMesh.userData = { phase: Math.random() * Math.PI * 2 };
@@ -1177,18 +1126,14 @@
 
         const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
         const endPos = latLngToVector3(hub.lat, hub.lng, radius);
-        const midPoint = pos.clone().add(endPos).multiplyScalar(0.5);
         const dist = pos.distanceTo(endPos);
         if (dist > 0.15) {
-          midPoint.normalize().multiplyScalar(radius + dist * 0.26);
-          const curve = new THREE.QuadraticBezierCurve3(pos, midPoint, endPos);
-          const arcGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
-          const arcMat = new THREE.LineBasicMaterial({
-            color: colorHex,
-            transparent: true,
-            opacity: 0.42
-          });
-          const arcLine = new THREE.Line(arcGeo, arcMat);
+          const mid = pos.clone().add(endPos).multiplyScalar(0.5).normalize().multiplyScalar(radius + dist * 0.26);
+          const curve = new THREE.QuadraticBezierCurve3(pos, mid, endPos);
+          const arcLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(curve.getPoints(32)),
+            new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42 })
+          );
           globeGroup.add(arcLine);
           arcLines.push(arcLine);
         }
@@ -1197,19 +1142,21 @@
 
     function setupGlobeInteractions(canvas) {
       const tooltip = document.getElementById('globe-hover-tooltip');
-      let pointerDownPos = { x: 0, y: 0 };
+      let downPos = { x: 0, y: 0 };
 
       canvas.addEventListener('pointerdown', (e) => {
-        isDragging = true;
-        prevMouse = { x: e.clientX, y: e.clientY };
-        pointerDownPos = { x: e.clientX, y: e.clientY };
+        isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; downPos = { x: e.clientX, y: e.clientY };
       });
 
       window.addEventListener('pointerup', (e) => {
-        if (isDragging) {
-          const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-          if (moveDist < 6) {
-            handleGlobePinClick(e, canvas);
+        if (isDragging && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) {
+          const rect = canvas.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouseVector, camera);
+            const hits = raycaster.intersectObjects(pinMeshes);
+            if (hits.length > 0) focusNewsItem(hits[0].object.userData.newsItem.id, true, true);
           }
         }
         isDragging = false;
@@ -1221,19 +1168,17 @@
         mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
         if (isDragging) {
-          const deltaX = e.clientX - prevMouse.x;
-          const deltaY = e.clientY - prevMouse.y;
-          targetRotation.y += deltaX * 0.007;
-          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + deltaY * 0.007));
+          targetRotation.y += (e.clientX - prevMouse.x) * 0.007;
+          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + (e.clientY - prevMouse.y) * 0.007));
           prevMouse = { x: e.clientX, y: e.clientY };
           tooltip.classList.add('hidden');
           return;
         }
 
         raycaster.setFromCamera(mouseVector, camera);
-        const intersects = raycaster.intersectObjects(pinMeshes);
-        if (intersects.length > 0) {
-          const hit = intersects[0].object.userData.newsItem;
+        const hits = raycaster.intersectObjects(pinMeshes);
+        if (hits.length > 0) {
+          const hit = hits[0].object.userData.newsItem;
           canvas.style.cursor = 'pointer';
           tooltip.style.left = `${Math.min(rect.width - 235, Math.max(10, e.clientX - rect.left + 12))}px`;
           tooltip.style.top = `${Math.max(12, e.clientY - rect.top - 10)}px`;
@@ -1253,57 +1198,31 @@
       }, { passive: false });
     }
 
-    function handleGlobePinClick(e, canvas) {
-      const rect = canvas.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-
-      mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-      raycaster.setFromCamera(mouseVector, camera);
-      const intersects = raycaster.intersectObjects(pinMeshes);
-      if (intersects.length > 0) {
-        const hit = intersects[0].object.userData.newsItem;
-        focusNewsItem(hit.id, true, true);
-      }
-    }
-
     function focusGlobeOnCoords(lat, lng) {
       if (!globeGroup) return;
       appState.autoRotate = false;
       updateAutoRotateBtnUI();
-
       const targetY = -((lng + 90) * Math.PI) / 180;
       const targetX = (lat * Math.PI) / 180;
-
-      const currentY = globeGroup.rotation.y;
-      let diffY = (targetY - currentY) % (Math.PI * 2);
+      let diffY = (targetY - globeGroup.rotation.y) % (Math.PI * 2);
       if (diffY > Math.PI) diffY -= Math.PI * 2;
       if (diffY < -Math.PI) diffY += Math.PI * 2;
-
-      targetRotation.y = currentY + diffY;
+      targetRotation.y = globeGroup.rotation.y + diffY;
       targetRotation.x = Math.max(-1.1, Math.min(1.1, targetX * 0.85));
     }
 
-    function toggleGlobeAutoRotate() {
-      appState.autoRotate = !appState.autoRotate;
-      updateAutoRotateBtnUI();
-    }
+    function toggleGlobeAutoRotate() { appState.autoRotate = !appState.autoRotate; updateAutoRotateBtnUI(); }
 
     function updateAutoRotateBtnUI() {
       const btn = document.getElementById('btn-autorotate');
-      if (appState.autoRotate) {
-        btn.textContent = '↻ Auto';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition';
-      } else {
-        btn.textContent = '❚❚ Fijo';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
-      }
+      btn.textContent = appState.autoRotate ? '↻ Auto' : '❚❚ Fijo';
+      btn.className = appState.autoRotate
+        ? 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition'
+        : 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
     }
 
     function resetGlobeView() {
-      appState.autoRotate = true;
-      updateAutoRotateBtnUI();
+      appState.autoRotate = true; updateAutoRotateBtnUI();
       if (camera) camera.position.z = 5.3;
       targetRotation.x = 0.4;
     }
@@ -1311,132 +1230,94 @@
     function animateGlobe() {
       requestAnimationFrame(animateGlobe);
       if (!renderer || !scene || !camera || !globeGroup) return;
-
-      if (appState.autoRotate && !isDragging) {
-        targetRotation.y += 0.002;
-      }
-
+      if (appState.autoRotate && !isDragging) targetRotation.y += 0.002;
       globeGroup.rotation.x += (targetRotation.x - globeGroup.rotation.x) * 0.08;
       globeGroup.rotation.y += (targetRotation.y - globeGroup.rotation.y) * 0.08;
-
       const t = Date.now() * 0.0035;
       pulseRings.forEach(ring => {
         const s = 1 + 0.45 * Math.sin(t + ring.userData.phase);
         ring.scale.set(s, s, 1);
         ring.material.opacity = 0.78 - 0.4 * Math.sin(t + ring.userData.phase);
       });
-
       renderer.render(scene, camera);
     }
 
     // -----------------------------------------------------------------------
-    // 6. PANEL DE NOTICIAS PRIORITARIAS Y FILTROS
+    // 7. PANEL DE NOTICIAS REALES CON ENLACE DE CONTRASTE
     // -----------------------------------------------------------------------
     function setNewsFilter(filterKey) {
       appState.newsFilter = filterKey;
       document.querySelectorAll('.nf-btn').forEach(btn => {
-        const isSel = btn.getAttribute('data-filter') === filterKey;
-        if (isSel) {
-          btn.className = 'nf-btn px-2 py-1 rounded-md text-[10px] font-bold bg-cyan-500 text-slate-950 transition';
-        } else {
-          btn.className = 'nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-slate-300 border border-term-border hover:border-slate-500 transition';
-        }
+        btn.className = btn.getAttribute('data-filter') === filterKey
+          ? 'nf-btn px-2 py-1 rounded-md text-[10px] font-bold bg-cyan-500 text-slate-950 transition'
+          : 'nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-slate-300 border border-term-border hover:border-slate-500 transition';
       });
       renderNewsFeed();
     }
 
     function renderNewsFeed() {
       const container = document.getElementById('news-feed-list');
-
-      const filtered = newsItems.filter(item => {
-        if (appState.newsFilter === 'ALL') return true;
-        return item.groups && item.groups.includes(appState.newsFilter);
-      });
+      const filtered = newsItems.filter(it => appState.newsFilter === 'ALL' || (it.groups && it.groups.includes(appState.newsFilter)));
 
       if (filtered.length === 0) {
-        container.innerHTML = `
-          <div class="text-center py-10 px-4 text-xs text-slate-500">
-            No hay noticias en este filtro. Pulsa <strong>"Todas"</strong> o <strong>"Analizar mercado con IA"</strong>.
-          </div>
-        `;
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-500">Sin noticias en este filtro. Pulsa "Todas".</div>`;
         return;
       }
 
       container.innerHTML = filtered.map(item => {
-        const isSelected = item.id === appState.selectedNewsId;
-        const badgeStyles = item.impactLevel === 'critical'
-          ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-          : item.impactLevel === 'high'
-            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-            : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
-
-        const badgeLabel = item.impactLevel === 'critical'
-          ? 'CRÍTICO'
-          : item.impactLevel === 'high'
-            ? 'ALTO'
-            : 'MEDIO';
+        const isSel = item.id === appState.selectedNewsId;
+        const badgeCls = item.impactLevel === 'critical' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+          : item.impactLevel === 'high' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+          : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+        const badgeLbl = item.impactLevel === 'critical' ? 'CRÍTICO' : item.impactLevel === 'high' ? 'ALTO' : 'MEDIO';
 
         const tagsHtml = item.impacts.map(imp => {
-          const cls = imp.direction === 'up'
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-            : imp.direction === 'down'
-              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-              : 'bg-slate-800 text-slate-300 border-slate-700';
+          const cls = imp.direction === 'up' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : imp.direction === 'down' ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+            : 'bg-slate-800 text-slate-300 border-slate-700';
           return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${cls}">${imp.label}</span>`;
         }).join('');
 
+        const sourceLink = item.url
+          ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+               class="px-2 py-0.5 rounded bg-slate-800 hover:bg-cyan-950 border border-slate-600 text-[10px] font-semibold text-cyan-300 transition">🔗 Leer fuente ↗</a>`
+          : '';
+
         return `
           <article id="news-card-${item.id}" onclick="focusNewsItem('${item.id}', true, false)"
-            class="p-3 rounded-xl border transition cursor-pointer ${
-              isSelected
-                ? 'bg-term-elevated border-cyan-400/75 shadow-lg shadow-cyan-950/30'
-                : 'bg-term-card/80 hover:bg-term-elevated/60 border-term-border'
-            }">
+            class="p-3 rounded-xl border transition cursor-pointer ${isSel ? 'bg-term-elevated border-cyan-400/75 shadow-lg' : 'bg-term-card/80 hover:bg-term-elevated/60 border-term-border'}">
             <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeStyles}">${badgeLabel}</span>
-              <span class="text-[10px] font-mono text-slate-400">${item.timeAgo}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeCls}">${badgeLbl}</span>
+              <span class="text-[10px] font-mono text-slate-400 truncate">${item.timeAgo}</span>
             </div>
             <div class="text-[11px] font-mono text-cyan-300 mb-0.5">${item.region}</div>
             <h4 class="text-xs font-bold text-white leading-snug mb-1.5">${item.title}</h4>
             <p class="text-[11px] text-slate-300 leading-relaxed mb-2">${item.summary}</p>
             <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-term-border/70">
               <div class="flex flex-wrap gap-1">${tagsHtml}</div>
-              <span class="text-[10px] font-mono text-cyan-400">Ver país 🌍</span>
+              ${sourceLink}
             </div>
-          </article>
-        `;
+          </article>`;
       }).join('');
     }
 
-    function focusNewsItem(newsId, rotateGlobe = true, scrollCardIntoView = false) {
+    function focusNewsItem(newsId, rotateGlobe = true, scrollCard = false) {
       const item = newsItems.find(n => n.id === newsId);
       if (!item) return;
-
       appState.selectedNewsId = newsId;
       renderNewsFeed();
 
-      if (scrollCardIntoView) {
-        const cardEl = document.getElementById(`news-card-${newsId}`);
-        if (cardEl) {
-          cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
+      if (scrollCard) {
+        const el = document.getElementById(`news-card-${newsId}`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-
-      if (rotateGlobe) {
-        focusGlobeOnCoords(item.lat, item.lng);
-      }
+      if (rotateGlobe) focusGlobeOnCoords(item.lat, item.lng);
 
       const badge = document.getElementById('focus-badge');
-      if (item.impactLevel === 'critical') {
-        badge.textContent = 'CRÍTICO';
-        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
-      } else if (item.impactLevel === 'high') {
-        badge.textContent = 'ALTO';
-        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
-      } else {
-        badge.textContent = 'MEDIO';
-        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
-      }
+      badge.textContent = item.impactLevel === 'critical' ? 'CRÍTICO' : item.impactLevel === 'high' ? 'ALTO' : 'MEDIO';
+      badge.className = item.impactLevel === 'critical'
+        ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40'
+        : 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
 
       const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
       document.getElementById('focus-location').textContent = item.region;
@@ -1444,265 +1325,24 @@
       document.getElementById('focus-title').textContent = item.title;
       document.getElementById('focus-summary').textContent = item.summary;
 
-      document.getElementById('focus-impacts').innerHTML = item.impacts.map(imp => {
-        const cls = imp.direction === 'up'
-          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-          : imp.direction === 'down'
-            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-            : 'bg-slate-800 text-slate-300 border-slate-700';
-        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${cls}">${imp.label}</span>`;
-      }).join('');
+      const linkHtml = item.url
+        ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-cyan-300 border border-slate-600">🔗 Fuente ↗</a>`
+        : '';
+      document.getElementById('focus-impacts').innerHTML = item.impacts.map(imp =>
+        `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border bg-cyan-500/15 text-cyan-300 border-cyan-500/30">${imp.label}</span>`
+      ).join('') + linkHtml;
     }
 
     function loadFocusedAssetChart() {
       const item = newsItems.find(n => n.id === appState.selectedNewsId);
-      if (!item || !item.impacts || item.impacts.length === 0) return;
-      const primary = item.impacts[0];
-      selectActiveAsset(primary.tvSymbol, `${primary.asset} (${primary.tvSymbol})`);
-      showToast(`Gráfico cargado: ${primary.asset}`, 'info');
-    }
-
-    // -----------------------------------------------------------------------
-    // 7. MOTOR IA GEMINI (USA LA CLAVE GUARDADA O MODO DEMO INTELIGENTE)
-    // -----------------------------------------------------------------------
-    async function callGeminiWithUserKey(promptText, jsonSchema) {
-      const userKey = getSavedApiKey();
-      if (!userKey) return null;
-
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(userKey)}`;
-      const payload = {
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: jsonSchema
-        }
-      };
-
-      try {
-        const response = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const result = await response.json();
-        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        return text ? JSON.parse(text) : null;
-      } catch (err) {
-        console.warn('Error llamando a Gemini API:', err);
-        return { _error: true };
-      }
-    }
-
-    async function refreshRadarWithAI() {
-      const btn = document.getElementById('btn-ai-refresh');
-      const icon = document.getElementById('ai-refresh-icon');
-      btn.disabled = true;
-      icon.classList.add('animate-spin');
-
-      const schema = {
-        type: 'ARRAY',
-        items: {
-          type: 'OBJECT',
-          properties: {
-            region: { type: 'STRING' },
-            lat: { type: 'NUMBER' },
-            lng: { type: 'NUMBER' },
-            hubKey: { type: 'STRING' },
-            impactLevel: { type: 'STRING' },
-            group: { type: 'STRING' },
-            title: { type: 'STRING' },
-            summary: { type: 'STRING' },
-            asset: { type: 'STRING' },
-            direction: { type: 'STRING' },
-            label: { type: 'STRING' },
-            tvSymbol: { type: 'STRING' }
-          },
-          required: ['region', 'lat', 'lng', 'hubKey', 'impactLevel', 'group', 'title', 'summary', 'asset', 'direction', 'label', 'tvSymbol']
-        }
-      };
-
-      const prompt = `Eres un analista financiero global. Genera 3 catalizadores de mercado realistas en español llano enfocándose en Oro (XAU), Plata (XAG), Índices o Europa/España.
-Devuelve un array JSON donde cada objeto tenga:
-- region: emoji bandera + ciudad y país (ej. "🇨🇳 Shanghái, China")
-- lat y lng: coordenadas exactas
-- hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
-- impactLevel: "critical", "high" o "medium"
-- group: "CRITICAL", "METALS", "INDICES" o "EUROPE"
-- title: titular claro en español
-- summary: explicación sencilla en 2 líneas de cómo puede mover el precio
-- asset: "ORO", "PLATA", "NDX" o "INDRA"
-- direction: "up" o "down"
-- label: ej. "Oro XAU ↑ Alcista" o "Plata XAG ↑ Alcista"
-- tvSymbol: "OANDA:XAUUSD", "OANDA:XAGUSD", "NASDAQ:NDX" o "BME:IDR"`;
-
-      const aiRes = await callGeminiWithUserKey(prompt, schema);
-
-      btn.disabled = false;
-      icon.classList.remove('animate-spin');
-
-      if (aiRes && Array.isArray(aiRes) && aiRes.length > 0) {
-        const added = aiRes.map((it, i) => ({
-          id: `ai_${Date.now()}_${i}`,
-          region: it.region,
-          lat: Number(it.lat) || 35,
-          lng: Number(it.lng) || 105,
-          hubKey: FINANCIAL_HUBS[it.hubKey] ? it.hubKey : 'LONDON',
-          impactLevel: ['critical', 'high', 'medium'].includes(it.impactLevel) ? it.impactLevel : 'high',
-          groups: Array.from(new Set([it.group, it.impactLevel === 'critical' ? 'CRITICAL' : 'METALS'])),
-          timeAgo: 'Ahora · Gemini IA',
-          title: it.title,
-          summary: it.summary,
-          impacts: [{
-            asset: it.asset,
-            direction: it.direction,
-            label: it.label,
-            tvSymbol: it.tvSymbol || 'OANDA:XAUUSD'
-          }]
-        }));
-
-        newsItems = [...added, ...newsItems];
-        rebuildGlobeMarkersAndArcs();
-        focusNewsItem(added[0].id, true, true);
-        showToast(`${added.length} nuevos focos analizados con tu IA`, 'success');
-      } else {
-        const demoPool = [
-          {
-            region: '🇨🇳 Shenzhen / Shanghái, China',
-            lat: 22.54,
-            lng: 114.05,
-            hubKey: 'SHANGHAI',
-            impactLevel: 'critical',
-            groups: ['CRITICAL', 'METALS'],
-            title: 'Fabricantes solares chinos aumentan pedidos trimestrales de pasta de plata',
-            summary: 'La industria fotovoltaica absorbe una parte creciente de la producción mundial de plata, impulsando el interés comprador en XAG/USD.',
-            impacts: [{ asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }]
-          },
-          {
-            region: '🇵🇪 Lima, Perú',
-            lat: -12.04,
-            lng: -77.04,
-            hubKey: 'NEWYORK',
-            impactLevel: 'high',
-            groups: ['METALS'],
-            title: 'Menor ley mineral en yacimientos peruanos ajusta proyección anual de plata',
-            summary: 'Perú es uno de los mayores productores globales de plata; una oferta más ajustada respalda los precios internacionales.',
-            impacts: [{ asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Soporte', tvSymbol: 'OANDA:XAGUSD' }]
-          }
-        ];
-        const pick = demoPool[Math.floor(Math.random() * demoPool.length)];
-        const newDemo = {
-          ...pick,
-          id: `demo_${Date.now()}`,
-          timeAgo: 'Ahora · Modo Demo'
-        };
-        newsItems.unshift(newDemo);
-        rebuildGlobeMarkersAndArcs();
-        focusNewsItem(newDemo.id, true, true);
-        showToast(aiRes?._error
-          ? 'Revisa tu clave en ⚙️ Configurar Clave IA (mostrando análisis demo)'
-          : 'Nuevo foco añadido (conecta tu clave IA en ⚙️ para análisis en tiempo real)', 'info');
-      }
-    }
-
-    async function handleCustomHeadlineGeolocate(e) {
-      e.preventDefault();
-      const input = document.getElementById('custom-headline-input');
-      const headline = input.value.trim();
-      if (!headline) return;
-
-      const btn = document.getElementById('btn-geolocate-headline');
-      btn.disabled = true;
-      btn.textContent = '...';
-      input.value = '';
-
-      const schema = {
-        type: 'OBJECT',
-        properties: {
-          region: { type: 'STRING' },
-          lat: { type: 'NUMBER' },
-          lng: { type: 'NUMBER' },
-          hubKey: { type: 'STRING' },
-          impactLevel: { type: 'STRING' },
-          group: { type: 'STRING' },
-          summary: { type: 'STRING' },
-          asset: { type: 'STRING' },
-          direction: { type: 'STRING' },
-          label: { type: 'STRING' },
-          tvSymbol: { type: 'STRING' }
-        },
-        required: ['region', 'lat', 'lng', 'hubKey', 'impactLevel', 'group', 'summary', 'asset', 'direction', 'label', 'tvSymbol']
-      };
-
-      const prompt = `Geolocaliza este titular financiero en el mapa mundial y explica en español llano su impacto: "${headline}".
-Devuelve JSON con: region (bandera + ciudad/país), lat, lng, hubKey ("SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"), impactLevel ("critical", "high" o "medium"), group ("CRITICAL", "METALS", "INDICES" o "EUROPE"), summary (2 frases claras), asset, direction ("up", "down" o "neutral"), label (ej. "Oro XAU ↑ Alcista"), tvSymbol (ej. "OANDA:XAUUSD").`;
-
-      const parsed = await callGeminiWithUserKey(prompt, schema);
-
-      btn.disabled = false;
-      btn.textContent = '+ Ubicar';
-
-      let newItem;
-      if (parsed && !parsed._error) {
-        newItem = {
-          id: `pin_${Date.now()}`,
-          region: parsed.region,
-          lat: Number(parsed.lat) || 40.4,
-          lng: Number(parsed.lng) || -3.7,
-          hubKey: FINANCIAL_HUBS[parsed.hubKey] ? parsed.hubKey : 'LONDON',
-          impactLevel: ['critical', 'high', 'medium'].includes(parsed.impactLevel) ? parsed.impactLevel : 'high',
-          groups: [parsed.group || 'METALS'],
-          timeAgo: 'Añadido ahora',
-          title: headline,
-          summary: parsed.summary,
-          impacts: [{
-            asset: parsed.asset,
-            direction: parsed.direction,
-            label: parsed.label,
-            tvSymbol: parsed.tvSymbol || 'OANDA:XAUUSD'
-          }]
-        };
-      } else {
-        const lower = headline.toLowerCase();
-        const isChina = lower.includes('china') || lower.includes('shangh') || lower.includes('pek');
-        const isSpain = lower.includes('espa') || lower.includes('indra') || lower.includes('madrid');
-        const isSilver = lower.includes('plata') || lower.includes('silver');
-
-        newItem = {
-          id: `pin_${Date.now()}`,
-          region: isChina ? '🇨🇳 Shanghái, China' : isSpain ? '🇪🇸 Madrid, España' : '🇺🇸 Nueva York, EE.UU.',
-          lat: isChina ? 31.23 : isSpain ? 40.41 : 40.71,
-          lng: isChina ? 121.47 : isSpain ? -3.70 : -74.00,
-          hubKey: isChina ? 'SHANGHAI' : isSpain ? 'FRANKFURT' : 'NEWYORK',
-          impactLevel: 'high',
-          groups: isSpain ? ['EUROPE', 'INDICES'] : ['METALS'],
-          timeAgo: 'Añadido ahora',
-          title: headline,
-          summary: 'Titular ubicado en el mapa para vigilar su efecto en la volatilidad de metales e índices.',
-          impacts: [{
-            asset: isSilver ? 'PLATA' : isSpain ? 'INDRA' : 'ORO',
-            direction: 'up',
-            label: isSilver ? 'Plata XAG ↑ Vigilar' : isSpain ? 'Indra ↑ Vigilar' : 'Oro XAU ↑ Vigilar',
-            tvSymbol: isSilver ? 'OANDA:XAGUSD' : isSpain ? 'BME:IDR' : 'OANDA:XAUUSD'
-          }]
-        };
-      }
-
-      newsItems.unshift(newItem);
-      rebuildGlobeMarkersAndArcs();
-      focusNewsItem(newItem.id, true, true);
-      showToast(`Ubicado en ${newItem.region}`, 'success');
+      if (!item?.impacts?.[0]) return;
+      loadTradingViewWidget(item.impacts[0].tvSymbol, appState.timeframe);
     }
 
     // -----------------------------------------------------------------------
     // 8. CALCULADORA EN ESPAÑOL LLANO (DESDE 22 € EN ADELANTE)
     // -----------------------------------------------------------------------
-    function togglePlainGlossary() {
-      const box = document.getElementById('plain-glossary-box');
-      box.classList.toggle('hidden');
-    }
+    function togglePlainGlossary() { document.getElementById('plain-glossary-box').classList.toggle('hidden'); }
 
     function syncCalculatorPreset(symbol) {
       const preset = QUICK_ASSETS.find(a => a.symbol === symbol);
@@ -1722,9 +1362,7 @@ Devuelve JSON con: region (bandera + ciudad/país), lat, lng, hubKey ("SHANGHAI"
       const isLong = entry >= sl;
       const dirBadge = document.getElementById('t212-dir-badge');
       dirBadge.textContent = isLong ? 'COMPRA' : 'VENTA';
-      dirBadge.className = isLong
-        ? 'text-[9px] font-mono font-bold text-emerald-400'
-        : 'text-[9px] font-mono font-bold text-rose-400';
+      dirBadge.className = isLong ? 'text-[9px] font-mono font-bold text-emerald-400' : 'text-[9px] font-mono font-bold text-rose-400';
 
       const riskEur = capital * 0.015;
       const rewardEur = riskEur * 2;
@@ -1749,23 +1387,17 @@ Devuelve JSON con: region (bandera + ciudad/país), lat, lng, hubKey ("SHANGHAI"
       el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-md transition-all duration-300 pointer-events-auto ${styles[type] || styles.info}`;
       el.textContent = msg;
       container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
     }
 
     window.addEventListener('DOMContentLoaded', () => {
       updateApiKeyStatusUI();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
-
       renderQuickAssetsBar();
-      renderNewsFeed();
       initGlobe3D();
-
-      focusNewsItem('n1', true, false);
-      selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
+      selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)', 'Oro XAU/USD', 'gold price XAU bullion central bank', 'precio oro cotizacion mercado');
+    });
     });
   </script>
 </body>
