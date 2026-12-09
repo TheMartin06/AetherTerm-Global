@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AetherTerm Global v1.2.0-beta.dev — Terminal Financiera & Mapa Mundial 3D</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 para el Globo Terráqueo 3D -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- TopoJSON Client para dibujar la silueta real de los países y continentes -->
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <!-- TradingView Official Widget Script -->
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+
+  <!-- Tipografías institucionales: Inter y JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            term: {
+              bg: '#060911',
+              panel: '#0c1220',
+              card: '#111a2e',
+              elevated: '#17233d',
+              border: '#1e2d4a',
+              accent: '#06b6d4',
+              gold: '#f59e0b',
+              silver: '#cbd5e1'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #060911;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060911;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e2d4a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: marqueeScroll 40s linear infinite;
+    }
+    .ticker-track:hover {
+      animation-play-state: paused;
+    }
+
+    .terminal-glow {
+      box-shadow: 0 0 0 1px rgba(30, 45, 74, 0.8), 0 12px 32px -8px rgba(0, 0, 0, 0.75);
+    }
+
+    #globe-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      cursor: grab;
+      touch-action: none;
+    }
+    #globe-container canvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+
+  <!-- ===================================================================== -->
+  <!-- NOTIFICACIONES FLOTANTES (TOASTS)                                     -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- CINTA DE COTIZACIONES EN VIVO (TICKER SUPERIOR)                       -->
+  <!-- ===================================================================== -->
+  <div class="bg-[#04060c] border-b border-term-border py-1.5 overflow-hidden select-none">
+    <div class="ticker-track font-mono text-[11px] flex items-center gap-8 px-4" id="top-ticker-strip"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CABECERA DE COMANDO, VERSIONES (BEAMNG STYLE) Y CLAVE API             -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-term-panel/95 backdrop-blur-md border-b border-term-border">
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+
+      <!-- Identidad AetherTerm Global -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-cyan-950/60 border border-cyan-300/30">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-base sm:text-lg font-extrabold tracking-tight text-white">AetherTerm <span class="text-cyan-400">GLOBAL</span></span>
+            <span class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> EN VIVO
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Mapa Mundial Real · Mercados Globales · Trading 212</p>
+        </div>
+      </div>
+
+      <!-- Buscador Universal de Cualquier Activo Mundial -->
+      <div class="flex-1 max-w-lg min-w-[240px] relative">
+        <form onsubmit="handleUniversalSearch(event)" class="relative flex items-center">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+          </svg>
+          <input id="universal-search-input" type="text"
+            placeholder="Buscar activo (ej. Oro, Plata, Indra, OANDA:XAGUSD, NASDAQ:NDX)..."
+            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl pl-9 pr-24 py-2 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
+          <div class="absolute right-2 flex items-center gap-1.5">
+            <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
+            <button type="submit" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] transition">
+              Cargar
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Controles de Versión (Changelog), API Key IA y Reloj -->
+      <div class="flex items-center gap-2 flex-wrap">
+
+        <!-- Botón Historial de Versiones estilo BeamNG.Earth -->
+        <button onclick="openChangelogModal()" title="Ver historial de versiones y cambios"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <span>v1.2.0-beta.dev</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </button>
+
+        <!-- Botón Gestor Seguro de Clave IA -->
+        <button onclick="openApiKeyModal()" id="header-apikey-btn"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+          <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="apikey-btn-label">⚙️ Configurar Clave IA</span>
+        </button>
+
+        <!-- Reloj Madrid -->
+        <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono">
+          <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div class="text-right">
+            <div id="madrid-clock" class="text-xs font-bold text-white leading-none">--:--:--</div>
+            <div id="market-session-label" class="text-[9px] text-slate-400 mt-0.5">MAD · ACTIVO</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Barra secundaria de selección rápida de activos -->
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2 flex items-center gap-2 overflow-x-auto">
+      <span class="text-[11px] font-semibold text-slate-400 shrink-0">Activos rápidos:</span>
+      <div id="quick-assets-bar" class="flex items-center gap-1.5"></div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- CUERPO PRINCIPAL DE LA TERMINAL (GRID DE 3 COLUMNAS)                  -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 py-4">
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- ================================================================= -->
+      <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D CON SILUETA REAL   -->
+      <!-- ================================================================= -->
+      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[580px] lg:h-[670px] relative">
+
+        <!-- Cabecera Globo -->
+        <div class="px-4 py-3 border-b border-term-border flex items-center justify-between gap-2 bg-term-card/60 z-10">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">MAPA MUNDIAL 3D</span>
+              <h2 class="text-sm font-bold text-white">Silueta Terrestre & Focos</h2>
+            </div>
+            <p class="text-[11px] text-slate-400">Arrastra para girar · Rueda/pellizco para zoom · Clic en pin</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
+              class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition">
+              ↻ Auto
+            </button>
+            <button onclick="resetGlobeView()"
+              class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Lienzo 3D -->
+        <div id="globe-container" class="relative flex-1 w-full bg-[#04070e] overflow-hidden">
+          <canvas id="globe-canvas"></canvas>
+
+          <!-- Indicador de carga cartográfica -->
+          <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pointer-events-none">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
+            <span>Cargando fronteras mundiales...</span>
+          </div>
+
+          <!-- Leyenda compacta -->
+          <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[10px] space-y-1 pointer-events-none">
+            <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span> Crítico (Mueve precio)</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span> Alto (Catalizador)</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span> Medio / Seguimiento</div>
+          </div>
+
+          <!-- Tooltip flotante al pasar por un pin -->
+          <div id="globe-hover-tooltip" class="hidden absolute z-20 pointer-events-none bg-term-panel/95 border border-cyan-400/60 rounded-xl px-3 py-2 shadow-2xl max-w-[230px]">
+            <div id="tooltip-region" class="text-[10px] font-mono font-bold text-cyan-300"></div>
+            <div id="tooltip-title" class="text-xs font-bold text-white leading-snug mt-0.5"></div>
+            <div id="tooltip-assets" class="text-[10px] font-mono text-amber-300 mt-1"></div>
+          </div>
+
+          <!-- Tarjeta inferior con el detalle de la noticia enfocada -->
+          <div id="globe-focus-card" class="absolute bottom-3 left-3 right-3 bg-term-panel/95 backdrop-blur-md border border-term-border rounded-xl p-3.5 shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5">
+                <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">CRÍTICO</span>
+                <span id="focus-location" class="text-[11px] font-mono text-cyan-300">🇨🇳 Shanghái, China</span>
+              </div>
+              <span id="focus-hub" class="text-[10px] font-mono text-slate-400">→ Shanghái SGE</span>
+            </div>
+            <h3 id="focus-title" class="text-xs sm:text-sm font-bold text-white leading-snug">
+              El Banco Popular de China acelera compras de lingotes y dispara primas físicas en Shanghái
+            </h3>
+            <p id="focus-summary" class="text-[11px] text-slate-300 mt-1 leading-relaxed line-clamp-2">
+              La fuerte demanda física asiática presiona al alza la cotización internacional del Oro y arrastra a la Plata.
+            </p>
+            <div class="mt-2 pt-2 border-t border-term-border/80 flex items-center justify-between gap-2">
+              <div id="focus-impacts" class="flex flex-wrap gap-1.5"></div>
+              <button onclick="loadFocusedAssetChart()" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 transition shrink-0">
+                Ver Gráfico →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA SENCILLA  -->
+      <!-- ================================================================= -->
+      <section class="lg:col-span-5 flex flex-col gap-4">
+
+        <!-- Gráfico Real en Vivo TradingView -->
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[410px]">
+          <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
+              <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro (OANDA:XAUUSD)</h2>
+            </div>
+
+            <!-- Selector de Temporalidad -->
+            <div class="flex items-center gap-1 bg-term-bg p-1 rounded-lg border border-term-border" id="timeframe-selector">
+              <button type="button" data-tf="5" onclick="changeTimeframe('5')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition">5m</button>
+              <button type="button" data-tf="15" onclick="changeTimeframe('15')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-500 text-slate-950 transition">15m</button>
+              <button type="button" data-tf="60" onclick="changeTimeframe('60')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition">1h</button>
+              <button type="button" data-tf="D" onclick="changeTimeframe('D')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition">1D</button>
+            </div>
+          </div>
+
+          <div id="tv-chart-wrapper" class="flex-1 w-full bg-[#060911] relative">
+            <div id="tradingview_widget_container" class="w-full h-full"></div>
+          </div>
+        </div>
+
+        <!-- Calculadora de Operación en Español Llano (Adaptada desde 22 €) -->
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex-1 flex flex-col justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">PROTECCIÓN 1,5 %</span>
+              <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora Sencilla (Trading 212)</h3>
+            </div>
+            <button type="button" onclick="togglePlainGlossary()" class="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 underline">
+              ¿Qué significa cada casilla? (?)
+            </button>
+          </div>
+
+          <!-- Guía desplegable ultra clara en español llano -->
+          <div id="plain-glossary-box" class="hidden mb-3 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] text-slate-200 space-y-1.5">
+            <div><strong class="text-cyan-300">1. Precio de entrada:</strong> Es el precio actual al que abres la operación de compra o venta.</div>
+            <div><strong class="text-rose-300">2. Escudo (Stop Loss):</strong> Es tu red de seguridad automática. Si el mercado va en tu contra y toca este precio, la operación se cierra sola para que nunca pierdas más de unos céntimos o euros controlados.</div>
+            <div><strong class="text-emerald-300">3. Meta de ganancia (Take Profit):</strong> Es el precio donde la app recoge tus beneficios automáticamente (calculado para ganar el doble de lo que arriesgas).</div>
+          </div>
+
+          <!-- Inputs con botones (?) -->
+          <div class="grid grid-cols-3 gap-2.5 mb-3">
+            <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
+              <div class="flex items-center justify-between mb-1">
+                <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Tu saldo (€)</label>
+                <span title="El dinero que tienes disponible en Trading 212 (ej. 22 €)" class="cursor-help text-[10px] text-slate-400 bg-term-card px-1.5 rounded">?</span>
+              </div>
+              <input id="t212-capital" type="number" min="1" step="1" value="22" oninput="calculateT212Risk()"
+                class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
+            </div>
+
+            <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
+              <div class="flex items-center justify-between mb-1">
+                <label for="t212-entry" class="text-[10px] font-semibold text-slate-300">Precio entrada</label>
+                <span title="El precio al que entras en la operación" class="cursor-help text-[10px] text-slate-400 bg-term-card px-1.5 rounded">?</span>
+              </div>
+              <input id="t212-entry" type="number" step="any" value="2685.00" oninput="calculateT212Risk()"
+                class="w-full bg-transparent font-mono text-sm font-bold text-cyan-300 outline-none" />
+            </div>
+
+            <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
+              <div class="flex items-center justify-between mb-1">
+                <label for="t212-sl" class="text-[10px] font-semibold text-slate-300">Escudo (Stop Loss)</label>
+                <span id="t212-dir-badge" class="text-[9px] font-mono font-bold text-emerald-400">COMPRA</span>
+              </div>
+              <input id="t212-sl" type="number" step="any" value="2672.00" oninput="calculateT212Risk()"
+                class="w-full bg-transparent font-mono text-sm font-bold text-rose-400 outline-none" />
+            </div>
+          </div>
+
+          <!-- Resultados en lenguaje claro -->
+          <div class="grid grid-cols-3 gap-2 bg-term-card p-3 rounded-xl border border-term-border">
+            <div>
+              <div class="text-[10px] text-slate-400">Pérdida máx. (1,5%)</div>
+              <div id="t212-out-risk" class="text-sm sm:text-base font-mono font-extrabold text-rose-400">-0.33 €</div>
+              <div class="text-[9px] text-slate-500">Si toca tu escudo</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Meta (Take Profit)</div>
+              <div id="t212-out-tp" class="text-sm sm:text-base font-mono font-extrabold text-emerald-400">2711.00</div>
+              <div class="text-[9px] text-slate-500">Cierre con beneficio</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Ganancia objetivo</div>
+              <div id="t212-out-reward" class="text-sm sm:text-base font-mono font-extrabold text-emerald-300">+0.66 €</div>
+              <div class="text-[9px] text-slate-500">Ratio 1 a 2</div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS + MOTOR IA GEMINI     -->
+      <!-- ================================================================= -->
+      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[670px]">
+
+        <!-- Cabecera Radar de Noticias -->
+        <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">RADAR IA</span>
+              <h2 class="text-sm font-bold text-white">Noticias Prioritarias</h2>
+            </div>
+            <button id="btn-ai-refresh" onclick="refreshRadarWithAI()"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-[11px] shadow transition active:scale-95">
+              <svg id="ai-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+              </svg>
+              Analizar mercado con IA
+            </button>
+          </div>
+
+          <!-- Filtros requeridos: Todas, Críticas, Oro y Plata, Índices, España / Europa -->
+          <div class="flex flex-wrap gap-1" id="news-category-filters">
+            <button onclick="setNewsFilter('ALL')" data-filter="ALL" class="nf-btn px-2 py-1 rounded-md text-[10px] font-bold bg-cyan-500 text-slate-950 transition">Todas</button>
+            <button onclick="setNewsFilter('CRITICAL')" data-filter="CRITICAL" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-rose-300 border border-rose-500/30 hover:bg-rose-950/40 transition">🔥 Críticas</button>
+            <button onclick="setNewsFilter('METALS')" data-filter="METALS" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-amber-300 border border-term-border hover:border-amber-400/50 transition">Oro y Plata</button>
+            <button onclick="setNewsFilter('INDICES')" data-filter="INDICES" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-cyan-300 border border-term-border hover:border-cyan-400/50 transition">Índices</button>
+            <button onclick="setNewsFilter('EUROPE')" data-filter="EUROPE" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-emerald-300 border border-term-border hover:border-emerald-400/50 transition">España / Europa</button>
+          </div>
+        </div>
+
+        <!-- Buscador para pegar cualquier titular nuevo y geolocalizarlo -->
+        <div class="px-3.5 py-2.5 bg-term-bg/90 border-b border-term-border shrink-0">
+          <form onsubmit="handleCustomHeadlineGeolocate(event)" class="flex gap-1.5">
+            <input id="custom-headline-input" type="text"
+              placeholder="Pega un titular para ubicarlo en el globo..."
+              class="flex-1 bg-term-card border border-term-border focus:border-indigo-400 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 outline-none" />
+            <button id="btn-geolocate-headline" type="submit"
+              class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shrink-0 transition">
+              + Ubicar
+            </button>
+          </form>
+        </div>
+
+        <!-- Lista scrolleable de noticias -->
+        <div id="news-feed-list" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: HISTORIAL DE VERSIONES Y CHANGELOG (ESTILO BEAMNG.EARTH)     -->
+  <!-- ===================================================================== -->
+  <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">BUILD LOG</span>
+            <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — AetherTerm Global</h3>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Evolución iterativa de la terminal y corrección de errores</p>
+        </div>
+        <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+
+        <!-- Versión Actual: v1.2.0-beta.dev -->
+        <div class="p-4 rounded-xl bg-cyan-950/25 border border-cyan-500/50">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-extrabold text-cyan-300 text-sm">v1.2.0-beta.dev</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">VERSIÓN ACTUAL</span>
+            </div>
+            <span class="text-[11px] font-mono text-slate-400">Build actual</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-200 text-xs leading-relaxed list-disc pl-4">
+            <li><strong>Silueta Real de la Tierra en 3D:</strong> Sustituida la rejilla abstracta por cartografía real mundial (<code>world-atlas 110m</code> + <code>topojson-client</code>) con las fronteras exactas de Europa, España, China, América, África y Oceanía.</li>
+            <li><strong>Gestor Seguro de Clave IA:</strong> Añadido modal integrado para guardar tu API Key de Google AI Studio localmente en tu navegador sin exponerla en chats.</li>
+            <li><strong>Calculadora en Español Llano:</strong> Adaptada desde 22 € de saldo inicial con guía rápida desplegable explicando qué es el precio de entrada, el escudo (Stop Loss) y la meta (Take Profit).</li>
+            <li><strong>Fix:</strong> Corregido el enfoque automático de cámara al pulsar un pin en el hemisferio asiático o europeo y añadido respaldo cartográfico offline.</li>
+          </ul>
+        </div>
+
+        <!-- Versión Anterior: v1.1.0-beta.dev -->
+        <div class="p-4 rounded-xl bg-term-card border border-term-border">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="font-mono font-bold text-slate-200 text-sm">v1.1.0-beta.dev</span>
+            <span class="text-[11px] font-mono text-slate-500">Iteración previa</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed list-disc pl-4">
+            <li><strong>Integración TradingView en Vivo:</strong> Añadido visor oficial de velas japonesas reales con buscador universal de símbolos mundiales (Oro, Plata, Nasdaq, Indra, Petróleo).</li>
+            <li><strong>Radar Geopolítico Bidireccional:</strong> Conectados los marcadores del globo 3D con el panel lateral de noticias prioritarias y arcos hacia centros financieros (COMEX, LBMA, Shanghái SGE).</li>
+            <li><strong>Fix:</strong> Solucionado el desbordamiento horizontal en pantallas de móvil al mostrar la cinta de cotizaciones superior.</li>
+          </ul>
+        </div>
+
+        <!-- Versión Inicial: v1.0.0-alpha -->
+        <div class="p-4 rounded-xl bg-term-card/60 border border-term-border">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="font-mono font-bold text-slate-400 text-sm">v1.0.0-alpha</span>
+            <span class="text-[11px] font-mono text-slate-500">Prototipo base</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-400 text-xs leading-relaxed list-disc pl-4">
+            <li><strong>Primera arquitectura TradeDesk:</strong> Creación del semáforo de decisión en español llano, cálculo de riesgo del 1,5 % por operación y diario de seguimiento compuesto.</li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: GESTOR SEGURO DE CLAVE API DE GEMINI (LOCALSTORAGE)          -->
+  <!-- ===================================================================== -->
+  <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">⚙️</span>
+          <h3 class="text-base sm:text-lg font-bold text-white">Configurar Clave IA (Gemini)</h3>
+        </div>
+        <button onclick="closeModal('apikey-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-300 leading-relaxed mb-4">
+        Para que la terminal analice noticias reales y ubique titulares nuevos en el globo automáticamente, conecta tu propia clave gratuita de Google. <strong>Se guarda solo en tu navegador</strong> y nunca sale de tu dispositivo.
+      </p>
+
+      <!-- Pasos sencillos -->
+      <div class="bg-term-card border border-term-border rounded-xl p-3.5 mb-4 space-y-2 text-xs text-slate-200">
+        <div class="font-bold text-cyan-300">Cómo conseguirla gratis en 1 minuto:</div>
+        <div>1. Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline font-semibold">aistudio.google.com/apikey</a> con tu cuenta de Google.</div>
+        <div>2. Pulsa el botón azul <strong>"Create API key"</strong> y copia el código que empieza por <code>AIza...</code></div>
+        <div>3. Pégalo aquí abajo y pulsa <strong>Guardar Clave</strong>.</div>
+      </div>
+
+      <div class="mb-4">
+        <label for="gemini-key-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Tu API Key de Google AI Studio</label>
+        <input id="gemini-key-input" type="password" placeholder="AIzaSy..."
+          class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
+        <p class="text-[11px] text-slate-400 mt-1.5">Si aún no la tienes, puedes cerrar esta ventana y seguir usando la terminal en modo demostración.</p>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="removeSavedApiKey()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
+          Borrar clave
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">
+            Cerrar
+          </button>
+          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+            Guardar Clave
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MOTOR JAVASCRIPT: GLOBO 3D TOPOJSON REAL, TRADINGVIEW, IA Y RIESGO    -->
+  <!-- ===================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // 1. CONSTANTES, ACTIVOS Y CENTROS FINANCIEROS MUNDIALES
+    // -----------------------------------------------------------------------
+    const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
+
+    const QUICK_ASSETS = [
+      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', short: 'ORO', fxToEur: 0.925, defaultEntry: 2685.00, defaultSL: 2672.00, decimals: 2 },
+      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', short: 'PLATA', fxToEur: 0.925, defaultEntry: 31.40, defaultSL: 30.95, decimals: 2 },
+      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', short: 'NDX', fxToEur: 0.925, defaultEntry: 21480.00, defaultSL: 21400.00, decimals: 2 },
+      { label: 'EUR/USD', symbol: 'FX:EURUSD', short: 'EURUSD', fxToEur: 0.925, defaultEntry: 1.0850, defaultSL: 1.0825, decimals: 4 },
+      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', short: 'INDRA', fxToEur: 1.0, defaultEntry: 18.45, defaultSL: 18.05, decimals: 2 },
+      { label: 'Petróleo Brent', symbol: 'TVC:UKOIL', short: 'BRENT', fxToEur: 0.925, defaultEntry: 73.20, defaultSL: 72.10, decimals: 2 }
+    ];
+
+    const FINANCIAL_HUBS = {
+      SHANGHAI:  { name: 'Shanghái SGE', lat: 31.2304, lng: 121.4737 },
+      LONDON:    { name: 'Londres LBMA', lat: 51.5074, lng: -0.1278 },
+      NEWYORK:   { name: 'Nueva York COMEX', lat: 40.7128, lng: -74.0060 },
+      FRANKFURT: { name: 'Fráncfort BCE', lat: 50.1109, lng: 8.6821 },
+      TOKYO:     { name: 'Tokio TOCOM', lat: 35.6762, lng: 139.6503 },
+      SANTIAGO:  { name: 'Santiago / Lima Minería', lat: -33.4489, lng: -70.6693 }
+    };
+
+    // Noticias geolocalizadas iniciales
+    let newsItems = [
+      {
+        id: 'n1',
+        region: '🇨🇳 Shanghái, China',
+        lat: 31.23,
+        lng: 121.47,
+        hubKey: 'SHANGHAI',
+        impactLevel: 'critical', // 'critical' | 'high' | 'medium'
+        groups: ['CRITICAL', 'METALS'],
+        timeAgo: 'Hace 10 min',
+        title: 'El Banco Popular de China amplía compras de oro y dispara primas físicas en Shanghái',
+        summary: 'La fuerte demanda asiática de lingotes y plata industrial para paneles solares reduce la oferta disponible y empuja al alza ambos metales.',
+        impacts: [
+          { asset: 'ORO', direction: 'up', label: 'Oro XAU ↑ Alcista', tvSymbol: 'OANDA:XAUUSD' },
+          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }
+        ]
+      },
+      {
+        id: 'n2',
+        region: '🇺🇸 Nueva York / Washington, EE.UU.',
+        lat: 40.71,
+        lng: -74.00,
+        hubKey: 'NEWYORK',
+        impactLevel: 'critical',
+        groups: ['CRITICAL', 'METALS', 'INDICES'],
+        timeAgo: 'Hace 25 min',
+        title: 'La Reserva Federal (FED) modera el tono sobre tipos y debilita al dólar',
+        summary: 'Al bajar la presión del dólar en Nueva York, el Oro, la Plata y las acciones tecnológicas del Nasdaq 100 ganan impulso comprador.',
+        impacts: [
+          { asset: 'ORO', direction: 'up', label: 'Oro XAU ↑ Alcista', tvSymbol: 'OANDA:XAUUSD' },
+          { asset: 'NDX', direction: 'up', label: 'Nasdaq ↑ Alcista', tvSymbol: 'NASDAQ:NDX' }
+        ]
+      },
+      {
+        id: 'n3',
+        region: '🇬🇧 Londres, Reino Unido',
+        lat: 51.51,
+        lng: -0.12,
+        hubKey: 'LONDON',
+        impactLevel: 'high',
+        groups: ['METALS', 'EUROPE'],
+        timeAgo: 'Hace 42 min',
+        title: 'Caen los inventarios físicos de plata en bóvedas de Londres (LBMA)',
+        summary: 'Las reservas disponibles en Londres marcan mínimos trimestrales por pedidos industriales, dando soporte directo al precio de la Plata.',
+        impacts: [
+          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }
+        ]
+      },
+      {
+        id: 'n4',
+        region: '🇪🇸 Madrid, España',
+        lat: 40.41,
+        lng: -3.70,
+        hubKey: 'FRANKFURT',
+        impactLevel: 'high',
+        groups: ['INDICES', 'EUROPE'],
+        timeAgo: 'Hace 1 h',
+        title: 'Indra asegura nuevos contratos europeos de radares y defensa aérea',
+        summary: 'El aumento del gasto europeo en defensa refuerza la cartera de pedidos de Indra y favorece su cotización en la bolsa española.',
+        impacts: [
+          { asset: 'INDRA', direction: 'up', label: 'Indra ↑ Alcista', tvSymbol: 'BME:IDR' }
+        ]
+      },
+      {
+        id: 'n5',
+        region: '🇨🇱 Santiago de Chile, Sudamérica',
+        lat: -33.45,
+        lng: -70.67,
+        hubKey: 'NEWYORK',
+        impactLevel: 'high',
+        groups: ['METALS'],
+        timeAgo: 'Hace 2 h',
+        title: 'Ajustes de suministro minero en los Andes tensionan el mercado mundial de plata y cobre',
+        summary: 'Menores envíos desde Sudamérica hacia refinerías internacionales reducen la oferta a corto plazo y sostienen los precios de los metales.',
+        impacts: [
+          { asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Soporte', tvSymbol: 'OANDA:XAGUSD' }
+        ]
+      },
+      {
+        id: 'n6',
+        region: '🇩🇪 Fráncfort, Alemania',
+        lat: 50.11,
+        lng: 8.68,
+        hubKey: 'FRANKFURT',
+        impactLevel: 'medium',
+        groups: ['EUROPE', 'INDICES'],
+        timeAgo: 'Hace 3 h',
+        title: 'El Banco Central Europeo mantiene sin cambios su hoja de ruta monetaria',
+        summary: 'Estabilidad en la Eurozona; el cruce EUR/USD espera nuevos datos de empleo en Estados Unidos para definir dirección.',
+        impacts: [
+          { asset: 'EURUSD', direction: 'neutral', label: 'EUR/USD ↔ Rango', tvSymbol: 'FX:EURUSD' }
+        ]
+      },
+      {
+        id: 'n7',
+        region: '🇯🇵 Tokio, Japón',
+        lat: 35.68,
+        lng: 139.65,
+        hubKey: 'TOKYO',
+        impactLevel: 'medium',
+        groups: ['INDICES'],
+        timeAgo: 'Hace 4 h',
+        title: 'El Banco de Japón vigila la volatilidad del yen tras el cierre asiático',
+        summary: 'Movimientos moderados en los índices asiáticos sin contagio negativo a la apertura europea.',
+        impacts: [
+          { asset: 'NDX', direction: 'neutral', label: 'Índices ↔ Estable', tvSymbol: 'NASDAQ:NDX' }
+        ]
+      }
+    ];
+
+    let appState = {
+      activeSymbol: 'OANDA:XAUUSD',
+      activeTitle: 'Oro XAU/USD (OANDA:XAUUSD)',
+      timeframe: '15',
+      selectedNewsId: 'n1',
+      newsFilter: 'ALL',
+      autoRotate: true
+    };
+
+    // -----------------------------------------------------------------------
+    // 2. GESTIÓN DE CLAVE API DE GEMINI EN LOCALSTORAGE
+    // -----------------------------------------------------------------------
+    function getSavedApiKey() {
+      try {
+        return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function updateApiKeyStatusUI() {
+      const key = getSavedApiKey();
+      const dot = document.getElementById('apikey-status-dot');
+      const label = document.getElementById('apikey-btn-label');
+      const btn = document.getElementById('header-apikey-btn');
+
+      if (key.length > 10) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        label.textContent = 'IA Conectada';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = '⚙️ Configurar Clave IA';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition';
+      }
+    }
+
+    function openApiKeyModal() {
+      document.getElementById('gemini-key-input').value = getSavedApiKey();
+      const m = document.getElementById('apikey-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function saveApiKeyFromModal() {
+      const val = document.getElementById('gemini-key-input').value.trim();
+      if (!val) {
+        showToast('Introduce una clave válida o pulsa Cerrar para usar el modo demo.', 'info');
+        return;
+      }
+      try {
+        localStorage.setItem(API_KEY_STORAGE, val);
+      } catch (e) {}
+      updateApiKeyStatusUI();
+      closeModal('apikey-modal');
+      showToast('Clave IA guardada en tu navegador. ¡IA Conectada!', 'success');
+    }
+
+    function removeSavedApiKey() {
+      try {
+        localStorage.removeItem(API_KEY_STORAGE);
+      } catch (e) {}
+      document.getElementById('gemini-key-input').value = '';
+      updateApiKeyStatusUI();
+      closeModal('apikey-modal');
+      showToast('Clave IA eliminada. Modo demostración activo.', 'info');
+    }
+
+    function openChangelogModal() {
+      const m = document.getElementById('changelog-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(modalId) {
+      const m = document.getElementById(modalId);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. CINTA DE COTIZACIONES Y RELOJ MADRID
+    // -----------------------------------------------------------------------
+    function initTickerStrip() {
+      const items = [
+        { name: 'ORO XAU/USD', price: '2.685,40', chg: '+1.18%', up: true, sym: 'OANDA:XAUUSD' },
+        { name: 'PLATA XAG/USD', price: '31,42', chg: '+1.85%', up: true, sym: 'OANDA:XAGUSD' },
+        { name: 'NASDAQ 100', price: '21.482,5', chg: '+0.64%', up: true, sym: 'NASDAQ:NDX' },
+        { name: 'EUR/USD', price: '1,0852', chg: '+0.22%', up: true, sym: 'FX:EURUSD' },
+        { name: 'INDRA (BME)', price: '18,46 €', chg: '+2.10%', up: true, sym: 'BME:IDR' },
+        { name: 'PETRÓLEO BRENT', price: '73,20', chg: '+1.05%', up: true, sym: 'TVC:UKOIL' },
+        { name: 'BITCOIN', price: '98.420 $', chg: '-0.45%', up: false, sym: 'BINANCE:BTCUSDT' }
+      ];
+
+      const chunk = items.map(it => `
+        <button onclick="selectActiveAsset('${it.sym}', '${it.name}')" class="inline-flex items-center gap-2 hover:text-cyan-300 transition cursor-pointer">
+          <span class="font-bold text-slate-300">${it.name}</span>
+          <span class="text-white">${it.price}</span>
+          <span class="${it.up ? 'text-emerald-400' : 'text-rose-400'} font-semibold">${it.chg}</span>
+          <span class="text-slate-700">|</span>
+        </button>
+      `).join('');
+
+      document.getElementById('top-ticker-strip').innerHTML = chunk + chunk;
+    }
+
+    function updateMadridClock() {
+      const now = new Date();
+      document.getElementById('madrid-clock').textContent = now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
+
+      const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
+      const day = madridNow.getDay();
+      const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
+      const dot = document.getElementById('market-status-dot');
+      const lbl = document.getElementById('market-session-label');
+
+      if (day === 0 || day === 6) {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        lbl.textContent = 'MAD · CERRADO';
+      } else if (hr >= 15.5 && hr <= 18.5) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        lbl.textContent = 'MAD · SOLAPE NY/EU';
+      } else if (hr >= 9 && hr < 22) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        lbl.textContent = 'MAD · ACTIVO';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        lbl.textContent = 'MAD · ASIA';
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. BUSCADOR UNIVERSAL Y GRÁFICO EN VIVO TRADINGVIEW
+    // -----------------------------------------------------------------------
+    function renderQuickAssetsBar() {
+      const container = document.getElementById('quick-assets-bar');
+      container.innerHTML = QUICK_ASSETS.map(a => {
+        const isActive = appState.activeSymbol === a.symbol;
+        return `
+          <button type="button" onclick="selectActiveAsset('${a.symbol}', '${a.label} (${a.symbol})')"
+            class="px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+              isActive
+                ? 'bg-cyan-500 text-slate-950 font-bold shadow'
+                : 'bg-term-card text-slate-300 hover:text-white border border-term-border'
+            }">
+            ${a.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function handleUniversalSearch(e) {
+      e.preventDefault();
+      const input = document.getElementById('universal-search-input');
+      const raw = input.value.trim().toUpperCase();
+      if (!raw) return;
+
+      const aliases = {
+        'ORO': 'OANDA:XAUUSD',
+        'GOLD': 'OANDA:XAUUSD',
+        'XAUUSD': 'OANDA:XAUUSD',
+        'PLATA': 'OANDA:XAGUSD',
+        'SILVER': 'OANDA:XAGUSD',
+        'XAGUSD': 'OANDA:XAGUSD',
+        'INDRA': 'BME:IDR',
+        'NASDAQ': 'NASDAQ:NDX',
+        'US100': 'NASDAQ:NDX',
+        'PETROLEO': 'TVC:UKOIL',
+        'BRENT': 'TVC:UKOIL',
+        'EURUSD': 'FX:EURUSD',
+        'BITCOIN': 'BINANCE:BTCUSDT',
+        'BTC': 'BINANCE:BTCUSDT'
+      };
+
+      const resolved = aliases[raw] || raw;
+      selectActiveAsset(resolved, `${resolved}`);
+      input.value = '';
+      showToast(`Gráfico cargado: ${resolved}`, 'info');
+    }
+
+    function selectActiveAsset(symbol, title) {
+      appState.activeSymbol = symbol;
+      appState.activeTitle = title || symbol;
+      document.getElementById('active-chart-title').textContent = appState.activeTitle;
+
+      renderQuickAssetsBar();
+      loadTradingViewWidget(symbol, appState.timeframe);
+      syncCalculatorPreset(symbol);
+    }
+
+    function changeTimeframe(tf) {
+      appState.timeframe = tf;
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        if (btn.getAttribute('data-tf') === tf) {
+          btn.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-500 text-slate-950 transition';
+        } else {
+          btn.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        }
+      });
+      loadTradingViewWidget(appState.activeSymbol, tf);
+    }
+
+    function loadTradingViewWidget(symbol, interval) {
+      const container = document.getElementById('tradingview_widget_container');
+      container.innerHTML = '';
+
+      if (typeof TradingView !== 'undefined' && TradingView.widget) {
+        new TradingView.widget({
+          autosize: true,
+          symbol: symbol,
+          interval: interval,
+          timezone: 'Europe/Madrid',
+          theme: 'dark',
+          style: '1',
+          locale: 'es',
+          toolbar_bg: '#0c1220',
+          enable_publishing: false,
+          hide_top_toolbar: false,
+          hide_legend: false,
+          save_image: false,
+          container_id: 'tradingview_widget_container',
+          backgroundColor: '#060911',
+          gridColor: 'rgba(30, 45, 74, 0.35)'
+        });
+      } else {
+        container.innerHTML = `
+          <div class="w-full h-full flex flex-col items-center justify-center text-center p-6 bg-[#060911]">
+            <div class="text-cyan-400 font-mono text-sm font-bold mb-1">${symbol} · ${interval}</div>
+            <p class="text-xs text-slate-400 max-w-xs">Gráfico preparado. Usa la calculadora inferior con tus niveles de Trading 212.</p>
+          </div>
+        `;
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('universal-search-input').focus();
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // 5. GLOBO TERRÁQUEO 3D CON SILUETA REAL DE LA TIERRA (TOPOJSON + FALLBACK)
+    // -----------------------------------------------------------------------
+    let scene, camera, renderer, globeGroup, earthMesh;
+    let pinMeshes = [];
+    let pulseRings = [];
+    let arcLines = [];
+    let isDragging = false;
+    let prevMouse = { x: 0, y: 0 };
+    let targetRotation = { x: 0.45, y: -1.75 }; // Vista centrada entre Europa y Asia
+    let raycaster, mouseVector;
+
+    function latLngToVector3(lat, lng, radius) {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lng + 180) * (Math.PI / 180);
+      const x = -(radius * Math.sin(phi) * Math.cos(theta));
+      const z = (radius * Math.sin(phi) * Math.sin(theta));
+      const y = (radius * Math.cos(phi));
+      return new THREE.Vector3(x, y, z);
+    }
+
+    // Dibuja en un Canvas 2048x1024 los polígonos reales GeoJSON de todos los países y continentes
+    function renderGeoJsonToTexture(geoJsonFeatures) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+
+      // Océano oscuro institucional
+      ctx.fillStyle = '#050b18';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Líneas sutiles de ecuador y trópicos
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.12)';
+      ctx.lineWidth = 1;
+      [0.25, 0.5, 0.75].forEach(ratio => {
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height * ratio);
+        ctx.lineTo(canvas.width, canvas.height * ratio);
+        ctx.stroke();
+      });
+
+      // Relleno de continentes y fronteras reales
+      ctx.fillStyle = '#0f2942';
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 1.25;
+      ctx.lineJoin = 'round';
+
+      const projectPoint = ([lng, lat]) => {
+        const x = ((lng + 180) / 360) * canvas.width;
+        const y = ((90 - lat) / 180) * canvas.height;
+        return [x, y];
+      };
+
+      const drawRing = (ring) => {
+        if (!ring || ring.length < 3) return;
+        ctx.beginPath();
+        let prevX = null;
+        ring.forEach((coord, idx) => {
+          const [x, y] = projectPoint(coord);
+          // Evitar saltos que cruzan el antimeridiano (180°/-180°)
+          if (idx === 0 || (prevX !== null && Math.abs(x - prevX) > canvas.width * 0.5)) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+          prevX = x;
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      };
+
+      geoJsonFeatures.forEach(feature => {
+        const geom = feature.geometry;
+        if (!geom) return;
+        if (geom.type === 'Polygon') {
+          geom.coordinates.forEach(ring => drawRing(ring));
+        } else if (geom.type === 'MultiPolygon') {
+          geom.coordinates.forEach(polygon => {
+            polygon.forEach(ring => drawRing(ring));
+          });
+        }
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Respaldo cartográfico en caso de que no haya internet para descargar world-atlas
+    function createOfflineContinentsTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#050b18';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Siluetas reconocibles de continentes reales (proyección equirectangular)
+      const landmasses = [
+        // Norteamérica + Centroamérica
+        [[-168,66],[-140,70],[-95,72],[-65,60],[-55,47],[-75,35],[-81,25],[-97,26],[-105,20],[-84,9],[-78,9],[-88,16],[-110,24],[-124,40],[-135,58]],
+        // Sudamérica
+        [[-78,10],[-60,8],[-35,-6],[-38,-15],[-48,-28],[-58,-38],[-68,-54],[-74,-52],[-71,-30],[-81,-5]],
+        // Europa (incluyendo Península Ibérica, Italia, Escandinavia y Reino Unido)
+        [[-9,37],[-9,43],[2,43],[5,48],[10,54],[8,58],[5,61],[15,69],[28,70],[40,66],[42,45],[28,41],[23,37],[16,38],[12,44],[6,43],[-5,36]],
+        // Reino Unido e Irlanda
+        [[-6,50],[-5,58],[1,57],[1,51]],
+        // África
+        [[-17,15],[-6,35],[10,37],[32,31],[43,12],[51,11],[40,-10],[35,-25],[20,-34],[14,-22],[9,4],[-8,5]],
+        // Asia (incluyendo Oriente Medio, India, China y Sudeste Asiático)
+        [[28,41],[42,45],[60,68],[105,75],[145,70],[170,65],[142,45],[122,40],[121,25],[109,20],[103,2],[98,16],[88,22],[78,8],[68,24],[56,26],[48,30],[36,35]],
+        // Japón
+        [[131,32],[136,35],[141,41],[145,44],[139,36]],
+        // Australia y Nueva Zelanda
+        [[114,-22],[130,-12],[142,-11],[153,-28],[147,-38],[130,-32],[115,-34]],
+        [[167,-46],[174,-41],[177,-37],[172,-43]]
+      ];
+
+      ctx.fillStyle = '#0f2942';
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+
+      landmasses.forEach(poly => {
+        ctx.beginPath();
+        poly.forEach(([lng, lat], i) => {
+          const x = ((lng + 180) / 360) * canvas.width;
+          const y = ((90 - lat) / 180) * canvas.height;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    async function loadRealWorldCartography() {
+      const badge = document.getElementById('globe-loading-badge');
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+        if (!res.ok) throw new Error('Error descargando atlas mundial');
+        const topology = await res.json();
+
+        if (typeof topojson !== 'undefined' && topology.objects && topology.objects.countries) {
+          const geoData = topojson.feature(topology, topology.objects.countries);
+          const realTexture = renderGeoJsonToTexture(geoData.features);
+          if (earthMesh) {
+            earthMesh.material.map = realTexture;
+            earthMesh.material.needsUpdate = true;
+          }
+          if (badge) {
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
+            setTimeout(() => badge.classList.add('opacity-70'), 2500);
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn('Usando cartografía local de respaldo:', err);
+      }
+
+      if (badge) {
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span><span>Mapa Continental Activo</span>`;
+      }
+    }
+
+    function initGlobe3D() {
+      const container = document.getElementById('globe-container');
+      const canvas = document.getElementById('globe-canvas');
+      if (typeof THREE === 'undefined') return;
+
+      const width = container.clientWidth || 420;
+      const height = container.clientHeight || 550;
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
+      camera.position.z = 5.3;
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      dirLight.position.set(5, 3, 5);
+      scene.add(dirLight);
+
+      globeGroup = new THREE.Group();
+      scene.add(globeGroup);
+
+      // Esfera base con silueta continental inmediata y actualización a TopoJSON exacto
+      const radius = 1.85;
+      const sphereGeo = new THREE.SphereGeometry(radius, 64, 64);
+      const sphereMat = new THREE.MeshPhongMaterial({
+        map: createOfflineContinentsTexture(),
+        shininess: 14,
+        specular: new THREE.Color(0x132f4c)
+      });
+      earthMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      globeGroup.add(earthMesh);
+
+      // Halo atmosférico sutil
+      const atmosGeo = new THREE.SphereGeometry(radius * 1.04, 48, 48);
+      const atmosMat = new THREE.MeshBasicMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.07,
+        side: THREE.BackSide
+      });
+      globeGroup.add(new THREE.Mesh(atmosGeo, atmosMat));
+
+      raycaster = new THREE.Raycaster();
+      mouseVector = new THREE.Vector2();
+
+      rebuildGlobeMarkersAndArcs();
+      setupGlobeInteractions(canvas);
+      loadRealWorldCartography();
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      animateGlobe();
+    }
+
+    function rebuildGlobeMarkersAndArcs() {
+      if (!globeGroup) return;
+
+      pinMeshes.forEach(m => globeGroup.remove(m));
+      pulseRings.forEach(r => globeGroup.remove(r));
+      arcLines.forEach(a => globeGroup.remove(a));
+      pinMeshes = [];
+      pulseRings = [];
+      arcLines = [];
+
+      const radius = 1.865;
+
+      newsItems.forEach(item => {
+        const colorHex = item.impactLevel === 'critical'
+          ? 0xf43f5e
+          : item.impactLevel === 'high'
+            ? 0xfbbf24
+            : 0x22d3ee;
+
+        const pos = latLngToVector3(item.lat, item.lng, radius);
+
+        // Pin luminoso
+        const pinGeo = new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.044, 16, 16);
+        const pinMat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+        pinMesh.position.copy(pos);
+        pinMesh.userData = { newsId: item.id, newsItem: item };
+        globeGroup.add(pinMesh);
+        pinMeshes.push(pinMesh);
+
+        // Anillo pulsante
+        const ringGeo = new THREE.RingGeometry(0.068, 0.098, 24);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 0.8,
+          side: THREE.DoubleSide
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.position.copy(pos.clone().multiplyScalar(1.004));
+        ringMesh.lookAt(pos.clone().multiplyScalar(2));
+        ringMesh.userData = { phase: Math.random() * Math.PI * 2 };
+        globeGroup.add(ringMesh);
+        pulseRings.push(ringMesh);
+
+        // Arco curvo hacia centro financiero afectado
+        const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
+        const endPos = latLngToVector3(hub.lat, hub.lng, radius);
+        const midPoint = pos.clone().add(endPos).multiplyScalar(0.5);
+        const dist = pos.distanceTo(endPos);
+        if (dist > 0.15) {
+          midPoint.normalize().multiplyScalar(radius + dist * 0.26);
+          const curve = new THREE.QuadraticBezierCurve3(pos, midPoint, endPos);
+          const arcGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
+          const arcMat = new THREE.LineBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 0.42
+          });
+          const arcLine = new THREE.Line(arcGeo, arcMat);
+          globeGroup.add(arcLine);
+          arcLines.push(arcLine);
+        }
+      });
+    }
+
+    function setupGlobeInteractions(canvas) {
+      const tooltip = document.getElementById('globe-hover-tooltip');
+      let pointerDownPos = { x: 0, y: 0 };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        prevMouse = { x: e.clientX, y: e.clientY };
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (isDragging) {
+          const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+          // Si apenas se movió el ratón/dedo, lo tratamos como clic sobre el pin
+          if (moveDist < 6) {
+            handleGlobePinClick(e, canvas);
+          }
+        }
+        isDragging = false;
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        if (isDragging) {
+          const deltaX = e.clientX - prevMouse.x;
+          const deltaY = e.clientY - prevMouse.y;
+          targetRotation.y += deltaX * 0.007;
+          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + deltaY * 0.007));
+          prevMouse = { x: e.clientX, y: e.clientY };
+          tooltip.classList.add('hidden');
+          return;
+        }
+
+        raycaster.setFromCamera(mouseVector, camera);
+        const intersects = raycaster.intersectObjects(pinMeshes);
+        if (intersects.length > 0) {
+          const hit = intersects[0].object.userData.newsItem;
+          canvas.style.cursor = 'pointer';
+          tooltip.style.left = `${Math.min(rect.width - 235, Math.max(10, e.clientX - rect.left + 12))}px`;
+          tooltip.style.top = `${Math.max(12, e.clientY - rect.top - 10)}px`;
+          document.getElementById('tooltip-region').textContent = hit.region;
+          document.getElementById('tooltip-title').textContent = hit.title;
+          document.getElementById('tooltip-assets').textContent = hit.impacts.map(i => i.label).join(' · ');
+          tooltip.classList.remove('hidden');
+        } else {
+          canvas.style.cursor = 'grab';
+          tooltip.classList.add('hidden');
+        }
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camera.position.z = Math.max(3.3, Math.min(7.2, camera.position.z + e.deltaY * 0.0025));
+      }, { passive: false });
+    }
+
+    function handleGlobePinClick(e, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+
+      mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouseVector, camera);
+      const intersects = raycaster.intersectObjects(pinMeshes);
+      if (intersects.length > 0) {
+        const hit = intersects[0].object.userData.newsItem;
+        focusNewsItem(hit.id, true, true);
+      }
+    }
+
+    // Gira el globo suavemente para centrar el punto exacto (lat, lng) frente a la cámara (+Z)
+    function focusGlobeOnCoords(lat, lng) {
+      if (!globeGroup) return;
+      appState.autoRotate = false;
+      updateAutoRotateBtnUI();
+
+      // En Three.js SphereGeometry, longitud lng corresponde a rotación Y = -(lng + 90) grados
+      const targetY = -((lng + 90) * Math.PI) / 180;
+      const targetX = (lat * Math.PI) / 180;
+
+      // Normalizar ángulo Y más cercano para evitar vueltas innecesarias
+      const currentY = globeGroup.rotation.y;
+      let diffY = (targetY - currentY) % (Math.PI * 2);
+      if (diffY > Math.PI) diffY -= Math.PI * 2;
+      if (diffY < -Math.PI) diffY += Math.PI * 2;
+
+      targetRotation.y = currentY + diffY;
+      targetRotation.x = Math.max(-1.1, Math.min(1.1, targetX * 0.85));
+    }
+
+    function toggleGlobeAutoRotate() {
+      appState.autoRotate = !appState.autoRotate;
+      updateAutoRotateBtnUI();
+    }
+
+    function updateAutoRotateBtnUI() {
+      const btn = document.getElementById('btn-autorotate');
+      if (appState.autoRotate) {
+        btn.textContent = '↻ Auto';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition';
+      } else {
+        btn.textContent = '❚❚ Fijo';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
+      }
+    }
+
+    function resetGlobeView() {
+      appState.autoRotate = true;
+      updateAutoRotateBtnUI();
+      if (camera) camera.position.z = 5.3;
+      targetRotation.x = 0.4;
+    }
+
+    function animateGlobe() {
+      requestAnimationFrame(animateGlobe);
+      if (!renderer || !scene || !camera || !globeGroup) return;
+
+      if (appState.autoRotate && !isDragging) {
+        targetRotation.y += 0.002;
+      }
+
+      globeGroup.rotation.x += (targetRotation.x - globeGroup.rotation.x) * 0.08;
+      globeGroup.rotation.y += (targetRotation.y - globeGroup.rotation.y) * 0.08;
+
+      const t = Date.now() * 0.0035;
+      pulseRings.forEach(ring => {
+        const s = 1 + 0.45 * Math.sin(t + ring.userData.phase);
+        ring.scale.set(s, s, 1);
+        ring.material.opacity = 0.78 - 0.4 * Math.sin(t + ring.userData.phase);
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. PANEL DE NOTICIAS PRIORITARIAS Y FILTROS
+    // -----------------------------------------------------------------------
+    function setNewsFilter(filterKey) {
+      appState.newsFilter = filterKey;
+      document.querySelectorAll('.nf-btn').forEach(btn => {
+        const isSel = btn.getAttribute('data-filter') === filterKey;
+        if (isSel) {
+          btn.className = 'nf-btn px-2 py-1 rounded-md text-[10px] font-bold bg-cyan-500 text-slate-950 transition';
+        } else {
+          btn.className = 'nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-slate-300 border border-term-border hover:border-slate-500 transition';
+        }
+      });
+      renderNewsFeed();
+    }
+
+    function renderNewsFeed() {
+      const container = document.getElementById('news-feed-list');
+
+      const filtered = newsItems.filter(item => {
+        if (appState.newsFilter === 'ALL') return true;
+        return item.groups && item.groups.includes(appState.newsFilter);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 text-xs text-slate-500">
+            No hay noticias en este filtro. Pulsa <strong>"Todas"</strong> o <strong>"Analizar mercado con IA"</strong>.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isSelected = item.id === appState.selectedNewsId;
+        const badgeStyles = item.impactLevel === 'critical'
+          ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+          : item.impactLevel === 'high'
+            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+            : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+
+        const badgeLabel = item.impactLevel === 'critical'
+          ? 'CRÍTICO'
+          : item.impactLevel === 'high'
+            ? 'ALTO'
+            : 'MEDIO';
+
+        const tagsHtml = item.impacts.map(imp => {
+          const cls = imp.direction === 'up'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+            : imp.direction === 'down'
+              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+              : 'bg-slate-800 text-slate-300 border-slate-700';
+          return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${cls}">${imp.label}</span>`;
+        }).join('');
+
+        return `
+          <article id="news-card-${item.id}" onclick="focusNewsItem('${item.id}', true, false)"
+            class="p-3 rounded-xl border transition cursor-pointer ${
+              isSelected
+                ? 'bg-term-elevated border-cyan-400/75 shadow-lg shadow-cyan-950/30'
+                : 'bg-term-card/80 hover:bg-term-elevated/60 border-term-border'
+            }">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeStyles}">${badgeLabel}</span>
+              <span class="text-[10px] font-mono text-slate-400">${item.timeAgo}</span>
+            </div>
+            <div class="text-[11px] font-mono text-cyan-300 mb-0.5">${item.region}</div>
+            <h4 class="text-xs font-bold text-white leading-snug mb-1.5">${item.title}</h4>
+            <p class="text-[11px] text-slate-300 leading-relaxed mb-2">${item.summary}</p>
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-term-border/70">
+              <div class="flex flex-wrap gap-1">${tagsHtml}</div>
+              <span class="text-[10px] font-mono text-cyan-400">Ver país 🌍</span>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function focusNewsItem(newsId, rotateGlobe = true, scrollCardIntoView = false) {
+      const item = newsItems.find(n => n.id === newsId);
+      if (!item) return;
+
+      appState.selectedNewsId = newsId;
+      renderNewsFeed();
+
+      if (scrollCardIntoView) {
+        const cardEl = document.getElementById(`news-card-${newsId}`);
+        if (cardEl) {
+          cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+
+      if (rotateGlobe) {
+        focusGlobeOnCoords(item.lat, item.lng);
+      }
+
+      const badge = document.getElementById('focus-badge');
+      if (item.impactLevel === 'critical') {
+        badge.textContent = 'CRÍTICO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else if (item.impactLevel === 'high') {
+        badge.textContent = 'ALTO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else {
+        badge.textContent = 'MEDIO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+      }
+
+      const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
+      document.getElementById('focus-location').textContent = item.region;
+      document.getElementById('focus-hub').textContent = `→ ${hub.name}`;
+      document.getElementById('focus-title').textContent = item.title;
+      document.getElementById('focus-summary').textContent = item.summary;
+
+      document.getElementById('focus-impacts').innerHTML = item.impacts.map(imp => {
+        const cls = imp.direction === 'up'
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : imp.direction === 'down'
+            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+            : 'bg-slate-800 text-slate-300 border-slate-700';
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${cls}">${imp.label}</span>`;
+      }).join('');
+    }
+
+    function loadFocusedAssetChart() {
+      const item = newsItems.find(n => n.id === appState.selectedNewsId);
+      if (!item || !item.impacts || item.impacts.length === 0) return;
+      const primary = item.impacts[0];
+      selectActiveAsset(primary.tvSymbol, `${primary.asset} (${primary.tvSymbol})`);
+      showToast(`Gráfico cargado: ${primary.asset}`, 'info');
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. MOTOR IA GEMINI (USA LA CLAVE GUARDADA O MODO DEMO INTELIGENTE)
+    // -----------------------------------------------------------------------
+    async function callGeminiWithUserKey(promptText, jsonSchema) {
+      const userKey = getSavedApiKey();
+      if (!userKey) return null;
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(userKey)}`;
+      const payload = {
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: jsonSchema
+        }
+      };
+
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const result = await response.json();
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return text ? JSON.parse(text) : null;
+      } catch (err) {
+        console.warn('Error llamando a Gemini API:', err);
+        return { _error: true };
+      }
+    }
+
+    async function refreshRadarWithAI() {
+      const btn = document.getElementById('btn-ai-refresh');
+      const icon = document.getElementById('ai-refresh-icon');
+      btn.disabled = true;
+      icon.classList.add('animate-spin');
+
+      const schema = {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            region: { type: 'STRING' },
+            lat: { type: 'NUMBER' },
+            lng: { type: 'NUMBER' },
+            hubKey: { type: 'STRING' },
+            impactLevel: { type: 'STRING' },
+            group: { type: 'STRING' },
+            title: { type: 'STRING' },
+            summary: { type: 'STRING' },
+            asset: { type: 'STRING' },
+            direction: { type: 'STRING' },
+            label: { type: 'STRING' },
+            tvSymbol: { type: 'STRING' }
+          },
+          required: ['region', 'lat', 'lng', 'hubKey', 'impactLevel', 'group', 'title', 'summary', 'asset', 'direction', 'label', 'tvSymbol']
+        }
+      };
+
+      const prompt = `Eres un analista financiero global. Genera 3 catalizadores de mercado realistas en español llano enfocándose en Oro (XAU), Plata (XAG), Índices o Europa/España.
+Devuelve un array JSON donde cada objeto tenga:
+- region: emoji bandera + ciudad y país (ej. "🇨🇳 Shanghái, China")
+- lat y lng: coordenadas exactas
+- hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
+- impactLevel: "critical", "high" o "medium"
+- group: "CRITICAL", "METALS", "INDICES" o "EUROPE"
+- title: titular claro en español
+- summary: explicación sencilla en 2 líneas de cómo puede mover el precio
+- asset: "ORO", "PLATA", "NDX" o "INDRA"
+- direction: "up" o "down"
+- label: ej. "Oro XAU ↑ Alcista" o "Plata XAG ↑ Alcista"
+- tvSymbol: "OANDA:XAUUSD", "OANDA:XAGUSD", "NASDAQ:NDX" o "BME:IDR"`;
+
+      const aiRes = await callGeminiWithUserKey(prompt, schema);
+
+      btn.disabled = false;
+      icon.classList.remove('animate-spin');
+
+      if (aiRes && Array.isArray(aiRes) && aiRes.length > 0) {
+        const added = aiRes.map((it, i) => ({
+          id: `ai_${Date.now()}_${i}`,
+          region: it.region,
+          lat: Number(it.lat) || 35,
+          lng: Number(it.lng) || 105,
+          hubKey: FINANCIAL_HUBS[it.hubKey] ? it.hubKey : 'LONDON',
+          impactLevel: ['critical', 'high', 'medium'].includes(it.impactLevel) ? it.impactLevel : 'high',
+          groups: Array.from(new Set([it.group, it.impactLevel === 'critical' ? 'CRITICAL' : 'METALS'])),
+          timeAgo: 'Ahora · Gemini IA',
+          title: it.title,
+          summary: it.summary,
+          impacts: [{
+            asset: it.asset,
+            direction: it.direction,
+            label: it.label,
+            tvSymbol: it.tvSymbol || 'OANDA:XAUUSD'
+          }]
+        }));
+
+        newsItems = [...added, ...newsItems];
+        rebuildGlobeMarkersAndArcs();
+        focusNewsItem(added[0].id, true, true);
+        showToast(`${added.length} nuevos focos analizados con tu IA`, 'success');
+      } else {
+        // Modo demostración inteligente (sin errores si aún no puso clave)
+        const demoPool = [
+          {
+            region: '🇨🇳 Shenzhen / Shanghái, China',
+            lat: 22.54,
+            lng: 114.05,
+            hubKey: 'SHANGHAI',
+            impactLevel: 'critical',
+            groups: ['CRITICAL', 'METALS'],
+            title: 'Fabricantes solares chinos aumentan pedidos trimestrales de pasta de plata',
+            summary: 'La industria fotovoltaica absorbe una parte creciente de la producción mundial de plata, impulsando el interés comprador en XAG/USD.',
+            impacts: [{ asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Alcista', tvSymbol: 'OANDA:XAGUSD' }]
+          },
+          {
+            region: '🇵🇪 Lima, Perú',
+            lat: -12.04,
+            lng: -77.04,
+            hubKey: 'NEWYORK',
+            impactLevel: 'high',
+            groups: ['METALS'],
+            title: 'Menor ley mineral en yacimientos peruanos ajusta proyección anual de plata',
+            summary: 'Perú es uno de los mayores productores globales de plata; una oferta más ajustada respalda los precios internacionales.',
+            impacts: [{ asset: 'PLATA', direction: 'up', label: 'Plata XAG ↑ Soporte', tvSymbol: 'OANDA:XAGUSD' }]
+          }
+        ];
+        const pick = demoPool[Math.floor(Math.random() * demoPool.length)];
+        const newDemo = {
+          ...pick,
+          id: `demo_${Date.now()}`,
+          timeAgo: 'Ahora · Modo Demo'
+        };
+        newsItems.unshift(newDemo);
+        rebuildGlobeMarkersAndArcs();
+        focusNewsItem(newDemo.id, true, true);
+        showToast(aiRes?._error
+          ? 'Revisa tu clave en ⚙️ Configurar Clave IA (mostrando análisis demo)'
+          : 'Nuevo foco añadido (conecta tu clave IA en ⚙️ para análisis en tiempo real)', 'info');
+      }
+    }
+
+    async function handleCustomHeadlineGeolocate(e) {
+      e.preventDefault();
+      const input = document.getElementById('custom-headline-input');
+      const headline = input.value.trim();
+      if (!headline) return;
+
+      const btn = document.getElementById('btn-geolocate-headline');
+      btn.disabled = true;
+      btn.textContent = '...';
+      input.value = '';
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          region: { type: 'STRING' },
+          lat: { type: 'NUMBER' },
+          lng: { type: 'NUMBER' },
+          hubKey: { type: 'STRING' },
+          impactLevel: { type: 'STRING' },
+          group: { type: 'STRING' },
+          summary: { type: 'STRING' },
+          asset: { type: 'STRING' },
+          direction: { type: 'STRING' },
+          label: { type: 'STRING' },
+          tvSymbol: { type: 'STRING' }
+        },
+        required: ['region', 'lat', 'lng', 'hubKey', 'impactLevel', 'group', 'summary', 'asset', 'direction', 'label', 'tvSymbol']
+      };
+
+      const prompt = `Geolocaliza este titular financiero en el mapa mundial y explica en español llano su impacto: "${headline}".
+Devuelve JSON con: region (bandera + ciudad/país), lat, lng, hubKey ("SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"), impactLevel ("critical", "high" o "medium"), group ("CRITICAL", "METALS", "INDICES" o "EUROPE"), summary (2 frases claras), asset, direction ("up", "down" o "neutral"), label (ej. "Oro XAU ↑ Alcista"), tvSymbol (ej. "OANDA:XAUUSD").`;
+
+      const parsed = await callGeminiWithUserKey(prompt, schema);
+
+      btn.disabled = false;
+      btn.textContent = '+ Ubicar';
+
+      // Detección heurística local si el usuario aún no ha guardado su clave
+      let newItem;
+      if (parsed && !parsed._error) {
+        newItem = {
+          id: `pin_${Date.now()}`,
+          region: parsed.region,
+          lat: Number(parsed.lat) || 40.4,
+          lng: Number(parsed.lng) || -3.7,
+          hubKey: FINANCIAL_HUBS[parsed.hubKey] ? parsed.hubKey : 'LONDON',
+          impactLevel: ['critical', 'high', 'medium'].includes(parsed.impactLevel) ? parsed.impactLevel : 'high',
+          groups: [parsed.group || 'METALS'],
+          timeAgo: 'Añadido ahora',
+          title: headline,
+          summary: parsed.summary,
+          impacts: [{
+            asset: parsed.asset,
+            direction: parsed.direction,
+            label: parsed.label,
+            tvSymbol: parsed.tvSymbol || 'OANDA:XAUUSD'
+          }]
+        };
+      } else {
+        const lower = headline.toLowerCase();
+        const isChina = lower.includes('china') || lower.includes('shangh') || lower.includes('pek');
+        const isSpain = lower.includes('espa') || lower.includes('indra') || lower.includes('madrid');
+        const isSilver = lower.includes('plata') || lower.includes('silver');
+
+        newItem = {
+          id: `pin_${Date.now()}`,
+          region: isChina ? '🇨🇳 Shanghái, China' : isSpain ? '🇪🇸 Madrid, España' : '🇺🇸 Nueva York, EE.UU.',
+          lat: isChina ? 31.23 : isSpain ? 40.41 : 40.71,
+          lng: isChina ? 121.47 : isSpain ? -3.70 : -74.00,
+          hubKey: isChina ? 'SHANGHAI' : isSpain ? 'FRANKFURT' : 'NEWYORK',
+          impactLevel: 'high',
+          groups: isSpain ? ['EUROPE', 'INDICES'] : ['METALS'],
+          timeAgo: 'Añadido ahora',
+          title: headline,
+          summary: 'Titular ubicado en el mapa para vigilar su efecto en la volatilidad de metales e índices.',
+          impacts: [{
+            asset: isSilver ? 'PLATA' : isSpain ? 'INDRA' : 'ORO',
+            direction: 'up',
+            label: isSilver ? 'Plata XAG ↑ Vigilar' : isSpain ? 'Indra ↑ Vigilar' : 'Oro XAU ↑ Vigilar',
+            tvSymbol: isSilver ? 'OANDA:XAGUSD' : isSpain ? 'BME:IDR' : 'OANDA:XAUUSD'
+          }]
+        };
+      }
+
+      newsItems.unshift(newItem);
+      rebuildGlobeMarkersAndArcs();
+      focusNewsItem(newItem.id, true, true);
+      showToast(`Ubicado en ${newItem.region}`, 'success');
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. CALCULADORA EN ESPAÑOL LLANO (DESDE 22 € EN ADELANTE)
+    // -----------------------------------------------------------------------
+    function togglePlainGlossary() {
+      const box = document.getElementById('plain-glossary-box');
+      box.classList.toggle('hidden');
+    }
+
+    function syncCalculatorPreset(symbol) {
+      const preset = QUICK_ASSETS.find(a => a.symbol === symbol);
+      if (preset) {
+        document.getElementById('t212-entry').value = preset.defaultEntry;
+        document.getElementById('t212-sl').value = preset.defaultSL;
+      }
+      calculateT212Risk();
+    }
+
+    function calculateT212Risk() {
+      const preset = QUICK_ASSETS.find(a => a.symbol === appState.activeSymbol) || { decimals: 2 };
+      const capital = Math.max(0, parseFloat(document.getElementById('t212-capital').value) || 0);
+      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
+      const sl = parseFloat(document.getElementById('t212-sl').value) || 0;
+
+      const isLong = entry >= sl;
+      const dirBadge = document.getElementById('t212-dir-badge');
+      dirBadge.textContent = isLong ? 'COMPRA' : 'VENTA';
+      dirBadge.className = isLong
+        ? 'text-[9px] font-mono font-bold text-emerald-400'
+        : 'text-[9px] font-mono font-bold text-rose-400';
+
+      const riskEur = capital * 0.015; // 1,5 % del saldo
+      const rewardEur = riskEur * 2;   // Meta 1:2
+      const dist = Math.abs(entry - sl);
+      const tpPrice = isLong ? entry + dist * 2 : entry - dist * 2;
+
+      document.getElementById('t212-out-risk').textContent = `-${riskEur.toFixed(2)} €`;
+      document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(preset.decimals) : '0.00';
+      document.getElementById('t212-out-reward').textContent = `+${rewardEur.toFixed(2)} €`;
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. UTILIDADES Y ARRANQUE
+    // -----------------------------------------------------------------------
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        info: 'bg-term-panel/95 border-cyan-500/50 text-cyan-200'
+      };
+      el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-md transition-all duration-300 pointer-events-auto ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateApiKeyStatusUI();
+      initTickerStrip();
+      updateMadridClock();
+      setInterval(updateMadridClock, 1000);
+
+      renderQuickAssetsBar();
+      renderNewsFeed();
+      initGlobe3D();
+
+      focusNewsItem('n1', true, false);
+      selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
+    });
+  </script>
+</body>
+</html>
