@@ -400,28 +400,9 @@
               Analizar mercado con IA
             </button>
           </div>
-
-          <!-- Filtros requeridos: Todas, Críticas, Oro y Plata, Índices, España / Europa -->
-          <div class="flex flex-wrap gap-1" id="news-category-filters">
-            <button onclick="setNewsFilter('ALL')" data-filter="ALL" class="nf-btn px-2 py-1 rounded-md text-[10px] font-bold bg-cyan-500 text-slate-950 transition">Todas</button>
-            <button onclick="setNewsFilter('CRITICAL')" data-filter="CRITICAL" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-rose-300 border border-rose-500/30 hover:bg-rose-950/40 transition">🔥 Críticas</button>
-            <button onclick="setNewsFilter('METALS')" data-filter="METALS" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-amber-300 border border-term-border hover:border-amber-400/50 transition">Oro y Plata</button>
-            <button onclick="setNewsFilter('INDICES')" data-filter="INDICES" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-cyan-300 border border-term-border hover:border-cyan-400/50 transition">Índices</button>
-            <button onclick="setNewsFilter('EUROPE')" data-filter="EUROPE" class="nf-btn px-2 py-1 rounded-md text-[10px] font-semibold bg-term-bg text-emerald-300 border border-term-border hover:border-emerald-400/50 transition">España / Europa</button>
-          </div>
-        </div>
-
+        
         <!-- Buscador para pegar cualquier titular nuevo y geolocalizarlo -->
-        <div class="px-3.5 py-2.5 bg-term-bg/90 border-b border-term-border shrink-0">
-          <form onsubmit="handleCustomHeadlineGeolocate(event)" class="flex gap-1.5">
-            <input id="custom-headline-input" type="text"
-              placeholder="Pega un titular para ubicarlo en el globo..."
-              class="flex-1 bg-term-card border border-term-border focus:border-indigo-400 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 outline-none" />
-            <button id="btn-geolocate-headline" type="submit"
-              class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shrink-0 transition">
-              + Ubicar
-            </button>
-          </form>
+        <div class="px-3.5 py-2.5 bg-term-bg/90 border-b border-term-border shrink-0"> 
         </div>
 
         <!-- Lista scrolleable de noticias -->
