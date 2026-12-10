@@ -86,7 +86,7 @@ function isBlockedByUser(text) {
 }
 
 function cleanSnippet(raw) {
-  const txt = (raw || "").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
+  const txt = (raw || "").replace(/<[^>]+>/g, " ").replace(/&[a-z0-9#]+;/gi, " ").replace(/\s+/g, " ").trim();
   return txt.length > 160 ? `${txt.slice(0, 157)}...` : txt;
 }
 
@@ -109,12 +109,33 @@ async function summarizeWithGemini(articles) {
   } catch (e) { return null; }
 }
 
+function parseRssXmlFallback(xmlText) {
+  const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+  return Array.from(doc.querySelectorAll("item")).map((el) => ({
+    title: el.querySelector("title")?.textContent || "",
+    description: el.querySelector("description")?.textContent || "",
+    link: el.querySelector("link")?.textContent || "#",
+    pubDate: el.querySelector("pubDate")?.textContent || ""
+  }));
+}
+
 async function queryGoogleNews(q, hl, gl, ceid) {
   const rss = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
-  const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rss)}`);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data.items) ? data.items : [];
+  try {
+    const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rss)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.items) && data.items.length) return data.items;
+    }
+  } catch (e) {}
+
+  try {
+    const resXml = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(rss)}`);
+    if (resXml.ok) {
+      return parseRssXmlFallback(await resXml.text());
+    }
+  } catch (e) {}
+  return [];
 }
 
 async function fetchFreshNews(forceNew = false) {
