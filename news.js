@@ -86,7 +86,7 @@ function isBlockedByUser(text) {
 }
 
 function cleanSnippet(raw) {
-  const txt = (raw || "").replace(/<[^>]+>/g, " ").replace(/&[a-z0-9#]+;/gi, " ").replace(/\s+/g, " ").trim();
+  const txt = (raw || "").replace(/\s+/g, " ").trim();
   return txt.length > 160 ? `${txt.slice(0, 157)}...` : txt;
 }
 
@@ -109,55 +109,38 @@ async function summarizeWithGemini(articles) {
   } catch (e) { return null; }
 }
 
-function parseRssXmlFallback(xmlText) {
-  const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-  return Array.from(doc.querySelectorAll("item")).map((el) => ({
-    title: el.querySelector("title")?.textContent || "",
-    description: el.querySelector("description")?.textContent || "",
-    link: el.querySelector("link")?.textContent || "#",
-    pubDate: el.querySelector("pubDate")?.textContent || ""
-  }));
-}
-
-async function queryGoogleNews(q, hl, gl, ceid) {
-  const rss = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
+async function queryLocalApiNews(q, hl, gl, ceid) {
   try {
-    const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rss)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data.items) && data.items.length) return data.items;
-    }
-  } catch (e) {}
-
-  try {
-    const resXml = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(rss)}`);
-    if (resXml.ok) {
-      return parseRssXmlFallback(await resXml.text());
-    }
-  } catch (e) {}
-  return [];
+    const url = `/api/news?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.items) ? data.items : [];
+  } catch (e) {
+    return [];
+  }
 }
 
 async function fetchFreshNews(forceNew = false) {
   const feedEl = document.getElementById("news-feed-list");
   if (!feedEl) return;
   if (forceNew) seenNewsKeys.clear();
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Cargando noticias...</div>`;
+  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Cargando noticias desde /api/news...</div>`;
 
-  const topicQ = selectedTopicFilter !== "ALL"
+  const mainTerm = selectedTopicFilter !== "ALL"
     ? selectedTopicFilter
-    : (activeTopics.length ? activeTopics.join(" OR ") : "mercados financieros bolsa");
+    : (activeTopics.length ? activeTopics.join(" OR ") : "bolsa mercados");
 
   try {
-    let items = await queryGoogleNews(`${topicQ} bolsa OR mercados OR economia`, "es", "ES", "ES:es");
+    let items = await queryLocalApiNews(`${mainTerm} economia bolsa`, "es", "ES", "ES:es");
     if (!items.length) {
-      items = await queryGoogleNews("mercados financieros bolsa economia", "es", "ES", "ES:es");
+      items = await queryLocalApiNews("mercados financieros bolsa economia", "es", "ES", "ES:es");
     }
 
     const picked = [];
     for (const it of items) {
       const title = (it.title || "").trim();
-      const snippet = cleanSnippet(it.description || it.content || "");
+      const snippet = cleanSnippet(it.description || "");
       const k = title.toLowerCase().slice(0, 40);
       if (!title || seenNewsKeys.has(k) || isBlockedByUser(`${title} ${snippet}`)) continue;
       seenNewsKeys.add(k);
@@ -175,9 +158,15 @@ async function fetchFreshNews(forceNew = false) {
       const m = Array.isArray(ai) ? ai.find((x) => x.idx === i) : null;
       return { title: m?.titleEs || art.title, summary: m?.summaryEs || art.snippet, link: art.link, date: art.date };
     });
+
+    if (!currentNewsList.length) {
+      feedEl.innerHTML = `<div class="p-3 text-xs text-amber-300">No se encontraron noticias para este tema ahora mismo. Pulsa actualizar.</div>`;
+      return;
+    }
+
     renderFilteredNews();
   } catch (e) {
-    feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">Error al cargar noticias. Pulsa actualizar para reintentar.</div>`;
+    feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">Error al consultar /api/news: ${e.message || e}</div>`;
   }
 }
 
@@ -186,7 +175,7 @@ function renderFilteredNews() {
   if (!feedEl) return;
   const visible = currentNewsList.filter((it) => !isBlockedByUser(`${it.title} ${it.summary}`));
   if (!visible.length) {
-    feedEl.innerHTML = `<div class="p-3 text-xs text-slate-400">No hay noticias para mostrar. Pulsa actualizar para buscar nuevas.</div>`;
+    feedEl.innerHTML = `<div class="p-3 text-xs text-slate-400">Las noticias recibidas coincidían con algún tema borrado. Pulsa actualizar.</div>`;
     return;
   }
   feedEl.innerHTML = visible.map((it) => `
