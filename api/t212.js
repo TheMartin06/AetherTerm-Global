@@ -13,50 +13,79 @@ const KNOWN_TV_EXCHANGES = {
   "ADC": "NYSE:ADC",
   "PEP": "NASDAQ:PEP",
   "MAP": "BME:MAP",
+  "MAPE": "BME:MAP",
   "SAN": "BME:SAN",
+  "SANE": "BME:SAN",
   "CVX": "NYSE:CVX",
   "O": "NYSE:O",
   "MO": "NYSE:MO",
   "BKT": "BME:BKT",
+  "BKTE": "BME:BKT",
   "XOM": "NYSE:XOM",
   "MAIN": "NYSE:MAIN",
   "VUSA": "LSE:VUSA",
+  "VUSAL": "LSE:VUSA",
   "RIO": "NYSE:RIO",
+  "RIOL": "NYSE:RIO",
   "LTC": "NYSE:LTC",
   "CNQ": "NYSE:CNQ",
   "EPR": "NYSE:EPR",
   "T": "NYSE:T",
   "BBVA": "BME:BBVA",
+  "BBVAE": "BME:BBVA",
   "UNI": "BME:UNI",
+  "UNIE": "BME:UNI",
   "SAB": "BME:SAB",
+  "SABE": "BME:SAB",
   "SGLN": "LSE:SGLN",
+  "SGLNL": "LSE:SGLN",
   "IDR": "BME:IDR",
+  "IDRE": "BME:IDR",
   "STAG": "NYSE:STAG",
-  "CABK": "BME:CABK"
+  "CABK": "BME:CABK",
+  "CABKE": "BME:CABK"
 };
 
+function normalizeBaseTicker(rawTicker) {
+  const raw = String(rawTicker || "").trim().toUpperCase();
+  const base = raw.split("_")[0] || raw;
+  if (base === "IDRE") return "IDR";
+  if (base === "MAPE") return "MAP";
+  if (base === "SANE") return "SAN";
+  if (base === "BKTE") return "BKT";
+  if (base === "BBVAE") return "BBVA";
+  if (base === "UNIE") return "UNI";
+  if (base === "SABE") return "SAB";
+  if (base === "CABKE") return "CABK";
+  return base;
+}
+
 function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
-  const raw = String(t212Ticker || "").trim();
-  const base = raw.split("_")[0].toUpperCase();
+  const raw = String(t212Ticker || "").trim().toUpperCase();
+  const parts = raw.split("_");
+  const base = normalizeBaseTicker(raw);
+  const suffix = parts.slice(1).join("_");
   const nameLower = String(instrumentName || "").toLowerCase();
 
   let tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
   let yahooTicker = base;
-  let newsQuery = instrumentName ? instrumentName.split("(")[0].trim() : base;
+  let newsQuery = instrumentName && !/^[A-Z0-9_]{2,12}$/.test(instrumentName.trim())
+    ? instrumentName.split("(")[0].trim()
+    : `${base} bolsa`;
 
-  if (raw.includes("_ES_EQ")) {
-    tvSymbol = `BME:${base}`;
+  if (suffix.includes("ES_EQ") || KNOWN_TV_EXCHANGES[base]?.startsWith("BME:")) {
+    tvSymbol = KNOWN_TV_EXCHANGES[base] || `BME:${base}`;
     yahooTicker = `${base}.MC`;
-  } else if (raw.includes("_UK_EQ") || raw.includes("_L_EQ")) {
-    tvSymbol = `LSE:${base}`;
+  } else if (suffix.includes("UK_EQ") || suffix.includes("L_EQ") || KNOWN_TV_EXCHANGES[base]?.startsWith("LSE:")) {
+    tvSymbol = KNOWN_TV_EXCHANGES[base] || `LSE:${base}`;
     yahooTicker = `${base}.L`;
-  } else if (raw.includes("_DE_EQ")) {
+  } else if (suffix.includes("DE_EQ")) {
     tvSymbol = `XETR:${base}`;
     yahooTicker = `${base}.DE`;
-  } else if (raw.includes("_FR_EQ") || raw.includes("_NL_EQ")) {
+  } else if (suffix.includes("FR_EQ") || suffix.includes("NL_EQ")) {
     tvSymbol = `EURONEXT:${base}`;
     yahooTicker = `${base}.PA`;
-  } else if (raw.includes("_US_EQ")) {
+  } else if (suffix.includes("US_EQ")) {
     tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
     yahooTicker = base.replace(".", "-");
   }
@@ -67,6 +96,32 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
     newsQuery = "Plata";
   } else if (base === "IDR" || nameLower.includes("indra")) {
     newsQuery = "Indra";
+  } else if (base === "SAN" || nameLower.includes("santander")) {
+    newsQuery = "Banco Santander";
+  } else if (base === "BBVA") {
+    newsQuery = "BBVA";
+  } else if (base === "CABK" || nameLower.includes("caixabank")) {
+    newsQuery = "CaixaBank";
+  } else if (base === "MAP" || nameLower.includes("mapfre")) {
+    newsQuery = "Mapfre";
+  } else if (base === "SAB" || nameLower.includes("sabadell")) {
+    newsQuery = "Banco Sabadell";
+  } else if (base === "PEP" || nameLower.includes("pepsi")) {
+    newsQuery = "PepsiCo";
+  } else if (base === "XOM" || nameLower.includes("exxon")) {
+    newsQuery = "Exxon Mobil";
+  } else if (base === "CVX" || nameLower.includes("chevron")) {
+    newsQuery = "Chevron";
+  } else if (base === "O" || nameLower.includes("realty income")) {
+    newsQuery = "Realty Income";
+  } else if (base === "ADC") {
+    newsQuery = "Agree Realty";
+  } else if (base === "MO") {
+    newsQuery = "Altria";
+  } else if (base === "BKT") {
+    newsQuery = "Bankinter";
+  } else if (base === "VUSA") {
+    newsQuery = "S&P 500 ETF";
   }
 
   return { base, tvSymbol, yahooTicker, newsQuery };
@@ -84,7 +139,7 @@ export default async function handler(req, res) {
 
   if (!authHeader) {
     return res.status(401).json({
-      error: "Falta API Key de Trading 212. Configúrala en el botón 'Trading 212' o como variable T212_API_KEY en Vercel."
+      error: "Falta API Key de Trading 212."
     });
   }
 
@@ -105,10 +160,7 @@ export default async function handler(req, res) {
     } else {
       const cashFallback = await fetch(`${baseUrl}/equity/account/cash`, { headers, cache: "no-store" });
       if (!cashFallback.ok) {
-        const msg = cashFallback.status === 401
-          ? "Credenciales de Trading 212 inválidas o entorno incorrecto (Real vs Demo)."
-          : `Trading 212 respondió HTTP ${cashFallback.status}`;
-        return res.status(cashFallback.status).json({ error: msg });
+        return res.status(cashFallback.status).json({ error: `Trading 212 HTTP ${cashFallback.status}` });
       }
       const cashObj = await cashFallback.json();
       summaryData = { cash: cashObj, currency: "EUR", investments: {} };
