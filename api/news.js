@@ -3,12 +3,10 @@ function decodeEntities(str) {
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<[^>]+>/g, " ");
 
-  // Decodificar entidades numéricas y hexadecimales
   out = out
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code) || 32))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16) || 32));
 
-  // Repetir reemplazo de entidades con nombre (&nbsp;, &amp;, etc.) por si vienen doblemente codificadas
   for (let pass = 0; pass < 3; pass++) {
     out = out
       .replace(/&nbsp;/gi, " ")
@@ -22,54 +20,60 @@ function decodeEntities(str) {
   return out.replace(/\s+/g, " ").trim();
 }
 
-function buildSmartQuery(rawQ) {
-  const cleaned = decodeEntities(rawQ).slice(0, 100).trim();
-  if (!cleaned) return "bolsa mercados financieros when:2d";
-  if (/when:/i.test(cleaned)) return cleaned;
-
-  // Si es un ticker corto de 1-4 letras (ej. O, T, ADC, MO, BKT), añadir contexto de bolsa/acciones para evitar ruido deportivo o local
-  const isShortTicker = /^[A-Za-z0-9.^-]{1,4}$/.test(cleaned);
-  if (isShortTicker) {
-    return `${cleaned} (stock OR shares OR bolsa OR accion OR dividend) when:3d`;
+function buildCleanQuery(rawQ, lang = "es") {
+  const cleaned = decodeEntities(rawQ).replace(/when:\S+/gi, "").trim().slice(0, 90);
+  if (!cleaned) {
+    return lang === "en" ? "stock market finance when:3d" : "bolsa mercados financieros when:3d";
   }
-  return `${cleaned} when:2d`;
+
+  // Si es un ticker corto (1-4 letras), añadir una palabra de contexto simple sin paréntesis
+  if (/^[A-Za-z0-9.^-]{1,4}$/.test(cleaned)) {
+    return lang === "en" ? `${cleaned} stock market when:5d` : `${cleaned} bolsa accion when:5d`;
+  }
+  return `${cleaned} when:4d`;
 }
 
-export default async function handler(req, res) {
-  const rawQ = (req.query.q || "bolsa mercados").toString();
-  const q = buildSmartQuery(rawQ);
-  const hl = (req.query.hl || "es").toString();
-  const gl = (req.query.gl || "ES").toString();
-  const ceid = (req.query.ceid || "ES:es").toString();
+async function fetchRss(queryStr, hl, gl, ceid) {
+  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryStr)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
+  const response = await fetch(rssUrl, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.6)" },
+    cache: "no-store"
+  });
+  if (!response.ok) return [];
+  const xml = await response.text();
+  const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
 
-  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
+  const extractTag = (block, tag) => {
+    const m = block.match(new RegExp(`<${tag}[^>]*>([\s\S]*?)<\/${tag}>`, "i"));
+    return m ? decodeEntities(m[1]) : "";
+  };
 
-  try {
-    const response = await fetch(rssUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.4)" },
-      cache: "no-store"
-    });
-    if (!response.ok) {
-      return res.status(502).json({ error: `Google News HTTP ${response.status}`, items: [] });
-    }
-
-    const xml = await response.text();
-    const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
-
-    const extractTag = (block, tag) => {
-      const m = block.match(new RegExp(`<${tag}[^>]*>([\s\S]*?)<\/${tag}>`, "i"));
-      return m ? decodeEntities(m[1]) : "";
-    };
-
-    const items = itemBlocks.map((block) => ({
+  return itemBlocks
+    .map((block) => ({
       title: extractTag(block, "title"),
       link: extractTag(block, "link") || "#",
       pubDate: extractTag(block, "pubDate"),
       description: extractTag(block, "description")
     }))
-      .filter((it) => it.title)
-      .sort((a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0))
-      .slice(0, 12);
+    .filter((it) => it.title)
+    .sort((a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0))
+    .slice(0, 10);
+}
+
+export default async function handler(req, res) {
+  const rawQ = (req.query.q || "bolsa mercados").toString();
+  const hl = (req.query.hl || "es").toString();
+  const gl = (req.query.gl || "ES").toString();
+  const ceid = (req.query.ceid || "ES:es").toString();
+
+  try {
+    // 1) Consulta en idioma solicitado (por defecto ES)
+    let items = await fetchRss(buildCleanQuery(rawQ, "es"), hl, gl, ceid);
+
+    // 2) Si no hay resultados en español, probar en inglés (muy útil para valores de EE. UU. o tickers)
+    if (!items.length) {
+      items = await fetchRss(buildCleanQuery(rawQ, "en"), "en-US", "US", "US:en");
+    }
 
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
