@@ -2,6 +2,9 @@ const SYMBOL_MAP = {
   "OANDA:XAUUSD": "GC=F",
   "OANDA:XAGUSD": "SI=F",
   "NASDAQ:NDX": "^NDX",
+  "SP:SPX": "^GSPC",
+  "BME:IBEX": "^IBEX",
+  "TVC:IBEX": "^IBEX",
   "FX:EURUSD": "EURUSD=X",
   "BME:IDR": "IDR.MC",
   "TVC:UKOIL": "BZ=F",
@@ -18,8 +21,9 @@ function resolveYahooTicker(rawSymbol, explicitTicker) {
 
   if (s.includes(":")) {
     const [ex, sym] = s.split(":");
-    if (ex === "BME") return `${sym}.MC`;
-    if (ex === "NASDAQ" || ex === "NYSE" || ex === "AMEX") return sym;
+    if (ex === "BME") return sym === "IBEX" ? "^IBEX" : `${sym}.MC`;
+    if (ex === "TVC" && sym === "IBEX") return "^IBEX";
+    if (ex === "NASDAQ" || ex === "NYSE" || ex === "AMEX") return sym.replace(".", "-");
     if (ex === "LSE") return `${sym}.L`;
     if (ex === "XETR" || ex === "FWB") return `${sym}.DE`;
     if (ex === "EURONEXT") return `${sym}.PA`;
@@ -33,7 +37,7 @@ function resolveYahooTicker(rawSymbol, explicitTicker) {
 async function fetchYahooChartMeta(ticker) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&range=1d`;
   const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.3)" },
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.4)" },
     cache: "no-store"
   });
   if (!res.ok) return null;
