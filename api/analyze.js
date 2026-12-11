@@ -10,14 +10,17 @@ export default async function handler(req, res) {
 
   const mode = req.body?.mode || "news";
   const assetContext = String(req.body?.assetContext || "").trim().slice(0, 120);
+  const symbolContext = String(req.body?.symbolContext || "").trim().slice(0, 60);
+  const dateContext = String(req.body?.dateContext || new Date().toISOString().slice(0, 10)).slice(0, 30);
   const articles = Array.isArray(req.body?.articles) ? req.body.articles.slice(0, 10) : [];
 
   const prompt = mode === "situation"
-    ? `Eres un analista financiero claro y directo en español. No hay titulares recientes hoy para el activo "${assetContext || "mercado"}".
-Genera un informe breve de situación actual de este activo en formato JSON con estas claves exactas:
+    ? `Eres un analista financiero claro y directo en español. Hoy es ${dateContext}.
+Analiza el estado actual del activo "${assetContext || "mercado"}" (símbolo/mercado: ${symbolContext || "global"}) teniendo en cuenta su sector, geografía, ciclo actual y factores que lo mueven hoy.
+Devuelve un objeto JSON con estas claves exactas:
 {
-  "situationTitle": "Situación y catalizadores de ${assetContext || "este activo"}",
-  "situationSummary": "Explicación clara en 3-4 frases de qué suele mover a este activo, qué vigilar en su sector/divisa y cómo gestionar el riesgo.",
+  "situationTitle": "Situación y claves hoy para ${assetContext || "este activo"}",
+  "situationSummary": "Análisis claro y específico en 3-5 frases sobre qué mueve hoy a este activo, su contexto de mercado/bolsa y qué vigilar.",
   "bias": "Alcista / Vigilar" | "Neutral / Rango" | "Precaución / Riesgo",
   "keyDrivers": ["Catalizador 1", "Catalizador 2", "Riesgo clave"],
   "region": "🇺🇸 Nueva York / Mercado Global",
@@ -26,10 +29,10 @@ Genera un informe breve de situación actual de este activo en formato JSON con 
   "hubKey": "NEWYORK",
   "impactLevel": "high"
 }`
-    : `Analiza estas noticias financieras en español claro. Para cada noticia devuelve un objeto JSON en un array con:
+    : `Analiza estas noticias financieras en español claro (fecha de referencia: ${dateContext}). Para cada noticia devuelve un objeto JSON en un array con:
 - idx: índice original
 - titleEs: titular traducido/adaptado a español claro
-- summaryEs: resumen completo y claro en español (2-3 frases) sin recortes sobre qué ocurre y cómo afecta al mercado
+- summaryEs: resumen claro y completo en español (2-3 frases) sin recortes sobre qué ocurre y cómo afecta al mercado
 - region: bandera + ciudad y país principal (ej. "🇨🇳 Shanghái, China", "🇪🇸 Madrid, España", "🇺🇸 Washington, EE.UU.")
 - lat: latitud numérica
 - lng: longitud numérica
@@ -38,7 +41,7 @@ Genera un informe breve de situación actual de este activo en formato JSON con 
 - asset: etiqueta corta del activo o tema
 - direction: "up", "down" o "neutral"
 - impactLabel: etiqueta corta ej. "Oro ↑" o "Bolsa ↔"
-- tvSymbol: símbolo TradingView si aplica (ej. "OANDA:XAUUSD", "TVC:IBEX", "BME:IDR")
+- tvSymbol: símbolo TradingView si aplica
 
 Noticias:
 ${JSON.stringify(articles)}`;
