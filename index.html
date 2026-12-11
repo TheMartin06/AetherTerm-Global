@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060911" />
-  <title>AetherTerm Global v1.5.0-beta.dev — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.6.0-beta.dev — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
 
@@ -57,8 +57,8 @@
     }
 
     ::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
+      width: 6px;
+      height: 6px;
     }
     ::-webkit-scrollbar-track {
       background: #060911;
@@ -92,7 +92,7 @@
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE (INCLUYE IBEX 35 Y SINCRONIZABLE) -->
+  <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
   <div class="bg-[#04060c] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
@@ -100,7 +100,7 @@
         class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[10px] font-mono text-emerald-300 transition whitespace-nowrap">
         ⇄ T212 a Tira
       </button>
-      <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior (ej. IBEX 35)"
+      <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior"
         class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[10px] font-mono font-bold text-cyan-300 transition whitespace-nowrap">
         + Tira
       </button>
@@ -136,7 +136,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input id="universal-search-input" type="text"
-            placeholder="Buscar activo o símbolo (ej. IBEX, Oro, Plata, Indra, NYSE:ADC, BME:SAN)..."
+            placeholder="Buscar o añadir activo (ej. IBEX, Oro, Plata, Indra, NYSE:ADC, BME:SAN)..."
             class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl pl-9 pr-24 py-2 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
           <div class="absolute right-2 flex items-center gap-1.5">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
@@ -158,7 +158,7 @@
         <button onclick="openChangelogModal()" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition whitespace-nowrap">
           <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-          <span>v1.5.0-beta</span>
+          <span>v1.6.0-beta</span>
         </button>
 
         <button onclick="openApiKeyModal()" id="header-apikey-btn"
@@ -177,7 +177,7 @@
       </div>
     </div>
 
-    <!-- ZONA AMPLIA Y CÓMODA DE ACTIVOS RÁPIDOS (SOPORTA 30+ ACTIVOS SIN APRETAR) -->
+    <!-- ZONA DE ACTIVOS RÁPIDOS -->
     <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2.5 pt-1 border-t border-term-border/60 bg-term-panel/70">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div class="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <input id="quick-filter-input" type="text" oninput="renderQuickAssetsBar()"
             placeholder="Filtrar entre tus activos (ej. SAN, O, Plata, IBEX)..."
             class="bg-term-bg border border-term-border focus:border-cyan-400 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-mono" />
@@ -213,22 +213,22 @@
             <span class="text-slate-600">|</span>
             <span class="text-slate-400">P&L:</span>
             <span id="strip-ppl" class="font-bold text-emerald-400">-- €</span>
-            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212" class="text-cyan-400 hover:text-cyan-300">↻</button>
+            <span id="strip-auto-badge" class="text-[9px] text-emerald-400/80">AUTO</span>
+            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212 ahora" class="text-cyan-400 hover:text-cyan-300">↻</button>
           </div>
         </div>
       </div>
 
-      <!-- Contenedor de chips: por defecto fila cómoda con scroll o envuelto completo al expandir -->
       <div id="quick-assets-bar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
     </div>
   </header>
 
-  <!-- CUERPO PRINCIPAL (SIN RESTRINGIR ALTURA ARTIFICIAL SI SE EXPANDE) -->
-  <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 py-4">
+  <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
+  <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 py-4 space-y-5">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
-      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden min-h-[620px] lg:h-[720px] relative">
+      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden relative">
 
         <div class="px-4 py-3 border-b border-term-border flex items-center justify-between gap-2 bg-term-card/60 z-10">
           <div>
@@ -250,7 +250,7 @@
           </div>
         </div>
 
-        <div id="globe-container" class="relative flex-1 w-full bg-[#04070e] overflow-hidden min-h-[540px]">
+        <div id="globe-container" class="relative w-full bg-[#04070e] overflow-hidden h-[560px]">
           <canvas id="globe-canvas"></canvas>
 
           <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pointer-events-none">
@@ -308,11 +308,14 @@
           <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
-              <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD (OANDA:XAUUSD)</h2>
+              <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD</h2>
+              <span id="active-tv-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-elevated text-slate-300 border border-term-border">
+                OANDA:XAUUSD
+              </span>
               <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-cyan-300 border border-term-border">
                 Precio: --
               </span>
-              <button type="button" onclick="openExchangeFixModal()" title="Si TradingView dice 'Símbolo incorrecto', cámbialo aquí (NYSE, BME, LSE...)"
+              <button type="button" onclick="openExchangeFixModal()" title="Ajustar símbolo de TradingView o probar candidatos"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 ✎ Símbolo
               </button>
@@ -444,7 +447,7 @@
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden min-h-[620px] lg:h-[720px]">
+      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[700px]">
 
         <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
           <div class="flex items-center justify-between gap-2">
@@ -468,9 +471,34 @@
       </section>
 
     </div>
+
+    <!-- SECCIÓN PROPIA DE CARTERA TRADING 212 (FUERA DEL MODAL, CON ACTUALIZACIÓN AUTOMÁTICA) -->
+    <section id="portfolio-section" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">CARTERA T212</span>
+          <h2 class="text-sm sm:text-base font-bold text-white">Posiciones Abiertas (Sincronización Automática)</h2>
+          <span id="portfolio-last-sync" class="text-[11px] font-mono text-slate-400"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-cyan-300 transition">
+            ↻ Sincronizar ahora
+          </button>
+          <button type="button" onclick="openT212Modal()" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+            ⚙️ Credenciales
+          </button>
+        </div>
+      </div>
+
+      <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
+        <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
+          Conecta tu cuenta de Trading 212 desde el botón <strong>💼 Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- MODAL TIRA SUPERIOR (AÑADIR / QUITAR ACTIVOS COMO IBEX 35) -->
+  <!-- MODAL TIRA SUPERIOR -->
   <div id="ticker-manager-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
@@ -478,13 +506,13 @@
         <button onclick="closeModal('ticker-manager-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
-        Añade cualquier activo o índice (como <strong>IBEX 35</strong> → <code>BME:IBEX</code>) o sincroniza tus posiciones de Trading 212.
+        Añade cualquier activo o índice (ej. <strong>IBEX 35</strong> → <code>TVC:IBEX</code>) o sincroniza tus posiciones de Trading 212.
       </p>
 
       <form onsubmit="handleAddTickerItem(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
         <input id="new-ticker-label" type="text" placeholder="Nombre (ej. IBEX 35)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. BME:IBEX)" required
+        <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. TVC:IBEX)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
         <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
           + Añadir a tira
@@ -504,7 +532,7 @@
     </div>
   </div>
 
-  <!-- MODAL CORREGIR SÍMBOLO DE TRADINGVIEW PARA EL ACTIVO ACTUAL -->
+  <!-- MODAL CORREGIR SÍMBOLO DE TRADINGVIEW -->
   <div id="exchange-fix-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-md w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
@@ -512,15 +540,16 @@
         <button onclick="closeModal('exchange-fix-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
-        Si TradingView muestra <em>"Símbolo incorrecto"</em> para una posición de Trading 212, prueba con su mercado exacto (ej. <code>NYSE:ADC</code>, <code>BME:SAN</code>, <code>LSE:VUSA</code>).
+        Si TradingView muestra aviso en el símbolo actual, prueba con uno de los candidatos o ajusta el prefijo:
       </p>
+      <div id="candidate-symbols-box" class="flex flex-wrap gap-1.5 mb-3"></div>
       <div class="space-y-3 mb-4">
         <div>
           <label for="fix-tv-symbol" class="block text-xs font-semibold text-slate-300 mb-1">Símbolo TradingView</label>
           <input id="fix-tv-symbol" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
         </div>
         <div>
-          <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional, ej. ADC, IDR.MC)</label>
+          <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional)</label>
           <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div class="flex flex-wrap gap-1.5 pt-1">
@@ -538,19 +567,19 @@
     </div>
   </div>
 
-  <!-- MODAL TRADING 212 -->
+  <!-- MODAL CREDENCIALES TRADING 212 -->
   <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <span class="text-lg">💼</span>
-          <h3 class="text-base sm:text-lg font-bold text-white">Sincronizar Cartera Trading 212</h3>
+          <h3 class="text-base sm:text-lg font-bold text-white">Credenciales Trading 212</h3>
         </div>
         <button onclick="closeModal('t212-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
 
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
-        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong> para importar tus posiciones abiertas y tu saldo.
+        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong>. Tus posiciones abiertas aparecerán en la sección inferior de la página con actualización automática.
       </p>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
@@ -574,11 +603,6 @@
         </select>
       </div>
 
-      <div id="t212-modal-positions-box" class="hidden mb-4 p-3 rounded-xl bg-term-bg border border-term-border">
-        <div class="text-xs font-bold text-emerald-300 mb-2">Posiciones abiertas sincronizadas:</div>
-        <div id="t212-modal-positions-list" class="space-y-1.5 text-xs font-mono"></div>
-      </div>
-
       <div class="flex items-center justify-between gap-2">
         <button type="button" onclick="disconnectTrading212()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
           Desconectar
@@ -599,15 +623,15 @@
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
-        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.5.0-beta.dev</h3>
+        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.6.0-beta.dev</h3>
         <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
-          <li><strong>Activos rápidos cómodos para 30+ posiciones:</strong> filtro por pestañas (Todos / Cartera T212 / Índices y CFD), buscador rápido y opción de desplegar todos los chips sin apretar.</li>
-          <li><strong>Tira superior editable con IBEX 35:</strong> añade o quita símbolos a tu gusto o sincroniza la tira con tus posiciones de Trading 212.</li>
-          <li><strong>Corrección de símbolos de gráfico:</strong> mapeo ampliado (NYSE, BME, LSE, NASDAQ) + botón <em>✎ Símbolo</em> por si algún ticker necesita ajuste manual.</li>
-          <li><strong>Limpieza de entidades HTML y ruido en noticias:</strong> decodificación de <code>&amp;nbsp;</code> y filtros más precisos para tickers cortos.</li>
+          <li><strong>Sincronización unificada y sin duplicados:</strong> un único flujo al cambiar de activo, deduplicación de <code>IDRE/IDR</code> y botón <code>×</code> para quitar activos añadidos.</li>
+          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 45 segundos.</li>
+          <li><strong>Candidatos rápidos de símbolo:</strong> botones de prueba rápida en <em>✎ Símbolo</em> para índices y valores fuera de su mercado por defecto.</li>
+          <li><strong>Scroll natural de página:</strong> desplazamiento vertical libre sin encajonar secciones.</li>
         </ul>
       </div>
     </div>
@@ -645,7 +669,7 @@
       { description: "IBEX 35", proName: "TVC:IBEX" },
       { description: "ORO XAU/USD", proName: "OANDA:XAUUSD" },
       { description: "PLATA XAG/USD", proName: "OANDA:XAGUSD" },
-      { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
+      { description: "NASDAQ 100", proName: "TVC:NDX" },
       { description: "EUR/USD", proName: "FX:EURUSD" },
       { description: "INDRA (BME)", proName: "BME:IDR" },
       { description: "PETRÓLEO BRENT", proName: "TVC:UKOIL" },
@@ -653,12 +677,12 @@
     ];
 
     const DEFAULT_QUICK_ASSETS = [
-      { label: 'IBEX 35', symbol: 'TVC:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
-      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
-      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
-      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
-      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
-      { label: 'EUR/USD', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
+      { label: 'IBEX 35', fullTitle: 'IBEX 35 (TVC:IBEX)', symbol: 'TVC:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
+      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
+      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (TVC:NDX)', symbol: 'TVC:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
+      { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
 
     let tickerTapeItems = [];
@@ -682,17 +706,18 @@
     let userEditedEntry = false;
     let userEditedSL = false;
 
-    let appState = {
+    window.appState = {
       activeSymbol: 'OANDA:XAUUSD',
       activeYahooTicker: 'GC=F',
       activeNewsQuery: 'Oro',
-      activeTitle: 'Oro XAU/USD (OANDA:XAUUSD)',
+      activeTitle: 'Oro XAU/USD',
       activeDecimals: 2,
       timeframe: '15',
       accountMode: 'INVEST',
       selectedNewsId: null,
       autoRotate: true
     };
+    const appState = window.appState;
 
     // -----------------------------------------------------------------------
     // TIRA SUPERIOR DINÁMICA Y EDITABLE
@@ -799,7 +824,7 @@
         showToast('Conecta primero Trading 212 para importar tus posiciones.', 'info');
         return;
       }
-      const baseEssentials = DEFAULT_TICKER_ITEMS.slice(0, 3); // IBEX, Oro, Plata
+      const baseEssentials = DEFAULT_TICKER_ITEMS.slice(0, 4);
       const posItems = t212Pos.map(p => ({
         description: p.short,
         proName: p.symbol
@@ -811,17 +836,50 @@
     }
 
     // -----------------------------------------------------------------------
-    // CORRECCIÓN RÁPIDA DE SÍMBOLO TRADINGVIEW SI ALGUNO FALLA
+    // CANDIDATOS Y AJUSTE DE SÍMBOLO TRADINGVIEW
     // -----------------------------------------------------------------------
+    function getSymbolCandidates(sym, shortName = '') {
+      const s = String(sym || '').toUpperCase();
+      const base = (s.includes(':') ? s.split(':')[1] : s).replace(/[^A-Z0-9]/g, '');
+      const list = new Set();
+      if (s) list.add(s);
+
+      if (base.includes('IBEX')) {
+        ['TVC:IBEX', 'BME:IBC', 'INDEX:IBX', 'SP:IBEX'].forEach(x => list.add(x));
+      } else if (base.includes('NDX') || shortName.toLowerCase().includes('nasdaq')) {
+        ['TVC:NDX', 'NASDAQ:IXIC', 'CME_MINI:NQ1!', 'NASDAQ:NDX'].forEach(x => list.add(x));
+      } else if (base.includes('CL') || shortName.toLowerCase().includes('crude') || shortName.toLowerCase().includes('petr')) {
+        ['TVC:USOIL', 'TVC:UKOIL', 'NYMEX:CL1!'].forEach(x => list.add(x));
+      } else if (base) {
+        [`NYSE:${base}`, `NASDAQ:${base}`, `BME:${base}`, `LSE:${base}`].forEach(x => list.add(x));
+      }
+      return Array.from(list).slice(0, 5);
+    }
+
     function openExchangeFixModal() {
       document.getElementById('fix-tv-symbol').value = appState.activeSymbol;
       document.getElementById('fix-yahoo-ticker').value = appState.activeYahooTicker;
+
+      const candidates = getSymbolCandidates(appState.activeSymbol, appState.activeTitle);
+      const box = document.getElementById('candidate-symbols-box');
+      box.innerHTML = candidates.map(c => `
+        <button type="button" onclick="quickSelectCandidateSymbol('${c}')"
+          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-cyan-500/40 text-[10px] font-mono text-cyan-200 transition">
+          Probar ${c}
+        </button>
+      `).join('');
+
       const m = document.getElementById('exchange-fix-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
 
-        function setPrefixOnFix(prefix) {
+    function quickSelectCandidateSymbol(cand) {
+      document.getElementById('fix-tv-symbol').value = cand;
+      applyExchangeFix();
+    }
+
+    function setPrefixOnFix(prefix) {
       const inp = document.getElementById('fix-tv-symbol');
       const cur = (inp.value || '').trim().toUpperCase();
       const rawSym = cur.includes(':') ? cur.split(':')[1] : cur;
@@ -833,20 +891,19 @@
       const newYh = document.getElementById('fix-yahoo-ticker').value.trim().toUpperCase();
       if (!newTv) return;
 
-      symbolOverrides[appState.activeSymbol] = { tvSymbol: newTv, yahooTicker: newYh };
+      const oldSym = appState.activeSymbol;
+      symbolOverrides[oldSym] = { tvSymbol: newTv, yahooTicker: newYh };
       try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
 
-      // Actualizar en quickAssetsList si existe
       quickAssetsList = quickAssetsList.map(a =>
-        a.symbol === appState.activeSymbol
-          ? { ...a, symbol: newTv, yahooTicker: newYh || a.yahooTicker }
+        a.symbol === oldSym
+          ? { ...a, symbol: newTv, fullTitle: `${a.label} (${newTv})`, yahooTicker: newYh || a.yahooTicker }
           : a
       );
 
-      // Actualizar también en la tira superior si existía el símbolo anterior
       let tapeUpdated = false;
       tickerTapeItems = tickerTapeItems.map(it => {
-        if (it.proName === appState.activeSymbol) {
+        if (it.proName === oldSym) {
           tapeUpdated = true;
           return { ...it, proName: newTv };
         }
@@ -863,7 +920,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // GESTIÓN DE CLAVES (GEMINI Y TRADING 212)
+    // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
     // -----------------------------------------------------------------------
     function getSavedApiKey() {
       try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
@@ -937,10 +994,45 @@
       quickAssetsList = [...DEFAULT_QUICK_ASSETS];
       updateT212StatusUI(false);
       document.getElementById('t212-portfolio-strip').classList.add('hidden');
-      document.getElementById('t212-modal-positions-box').classList.add('hidden');
+      document.getElementById('portfolio-last-sync').textContent = '';
+      document.getElementById('portfolio-positions-grid').innerHTML = `
+        <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
+          Cartera desconectada. Conecta tu clave desde <strong>💼 Trading 212</strong> para ver tus posiciones.
+        </div>
+      `;
       renderQuickAssetsBar();
       closeModal('t212-modal');
       showToast('Cartera Trading 212 desconectada.', 'info');
+    }
+
+    function renderPortfolioSectionCards(positions, currency) {
+      const grid = document.getElementById('portfolio-positions-grid');
+      if (!grid) return;
+
+      if (!positions.length) {
+        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
+        return;
+      }
+
+      grid.innerHTML = positions.map((p) => {
+        const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
+        const pSign = p.ppl >= 0 ? '+' : '';
+        const pCls = p.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
+        return `
+          <div ${onClickAttr} class="p-3 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-white truncate">${p.short}</span>
+              <span class="font-bold ${pCls} shrink-0">${pSign}${p.ppl.toFixed(2)} ${currency}</span>
+            </div>
+            <div class="text-[11px] text-slate-300 truncate">${p.label}</div>
+            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
+              <span>${p.quantity} uds</span>
+              <span>Act: ${Number(p.currentPrice || 0).toFixed(2)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     async function syncTrading212Account(notify = false) {
@@ -961,7 +1053,25 @@
         }
 
         t212AccountState = data;
-        const positions = Array.isArray(data.positions) ? data.positions : [];
+        const rawPositions = Array.isArray(data.positions) ? data.positions : [];
+
+        // Deduplicar por ticker base (ej. IDRE / IDR -> IDR una sola vez)
+        const dedupMap = new Map();
+        for (const pos of rawPositions) {
+          const key = pos.short;
+          if (!dedupMap.has(key)) {
+            dedupMap.set(key, pos);
+          } else {
+            const prev = dedupMap.get(key);
+            dedupMap.set(key, {
+              ...prev,
+              quantity: Number((prev.quantity + pos.quantity).toFixed(6)),
+              ppl: Number((prev.ppl + pos.ppl).toFixed(2))
+            });
+          }
+        }
+        const positions = Array.from(dedupMap.values());
+
         updateT212StatusUI(true, positions.length);
 
         const strip = document.getElementById('t212-portfolio-strip');
@@ -973,7 +1083,9 @@
         pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
         pplEl.className = data.cash.ppl >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
 
-        // Reflejar saldo libre real incluso si es 0.00 €, marcando claramente que en Invest está a 0 €
+        const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
+
         if (!userEditedCapital) {
           document.getElementById('t212-capital').value = data.cash.free.toFixed(2);
           const capTag = document.getElementById('capital-source-tag');
@@ -1016,27 +1128,14 @@
         }
         quickAssetsList = merged;
         renderQuickAssetsBar();
+        renderPortfolioSectionCards(positions, data.currency);
 
         if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
           window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
         }
 
-        const modalBox = document.getElementById('t212-modal-positions-box');
-        const modalList = document.getElementById('t212-modal-positions-list');
-        if (positions.length > 0) {
-          modalBox.classList.remove('hidden');
-          modalList.innerHTML = positions.map(p => {
-            const pSign = p.ppl >= 0 ? '+' : '';
-            const pCls = p.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
-            return `<div class="flex items-center justify-between bg-term-card px-2.5 py-1.5 rounded-lg border border-term-border">
-              <span class="text-white font-bold">${p.label} <span class="text-slate-400">(${p.quantity} uds)</span></span>
-              <span class="${pCls}">${pSign}${p.ppl.toFixed(2)} ${data.currency}</span>
-            </div>`;
-          }).join('');
-        }
-
         if (notify) {
-          showToast(`Trading 212 conectado: ${positions.length} posiciones sincronizadas`, 'success');
+          showToast(`Trading 212 sincronizado (${positions.length} posiciones)`, 'success');
         }
         return true;
       } catch (e) {
@@ -1111,7 +1210,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // ACTIVOS RÁPIDOS CÓMODOS PARA 30+ POSICIONES
+    // ACTIVOS RÁPIDOS (CON BOTÓN QUITAR PARA ACTIVOS AÑADIDOS)
     // -----------------------------------------------------------------------
     function setQuickAssetsTab(tab) {
       quickAssetsTab = tab;
@@ -1130,6 +1229,18 @@
       const btn = document.getElementById('btn-expand-quick');
       btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Ver todos desplegados ▼';
       renderQuickAssetsBar();
+    }
+
+    function removeCustomQuickAsset(idx) {
+      const removed = quickAssetsList[idx];
+      if (!removed) return;
+      quickAssetsList.splice(idx, 1);
+      if (appState.activeSymbol === removed.symbol && quickAssetsList.length > 0) {
+        selectQuickAssetByIndex(0);
+      } else {
+        renderQuickAssetsBar();
+      }
+      showToast(`Quitado ${removed.label}`, 'info');
     }
 
     function renderQuickAssetsBar() {
@@ -1162,16 +1273,23 @@
           ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
           : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${a.short}</span>`;
 
+        const removeBtn = a.source === 'CUSTOM'
+          ? `<button type="button" onclick="event.stopPropagation(); removeCustomQuickAsset(${realIdx})" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
+          : '';
+
         return `
-          <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${a.fullTitle || a.label}"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
-              isActive
-                ? 'bg-cyan-500 text-slate-950 font-bold shadow'
-                : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
-            }">
-            ${badge}
-            <span>${a.label}</span>
-          </button>
+          <div class="inline-flex items-center rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+            isActive
+              ? 'bg-cyan-500 text-slate-950 font-bold shadow'
+              : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
+          }">
+            <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${a.fullTitle || a.label}"
+              class="inline-flex items-center gap-1 px-2.5 py-1">
+              ${badge}
+              <span>${a.label}</span>
+            </button>
+            ${removeBtn}
+          </div>
         `;
       }).join('');
     }
@@ -1208,7 +1326,6 @@
       const tvSym = resolved.tvSymbol;
       const cleanQuery = rawInput.includes(':') ? rawInput.split(':')[1] : rawInput;
 
-      // Añadir a Activos Rápidos si no está ya para tenerlo siempre a mano y conectado
       if (!quickAssetsList.some(a => a.symbol === tvSym)) {
         quickAssetsList.unshift({
           label: cleanQuery.toUpperCase().slice(0, 12),
@@ -1247,6 +1364,7 @@
       userEditedSL = false;
 
       document.getElementById('active-chart-title').textContent = appState.activeTitle;
+      document.getElementById('active-tv-symbol-badge').textContent = finalSymbol;
       document.getElementById('live-price-pill').textContent = 'Precio: cargando...';
 
       if (preset.source === 'T212') {
@@ -1803,7 +1921,7 @@
         badge.textContent = 'ALTO';
         badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
       } else {
-        badge.textContent = 'MEDIO';
+        badge.textContent = 'CONTEXTO';
         badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
       }
 
@@ -1869,15 +1987,23 @@
 
       const synced = await syncTrading212Account(false);
       if (!synced) {
-        selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
+        selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD');
       } else if (quickAssetsList.length > 0) {
         const first = quickAssetsList[0];
         selectActiveAsset(first.symbol, first.fullTitle || first.label, first);
       }
 
+      // Actualizar cotización en vivo cada 12 segundos
       setInterval(() => {
         refreshLiveQuoteForActiveAsset(false);
       }, 12000);
+
+      // Actualizar estado y P&L de cartera Trading 212 automáticamente cada 45 segundos
+      setInterval(() => {
+        if (getSavedT212Creds()?.apiKey || t212AccountState) {
+          syncTrading212Account(false);
+        }
+      }, 45000);
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
