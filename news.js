@@ -3,13 +3,15 @@ const TOPICS_STORAGE_KEY = "aetherterm_user_topics_v1";
 let activeTopics = [];
 let currentNewsList = [];
 let currentSituationCard = null;
-let selectedTopicFilter = "ALL";
+let newsMode = "ACTIVE"; // "ACTIVE" (activo seleccionado arriba) | "ALL" (mezcla general/temas)
 let selectedCardId = null;
 let expandedNewsId = null;
-let showAllTopicChips = false;
 
 function decodeHtmlEntities(str) {
   let out = String(str ?? "");
+  out = out
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<[^>]+>/g, " ");
   out = out
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code) || 32))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16) || 32));
@@ -63,107 +65,66 @@ function getGeminiKeySafe() {
   }
 }
 
-function toggleAllTopicChips() {
-  showAllTopicChips = !showAllTopicChips;
-  renderCustomTopicsBar();
+function getCurrentActiveTopicLabel() {
+  const raw = window.appState?.activeNewsQuery || window.appState?.activeTitle || "Oro";
+  // Limpiar sufijos técnicos de T212 como _EQ o (BME:IDR)
+  return decodeHtmlEntities(String(raw).replace(/\(.*?\)/g, "").replace(/_[A-Z0-9]+$/i, "").trim()) || "Oro";
 }
 
-function renderCustomTopicsBar() {
+function setNewsViewMode(mode) {
+  newsMode = mode;
+  expandedNewsId = null;
+  renderNewsHeaderBar();
+  fetchFreshNews();
+}
+
+function renderNewsHeaderBar() {
   const bar = document.getElementById("custom-topics-bar");
   if (!bar) return;
 
-  const visibleTopics = showAllTopicChips ? activeTopics : activeTopics.slice(0, 8);
-  const hiddenCount = Math.max(0, activeTopics.length - visibleTopics.length);
-
-  const btns = visibleTopics.map((t) => {
-    const sel = selectedTopicFilter.toLowerCase() === t.toLowerCase();
-    const safeLabel = escapeHtml(t);
-    const safeAttr = safeLabel.replace(/&#39;/g, "\'");
-    return `<span class="inline-flex items-center gap-0.5 rounded-md border text-[10px] font-semibold ${sel ? "bg-cyan-500 text-slate-950 border-cyan-400" : "bg-term-bg text-slate-200 border-term-border"}">
-      <button type="button" onclick="selectTopicFilter('${safeAttr}')" class="px-1.5 py-0.5">${safeLabel}</button>
-      <button type="button" onclick="removeTopic('${safeAttr}')" title="Quitar tema" class="pr-1 py-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>
-    </span>`;
-  }).join("");
-
-  const toggleBtn = activeTopics.length > 8
-    ? `<button type="button" onclick="toggleAllTopicChips()" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-term-elevated text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20">
-         ${showAllTopicChips ? "Menos ▲" : `+${hiddenCount} más ▼`}
-       </button>`
-    : "";
-
-  const isCustomFocused = selectedTopicFilter !== "ALL" && !activeTopics.some(t => t.toLowerCase() === selectedTopicFilter.toLowerCase());
-  const focusedBadge = isCustomFocused
-    ? `<span class="inline-flex items-center gap-1 rounded-md border text-[10px] font-bold bg-amber-500/20 text-amber-200 border-amber-400/50 px-1.5 py-0.5">
-         🎯 ${escapeHtml(selectedTopicFilter)}
-       </span>`
-    : "";
+  const currentLabel = escapeHtml(getCurrentActiveTopicLabel());
+  const isActiveMode = newsMode === "ACTIVE";
 
   bar.innerHTML = `
-    <div class="flex flex-wrap items-center gap-1 mb-1.5">
-      <button type="button" onclick="selectTopicFilter('ALL')" class="px-2 py-0.5 rounded-md text-[10px] font-bold ${selectedTopicFilter === "ALL" ? "bg-cyan-500 text-slate-950" : "bg-term-bg text-slate-300 border border-term-border"}">Todas</button>
-      ${focusedBadge}
-      ${btns}
-      ${toggleBtn}
-    </div>
-    <form onsubmit="event.preventDefault(); addUserTopic();" class="flex gap-1">
-      <input id="new-topic-input" type="text" placeholder="Añadir activo o tema..." class="flex-1 bg-term-bg border border-term-border focus:border-cyan-400 rounded-md px-2 py-1 text-[10px] text-white placeholder-slate-500 outline-none" />
-      <button type="submit" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px]">+ Añadir</button>
-    </form>`;
+    <div class="flex items-center justify-between gap-1.5">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <button type="button" onclick="setNewsViewMode('ACTIVE')"
+          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition truncate ${
+            isActiveMode
+              ? "bg-cyan-500 text-slate-950 shadow"
+              : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
+          }">
+          🎯 Activo: ${currentLabel}
+        </button>
+        <button type="button" onclick="setNewsViewMode('ALL')"
+          class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
+            !isActiveMode
+              ? "bg-cyan-500 text-slate-950 shadow"
+              : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
+          }">
+          Todas (Mezcla)
+        </button>
+      </div>
+      <span class="text-[10px] font-mono text-slate-400 shrink-0">${isActiveMode ? "Sincronizado" : "Global"}</span>
+    </div>`;
 }
 
-function addUserTopic(explicitTopic) {
-  const inp = document.getElementById("new-topic-input");
-  const clean = decodeHtmlEntities(explicitTopic || inp?.value || "");
-  if (!clean) return;
-  if (!activeTopics.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-    activeTopics.unshift(clean);
-  }
-  saveTopicLists();
-  if (inp && !explicitTopic) inp.value = "";
-  renderCustomTopicsBar();
-  fetchFreshNews();
-}
-
-function removeTopic(topic) {
-  activeTopics = activeTopics.filter((t) => t.toLowerCase() !== topic.toLowerCase());
-  if (selectedTopicFilter.toLowerCase() === topic.toLowerCase()) {
-    selectedTopicFilter = "ALL";
-  }
-  saveTopicLists();
-  renderCustomTopicsBar();
-  fetchFreshNews();
-}
-
-function selectTopicFilter(val) {
-  selectedTopicFilter = val;
+window.focusRadarOnAsset = function(_topicTerm, _addToTabs = false) {
+  newsMode = "ACTIVE";
   expandedNewsId = null;
-  renderCustomTopicsBar();
-  fetchFreshNews();
-}
-
-window.focusRadarOnAsset = function(topicTerm, addToTabs = false) {
-  const clean = decodeHtmlEntities(topicTerm || "");
-  if (!clean) return;
-  if (addToTabs && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
-    activeTopics.unshift(clean);
-    saveTopicLists();
-  }
-  selectedTopicFilter = clean;
-  expandedNewsId = null;
-  renderCustomTopicsBar();
+  renderNewsHeaderBar();
   fetchFreshNews();
 };
 
 window.syncTopicsWithPortfolio = function(termsList) {
   if (!Array.isArray(termsList) || !termsList.length) return;
-  const cleaned = termsList.map(t => decodeHtmlEntities(t)).filter(Boolean);
-  for (const term of cleaned.slice(0, 12)) {
-    if (!activeTopics.some(t => t.toLowerCase() === term.toLowerCase())) {
-      activeTopics.push(term);
+  for (const term of termsList.slice(0, 12)) {
+    const clean = decodeHtmlEntities(term);
+    if (clean && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
+      activeTopics.push(clean);
     }
   }
   saveTopicLists();
-  renderCustomTopicsBar();
 };
 
 function cleanSnippet(raw) {
@@ -193,11 +154,16 @@ function inferGeoAndAssetFallback(title, summary) {
     lat = 50.11;
     lng = 8.68;
     hubKey = "FRANKFURT";
-  } else if (/(londres|reino unido|lbma|libra)/.test(text)) {
+  } else if (/(londres|reino unido|lbma|libra|lse)/.test(text)) {
     region = "🇬🇧 Londres, Reino Unido";
     lat = 51.51;
     lng = -0.12;
     hubKey = "LONDON";
+  } else if (/(suiza|zurich|zúrich|six)/.test(text)) {
+    region = "🇨🇭 Zúrich, Suiza";
+    lat = 47.37;
+    lng = 8.54;
+    hubKey = "FRANKFURT";
   } else if (/(jap|tokio|yen|boj)/.test(text)) {
     region = "🇯🇵 Tokio, Japón";
     lat = 35.68;
@@ -205,7 +171,7 @@ function inferGeoAndAssetFallback(title, summary) {
     hubKey = "TOKYO";
   }
 
-  let asset = "MERCADO";
+  let asset = getCurrentActiveTopicLabel().toUpperCase().slice(0, 10);
   let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
 
   if (/(plata|silver|xag)/.test(text)) {
@@ -254,37 +220,44 @@ function buildTailoredSituationFallback(topicLabel) {
   let lat = 40.71;
   let lng = -74.0;
   let hubKey = "NEWYORK";
-  let sectorNote = "vigila tipos de interés, dólar (USD) y resultados del sector.";
-  let drivers = ["Tipos y dólar", "Resultados sectoriales", "Riesgo máx. 1,5 %"];
+  let sectorNote = "vigila el pulso del mercado, los tipos de interés y la divisa de cotización antes de abrir.";
+  let drivers = ["Tendencia y volumen", "Divisa y tipos", "Riesgo máx. 1,5 %"];
 
   if (/(ibex|madrid|santander|bbva|caixabank|mapfre|bankinter|sabadell|indra)/.test(lower)) {
     region = "🇪🇸 Madrid, España";
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
-    sectorNote = "en renta variable española pesa mucho el tono del BCE, la curva de tipos europea y la sesión del IBEX.";
-    drivers = ["BCE y tipos EUR", "Flujo IBEX 35", "Riesgo máx. 1,5 %"];
+    sectorNote = "en valores y selectivos españoles pesa el tono del BCE, la curva europea y la sesión del IBEX.";
+    drivers = ["BCE y tipos EUR", "Sesión IBEX", "Riesgo máx. 1,5 %"];
+  } else if (/(londres|uk|lse|vusa|sgln|rio|bat)/.test(lower)) {
+    region = "🇬🇧 Londres, Reino Unido";
+    lat = 51.51;
+    lng = -0.12;
+    hubKey = "LONDON";
+    sectorNote = "en cotizaciones de Londres conviene vigilar la libra/divisa base y los flujos institucionales europeos.";
+    drivers = ["Mercado Londres", "Divisa y liquidez", "Riesgo máx. 1,5 %"];
+  } else if (/(suiza|zurich|six)/.test(lower)) {
+    region = "🇨🇭 Zúrich, Suiza";
+    lat = 47.37;
+    lng = 8.54;
+    hubKey = "FRANKFURT";
+    sectorNote = "en activos suizos es clave vigilar la fortaleza del franco suizo y los tipos de referencia.";
+    drivers = ["Franco suizo (CHF)", "Defensivo / Calidad", "Riesgo máx. 1,5 %"];
   } else if (/(oro|gold)/.test(lower)) {
     region = "🇬🇧 Londres / Shanghái";
     lat = 51.51;
     lng = -0.12;
     hubKey = "LONDON";
-    sectorNote = "el oro suele reaccionar a rendimientos reales, recortes/subidas de la FED y demanda física/bancos centrales.";
-    drivers = ["Rendimientos EE. UU.", "Dólar (DXY)", "Riesgo máx. 1,5 %"];
+    sectorNote = "el oro reacciona a rendimientos reales, decisiones de la FED y demanda física.";
+    drivers = ["Tipos y dólar", "Demanda física", "Riesgo máx. 1,5 %"];
   } else if (/(plata|silver)/.test(lower)) {
     region = "🇺🇸 Nueva York / Londres";
     lat = 40.71;
     lng = -74.0;
     hubKey = "NEWYORK";
-    sectorNote = "la plata combina su papel monetario con la demanda industrial, por lo que suele moverse con más amplitud que el oro.";
-    drivers = ["Impulso del oro", "Demanda industrial", "Riesgo máx. 1,5 %"];
-  } else if (/(agree realty|realty income|adc|o |altria|pepsico|exxon|chevron)/.test(lower)) {
-    region = "🇺🇸 Nueva York, EE. UU.";
-    lat = 40.71;
-    lng = -74.0;
-    hubKey = "NEWYORK";
-    sectorNote = "en valores estadounidenses de dividendo/REIT/consumo/energía, vigila la cotización USD/EUR y el rendimiento de los bonos.";
-    drivers = ["Bonos EE. UU.", "Cruce EUR/USD", "Riesgo máx. 1,5 %"];
+    sectorNote = "la plata combina su componente monetario con el ciclo industrial, con mayor volatilidad que el oro.";
+    drivers = ["Impulso del oro", "Ciclo industrial", "Riesgo máx. 1,5 %"];
   }
 
   return {
@@ -294,8 +267,8 @@ function buildTailoredSituationFallback(topicLabel) {
     lng,
     hubKey,
     impactLevel: "medium",
-    title: `Contexto actual de ${cleanTopic}`,
-    summary: `Sin noticias nuevas hoy para ${cleanTopic}: ${sectorNote} Revisa el gráfico y el Stop Loss antes de operar.`,
+    title: `Situación del activo: ${cleanTopic}`,
+    summary: `Sin noticias nuevas hoy para ${cleanTopic}: ${sectorNote}`,
     bias: "Contexto",
     keyDrivers: drivers,
     impacts: [{
@@ -455,21 +428,24 @@ async function fetchFreshNews() {
   const feedEl = document.getElementById("news-feed-list");
   if (!feedEl) return;
 
+  renderNewsHeaderBar();
+
   const btnIcon = document.getElementById("ai-refresh-icon");
   if (btnIcon) btnIcon.classList.add("animate-spin");
 
   const seenNewsKeys = new Set();
   currentSituationCard = null;
-  const focusLabel = selectedTopicFilter !== "ALL" ? ` (${escapeHtml(selectedTopicFilter)})` : "";
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Buscando noticias reales${focusLabel}...</div>`;
+  const activeTopicLabel = getCurrentActiveTopicLabel();
+
+  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Actualizando ${newsMode === "ACTIVE" ? escapeHtml(activeTopicLabel) : "noticias globales"}...</div>`;
 
   try {
     let rawItems = [];
 
-    if (selectedTopicFilter !== "ALL") {
-      rawItems = await queryLocalApiNews(selectedTopicFilter);
+    if (newsMode === "ACTIVE") {
+      rawItems = await queryLocalApiNews(activeTopicLabel);
     } else if (activeTopics.length > 0) {
-      const batches = await Promise.all(activeTopics.slice(0, 4).map((t) => queryLocalApiNews(t)));
+      const batches = await Promise.all(activeTopics.slice(0, 5).map((t) => queryLocalApiNews(t)));
       const maxLen = Math.max(0, ...batches.map((b) => b.length));
       for (let i = 0; i < maxLen; i++) {
         for (const batch of batches) {
@@ -496,8 +472,8 @@ async function fetchFreshNews() {
       if (picked.length >= 7) break;
     }
 
-    if (!picked.length && selectedTopicFilter !== "ALL") {
-      currentSituationCard = await generateAssetSituationWithGemini(selectedTopicFilter);
+    if (!picked.length && newsMode === "ACTIVE") {
+      currentSituationCard = await generateAssetSituationWithGemini(activeTopicLabel);
       currentNewsList = [];
       renderFilteredNews();
       if (typeof window.syncGlobeWithRealNews === "function") {
@@ -554,7 +530,7 @@ async function fetchFreshNews() {
     });
 
     if (!currentNewsList.length) {
-      currentSituationCard = await generateAssetSituationWithGemini("Mercados globales");
+      currentSituationCard = await generateAssetSituationWithGemini(activeTopicLabel);
       renderFilteredNews();
       if (typeof window.syncGlobeWithRealNews === "function") {
         window.syncGlobeWithRealNews([currentSituationCard]);
@@ -683,7 +659,7 @@ function renderFilteredNews() {
 
 window.addEventListener("DOMContentLoaded", () => {
   loadTopicLists();
-  renderCustomTopicsBar();
+  renderNewsHeaderBar();
   fetchFreshNews();
 
   const aiBtn = document.getElementById("btn-ai-refresh");
