@@ -8,24 +8,37 @@ export default async function handler(req, res) {
     return res.status(501).json({ error: "GEMINI_API_KEY no configurada en el servidor", items: [] });
   }
 
+  const mode = req.body?.mode || "news";
+  const assetContext = String(req.body?.assetContext || "").trim().slice(0, 120);
   const articles = Array.isArray(req.body?.articles) ? req.body.articles.slice(0, 10) : [];
-  if (!articles.length) {
-    return res.status(200).json({ items: [] });
-  }
 
-  const prompt = `Analiza estas noticias financieras. Para cada una devuelve un objeto JSON en un array con:
+  const prompt = mode === "situation"
+    ? `Eres un analista financiero claro y directo en español. No hay titulares recientes hoy para el activo "${assetContext || "mercado"}".
+Genera un informe breve de situación actual de este activo en formato JSON con estas claves exactas:
+{
+  "situationTitle": "Situación y catalizadores de ${assetContext || "este activo"}",
+  "situationSummary": "Explicación clara en 3-4 frases de qué suele mover a este activo, qué vigilar en su sector/divisa y cómo gestionar el riesgo.",
+  "bias": "Alcista / Vigilar" | "Neutral / Rango" | "Precaución / Riesgo",
+  "keyDrivers": ["Catalizador 1", "Catalizador 2", "Riesgo clave"],
+  "region": "🇺🇸 Nueva York / Mercado Global",
+  "lat": 40.71,
+  "lng": -74.0,
+  "hubKey": "NEWYORK",
+  "impactLevel": "high"
+}`
+    : `Analiza estas noticias financieras en español claro. Para cada noticia devuelve un objeto JSON en un array con:
 - idx: índice original
 - titleEs: titular traducido/adaptado a español claro
-- summaryEs: resumen de 1-2 frases en español sobre su efecto en el mercado
+- summaryEs: resumen completo y claro en español (2-3 frases) sin recortes sobre qué ocurre y cómo afecta al mercado
 - region: bandera + ciudad y país principal (ej. "🇨🇳 Shanghái, China", "🇪🇸 Madrid, España", "🇺🇸 Washington, EE.UU.")
 - lat: latitud numérica
 - lng: longitud numérica
 - hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
 - impactLevel: "critical", "high" o "medium"
-- asset: "ORO", "PLATA", "NDX", "INDRA", "EURUSD" o "BRENT"
+- asset: etiqueta corta del activo o tema
 - direction: "up", "down" o "neutral"
-- impactLabel: etiqueta corta ej. "Oro XAU ↑ Alcista"
-- tvSymbol: "OANDA:XAUUSD", "OANDA:XAGUSD", "NASDAQ:NDX", "BME:IDR", "FX:EURUSD" o "TVC:UKOIL"
+- impactLabel: etiqueta corta ej. "Oro ↑" o "Bolsa ↔"
+- tvSymbol: símbolo TradingView si aplica (ej. "OANDA:XAUUSD", "TVC:IBEX", "BME:IDR")
 
 Noticias:
 ${JSON.stringify(articles)}`;
@@ -47,9 +60,13 @@ ${JSON.stringify(articles)}`;
 
     const data = await response.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    const parsed = raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : null;
+
+    if (mode === "situation") {
+      return res.status(200).json({ situation: parsed || null });
+    }
     return res.status(200).json({ items: Array.isArray(parsed) ? parsed : [] });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Error analizando noticias", items: [] });
+    return res.status(500).json({ error: err.message || "Error analizando", items: [] });
   }
 }
