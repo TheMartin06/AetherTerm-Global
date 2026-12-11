@@ -57,9 +57,17 @@ function renderCustomTopicsBar() {
     </span>`;
   }).join("");
 
+  const isCustomFocused = selectedTopicFilter !== "ALL" && !activeTopics.some(t => t.toLowerCase() === selectedTopicFilter.toLowerCase());
+  const focusedBadge = isCustomFocused
+    ? `<span class="inline-flex items-center gap-1 rounded-md border text-[10px] font-bold bg-amber-500/20 text-amber-200 border-amber-400/50 px-2 py-0.5">
+         🎯 ${escapeHtml(selectedTopicFilter)}
+       </span>`
+    : "";
+
   bar.innerHTML = `
     <div class="flex flex-wrap items-center gap-1 mb-1.5">
       <button type="button" onclick="selectTopicFilter('ALL')" class="px-2 py-0.5 rounded-md text-[10px] font-bold ${selectedTopicFilter === "ALL" ? "bg-cyan-500 text-slate-950" : "bg-term-bg text-slate-300 border border-term-border"}">Todas</button>
+      ${focusedBadge}
       ${btns}
     </div>
     <form onsubmit="event.preventDefault(); addUserTopic();" class="flex gap-1">
@@ -68,24 +76,22 @@ function renderCustomTopicsBar() {
     </form>`;
 }
 
-function addUserTopic() {
+function addUserTopic(explicitTopic) {
   const inp = document.getElementById("new-topic-input");
-  const clean = (inp?.value || "").trim();
+  const clean = (explicitTopic || inp?.value || "").trim();
   if (!clean) return;
   if (!activeTopics.some((t) => t.toLowerCase() === clean.toLowerCase())) {
     activeTopics.push(clean);
   }
   saveTopicLists();
-  inp.value = "";
+  if (inp && !explicitTopic) inp.value = "";
   renderCustomTopicsBar();
   fetchFreshNews(true);
 }
 
-// Borrar un tema solo lo elimina de las búsquedas sin bloquear palabras parciales en otras noticias
 function removeTopic(topic) {
   activeTopics = activeTopics.filter((t) => t.toLowerCase() !== topic.toLowerCase());
-  const wasActiveFilter = selectedTopicFilter.toLowerCase() === topic.toLowerCase();
-  if (wasActiveFilter) {
+  if (selectedTopicFilter.toLowerCase() === topic.toLowerCase()) {
     selectedTopicFilter = "ALL";
   }
   saveTopicLists();
@@ -96,16 +102,43 @@ function removeTopic(topic) {
 function selectTopicFilter(val) {
   selectedTopicFilter = val;
   renderCustomTopicsBar();
-  // Limpia deduplicación en cada cambio de filtro para no ocultar noticias ya vistas
   fetchFreshNews(true);
 }
+
+// Permite que al seleccionar un activo rápido o posición de Trading 212 todo el radar se centre en él
+window.focusRadarOnAsset = function(topicTerm, addToTabs = false) {
+  const clean = String(topicTerm || "").trim();
+  if (!clean) return;
+  if (addToTabs && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
+    activeTopics.push(clean);
+    saveTopicLists();
+  }
+  selectedTopicFilter = clean;
+  renderCustomTopicsBar();
+  fetchFreshNews(true);
+};
+
+window.syncTopicsWithPortfolio = function(termsList) {
+  if (!Array.isArray(termsList) || !termsList.length) return;
+  let changed = false;
+  for (const term of termsList) {
+    const clean = String(term || "").trim();
+    if (clean && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
+      activeTopics.push(clean);
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveTopicLists();
+    renderCustomTopicsBar();
+  }
+};
 
 function cleanSnippet(raw) {
   const txt = (raw || "").replace(/\s+/g, " ").trim();
   return txt.length > 160 ? `${txt.slice(0, 157)}...` : txt;
 }
 
-// Heurística geográfica y de activo cuando no hay clave Gemini o falla la IA
 function inferGeoAndAssetFallback(title, summary) {
   const text = `${title} ${summary}`.toLowerCase();
 
@@ -147,28 +180,22 @@ function inferGeoAndAssetFallback(title, summary) {
   }
 
   let asset = "ORO";
-  let label = "Oro XAU · Seguimiento";
   let tvSymbol = "OANDA:XAUUSD";
 
   if (/(plata|silver|xag)/.test(text)) {
     asset = "PLATA";
-    label = "Plata XAG · Seguimiento";
     tvSymbol = "OANDA:XAGUSD";
   } else if (/(indra|defensa|ibex)/.test(text)) {
     asset = "INDRA";
-    label = "Indra · Seguimiento";
     tvSymbol = "BME:IDR";
   } else if (/(nasdaq|tecnol|wall street|fed|s&p)/.test(text)) {
     asset = "NDX";
-    label = "Nasdaq · Seguimiento";
     tvSymbol = "NASDAQ:NDX";
   } else if (/(petr|brent|crudo|opep)/.test(text)) {
     asset = "BRENT";
-    label = "Brent · Seguimiento";
     tvSymbol = "TVC:UKOIL";
   } else if (/(euro|eur\/usd|bce|divisa)/.test(text)) {
     asset = "EURUSD";
-    label = "EUR/USD · Seguimiento";
     tvSymbol = "FX:EURUSD";
   }
 
@@ -193,7 +220,6 @@ function inferGeoAndAssetFallback(title, summary) {
   };
 }
 
-// Enriquece con resumen en español + geolocalización para el globo 3D (vía /api/analyze o clave local)
 async function enrichNewsWithAI(articles) {
   if (!articles.length) return null;
 
@@ -203,7 +229,6 @@ async function enrichNewsWithAI(articles) {
     desc: a.snippet
   }));
 
-  // 1) Intentar endpoint serverless /api/analyze (si has configurado GEMINI_API_KEY en Vercel)
   try {
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
@@ -216,7 +241,6 @@ async function enrichNewsWithAI(articles) {
     }
   } catch (e) {}
 
-  // 2) Si no hay /api/analyze o no tiene clave en servidor, usar clave guardada en el navegador
   const key = getGeminiKeySafe();
   if (!key) return null;
 
@@ -267,7 +291,7 @@ async function queryLocalApiNews(q, hl = "es", gl = "ES", ceid = "ES:es") {
   }
 }
 
-async function fetchFreshNews(clearSeen = true) {
+async function fetchFreshNews() {
   const feedEl = document.getElementById("news-feed-list");
   if (!feedEl) return;
 
@@ -275,7 +299,8 @@ async function fetchFreshNews(clearSeen = true) {
   if (btnIcon) btnIcon.classList.add("animate-spin");
 
   const seenNewsKeys = new Set();
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Cargando noticias reales desde /api/news...</div>`;
+  const focusLabel = selectedTopicFilter !== "ALL" ? ` (${escapeHtml(selectedTopicFilter)})` : "";
+  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Sincronizando noticias reales${focusLabel}...</div>`;
 
   try {
     let rawItems = [];
@@ -283,7 +308,6 @@ async function fetchFreshNews(clearSeen = true) {
     if (selectedTopicFilter !== "ALL") {
       rawItems = await queryLocalApiNews(selectedTopicFilter);
     } else if (activeTopics.length > 0) {
-      // Consulta por cada tema por separado para evitar que un OR + sufijo AND restrinja resultados
       const batches = await Promise.all(activeTopics.slice(0, 5).map((t) => queryLocalApiNews(t)));
       const maxLen = Math.max(0, ...batches.map((b) => b.length));
       for (let i = 0; i < maxLen; i++) {
