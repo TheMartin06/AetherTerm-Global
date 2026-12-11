@@ -183,7 +183,7 @@ function inferGeoAndAssetFallback(title, summary) {
     lat = 31.23;
     lng = 121.47;
     hubKey = "SHANGHAI";
-  } else if (/(espa|madrid|ibex|indra|bme|santander|bbva|caixabank)/.test(text)) {
+  } else if (/(espa|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell)/.test(text)) {
     region = "🇪🇸 Madrid, España";
     lat = 40.41;
     lng = -3.70;
@@ -222,7 +222,7 @@ function inferGeoAndAssetFallback(title, summary) {
     tvSymbol = "BME:IDR";
   } else if (/(nasdaq|tecnol|wall street|fed|s&p)/.test(text)) {
     asset = "NDX";
-    tvSymbol = "NASDAQ:NDX";
+    tvSymbol = "TVC:NDX";
   }
 
   const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato)/.test(text);
@@ -242,6 +242,67 @@ function inferGeoAndAssetFallback(title, summary) {
       direction,
       label: `${asset} ${arrow}`,
       tvSymbol
+    }]
+  };
+}
+
+function buildTailoredSituationFallback(topicLabel) {
+  const cleanTopic = decodeHtmlEntities(topicLabel || "este activo");
+  const lower = cleanTopic.toLowerCase();
+
+  let region = "🇺🇸 Nueva York / Mercado Global";
+  let lat = 40.71;
+  let lng = -74.0;
+  let hubKey = "NEWYORK";
+  let sectorNote = "vigila tipos de interés, dólar (USD) y resultados del sector.";
+  let drivers = ["Tipos y dólar", "Resultados sectoriales", "Riesgo máx. 1,5 %"];
+
+  if (/(ibex|madrid|santander|bbva|caixabank|mapfre|bankinter|sabadell|indra)/.test(lower)) {
+    region = "🇪🇸 Madrid, España";
+    lat = 40.41;
+    lng = -3.70;
+    hubKey = "FRANKFURT";
+    sectorNote = "en renta variable española pesa mucho el tono del BCE, la curva de tipos europea y la sesión del IBEX.";
+    drivers = ["BCE y tipos EUR", "Flujo IBEX 35", "Riesgo máx. 1,5 %"];
+  } else if (/(oro|gold)/.test(lower)) {
+    region = "🇬🇧 Londres / Shanghái";
+    lat = 51.51;
+    lng = -0.12;
+    hubKey = "LONDON";
+    sectorNote = "el oro suele reaccionar a rendimientos reales, recortes/subidas de la FED y demanda física/bancos centrales.";
+    drivers = ["Rendimientos EE. UU.", "Dólar (DXY)", "Riesgo máx. 1,5 %"];
+  } else if (/(plata|silver)/.test(lower)) {
+    region = "🇺🇸 Nueva York / Londres";
+    lat = 40.71;
+    lng = -74.0;
+    hubKey = "NEWYORK";
+    sectorNote = "la plata combina su papel monetario con la demanda industrial, por lo que suele moverse con más amplitud que el oro.";
+    drivers = ["Impulso del oro", "Demanda industrial", "Riesgo máx. 1,5 %"];
+  } else if (/(agree realty|realty income|adc|o |altria|pepsico|exxon|chevron)/.test(lower)) {
+    region = "🇺🇸 Nueva York, EE. UU.";
+    lat = 40.71;
+    lng = -74.0;
+    hubKey = "NEWYORK";
+    sectorNote = "en valores estadounidenses de dividendo/REIT/consumo/energía, vigila la cotización USD/EUR y el rendimiento de los bonos.";
+    drivers = ["Bonos EE. UU.", "Cruce EUR/USD", "Riesgo máx. 1,5 %"];
+  }
+
+  return {
+    id: `sit_${Date.now()}`,
+    region,
+    lat,
+    lng,
+    hubKey,
+    impactLevel: "medium",
+    title: `Contexto actual de ${cleanTopic}`,
+    summary: `Sin noticias nuevas hoy para ${cleanTopic}: ${sectorNote} Revisa el gráfico y el Stop Loss antes de operar.`,
+    bias: "Contexto",
+    keyDrivers: drivers,
+    impacts: [{
+      asset: cleanTopic.toUpperCase().slice(0, 10),
+      direction: "neutral",
+      label: `${cleanTopic.slice(0, 10)} ↔ Contexto`,
+      tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
     }]
   };
 }
@@ -306,25 +367,8 @@ ${JSON.stringify(payloadArticles)}`;
 }
 
 async function generateAssetSituationWithGemini(topicLabel) {
+  const fallback = buildTailoredSituationFallback(topicLabel);
   const cleanTopic = decodeHtmlEntities(topicLabel || "este activo");
-  const fallback = {
-    id: `sit_${Date.now()}`,
-    region: "🇺🇸 Mercado Global",
-    lat: 40.71,
-    lng: -74.0,
-    hubKey: "NEWYORK",
-    impactLevel: "medium",
-    title: `Análisis situacional: ${cleanTopic}`,
-    summary: `No hay titulares recientes en las últimas horas para ${cleanTopic}. Conviene vigilar el movimiento de su sector, los tipos de interés/divisa de referencia y confirmar el Stop Loss antes de abrir operación.`,
-    bias: "Seguimiento",
-    keyDrivers: ["Tendencia del gráfico", "Volumen y volatilidad", "Control de riesgo 1,5 %"],
-    impacts: [{
-      asset: cleanTopic.toUpperCase().slice(0, 10),
-      direction: "neutral",
-      label: `${cleanTopic.slice(0, 10)} ↔ Análisis`,
-      tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
-    }]
-  };
 
   try {
     const serverRes = await fetch("/api/analyze", {
@@ -345,7 +389,7 @@ async function generateAssetSituationWithGemini(topicLabel) {
           impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "medium",
           title: decodeHtmlEntities(s.situationTitle || fallback.title),
           summary: decodeHtmlEntities(s.situationSummary),
-          bias: s.bias || "Seguimiento",
+          bias: s.bias || fallback.bias,
           keyDrivers: Array.isArray(s.keyDrivers) ? s.keyDrivers.slice(0, 3) : fallback.keyDrivers,
           impacts: [{
             asset: cleanTopic.toUpperCase().slice(0, 10),
@@ -362,8 +406,8 @@ async function generateAssetSituationWithGemini(topicLabel) {
   if (!key) return fallback;
 
   try {
-    const prompt = `No hay noticias recientes para "${cleanTopic}". Escribe en español claro un breve informe de situación actual del activo con JSON:
-{"situationTitle":"","situationSummary":"3 frases claras sobre situación, catalizadores y riesgo","bias":"Seguimiento","keyDrivers":["punto 1","punto 2"],"region":"🇺🇸 Mercado Global","lat":40.71,"lng":-74.0,"hubKey":"NEWYORK","impactLevel":"medium"}`;
+    const prompt = `No hay noticias recientes para "${cleanTopic}". Escribe en español claro un breve informe específico de situación actual de "${cleanTopic}" con JSON:
+{"situationTitle":"","situationSummary":"3 frases claras sobre qué mueve específicamente a ${cleanTopic} y qué vigilar","bias":"Contexto","keyDrivers":["factor 1","factor 2","riesgo"],"region":"${fallback.region}","lat":${fallback.lat},"lng":${fallback.lng},"hubKey":"${fallback.hubKey}","impactLevel":"medium"}`;
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: "POST",
@@ -452,7 +496,6 @@ async function fetchFreshNews() {
       if (picked.length >= 7) break;
     }
 
-    // Si para un activo concreto no hay noticias recientes, generar informe situacional con Gemini
     if (!picked.length && selectedTopicFilter !== "ALL") {
       currentSituationCard = await generateAssetSituationWithGemini(selectedTopicFilter);
       currentNewsList = [];
@@ -463,7 +506,6 @@ async function fetchFreshNews() {
       return;
     }
 
-    // Si en "Todas" tampoco devolvió nada, probar búsqueda general de mercados
     if (!picked.length) {
       const genItems = await queryLocalApiNews("bolsa mercados financieros economia");
       for (const it of genItems) {
@@ -563,8 +605,8 @@ function renderFilteredNews() {
     feedEl.innerHTML = `
       <div class="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-400/40 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">ANÁLISIS SITUACIONAL</span>
-          <span class="text-[10px] font-mono text-amber-300">${escapeHtml(currentSituationCard.bias || "Seguimiento")}</span>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">CONTEXTO DEL ACTIVO</span>
+          <span class="text-[10px] font-mono text-amber-300">${escapeHtml(currentSituationCard.bias || "Contexto")}</span>
         </div>
         <h4 class="text-xs sm:text-sm font-bold text-white leading-snug">${escapeHtml(currentSituationCard.title)}</h4>
         <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(currentSituationCard.summary)}</p>
