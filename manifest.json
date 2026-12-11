@@ -1,0 +1,10 @@
+{
+  "name": "AetherTerm Global",
+  "short_name": "AetherTerm",
+  "description": "Terminal financiera personal con globo 3D, noticias reales y calculadora de riesgo.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "orientation": "any"
+}
