@@ -25,7 +25,6 @@ function buildCleanQuery(rawQ, lang = "es") {
   if (!cleaned) {
     return lang === "en" ? "stock market finance" : "bolsa mercados financieros";
   }
-
   if (/^[A-Za-z0-9.^-]{1,4}$/.test(cleaned)) {
     return lang === "en" ? `${cleaned} stock` : `${cleaned} bolsa`;
   }
