@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060911" />
-  <title>AetherTerm Global v1.3.0-beta.dev — Terminal Financiera & Mapa Mundial 3D</title>
+  <title>AetherTerm Global v1.4.0-beta.dev — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
 
@@ -12,12 +12,12 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Three.js r128 para el Globo Terráqueo 3D -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <!-- TopoJSON Client para dibujar la silueta real de los países y continentes -->
+  <!-- TopoJSON Client para silueta mundial real -->
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
-  <!-- Tipografías institucionales: Inter y JetBrains Mono -->
+  <!-- Tipografías: Inter y JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -117,11 +117,11 @@
     </div>
   </div>
 
-  <!-- CABECERA DE COMANDO, VERSIONES Y CLAVE API -->
+  <!-- CABECERA DE COMANDO -->
   <header class="sticky top-0 z-40 bg-term-panel/95 backdrop-blur-md border-b border-term-border">
     <div class="max-w-[1800px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
 
-      <!-- Identidad AetherTerm Global -->
+      <!-- Identidad -->
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-cyan-950/60 border border-cyan-300/30">
           <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -135,45 +135,53 @@
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> EN VIVO
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 hidden sm:block">Mapa Mundial Real · Mercados Globales · Trading 212</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Sincronizado con Trading 212 · Precios Reales · Globo 3D</p>
         </div>
       </div>
 
       <!-- Buscador Universal de Activos -->
-      <div class="flex-1 max-w-lg min-w-[240px] relative">
+      <div class="flex-1 max-w-lg min-w-[230px] relative">
         <form onsubmit="handleUniversalSearch(event)" class="relative flex items-center">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input id="universal-search-input" type="text"
-            placeholder="Buscar activo (ej. Oro, Plata, Indra, OANDA:XAGUSD, NASDAQ:NDX)..."
+            placeholder="Buscar activo (ej. Oro, Plata, Indra, NVIDIA, BME:IDR)..."
             class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl pl-9 pr-24 py-2 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
           <div class="absolute right-2 flex items-center gap-1.5">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
             <button type="submit" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] transition">
-              Cargar
+              Enfocar
             </button>
           </div>
         </form>
       </div>
 
-      <!-- Controles de Versión, API Key IA y Reloj -->
+      <!-- Botones: Trading 212, Versión, Clave IA, Reloj -->
       <div class="flex items-center gap-2 flex-wrap">
-        <button onclick="openChangelogModal()" title="Ver historial de versiones y cambios"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition shadow-sm">
-          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-          <span>v1.3.0-beta.dev</span>
-          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+
+        <!-- Botón Trading 212 -->
+        <button onclick="openT212Modal()" id="header-t212-btn"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+          <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="t212-btn-label">💼 Conectar Trading 212</span>
         </button>
 
+        <!-- Botón Historial de Versiones -->
+        <button onclick="openChangelogModal()" title="Ver historial de versiones"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <span>v1.4.0-beta.dev</span>
+        </button>
+
+        <!-- Botón Clave IA -->
         <button onclick="openApiKeyModal()" id="header-apikey-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
           <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="apikey-btn-label">⚙️ Configurar Clave IA</span>
+          <span id="apikey-btn-label">⚙️ Clave IA</span>
         </button>
 
+        <!-- Reloj Madrid -->
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono">
           <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <div class="text-right">
@@ -184,10 +192,23 @@
       </div>
     </div>
 
-    <!-- Barra secundaria de selección rápida de activos -->
-    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2 flex items-center gap-2 overflow-x-auto">
-      <span class="text-[11px] font-semibold text-slate-400 shrink-0">Activos rápidos:</span>
-      <div id="quick-assets-bar" class="flex items-center gap-1.5"></div>
+    <!-- Barra secundaria: Activos rápidos sincronizados con Trading 212 + CFD Watchlist -->
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2 flex items-center justify-between gap-2 overflow-x-auto">
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="quick-bar-title" class="text-[11px] font-semibold text-slate-400 shrink-0">Activos rápidos:</span>
+        <div id="quick-assets-bar" class="flex items-center gap-1.5"></div>
+      </div>
+
+      <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-2 text-[11px] font-mono shrink-0 bg-term-bg/90 border border-term-border rounded-lg px-2.5 py-1">
+        <span class="text-slate-400">Invest T212:</span>
+        <span id="strip-total-val" class="font-bold text-white">-- €</span>
+        <span class="text-slate-600">|</span>
+        <span class="text-slate-400">Libre:</span>
+        <span id="strip-free-cash" class="font-bold text-cyan-300">-- €</span>
+        <span class="text-slate-600">|</span>
+        <span id="strip-ppl" class="font-bold text-emerald-400">-- €</span>
+        <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212" class="text-cyan-400 hover:text-cyan-300 ml-1">↻</button>
+      </div>
     </div>
   </header>
 
@@ -196,16 +217,15 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
-      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[580px] lg:h-[670px] relative">
+      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[580px] lg:h-[690px] relative">
 
-        <!-- Cabecera Globo -->
         <div class="px-4 py-3 border-b border-term-border flex items-center justify-between gap-2 bg-term-card/60 z-10">
           <div>
             <div class="flex items-center gap-2">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">MAPA MUNDIAL 3D</span>
-              <h2 class="text-sm font-bold text-white">Silueta Terrestre & Focos</h2>
+              <h2 class="text-sm font-bold text-white">Focos del Activo Activo</h2>
             </div>
-            <p class="text-[11px] text-slate-400">Arrastra para girar · Rueda/pellizco para zoom · Clic en pin</p>
+            <p class="text-[11px] text-slate-400">Sincronizado con el activo seleccionado · Clic en pin</p>
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
@@ -219,7 +239,6 @@
           </div>
         </div>
 
-        <!-- Lienzo 3D -->
         <div id="globe-container" class="relative flex-1 w-full bg-[#04070e] overflow-hidden">
           <canvas id="globe-canvas"></canvas>
 
@@ -235,14 +254,12 @@
             <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span> Medio / Seguimiento</div>
           </div>
 
-          <!-- Tooltip flotante -->
           <div id="globe-hover-tooltip" class="hidden absolute z-20 pointer-events-none bg-term-panel/95 border border-cyan-400/60 rounded-xl px-3 py-2 shadow-2xl max-w-[230px]">
             <div id="tooltip-region" class="text-[10px] font-mono font-bold text-cyan-300"></div>
             <div id="tooltip-title" class="text-xs font-bold text-white leading-snug mt-0.5"></div>
             <div id="tooltip-assets" class="text-[10px] font-mono text-amber-300 mt-1"></div>
           </div>
 
-          <!-- Tarjeta inferior conectada a las noticias reales -->
           <div id="globe-focus-card" class="absolute bottom-3 left-3 right-3 bg-term-panel/95 backdrop-blur-md border border-term-border rounded-xl p-3.5 shadow-2xl">
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
@@ -255,7 +272,7 @@
               Sincronizando titulares reales en el globo...
             </h3>
             <p id="focus-summary" class="text-[11px] text-slate-300 mt-1 leading-relaxed line-clamp-2">
-              Pulsa un pin del mapa o selecciona cualquier noticia del panel derecho para inspeccionar su origen geográfico.
+              Al elegir un activo arriba, el mapa y las noticias se centran automáticamente en él.
             </p>
             <div class="mt-2 pt-2 border-t border-term-border/80 flex items-center justify-between gap-2">
               <div id="focus-impacts" class="flex flex-wrap gap-1.5"></div>
@@ -272,15 +289,18 @@
         </div>
       </section>
 
-      <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA -->
+      <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA AUTOMÁTICA -->
       <section class="lg:col-span-5 flex flex-col gap-4">
 
         <!-- Gráfico Real en Vivo TradingView -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[410px]">
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[400px]">
           <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
-              <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro (OANDA:XAUUSD)</h2>
+              <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD (OANDA:XAUUSD)</h2>
+              <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-cyan-300 border border-term-border">
+                Precio: --
+              </span>
             </div>
 
             <div class="flex items-center gap-1 bg-term-bg p-1 rounded-lg border border-term-border" id="timeframe-selector">
@@ -296,41 +316,68 @@
           </div>
         </div>
 
-        <!-- Calculadora de Posición y Riesgo en Español Llano -->
+        <!-- Calculadora Automática en Tiempo Real (Modo Invest / Modo CFD) -->
         <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex-1 flex flex-col justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">PROTECCIÓN 1,5 %</span>
-              <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora de Posición (Trading 212)</h3>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">RIESGO 1,5 %</span>
+              <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora Automática (Trading 212)</h3>
             </div>
-            <button type="button" onclick="togglePlainGlossary()" class="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 underline">
-              ¿Qué significa cada casilla? (?)
-            </button>
+
+            <!-- Selector Cuenta Invest vs CFD -->
+            <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border">
+              <button type="button" id="mode-invest-btn" onclick="setAccountMode('INVEST')"
+                class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition">
+                Invest (1:1)
+              </button>
+              <button type="button" id="mode-cfd-btn" onclick="setAccountMode('CFD')"
+                class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">
+                CFD (Margen)
+              </button>
+            </div>
           </div>
 
-          <div id="plain-glossary-box" class="hidden mb-3 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 text-[11px] text-slate-200 space-y-1.5">
-            <div><strong class="text-cyan-300">1. Tamaño / Unidades:</strong> Es la cantidad exacta de unidades/contratos a introducir en Trading 212 para que, si salta el Stop Loss, pierdas exactamente el 1,5 % de tu saldo.</div>
-            <div><strong class="text-rose-300">2. Escudo (Stop Loss):</strong> Tu red de seguridad automática para limitar la pérdida.</div>
-            <div><strong class="text-emerald-300">3. Meta (Take Profit 2R):</strong> Precio objetivo donde recoges el doble de lo arriesgado.</div>
+          <!-- Barra de estado de precio en vivo + distancia automática de SL -->
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-2.5 py-1.5 rounded-xl bg-term-bg/90 border border-term-border text-[11px]">
+            <div class="flex items-center gap-2">
+              <span id="quote-sync-dot" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+              <span id="quote-sync-status" class="font-mono text-slate-300">Sincronizando precio de mercado...</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-slate-400">Dist. SL auto:</span>
+              <select id="auto-sl-pct" onchange="applyAutoStopLossFromEntry(true)"
+                class="bg-term-card border border-term-border rounded px-1.5 py-0.5 font-mono text-[10px] text-cyan-300 outline-none">
+                <option value="0.003">0,3 % (Scalp)</option>
+                <option value="0.006" selected>0,6 % (Intradía)</option>
+                <option value="0.012">1,2 % (Swing)</option>
+                <option value="0.025">2,5 % (Invest)</option>
+              </select>
+              <button type="button" onclick="refreshLiveQuoteForActiveAsset(true)" title="Traer precio actual ahora"
+                class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-mono font-bold text-cyan-200 transition">
+                ↻ Precio Vivo
+              </button>
+            </div>
           </div>
 
           <!-- Inputs -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
-                <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Tu saldo (€)</label>
-                <span title="Dinero disponible en Trading 212" class="cursor-help text-[10px] text-slate-400 bg-term-card px-1.5 rounded">?</span>
+                <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
+                <span id="capital-source-tag" class="text-[9px] font-mono text-slate-400">Manual</span>
               </div>
-              <input id="t212-capital" type="number" min="1" step="1" value="22" oninput="calculateT212Risk()"
+              <input id="t212-capital" type="number" min="1" step="0.01" value="22" oninput="userEditedCapital = true; calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
             </div>
 
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
-                <label for="t212-entry" class="text-[10px] font-semibold text-slate-300">Entrada</label>
-                <span title="Precio actual de entrada" class="cursor-help text-[10px] text-slate-400 bg-term-card px-1.5 rounded">?</span>
+                <label for="t212-entry" class="text-[10px] font-semibold text-slate-300">Entrada (Vivo)</label>
+                <button type="button" onclick="userEditedEntry = false; refreshLiveQuoteForActiveAsset(true)" title="Volver a seguir precio en vivo"
+                  class="text-[9px] font-mono text-cyan-400 hover:underline">Auto</button>
               </div>
-              <input id="t212-entry" type="number" step="any" value="3728.00" oninput="calculateT212Risk()"
+              <input id="t212-entry" type="number" step="any" value="3728.00"
+                oninput="userEditedEntry = true; if (!userEditedSL) applyAutoStopLossFromEntry(false); calculateT212Risk();"
                 class="w-full bg-transparent font-mono text-sm font-bold text-cyan-300 outline-none" />
             </div>
 
@@ -339,7 +386,8 @@
                 <label for="t212-sl" class="text-[10px] font-semibold text-slate-300">Stop Loss</label>
                 <span id="t212-dir-badge" class="text-[9px] font-mono font-bold text-emerald-400">COMPRA</span>
               </div>
-              <input id="t212-sl" type="number" step="any" value="3715.00" oninput="calculateT212Risk()"
+              <input id="t212-sl" type="number" step="any" value="3705.63"
+                oninput="userEditedSL = true; calculateT212Risk();"
                 class="w-full bg-transparent font-mono text-sm font-bold text-rose-400 outline-none" />
             </div>
 
@@ -348,7 +396,7 @@
                 <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa → EUR</label>
                 <span id="t212-ccy-label" class="text-[9px] font-mono text-slate-400">USD</span>
               </div>
-              <input id="t212-fx" type="number" step="0.001" min="0.01" value="0.925" oninput="calculateT212Risk()"
+              <input id="t212-fx" type="number" step="0.0001" min="0.0001" value="0.925" oninput="calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
           </div>
@@ -356,9 +404,9 @@
           <!-- Resultados -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-term-card p-3 rounded-xl border border-term-border">
             <div>
-              <div class="text-[10px] text-slate-400">Unidades / Tamaño</div>
-              <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">0.0274</div>
-              <div id="t212-out-notional" class="text-[9px] text-slate-500">Valor: ~94.5 €</div>
+              <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones / Unidades</div>
+              <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">0.0000</div>
+              <div id="t212-out-notional" class="text-[9px] text-slate-500">Inversión: -- €</div>
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Riesgo máx. (1,5%)</div>
@@ -367,7 +415,7 @@
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Meta (TP 2R)</div>
-              <div id="t212-out-tp" class="text-sm sm:text-base font-mono font-extrabold text-emerald-400">3754.00</div>
+              <div id="t212-out-tp" class="text-sm sm:text-base font-mono font-extrabold text-emerald-400">0.00</div>
               <div class="text-[9px] text-slate-500">Cierre objetivo</div>
             </div>
             <div>
@@ -376,14 +424,18 @@
               <div class="text-[9px] text-slate-500">Ratio 1 a 2</div>
             </div>
           </div>
+
+          <!-- Aviso de disciplina para CFD vs Invest -->
+          <div id="account-mode-banner" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
+            <span><strong>Modo Invest (Sin apalancamiento):</strong> Nunca inviertes más de tu saldo disponible ni arriesgas más del 1,5 % en el Stop Loss.</span>
+          </div>
         </div>
 
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[670px]">
+      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[690px]">
 
-        <!-- Cabecera Radar de Noticias (cerrada correctamente) -->
         <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -400,10 +452,7 @@
           </div>
         </div>
 
-        <!-- Barra de filtros por tema -->
         <div id="custom-topics-bar" class="px-3.5 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
-
-        <!-- Lista scrolleable de noticias reales -->
         <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5"></div>
 
       </section>
@@ -411,7 +460,75 @@
     </div>
   </main>
 
-  <!-- MODAL 1: HISTORIAL DE VERSIONES -->
+  <!-- MODAL 1: CONEXIÓN CON TRADING 212 (INVEST / ISA) -->
+  <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">💼</span>
+          <h3 class="text-base sm:text-lg font-bold text-white">Sincronizar Cartera Trading 212</h3>
+        </div>
+        <button onclick="closeModal('t212-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-300 leading-relaxed mb-3">
+        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong>. Tus posiciones abiertas aparecerán automáticamente en la barra superior de <strong>Activos rápidos</strong> y tu saldo libre se cargará solo en la calculadora.
+      </p>
+
+      <div class="bg-term-card border border-term-border rounded-xl p-3 mb-4 text-[11px] text-slate-300 space-y-1">
+        <div class="font-bold text-cyan-300">Cómo crear tu clave segura (solo lectura):</div>
+        <div>1. Abre Trading 212 → <strong>Ajustes → API (Beta)</strong> → <strong>Generar clave API</strong>.</div>
+        <div>2. Marca <strong>únicamente</strong> permisos de lectura: <em>Datos de cuenta</em> y <em>Cartera / Posiciones</em> (sin permiso de órdenes).</div>
+        <div>3. Copia la <strong>API Key</strong> (y el <strong>API Secret</strong> si tu cuenta lo muestra) y pégalos abajo.</div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        <div>
+          <label for="t212-api-key-input" class="block text-xs font-semibold text-slate-300 mb-1">API Key de Trading 212</label>
+          <input id="t212-api-key-input" type="password" placeholder="Pega tu API Key..."
+            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
+        </div>
+        <div>
+          <label for="t212-api-secret-input" class="block text-xs font-semibold text-slate-300 mb-1">API Secret (opcional)</label>
+          <input id="t212-api-secret-input" type="password" placeholder="Solo si T212 te dio Secret..."
+            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <label for="t212-env-select" class="block text-xs font-semibold text-slate-300 mb-1">Entorno de cuenta</label>
+        <select id="t212-env-select" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none">
+          <option value="live">Cuenta Real (Live)</option>
+          <option value="demo">Cuenta Práctica (Demo)</option>
+        </select>
+        <p class="text-[11px] text-amber-300/90 mt-1.5">
+          Nota: La API oficial de Trading 212 lee tu cuenta <strong>Invest</strong>. Para cuando operes en <strong>CFD</strong>, usa el selector <strong>CFD (Margen)</strong> de la calculadora y los activos rápidos de Oro/Plata/Índices.
+        </p>
+      </div>
+
+      <!-- Resumen de posiciones sincronizadas -->
+      <div id="t212-modal-positions-box" class="hidden mb-4 p-3 rounded-xl bg-term-bg border border-term-border">
+        <div class="text-xs font-bold text-emerald-300 mb-2">Posiciones abiertas sincronizadas:</div>
+        <div id="t212-modal-positions-list" class="space-y-1.5 text-xs font-mono"></div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="disconnectTrading212()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
+          Desconectar
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('t212-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">
+            Cerrar
+          </button>
+          <button type="button" onclick="saveAndSyncTrading212()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+            Conectar y Sincronizar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: HISTORIAL DE VERSIONES -->
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
@@ -420,42 +537,27 @@
             <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">BUILD LOG</span>
             <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — AetherTerm Global</h3>
           </div>
-          <p class="text-xs text-slate-400 mt-0.5">Evolución iterativa de la terminal y corrección de errores</p>
         </div>
         <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
 
-      <div class="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+      <div class="p-6 overflow-y-auto space-y-4 text-xs">
         <div class="p-4 rounded-xl bg-cyan-950/25 border border-cyan-500/50">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div class="flex items-center gap-2">
-              <span class="font-mono font-extrabold text-cyan-300 text-sm">v1.3.0-beta.dev</span>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">VERSIÓN ACTUAL</span>
-            </div>
-            <span class="text-[11px] font-mono text-slate-400">Build actual</span>
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-mono font-extrabold text-cyan-300 text-sm">v1.4.0-beta.dev</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">VERSIÓN ACTUAL</span>
           </div>
-          <ul class="space-y-1.5 text-slate-200 text-xs leading-relaxed list-disc pl-4">
-            <li><strong>Globo 3D conectado a noticias reales:</strong> Eliminadas las noticias ficticias; los pines, arcos y tarjeta inferior del globo se alimentan en tiempo real desde <code>/api/news</code> + geolocalización por IA/heurística.</li>
-            <li><strong>Scroll y filtros corregidos:</strong> Reparado el contenedor flex del panel lateral, reinicio limpio al cambiar de filtro y eliminación de temas sin bloquear palabras parciales.</li>
-            <li><strong>Calculadora de posición completa:</strong> Añadido cálculo exacto de unidades/tamaño usando <code>fxToEur</code> configurable por activo (incluyendo conversión correcta en EUR/USD).</li>
-            <li><strong>Soporte PWA completo:</strong> Añadidos <code>manifest.json</code> y <code>sw.js</code>.</li>
-          </ul>
-        </div>
-
-        <div class="p-4 rounded-xl bg-term-card border border-term-border">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span class="font-mono font-bold text-slate-200 text-sm">v1.2.1-beta.dev</span>
-            <span class="text-[11px] font-mono text-slate-500">Iteración previa</span>
-          </div>
-          <ul class="space-y-1.5 text-slate-300 text-xs leading-relaxed list-disc pl-4">
-            <li><strong>Cinta Superior en Tiempo Real:</strong> Ticker Tape oficial de TradingView con cotizaciones reales en vivo.</li>
+          <ul class="space-y-1.5 text-slate-200 leading-relaxed list-disc pl-4">
+            <li><strong>Sincronización con Trading 212 Invest:</strong> Importa tus posiciones abiertas a la barra de <em>Activos rápidos</em> y carga automáticamente tu saldo real en la calculadora.</li>
+            <li><strong>Enfoque total por activo:</strong> Al seleccionar cualquier activo (de tu cartera o de seguimiento CFD), se sincronizan simultáneamente el gráfico, el precio en tiempo real, el conversor de divisa, las noticias y el globo 3D.</li>
+            <li><strong>Precios en vivo en la calculadora:</strong> Consulta automática vía <code>/api/quote</code> cada 12 segundos con Stop Loss porcentual automático y modo doble <strong>Invest (1:1)</strong> vs <strong>CFD (Margen con control estricto de riesgo 1,5 %)</strong>.</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 2: GESTOR SEGURO DE CLAVE API DE GEMINI -->
+  <!-- MODAL 3: CLAVE API DE GEMINI -->
   <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
@@ -467,7 +569,7 @@
       </div>
 
       <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Conecta tu clave gratuita de Google AI Studio para resumir, traducir y geolocalizar en el mapa 3D las noticias reales de <code>/api/news</code>. <strong>Se guarda solo en tu navegador</strong> (o se usa automáticamente la del servidor en Vercel si está configurada).
+        Conecta tu clave gratuita de Google AI Studio para resumir, traducir y geolocalizar las noticias reales en el mapa 3D.
       </p>
 
       <div class="mb-4">
@@ -492,18 +594,22 @@
     </div>
   </div>
 
-  <!-- MOTOR JAVASCRIPT: GLOBO 3D, TRADINGVIEW, CALCULADORA Y PUENTE DE NOTICIAS -->
+  <!-- MOTOR JAVASCRIPT -->
   <script>
     const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
+    const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
 
-    const QUICK_ASSETS = [
-      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, defaultSL: 3715.00, decimals: 2 },
-      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, defaultSL: 43.90, decimals: 2 },
-      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, defaultSL: 21400.00, decimals: 2 },
-      { label: 'EUR/USD', symbol: 'FX:EURUSD', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, defaultSL: 1.0825, decimals: 4 },
-      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, defaultSL: 18.05, decimals: 2 },
-      { label: 'Petróleo Brent', symbol: 'TVC:UKOIL', short: 'BRENT', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 73.20, defaultSL: 72.10, decimals: 2 }
+    // Activos base (se combinan con tus posiciones reales de Trading 212)
+    const DEFAULT_QUICK_ASSETS = [
+      { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
+      { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'INVEST' },
+      { label: 'EUR/USD', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
+
+    let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
+    let t212AccountState = null;
 
     const FINANCIAL_HUBS = {
       SHANGHAI:  { name: 'Shanghái SGE', lat: 31.2304, lng: 121.4737 },
@@ -514,22 +620,37 @@
       SANTIAGO:  { name: 'Santiago / Lima Minería', lat: -33.4489, lng: -70.6693 }
     };
 
-    // Estado único sincronizado entre Globo 3D y news.js
     let globeNewsItems = [];
+    let userEditedCapital = false;
+    let userEditedEntry = false;
+    let userEditedSL = false;
+    let liveQuoteTimer = null;
 
     let appState = {
       activeSymbol: 'OANDA:XAUUSD',
+      activeYahooTicker: 'GC=F',
+      activeNewsQuery: 'Oro',
       activeTitle: 'Oro XAU/USD (OANDA:XAUUSD)',
+      activeDecimals: 2,
       timeframe: '15',
+      accountMode: 'INVEST', // 'INVEST' | 'CFD'
       selectedNewsId: null,
       autoRotate: true
     };
 
     // -----------------------------------------------------------------------
-    // GESTIÓN DE CLAVE API
+    // 1. GESTIÓN DE CLAVES (GEMINI Y TRADING 212)
     // -----------------------------------------------------------------------
     function getSavedApiKey() {
       try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+    }
+
+    function getSavedT212Creds() {
+      try {
+        return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null');
+      } catch (e) {
+        return null;
+      }
     }
 
     function updateApiKeyStatusUI() {
@@ -540,12 +661,173 @@
 
       if (key.length > 10) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
-        label.textContent = 'IA Conectada';
+        label.textContent = 'IA Activa';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '⚙️ Configurar Clave IA';
+        label.textContent = '⚙️ Clave IA';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition';
+      }
+    }
+
+    function updateT212StatusUI(connected, positionsCount = 0) {
+      const dot = document.getElementById('t212-status-dot');
+      const label = document.getElementById('t212-btn-label');
+      const btn = document.getElementById('header-t212-btn');
+
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        label.textContent = `T212 (${positionsCount} pos.)`;
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = '💼 Conectar Trading 212';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition';
+      }
+    }
+
+    function openT212Modal() {
+      const creds = getSavedT212Creds() || {};
+      document.getElementById('t212-api-key-input').value = creds.apiKey || '';
+      document.getElementById('t212-api-secret-input').value = creds.apiSecret || '';
+      document.getElementById('t212-env-select').value = creds.env || 'live';
+      const m = document.getElementById('t212-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    async function saveAndSyncTrading212() {
+      const apiKey = document.getElementById('t212-api-key-input').value.trim();
+      const apiSecret = document.getElementById('t212-api-secret-input').value.trim();
+      const env = document.getElementById('t212-env-select').value;
+
+      if (!apiKey) {
+        showToast('Introduce tu API Key de Trading 212.', 'info');
+        return;
+      }
+
+      try {
+        localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env }));
+      } catch (e) {}
+
+      const ok = await syncTrading212Account(true);
+      if (ok) closeModal('t212-modal');
+    }
+
+    function disconnectTrading212() {
+      try { localStorage.removeItem(T212_CREDS_STORAGE); } catch (e) {}
+      t212AccountState = null;
+      quickAssetsList = [...DEFAULT_QUICK_ASSETS];
+      updateT212StatusUI(false);
+      document.getElementById('t212-portfolio-strip').classList.add('hidden');
+      document.getElementById('t212-modal-positions-box').classList.add('hidden');
+      document.getElementById('quick-bar-title').textContent = 'Activos rápidos:';
+      renderQuickAssetsBar();
+      closeModal('t212-modal');
+      showToast('Cartera Trading 212 desconectada.', 'info');
+    }
+
+    async function syncTrading212Account(notify = false) {
+      const creds = getSavedT212Creds();
+      const headers = { 'Content-Type': 'application/json' };
+      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
+      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
+      if (creds?.env) headers['x-t212-env'] = creds.env;
+
+      try {
+        const res = await fetch('/api/t212', { headers, cache: 'no-store' });
+        const data = await res.json();
+
+        if (!res.ok || !data.connected) {
+          updateT212StatusUI(false);
+          if (notify) showToast(data.error || 'No se pudo conectar con Trading 212', 'info');
+          return false;
+        }
+
+        t212AccountState = data;
+        const positions = Array.isArray(data.positions) ? data.positions : [];
+        updateT212StatusUI(true, positions.length);
+
+        // Barra resumen superior
+        const strip = document.getElementById('t212-portfolio-strip');
+        strip.classList.remove('hidden');
+        document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
+        document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const pplEl = document.getElementById('strip-ppl');
+        const sign = data.cash.ppl >= 0 ? '+' : '';
+        pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
+        pplEl.className = data.cash.ppl >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+
+        // Actualizar saldo libre automáticamente en la calculadora si el usuario no lo sobreescribió
+        if (!userEditedCapital && data.cash.free > 0) {
+          document.getElementById('t212-capital').value = data.cash.free.toFixed(2);
+          document.getElementById('capital-source-tag').textContent = 'T212 Libre';
+          document.getElementById('capital-source-tag').className = 'text-[9px] font-mono text-emerald-400';
+          calculateT212Risk();
+        }
+
+        // Construir Activos Rápidos poniendo PRIMERO tu cartera real de Trading 212 + CFD habituales
+        const t212Assets = positions.map(p => ({
+          label: `${p.label} (${p.short})`,
+          symbol: p.tvSymbol,
+          yahooTicker: p.yahooTicker,
+          newsQuery: p.newsQuery,
+          short: p.short,
+          quoteCcy: data.currency || 'EUR',
+          fxToEur: 1.0,
+          defaultEntry: p.currentPrice || p.averagePrice || 10,
+          decimals: 2,
+          source: 'T212',
+          quantity: p.quantity,
+          ppl: p.ppl
+        }));
+
+        const merged = [...t212Assets];
+        for (const def of DEFAULT_QUICK_ASSETS) {
+          if (!merged.some(m => m.symbol === def.symbol || m.short === def.short)) {
+            merged.push(def);
+          }
+        }
+        quickAssetsList = merged;
+        document.getElementById('quick-bar-title').textContent = t212Assets.length
+          ? 'Tu Cartera T212 + Seguimiento:'
+          : 'Activos rápidos:';
+
+        renderQuickAssetsBar();
+
+        // Sincronizar pestañas de noticias con los activos de tu cartera
+        if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
+          window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
+        }
+
+        // Mostrar detalle en el modal
+        const modalBox = document.getElementById('t212-modal-positions-box');
+        const modalList = document.getElementById('t212-modal-positions-list');
+        if (positions.length > 0) {
+          modalBox.classList.remove('hidden');
+          modalList.innerHTML = positions.map(p => {
+            const pSign = p.ppl >= 0 ? '+' : '';
+            const pCls = p.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+            return `<div class="flex items-center justify-between bg-term-card px-2.5 py-1.5 rounded-lg border border-term-border">
+              <span class="text-white font-bold">${p.label} <span class="text-slate-400">(${p.quantity} uds)</span></span>
+              <span class="${pCls}">${pSign}${p.ppl.toFixed(2)} ${data.currency}</span>
+            </div>`;
+          }).join('');
+        }
+
+        // Si acabamos de conectar y hay posiciones, enfocar la primera posición real
+        if (notify && t212Assets.length > 0) {
+          const first = t212Assets[0];
+          selectActiveAsset(first.symbol, first.label, first);
+          showToast(`Trading 212 conectado: ${positions.length} posiciones sincronizadas`, 'success');
+        } else if (notify) {
+          showToast('Trading 212 conectado (sin posiciones abiertas actualmente)', 'success');
+        }
+
+        return true;
+      } catch (e) {
+        if (notify) showToast('Error de red al conectar con Trading 212', 'info');
+        return false;
       }
     }
 
@@ -565,7 +847,7 @@
       try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
       updateApiKeyStatusUI();
       closeModal('apikey-modal');
-      showToast('Clave IA guardada. Actualizando análisis...', 'success');
+      showToast('Clave IA guardada.', 'success');
       if (typeof fetchFreshNews === 'function') fetchFreshNews(true);
     }
 
@@ -590,7 +872,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // RELOJ MADRID
+    // 2. RELOJ MADRID
     // -----------------------------------------------------------------------
     function updateMadridClock() {
       const now = new Date();
@@ -618,53 +900,248 @@
     }
 
     // -----------------------------------------------------------------------
-    // BUSCADOR UNIVERSAL Y GRÁFICO EN VIVO TRADINGVIEW
+    // 3. ACTIVOS RÁPIDOS, ENFOQUE TOTAL Y COTIZACIÓN EN VIVO (/api/quote)
     // -----------------------------------------------------------------------
     function renderQuickAssetsBar() {
       const container = document.getElementById('quick-assets-bar');
-      container.innerHTML = QUICK_ASSETS.map(a => {
+      container.innerHTML = quickAssetsList.map((a, idx) => {
         const isActive = appState.activeSymbol === a.symbol;
+        const badge = a.source === 'T212'
+          ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
+          : '';
         return `
-          <button type="button" onclick="selectActiveAsset('${a.symbol}', '${a.label} (${a.symbol})')"
-            class="px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+          <button type="button" onclick="selectQuickAssetByIndex(${idx})"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
               isActive
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow'
                 : 'bg-term-card text-slate-300 hover:text-white border border-term-border'
             }">
-            ${a.label}
+            ${badge}
+            <span>${a.label}</span>
           </button>
         `;
       }).join('');
     }
 
+    function selectQuickAssetByIndex(idx) {
+      const asset = quickAssetsList[idx];
+      if (!asset) return;
+      selectActiveAsset(asset.symbol, asset.label, asset);
+    }
+
     function handleUniversalSearch(e) {
       e.preventDefault();
       const input = document.getElementById('universal-search-input');
-      const raw = input.value.trim().toUpperCase();
+      const rawInput = input.value.trim();
+      const raw = rawInput.toUpperCase();
       if (!raw) return;
 
       const aliases = {
-        'ORO': 'OANDA:XAUUSD', 'GOLD': 'OANDA:XAUUSD', 'XAUUSD': 'OANDA:XAUUSD',
-        'PLATA': 'OANDA:XAGUSD', 'SILVER': 'OANDA:XAGUSD', 'XAGUSD': 'OANDA:XAGUSD',
-        'INDRA': 'BME:IDR', 'NASDAQ': 'NASDAQ:NDX', 'US100': 'NASDAQ:NDX',
-        'PETROLEO': 'TVC:UKOIL', 'BRENT': 'TVC:UKOIL', 'EURUSD': 'FX:EURUSD',
-        'BITCOIN': 'BINANCE:BTCUSDT', 'BTC': 'BINANCE:BTCUSDT'
+        'ORO': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
+        'GOLD': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
+        'XAUUSD': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
+        'PLATA': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
+        'SILVER': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
+        'XAGUSD': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
+        'INDRA': { symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra' },
+        'NASDAQ': { symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq' },
+        'NVIDIA': { symbol: 'NASDAQ:NVDA', yahooTicker: 'NVDA', newsQuery: 'Nvidia' },
+        'NVDA': { symbol: 'NASDAQ:NVDA', yahooTicker: 'NVDA', newsQuery: 'Nvidia' },
+        'APPLE': { symbol: 'NASDAQ:AAPL', yahooTicker: 'AAPL', newsQuery: 'Apple' },
+        'TESLA': { symbol: 'NASDAQ:TSLA', yahooTicker: 'TSLA', newsQuery: 'Tesla' },
+        'PETROLEO': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
+        'BRENT': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
+        'EURUSD': { symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD' },
+        'BITCOIN': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' },
+        'BTC': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' }
       };
 
-      const resolved = aliases[raw] || raw;
-      selectActiveAsset(resolved, `${resolved}`);
+      const found = aliases[raw];
+      if (found) {
+        selectActiveAsset(found.symbol, `${rawInput} (${found.symbol})`, found);
+      } else {
+        const tvSym = raw.includes(':') ? raw : `NASDAQ:${raw}`;
+        const cleanQuery = raw.includes(':') ? raw.split(':')[1] : rawInput;
+        selectActiveAsset(tvSym, tvSym, { newsQuery: cleanQuery });
+      }
       input.value = '';
-      showToast(`Gráfico cargado: ${resolved}`, 'info');
     }
 
-    function selectActiveAsset(symbol, title) {
+    // Al seleccionar un activo, sincroniza Gráfico + Precio Vivo + Calculadora + Noticias + Globo
+    function selectActiveAsset(symbol, title, meta = {}) {
+      const preset = quickAssetsList.find(a => a.symbol === symbol) || {};
       appState.activeSymbol = symbol;
-      appState.activeTitle = title || symbol;
+      appState.activeTitle = title || preset.label || symbol;
+      appState.activeYahooTicker = meta.yahooTicker || preset.yahooTicker || '';
+      appState.activeNewsQuery = meta.newsQuery || preset.newsQuery || symbol.split(':').pop();
+      appState.activeDecimals = meta.decimals || preset.decimals || 2;
+
+      // Resetear bloqueos manuales de entrada/SL al cambiar de activo para que tome el precio real
+      userEditedEntry = false;
+      userEditedSL = false;
+
       document.getElementById('active-chart-title').textContent = appState.activeTitle;
+      document.getElementById('live-price-pill').textContent = 'Precio: cargando...';
+
+      // Si el activo pertenece a Invest T212 o CFD, sugerir modo adecuado
+      if (preset.source === 'T212' || preset.source === 'INVEST') {
+        setAccountMode('INVEST', false);
+      } else if (preset.source === 'CFD') {
+        setAccountMode('CFD', false);
+      }
 
       renderQuickAssetsBar();
       loadTradingViewWidget(symbol, appState.timeframe);
-      syncCalculatorPreset(symbol);
+
+      if (preset.defaultEntry) {
+        document.getElementById('t212-entry').value = preset.defaultEntry;
+        document.getElementById('t212-fx').value = preset.fxToEur || 1.0;
+        document.getElementById('t212-ccy-label').textContent = preset.quoteCcy || 'USD';
+        applyAutoStopLossFromEntry(false);
+      }
+
+      // Traer precio real en vivo desde /api/quote
+      refreshLiveQuoteForActiveAsset(false);
+
+      // Centrar Noticias y Globo 3D en este activo
+      if (typeof window.focusRadarOnAsset === 'function') {
+        window.focusRadarOnAsset(appState.activeNewsQuery, false);
+      }
+    }
+
+    async function refreshLiveQuoteForActiveAsset(forceResetEdits = false) {
+      if (forceResetEdits) {
+        userEditedEntry = false;
+        userEditedSL = false;
+      }
+
+      const statusEl = document.getElementById('quote-sync-status');
+      const pillEl = document.getElementById('live-price-pill');
+
+      try {
+        const params = new URLSearchParams({
+          symbol: appState.activeSymbol,
+          _t: Date.now().toString()
+        });
+        if (appState.activeYahooTicker) params.set('ticker', appState.activeYahooTicker);
+
+        const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          statusEl.textContent = 'Precio manual (cotización no disponible)';
+          return;
+        }
+
+        const q = await res.json();
+        const decimals = q.price < 5 ? 4 : 2;
+        appState.activeDecimals = decimals;
+
+        const sign = q.changePct >= 0 ? '+' : '';
+        pillEl.textContent = `${q.price.toFixed(decimals)} ${q.currency} (${sign}${q.changePct.toFixed(2)}%)`;
+        pillEl.className = q.changePct >= 0
+          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
+          : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40';
+
+        document.getElementById('t212-fx').value = q.fxToEur;
+        document.getElementById('t212-ccy-label').textContent = q.currency;
+
+        if (!userEditedEntry) {
+          document.getElementById('t212-entry').value = q.price.toFixed(decimals);
+        }
+        if (!userEditedSL) {
+          applyAutoStopLossFromEntry(false);
+        }
+
+        calculateT212Risk();
+        const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        statusEl.textContent = `Precio real sincronizado (${timeStr})`;
+      } catch (e) {
+        statusEl.textContent = 'Sin conexión de precio en vivo';
+      }
+    }
+
+    function applyAutoStopLossFromEntry(resetManualFlag = true) {
+      if (resetManualFlag) userEditedSL = false;
+      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
+      const pct = parseFloat(document.getElementById('auto-sl-pct').value) || 0.006;
+      if (entry <= 0) return;
+      const sl = entry * (1 - pct);
+      document.getElementById('t212-sl').value = sl.toFixed(appState.activeDecimals || 2);
+      calculateT212Risk();
+    }
+
+    function setAccountMode(mode, recalc = true) {
+      appState.accountMode = mode;
+      const invBtn = document.getElementById('mode-invest-btn');
+      const cfdBtn = document.getElementById('mode-cfd-btn');
+      const banner = document.getElementById('account-mode-banner');
+      const sizeTitle = document.getElementById('t212-size-title');
+
+      if (mode === 'CFD') {
+        cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-slate-950 transition';
+        invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        sizeTitle.textContent = 'Contratos / Cantidad CFD';
+        banner.className = 'mt-2 px-3 py-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-200 flex items-center justify-between gap-2';
+        banner.innerHTML = '<span><strong>Modo CFD (Control Estricto):</strong> Aunque haya apalancamiento, usa <strong>exactamente esta cantidad</strong> y pon el Stop Loss al abrir para que tu pérdida máxima nunca pase del 1,5 %.</span>';
+      } else {
+        invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition';
+        cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        sizeTitle.textContent = 'Acciones a comprar';
+        banner.className = 'mt-2 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2';
+        banner.innerHTML = '<span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>';
+      }
+
+      if (recalc) calculateT212Risk();
+    }
+
+    function calculateT212Risk() {
+      const capital = Math.max(0, parseFloat(document.getElementById('t212-capital').value) || 0);
+      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
+      const sl = parseFloat(document.getElementById('t212-sl').value) || 0;
+      const fxToEur = Math.max(0.0001, parseFloat(document.getElementById('t212-fx').value) || 1);
+      const decimals = appState.activeDecimals || 2;
+
+      const isLong = entry >= sl;
+      const dirBadge = document.getElementById('t212-dir-badge');
+      dirBadge.textContent = isLong ? 'COMPRA' : 'VENTA';
+      dirBadge.className = isLong
+        ? 'text-[9px] font-mono font-bold text-emerald-400'
+        : 'text-[9px] font-mono font-bold text-rose-400';
+
+      const riskEur = capital * 0.015;
+      const rewardEur = riskEur * 2;
+      const dist = Math.abs(entry - sl);
+      const tpPrice = isLong ? entry + dist * 2 : entry - dist * 2;
+
+      const riskPerUnitEur = dist * fxToEur;
+      let units = riskPerUnitEur > 0 ? (riskEur / riskPerUnitEur) : 0;
+
+      // En Invest (sin apalancamiento), el coste total no puede superar el saldo libre
+      let cappedByCash = false;
+      if (appState.accountMode === 'INVEST' && entry > 0 && fxToEur > 0) {
+        const maxAffordableUnits = capital / (entry * fxToEur);
+        if (units > maxAffordableUnits) {
+          units = maxAffordableUnits;
+          cappedByCash = true;
+        }
+      }
+
+      const notionalEur = units * entry * fxToEur;
+      const actualRiskEur = units * dist * fxToEur;
+      const actualRewardEur = actualRiskEur * 2;
+
+      const unitsFormatted = units >= 100
+        ? units.toFixed(2)
+        : units >= 1
+          ? units.toFixed(3)
+          : units.toFixed(4);
+
+      document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
+      document.getElementById('t212-out-notional').textContent = units > 0
+        ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`)
+        : 'Ajusta SL';
+      document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
+      document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
+      document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
     }
 
     function changeTimeframe(tf) {
@@ -712,24 +1189,22 @@
     });
 
     // -----------------------------------------------------------------------
-    // GLOBO TERRÁQUEO 3D CON SILUETA REAL DE LA TIERRA
+    // 4. GLOBO TERRÁQUEO 3D
     // -----------------------------------------------------------------------
     let scene, camera, renderer, globeGroup, earthMesh;
-    let pinMeshes = [];
-    let pulseRings = [];
-    let arcLines = [];
-    let isDragging = false;
-    let prevMouse = { x: 0, y: 0 };
+    let pinMeshes = [], pulseRings = [], arcLines = [];
+    let isDragging = false, prevMouse = { x: 0, y: 0 };
     let targetRotation = { x: 0.45, y: -1.75 };
     let raycaster, mouseVector;
 
     function latLngToVector3(lat, lng, radius) {
       const phi = (90 - lat) * (Math.PI / 180);
       const theta = (lng + 180) * (Math.PI / 180);
-      const x = -(radius * Math.sin(phi) * Math.cos(theta));
-      const z = (radius * Math.sin(phi) * Math.sin(theta));
-      const y = (radius * Math.cos(phi));
-      return new THREE.Vector3(x, y, z);
+      return new THREE.Vector3(
+        -(radius * Math.sin(phi) * Math.cos(theta)),
+        radius * Math.cos(phi),
+        radius * Math.sin(phi) * Math.sin(theta)
+      );
     }
 
     function renderGeoJsonToTexture(geoJsonFeatures) {
@@ -755,23 +1230,15 @@
       ctx.lineWidth = 1.25;
       ctx.lineJoin = 'round';
 
-      const projectPoint = ([lng, lat]) => {
-        const x = ((lng + 180) / 360) * canvas.width;
-        const y = ((90 - lat) / 180) * canvas.height;
-        return [x, y];
-      };
-
       const drawRing = (ring) => {
         if (!ring || ring.length < 3) return;
         ctx.beginPath();
         let prevX = null;
-        ring.forEach((coord, idx) => {
-          const [x, y] = projectPoint(coord);
-          if (idx === 0 || (prevX !== null && Math.abs(x - prevX) > canvas.width * 0.5)) {
-            ctx.moveTo(x, y);
-          } else {
-            ctx.lineTo(x, y);
-          }
+        ring.forEach(([lng, lat], idx) => {
+          const x = ((lng + 180) / 360) * canvas.width;
+          const y = ((90 - lat) / 180) * canvas.height;
+          if (idx === 0 || (prevX !== null && Math.abs(x - prevX) > canvas.width * 0.5)) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
           prevX = x;
         });
         ctx.closePath();
@@ -782,25 +1249,10 @@
       geoJsonFeatures.forEach(feature => {
         const geom = feature.geometry;
         if (!geom) return;
-        if (geom.type === 'Polygon') {
-          geom.coordinates.forEach(ring => drawRing(ring));
-        } else if (geom.type === 'MultiPolygon') {
-          geom.coordinates.forEach(polygon => polygon.forEach(ring => drawRing(ring)));
-        }
+        if (geom.type === 'Polygon') geom.coordinates.forEach(drawRing);
+        else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(p => p.forEach(drawRing));
       });
 
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    function createOfflineContinentsTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 1024;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#050b18';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
       const tex = new THREE.CanvasTexture(canvas);
       tex.needsUpdate = true;
       return tex;
@@ -810,14 +1262,12 @@
       const badge = document.getElementById('globe-loading-badge');
       try {
         const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
-        if (!res.ok) throw new Error('Error descargando atlas mundial');
+        if (!res.ok) throw new Error('Error atlas');
         const topology = await res.json();
-
-        if (typeof topojson !== 'undefined' && topology.objects && topology.objects.countries) {
+        if (typeof topojson !== 'undefined' && topology.objects?.countries) {
           const geoData = topojson.feature(topology, topology.objects.countries);
-          const realTexture = renderGeoJsonToTexture(geoData.features);
           if (earthMesh) {
-            earthMesh.material.map = realTexture;
+            earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
             earthMesh.material.needsUpdate = true;
           }
           if (badge) {
@@ -826,9 +1276,7 @@
           }
           return;
         }
-      } catch (err) {
-        console.warn('Cartografía offline:', err);
-      }
+      } catch (e) {}
       if (badge) badge.classList.add('hidden');
     }
 
@@ -857,23 +1305,23 @@
       scene.add(globeGroup);
 
       const radius = 1.85;
-      const sphereGeo = new THREE.SphereGeometry(radius, 64, 64);
-      const sphereMat = new THREE.MeshPhongMaterial({
-        map: createOfflineContinentsTexture(),
-        shininess: 14,
-        specular: new THREE.Color(0x132f4c)
-      });
-      earthMesh = new THREE.Mesh(sphereGeo, sphereMat);
+      const baseCanvas = document.createElement('canvas');
+      baseCanvas.width = 64;
+      baseCanvas.height = 32;
+      const bCtx = baseCanvas.getContext('2d');
+      bCtx.fillStyle = '#050b18';
+      bCtx.fillRect(0, 0, 64, 32);
+
+      earthMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 64, 64),
+        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 14, specular: new THREE.Color(0x132f4c) })
+      );
       globeGroup.add(earthMesh);
 
-      const atmosGeo = new THREE.SphereGeometry(radius * 1.04, 48, 48);
-      const atmosMat = new THREE.MeshBasicMaterial({
-        color: 0x06b6d4,
-        transparent: true,
-        opacity: 0.07,
-        side: THREE.BackSide
-      });
-      globeGroup.add(new THREE.Mesh(atmosGeo, atmosMat));
+      globeGroup.add(new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 1.04, 48, 48),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.07, side: THREE.BackSide })
+      ));
 
       raycaster = new THREE.Raycaster();
       mouseVector = new THREE.Vector2();
@@ -896,7 +1344,6 @@
 
     function rebuildGlobeMarkersAndArcs() {
       if (!globeGroup) return;
-
       pinMeshes.forEach(m => globeGroup.remove(m));
       pulseRings.forEach(r => globeGroup.remove(r));
       arcLines.forEach(a => globeGroup.remove(a));
@@ -907,30 +1354,22 @@
       const radius = 1.865;
 
       globeNewsItems.forEach(item => {
-        const colorHex = item.impactLevel === 'critical'
-          ? 0xf43f5e
-          : item.impactLevel === 'high'
-            ? 0xfbbf24
-            : 0x22d3ee;
-
+        const colorHex = item.impactLevel === 'critical' ? 0xf43f5e : item.impactLevel === 'high' ? 0xfbbf24 : 0x22d3ee;
         const pos = latLngToVector3(item.lat, item.lng, radius);
 
-        const pinGeo = new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.046, 16, 16);
-        const pinMat = new THREE.MeshBasicMaterial({ color: colorHex });
-        const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+        const pinMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.046, 16, 16),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
         pinMesh.position.copy(pos);
         pinMesh.userData = { newsId: item.id, newsItem: item };
         globeGroup.add(pinMesh);
         pinMeshes.push(pinMesh);
 
-        const ringGeo = new THREE.RingGeometry(0.068, 0.098, 24);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.8,
-          side: THREE.DoubleSide
-        });
-        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.068, 0.098, 24),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+        );
         ringMesh.position.copy(pos.clone().multiplyScalar(1.004));
         ringMesh.lookAt(pos.clone().multiplyScalar(2));
         ringMesh.userData = { phase: Math.random() * Math.PI * 2 };
@@ -939,18 +1378,14 @@
 
         const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
         const endPos = latLngToVector3(hub.lat, hub.lng, radius);
-        const midPoint = pos.clone().add(endPos).multiplyScalar(0.5);
         const dist = pos.distanceTo(endPos);
         if (dist > 0.15) {
-          midPoint.normalize().multiplyScalar(radius + dist * 0.26);
+          const midPoint = pos.clone().add(endPos).multiplyScalar(0.5).normalize().multiplyScalar(radius + dist * 0.26);
           const curve = new THREE.QuadraticBezierCurve3(pos, midPoint, endPos);
-          const arcGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
-          const arcMat = new THREE.LineBasicMaterial({
-            color: colorHex,
-            transparent: true,
-            opacity: 0.42
-          });
-          const arcLine = new THREE.Line(arcGeo, arcMat);
+          const arcLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(curve.getPoints(32)),
+            new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42 })
+          );
           globeGroup.add(arcLine);
           arcLines.push(arcLine);
         }
@@ -968,9 +1403,15 @@
       });
 
       window.addEventListener('pointerup', (e) => {
-        if (isDragging) {
-          const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-          if (moveDist < 6) handleGlobePinClick(e, canvas);
+        if (isDragging && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 6) {
+          const rect = canvas.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouseVector, camera);
+            const intersects = raycaster.intersectObjects(pinMeshes);
+            if (intersects.length > 0) selectRealNewsItem(intersects[0].object.userData.newsItem.id, true, true);
+          }
         }
         isDragging = false;
       });
@@ -981,10 +1422,8 @@
         mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
         if (isDragging) {
-          const deltaX = e.clientX - prevMouse.x;
-          const deltaY = e.clientY - prevMouse.y;
-          targetRotation.y += deltaX * 0.007;
-          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + deltaY * 0.007));
+          targetRotation.y += (e.clientX - prevMouse.x) * 0.007;
+          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + (e.clientY - prevMouse.y) * 0.007));
           prevMouse = { x: e.clientX, y: e.clientY };
           tooltip.classList.add('hidden');
           return;
@@ -1013,21 +1452,6 @@
       }, { passive: false });
     }
 
-    function handleGlobePinClick(e, canvas) {
-      const rect = canvas.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
-
-      mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-      raycaster.setFromCamera(mouseVector, camera);
-      const intersects = raycaster.intersectObjects(pinMeshes);
-      if (intersects.length > 0) {
-        const hit = intersects[0].object.userData.newsItem;
-        selectRealNewsItem(hit.id, true, true);
-      }
-    }
-
     function focusGlobeOnCoords(lat, lng) {
       if (!globeGroup) return;
       appState.autoRotate = false;
@@ -1035,7 +1459,6 @@
 
       const targetY = -((lng + 90) * Math.PI) / 180;
       const targetX = (lat * Math.PI) / 180;
-
       const currentY = globeGroup.rotation.y;
       let diffY = (targetY - currentY) % (Math.PI * 2);
       if (diffY > Math.PI) diffY -= Math.PI * 2;
@@ -1087,19 +1510,17 @@
     }
 
     // -----------------------------------------------------------------------
-    // PUENTE UNIFICADO: NOTICIAS REALES (news.js) <-> GLOBO 3D
+    // 5. PUENTE NOTICIAS REALES <-> GLOBO 3D
     // -----------------------------------------------------------------------
     window.syncGlobeWithRealNews = function(items) {
       globeNewsItems = Array.isArray(items) ? items : [];
       rebuildGlobeMarkersAndArcs();
 
       if (globeNewsItems.length > 0) {
-        const stillExists = globeNewsItems.some(n => n.id === appState.selectedNewsId);
-        const targetId = stillExists ? appState.selectedNewsId : globeNewsItems[0].id;
-        selectRealNewsItem(targetId, !stillExists, false);
+        selectRealNewsItem(globeNewsItems[0].id, true, false);
       } else {
-        document.getElementById('focus-title').textContent = 'Sin titulares activos en el filtro actual';
-        document.getElementById('focus-summary').textContent = 'Selecciona "Todas" o añade un tema en el panel derecho.';
+        document.getElementById('focus-title').textContent = 'Sin titulares recientes para este activo';
+        document.getElementById('focus-summary').textContent = 'Prueba a pulsar "Todas" o actualiza con IA.';
         document.getElementById('focus-impacts').innerHTML = '';
         document.getElementById('focus-link').classList.add('hidden');
       }
@@ -1110,15 +1531,8 @@
       if (!item) return;
 
       appState.selectedNewsId = newsId;
-
-      // Resaltar tarjeta en news.js sin reemplazar las noticias reales
-      if (typeof window.highlightNewsCard === 'function') {
-        window.highlightNewsCard(newsId, scrollCardIntoView);
-      }
-
-      if (rotateGlobe) {
-        focusGlobeOnCoords(item.lat, item.lng);
-      }
+      if (typeof window.highlightNewsCard === 'function') window.highlightNewsCard(newsId, scrollCardIntoView);
+      if (rotateGlobe) focusGlobeOnCoords(item.lat, item.lng);
 
       const badge = document.getElementById('focus-badge');
       if (item.impactLevel === 'critical') {
@@ -1161,72 +1575,10 @@
       if (!item || !item.impacts || item.impacts.length === 0) return;
       const primary = item.impacts[0];
       selectActiveAsset(primary.tvSymbol, `${primary.asset} (${primary.tvSymbol})`);
-      showToast(`Gráfico cargado: ${primary.asset}`, 'info');
     }
 
     // -----------------------------------------------------------------------
-    // CALCULADORA DE POSICIÓN Y RIESGO (USA fxToEur Y CALCULA UNIDADES)
-    // -----------------------------------------------------------------------
-    function togglePlainGlossary() {
-      document.getElementById('plain-glossary-box').classList.toggle('hidden');
-    }
-
-    function syncCalculatorPreset(symbol) {
-      const preset = QUICK_ASSETS.find(a => a.symbol === symbol);
-      const fxInput = document.getElementById('t212-fx');
-      const ccyLabel = document.getElementById('t212-ccy-label');
-
-      if (preset) {
-        document.getElementById('t212-entry').value = preset.defaultEntry;
-        document.getElementById('t212-sl').value = preset.defaultSL;
-        fxInput.value = preset.fxToEur;
-        ccyLabel.textContent = preset.quoteCcy;
-      } else {
-        fxInput.value = 1.0;
-        ccyLabel.textContent = 'DIV';
-      }
-      calculateT212Risk();
-    }
-
-    function calculateT212Risk() {
-      const preset = QUICK_ASSETS.find(a => a.symbol === appState.activeSymbol) || { decimals: 2 };
-      const capital = Math.max(0, parseFloat(document.getElementById('t212-capital').value) || 0);
-      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
-      const sl = parseFloat(document.getElementById('t212-sl').value) || 0;
-      const fxToEur = Math.max(0.0001, parseFloat(document.getElementById('t212-fx').value) || 1);
-
-      const isLong = entry >= sl;
-      const dirBadge = document.getElementById('t212-dir-badge');
-      dirBadge.textContent = isLong ? 'COMPRA' : 'VENTA';
-      dirBadge.className = isLong
-        ? 'text-[9px] font-mono font-bold text-emerald-400'
-        : 'text-[9px] font-mono font-bold text-rose-400';
-
-      const riskEur = capital * 0.015;
-      const rewardEur = riskEur * 2;
-      const dist = Math.abs(entry - sl);
-      const tpPrice = isLong ? entry + dist * 2 : entry - dist * 2;
-
-      // Tamaño de posición = riesgo€ / (|entrada - SL| × fxToEur)
-      const riskPerUnitEur = dist * fxToEur;
-      const units = riskPerUnitEur > 0 ? (riskEur / riskPerUnitEur) : 0;
-      const notionalEur = units * entry * fxToEur;
-
-      const unitsFormatted = units >= 100
-        ? units.toFixed(2)
-        : units >= 1
-          ? units.toFixed(3)
-          : units.toFixed(4);
-
-      document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
-      document.getElementById('t212-out-notional').textContent = units > 0 ? `Exp.: ~${notionalEur.toFixed(1)} €` : 'Ajusta SL';
-      document.getElementById('t212-out-risk').textContent = `-${riskEur.toFixed(2)} €`;
-      document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(preset.decimals) : '0.00';
-      document.getElementById('t212-out-reward').textContent = `+${rewardEur.toFixed(2)} €`;
-    }
-
-    // -----------------------------------------------------------------------
-    // UTILIDADES Y ARRANQUE
+    // 6. TOASTS Y ARRANQUE
     // -----------------------------------------------------------------------
     function showToast(msg, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -1244,14 +1596,27 @@
       }, 3200);
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       updateApiKeyStatusUI();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
 
       renderQuickAssetsBar();
       initGlobe3D();
-      selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
+
+      // Intentar sincronizar Trading 212 automáticamente (si hay clave en servidor o en localStorage)
+      const synced = await syncTrading212Account(false);
+      if (!synced) {
+        selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
+      } else if (quickAssetsList.length > 0) {
+        const first = quickAssetsList[0];
+        selectActiveAsset(first.symbol, first.label, first);
+      }
+
+      // Actualizar cotización en vivo cada 12 segundos
+      liveQuoteTimer = setInterval(() => {
+        refreshLiveQuoteForActiveAsset(false);
+      }, 12000);
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
