@@ -23,20 +23,22 @@ function decodeEntities(str) {
 function buildCleanQuery(rawQ, lang = "es") {
   const cleaned = decodeEntities(rawQ).replace(/when:\S+/gi, "").trim().slice(0, 90);
   if (!cleaned) {
-    return lang === "en" ? "stock market finance when:3d" : "bolsa mercados financieros when:3d";
+    return lang === "en" ? "stock market finance" : "bolsa mercados financieros";
   }
 
-  // Si es un ticker corto (1-4 letras), añadir una palabra de contexto simple sin paréntesis
   if (/^[A-Za-z0-9.^-]{1,4}$/.test(cleaned)) {
-    return lang === "en" ? `${cleaned} stock market when:5d` : `${cleaned} bolsa accion when:5d`;
+    return lang === "en" ? `${cleaned} stock` : `${cleaned} bolsa`;
   }
-  return `${cleaned} when:4d`;
+  return cleaned;
 }
 
 async function fetchRss(queryStr, hl, gl, ceid) {
   const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryStr)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
   const response = await fetch(rssUrl, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.6)" },
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "Accept": "application/rss+xml, application/xml, text/xml, */*"
+    },
     cache: "no-store"
   });
   if (!response.ok) return [];
@@ -67,10 +69,8 @@ export default async function handler(req, res) {
   const ceid = (req.query.ceid || "ES:es").toString();
 
   try {
-    // 1) Consulta en idioma solicitado (por defecto ES)
     let items = await fetchRss(buildCleanQuery(rawQ, "es"), hl, gl, ceid);
 
-    // 2) Si no hay resultados en español, probar en inglés (muy útil para valores de EE. UU. o tickers)
     if (!items.length) {
       items = await fetchRss(buildCleanQuery(rawQ, "en"), "en-US", "US", "US:en");
     }
