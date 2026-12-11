@@ -2,10 +2,10 @@ const TOPICS_STORAGE_KEY = "aetherterm_user_topics_v1";
 
 let activeTopics = [];
 let currentNewsList = [];
-let currentSituationCard = null;
-let newsMode = "ACTIVE"; // "ACTIVE" (activo seleccionado arriba) | "ALL" (mezcla general/temas)
+let currentGeminiCard = null;
+let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
-let expandedNewsId = null;
+let expandedIds = new Set();
 
 function decodeHtmlEntities(str) {
   let out = String(str ?? "");
@@ -67,13 +67,11 @@ function getGeminiKeySafe() {
 
 function getCurrentActiveTopicLabel() {
   const raw = window.appState?.activeNewsQuery || window.appState?.activeTitle || "Oro";
-  // Limpiar sufijos técnicos de T212 como _EQ o (BME:IDR)
   return decodeHtmlEntities(String(raw).replace(/\(.*?\)/g, "").replace(/_[A-Z0-9]+$/i, "").trim()) || "Oro";
 }
 
 function setNewsViewMode(mode) {
   newsMode = mode;
-  expandedNewsId = null;
   renderNewsHeaderBar();
   fetchFreshNews();
 }
@@ -111,7 +109,6 @@ function renderNewsHeaderBar() {
 
 window.focusRadarOnAsset = function(_topicTerm, _addToTabs = false) {
   newsMode = "ACTIVE";
-  expandedNewsId = null;
   renderNewsHeaderBar();
   fetchFreshNews();
 };
@@ -149,7 +146,7 @@ function inferGeoAndAssetFallback(title, summary) {
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
-  } else if (/(europa|bce|fráncfort|alemania|eurozona|bruselas)/.test(text)) {
+  } else if (/(europa|bce|fráncfort|alemania|eurozona|bruselas|dax|xetra)/.test(text)) {
     region = "🇩🇪 Fráncfort, Eurozona";
     lat = 50.11;
     lng = 8.68;
@@ -182,13 +179,13 @@ function inferGeoAndAssetFallback(title, summary) {
     tvSymbol = "OANDA:XAUUSD";
   } else if (/(ibex)/.test(text)) {
     asset = "IBEX 35";
-    tvSymbol = "TVC:IBEX";
+    tvSymbol = "BME:IBC";
   } else if (/(indra|defensa)/.test(text)) {
     asset = "INDRA";
     tvSymbol = "BME:IDR";
   } else if (/(nasdaq|tecnol|wall street|fed|s&p)/.test(text)) {
     asset = "NDX";
-    tvSymbol = "TVC:NDX";
+    tvSymbol = "NASDAQ:NDX";
   }
 
   const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato)/.test(text);
@@ -212,74 +209,6 @@ function inferGeoAndAssetFallback(title, summary) {
   };
 }
 
-function buildTailoredSituationFallback(topicLabel) {
-  const cleanTopic = decodeHtmlEntities(topicLabel || "este activo");
-  const lower = cleanTopic.toLowerCase();
-
-  let region = "🇺🇸 Nueva York / Mercado Global";
-  let lat = 40.71;
-  let lng = -74.0;
-  let hubKey = "NEWYORK";
-  let sectorNote = "vigila el pulso del mercado, los tipos de interés y la divisa de cotización antes de abrir.";
-  let drivers = ["Tendencia y volumen", "Divisa y tipos", "Riesgo máx. 1,5 %"];
-
-  if (/(ibex|madrid|santander|bbva|caixabank|mapfre|bankinter|sabadell|indra)/.test(lower)) {
-    region = "🇪🇸 Madrid, España";
-    lat = 40.41;
-    lng = -3.70;
-    hubKey = "FRANKFURT";
-    sectorNote = "en valores y selectivos españoles pesa el tono del BCE, la curva europea y la sesión del IBEX.";
-    drivers = ["BCE y tipos EUR", "Sesión IBEX", "Riesgo máx. 1,5 %"];
-  } else if (/(londres|uk|lse|vusa|sgln|rio|bat)/.test(lower)) {
-    region = "🇬🇧 Londres, Reino Unido";
-    lat = 51.51;
-    lng = -0.12;
-    hubKey = "LONDON";
-    sectorNote = "en cotizaciones de Londres conviene vigilar la libra/divisa base y los flujos institucionales europeos.";
-    drivers = ["Mercado Londres", "Divisa y liquidez", "Riesgo máx. 1,5 %"];
-  } else if (/(suiza|zurich|six)/.test(lower)) {
-    region = "🇨🇭 Zúrich, Suiza";
-    lat = 47.37;
-    lng = 8.54;
-    hubKey = "FRANKFURT";
-    sectorNote = "en activos suizos es clave vigilar la fortaleza del franco suizo y los tipos de referencia.";
-    drivers = ["Franco suizo (CHF)", "Defensivo / Calidad", "Riesgo máx. 1,5 %"];
-  } else if (/(oro|gold)/.test(lower)) {
-    region = "🇬🇧 Londres / Shanghái";
-    lat = 51.51;
-    lng = -0.12;
-    hubKey = "LONDON";
-    sectorNote = "el oro reacciona a rendimientos reales, decisiones de la FED y demanda física.";
-    drivers = ["Tipos y dólar", "Demanda física", "Riesgo máx. 1,5 %"];
-  } else if (/(plata|silver)/.test(lower)) {
-    region = "🇺🇸 Nueva York / Londres";
-    lat = 40.71;
-    lng = -74.0;
-    hubKey = "NEWYORK";
-    sectorNote = "la plata combina su componente monetario con el ciclo industrial, con mayor volatilidad que el oro.";
-    drivers = ["Impulso del oro", "Ciclo industrial", "Riesgo máx. 1,5 %"];
-  }
-
-  return {
-    id: `sit_${Date.now()}`,
-    region,
-    lat,
-    lng,
-    hubKey,
-    impactLevel: "medium",
-    title: `Situación del activo: ${cleanTopic}`,
-    summary: `Sin noticias nuevas hoy para ${cleanTopic}: ${sectorNote}`,
-    bias: "Contexto",
-    keyDrivers: drivers,
-    impacts: [{
-      asset: cleanTopic.toUpperCase().slice(0, 10),
-      direction: "neutral",
-      label: `${cleanTopic.slice(0, 10)} ↔ Contexto`,
-      tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
-    }]
-  };
-}
-
 async function enrichNewsWithAI(articles) {
   if (!articles.length) return null;
 
@@ -293,7 +222,11 @@ async function enrichNewsWithAI(articles) {
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "news", articles: payloadArticles })
+      body: JSON.stringify({
+        mode: "news",
+        dateContext: new Date().toLocaleDateString("es-ES"),
+        articles: payloadArticles
+      })
     });
     if (serverRes.ok) {
       const data = await serverRes.json();
@@ -304,7 +237,7 @@ async function enrichNewsWithAI(articles) {
   const key = getGeminiKeySafe();
   if (!key) return null;
 
-  const prompt = `Analiza estas noticias financieras en español claro. Para cada una devuelve un objeto JSON en un array con:
+  const prompt = `Analiza estas noticias financieras en español claro (${new Date().toLocaleDateString("es-ES")}). Para cada una devuelve un objeto JSON en un array con:
 - idx: índice original
 - titleEs: titular traducido/adaptado a español claro
 - summaryEs: explicación clara y completa en español (2-3 frases) sin recortes
@@ -339,48 +272,79 @@ ${JSON.stringify(payloadArticles)}`;
   }
 }
 
-async function generateAssetSituationWithGemini(topicLabel) {
-  const fallback = buildTailoredSituationFallback(topicLabel);
-  const cleanTopic = decodeHtmlEntities(topicLabel || "este activo");
+// Genera siempre la tarjeta de análisis situacional de Gemini adaptada al momento/día/lugar/empresa (o lectura de titulares)
+async function buildGeminiAnalysisCard(topicLabel, articles = []) {
+  const cleanTopic = decodeHtmlEntities(topicLabel || "Mercados globales");
+  const sym = window.appState?.activeSymbol || "";
+  const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+  const headlinesContext = articles.slice(0, 4).map(a => `- ${a.title}`).join("\n");
+
+  const dynamicFallback = {
+    id: `gemini_${Date.now()}`,
+    isGeminiAnalysis: true,
+    region: "🌍 Análisis dinámico · " + dateStr,
+    lat: 40.41,
+    lng: -3.70,
+    hubKey: "FRANKFURT",
+    impactLevel: "high",
+    title: `Lectura de situación: ${cleanTopic} (${dateStr})`,
+    summary: articles.length
+      ? `Pulso del día (${dateStr}) en torno a ${cleanTopic}: se registran ${articles.length} titulares activos. Revisa el impacto directo en su cotización, divisa y sector antes de tomar decisiones.`
+      : `Pulso del día (${dateStr}) para ${cleanTopic} (${sym || "mercado global"}): al no haber titulares recientes en el feed en este instante, conviene vigilar el comportamiento del precio en su bolsa, su divisa de referencia y el control de riesgo del 1,5 %.`,
+    fullText: articles.length
+      ? `Fecha: ${dateStr} · Activo: ${cleanTopic} (${sym})\n\nSíntesis de titulares detectados:\n${headlinesContext}\n\nClave operativa: contrasta si el movimiento responde a un catalizador puntual o a ruido de corto plazo, y mantén siempre definido tu Stop Loss.`
+      : `Fecha: ${dateStr} · Activo: ${cleanTopic} (${sym})\n\nEstado sin titulares recientes en el RSS: en días o sesiones con poca noticia directa sobre ${cleanTopic}, el precio suele guiarse por el tono general del mercado, la divisa en la que cotiza y los flujos de su sector/región. Comprueba el gráfico y ajusta el tamaño de posición a tu riesgo máximo del 1,5 %.`,
+    bias: articles.length ? "Con noticias" : "Sin titular directo",
+    keyDrivers: [dateStr, cleanTopic, "Riesgo 1,5 %"],
+    impacts: [{
+      asset: cleanTopic.toUpperCase().slice(0, 10),
+      direction: "neutral",
+      label: "Análisis IA",
+      tvSymbol: sym || "OANDA:XAUUSD"
+    }]
+  };
 
   try {
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "situation", assetContext: cleanTopic })
+      body: JSON.stringify({
+        mode: "situation",
+        assetContext: cleanTopic,
+        symbolContext: sym,
+        dateContext: `${dateStr} · Titulares: ${headlinesContext || "ninguno"}`
+      })
     });
     if (serverRes.ok) {
       const sData = await serverRes.json();
       if (sData?.situation?.situationSummary) {
         const s = sData.situation;
+        const sumText = decodeHtmlEntities(s.situationSummary);
         return {
-          id: `sit_${Date.now()}`,
-          region: s.region || fallback.region,
-          lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : fallback.lat,
-          lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : fallback.lng,
-          hubKey: s.hubKey || fallback.hubKey,
-          impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "medium",
-          title: decodeHtmlEntities(s.situationTitle || fallback.title),
-          summary: decodeHtmlEntities(s.situationSummary),
-          bias: s.bias || fallback.bias,
-          keyDrivers: Array.isArray(s.keyDrivers) ? s.keyDrivers.slice(0, 3) : fallback.keyDrivers,
-          impacts: [{
-            asset: cleanTopic.toUpperCase().slice(0, 10),
-            direction: "neutral",
-            label: s.bias || "Análisis IA",
-            tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
-          }]
+          ...dynamicFallback,
+          region: s.region || dynamicFallback.region,
+          lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : dynamicFallback.lat,
+          lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : dynamicFallback.lng,
+          hubKey: s.hubKey || dynamicFallback.hubKey,
+          impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "high",
+          title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
+          summary: sumText,
+          fullText: `${sumText}\n\nFactores clave (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
+          bias: s.bias || "Análisis IA",
+          keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
         };
       }
     }
   } catch (e) {}
 
   const key = getGeminiKeySafe();
-  if (!key) return fallback;
+  if (!key) return dynamicFallback;
 
   try {
-    const prompt = `No hay noticias recientes para "${cleanTopic}". Escribe en español claro un breve informe específico de situación actual de "${cleanTopic}" con JSON:
-{"situationTitle":"","situationSummary":"3 frases claras sobre qué mueve específicamente a ${cleanTopic} y qué vigilar","bias":"Contexto","keyDrivers":["factor 1","factor 2","riesgo"],"region":"${fallback.region}","lat":${fallback.lat},"lng":${fallback.lng},"hubKey":"${fallback.hubKey}","impactLevel":"medium"}`;
+    const prompt = `Hoy es ${dateStr}. Activo/tema: "${cleanTopic}" (${sym}).
+${articles.length ? `Titulares recientes:\n${headlinesContext}\n` : "No hay titulares recientes hoy en el RSS.\n"}
+Escribe en español claro un análisis situacional específico para este momento y lugar en formato JSON:
+{"situationTitle":"","situationSummary":"3-4 frases claras sobre la situación actual, catalizadores y contexto","bias":"Análisis IA","keyDrivers":["punto 1","punto 2","punto 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: "POST",
@@ -390,25 +354,27 @@ async function generateAssetSituationWithGemini(topicLabel) {
         generationConfig: { responseMimeType: "application/json" }
       })
     });
-    if (!res.ok) return fallback;
+    if (!res.ok) return dynamicFallback;
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     const s = raw ? JSON.parse(raw) : null;
-    if (!s?.situationSummary) return fallback;
+    if (!s?.situationSummary) return dynamicFallback;
 
+    const sumText = decodeHtmlEntities(s.situationSummary);
     return {
-      ...fallback,
-      region: s.region || fallback.region,
-      lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : fallback.lat,
-      lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : fallback.lng,
-      hubKey: s.hubKey || fallback.hubKey,
-      title: decodeHtmlEntities(s.situationTitle || fallback.title),
-      summary: decodeHtmlEntities(s.situationSummary),
-      bias: s.bias || fallback.bias,
-      keyDrivers: Array.isArray(s.keyDrivers) ? s.keyDrivers.slice(0, 3) : fallback.keyDrivers
+      ...dynamicFallback,
+      region: s.region || dynamicFallback.region,
+      lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : dynamicFallback.lat,
+      lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : dynamicFallback.lng,
+      hubKey: s.hubKey || dynamicFallback.hubKey,
+      title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
+      summary: sumText,
+      fullText: `${sumText}\n\nClaves (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
+      bias: s.bias || "Análisis IA",
+      keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
     };
   } catch (e) {
-    return fallback;
+    return dynamicFallback;
   }
 }
 
@@ -434,10 +400,10 @@ async function fetchFreshNews() {
   if (btnIcon) btnIcon.classList.add("animate-spin");
 
   const seenNewsKeys = new Set();
-  currentSituationCard = null;
   const activeTopicLabel = getCurrentActiveTopicLabel();
+  const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados globales (mezcla)";
 
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Actualizando ${newsMode === "ACTIVE" ? escapeHtml(activeTopicLabel) : "noticias globales"}...</div>`;
+  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Actualizando titulares y análisis IA (${escapeHtml(topicForAnalysis)})...</div>`;
 
   try {
     let rawItems = [];
@@ -465,24 +431,15 @@ async function fetchFreshNews() {
       seenNewsKeys.add(dedupeKey);
       picked.push({
         title,
-        snippet: snippet || "Pulsa para leer los detalles de esta noticia y abrir su enlace original.",
+        snippet: snippet || "Pulsa para desplegar la lectura completa y abrir el enlace original.",
         link: sanitizeUrl(it.link),
         date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
       });
       if (picked.length >= 7) break;
     }
 
-    if (!picked.length && newsMode === "ACTIVE") {
-      currentSituationCard = await generateAssetSituationWithGemini(activeTopicLabel);
-      currentNewsList = [];
-      renderFilteredNews();
-      if (typeof window.syncGlobeWithRealNews === "function") {
-        window.syncGlobeWithRealNews([currentSituationCard]);
-      }
-      return;
-    }
-
-    if (!picked.length) {
+    // Si en modo "Todas" no salió nada de los temas, buscar actualidad general de bolsa
+    if (!picked.length && newsMode === "ALL") {
       const genItems = await queryLocalApiNews("bolsa mercados financieros economia");
       for (const it of genItems) {
         const title = decodeHtmlEntities(it.title || "");
@@ -492,7 +449,7 @@ async function fetchFreshNews() {
         seenNewsKeys.add(dedupeKey);
         picked.push({
           title,
-          snippet: snippet || "Pulsa para leer los detalles de esta noticia y abrir su enlace original.",
+          snippet: snippet || "Pulsa para desplegar la lectura completa y abrir el enlace original.",
           link: sanitizeUrl(it.link),
           date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
         });
@@ -500,17 +457,22 @@ async function fetchFreshNews() {
       }
     }
 
-    const aiList = await enrichNewsWithAI(picked);
+    const [aiList, geminiCard] = await Promise.all([
+      enrichNewsWithAI(picked),
+      buildGeminiAnalysisCard(topicForAnalysis, picked)
+    ]);
 
     currentNewsList = picked.map((art, i) => {
       const m = Array.isArray(aiList) ? aiList.find((x) => x.idx === i) : null;
       const fallback = inferGeoAndAssetFallback(art.title, art.snippet);
+      const titleEs = decodeHtmlEntities(m?.titleEs || art.title);
+      const summaryEs = decodeHtmlEntities(m?.summaryEs || art.snippet);
 
       return {
         id: `real_${Date.now()}_${i}`,
-        title: decodeHtmlEntities(m?.titleEs || art.title),
-        summary: decodeHtmlEntities(m?.summaryEs || art.snippet),
-        fullText: decodeHtmlEntities(`${m?.titleEs || art.title}. ${m?.summaryEs || art.snippet}${art.snippet && art.snippet !== m?.summaryEs ? ` — ${art.snippet}` : ""}`),
+        title: titleEs,
+        summary: summaryEs,
+        fullText: decodeHtmlEntities(`${titleEs}\n\n${summaryEs}${art.snippet && !summaryEs.includes(art.snippet) ? `\n\nDetalle adicional: ${art.snippet}` : ""}`),
         link: art.link,
         date: art.date,
         region: m?.region || fallback.region,
@@ -529,20 +491,17 @@ async function fetchFreshNews() {
       };
     });
 
-    if (!currentNewsList.length) {
-      currentSituationCard = await generateAssetSituationWithGemini(activeTopicLabel);
-      renderFilteredNews();
-      if (typeof window.syncGlobeWithRealNews === "function") {
-        window.syncGlobeWithRealNews([currentSituationCard]);
-      }
-      return;
-    }
+    currentGeminiCard = geminiCard;
 
-    selectedCardId = currentNewsList[0].id;
+    const combinedForGlobe = currentGeminiCard
+      ? [currentGeminiCard, ...currentNewsList]
+      : currentNewsList;
+
+    selectedCardId = currentNewsList[0]?.id || currentGeminiCard?.id || null;
     renderFilteredNews();
 
     if (typeof window.syncGlobeWithRealNews === "function") {
-      window.syncGlobeWithRealNews(currentNewsList);
+      window.syncGlobeWithRealNews(combinedForGlobe);
     }
   } catch (e) {
     feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">Error al consultar noticias: ${escapeHtml(e.message || e)}</div>`;
@@ -551,12 +510,16 @@ async function fetchFreshNews() {
   }
 }
 
-window.toggleExpandNews = function(newsId) {
-  expandedNewsId = (expandedNewsId === newsId) ? null : newsId;
-  selectedCardId = newsId;
+window.toggleExpandNews = function(itemId) {
+  if (expandedIds.has(itemId)) {
+    expandedIds.delete(itemId);
+  } else {
+    expandedIds.add(itemId);
+  }
+  selectedCardId = itemId;
   renderFilteredNews();
   if (typeof window.selectRealNewsItem === "function") {
-    window.selectRealNewsItem(newsId, true, false);
+    window.selectRealNewsItem(itemId, true, false);
   }
 };
 
@@ -569,36 +532,61 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
   }
 };
 
+function renderGeminiCardHtml() {
+  if (!currentGeminiCard) return "";
+  const g = currentGeminiCard;
+  const isSel = g.id === selectedCardId;
+  const isExpanded = expandedIds.has(g.id);
+  const safeId = escapeHtml(g.id);
+  const safeRegion = escapeHtml(g.region);
+  const safeTitle = escapeHtml(g.title);
+  const shortSummary = g.summary.length > 155 && !isExpanded ? `${g.summary.slice(0, 152)}...` : g.summary;
+  const safeSummary = escapeHtml(shortSummary);
+  const safeFullText = escapeHtml(g.fullText || g.summary);
+  const driversHtml = (g.keyDrivers || [])
+    .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[9px] font-mono text-cyan-200">${escapeHtml(d)}</span>`)
+    .join("");
+
+  const expandedBox = isExpanded
+    ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-indigo-400/40 space-y-2 text-xs text-slate-100 leading-relaxed">
+         <div class="text-[10px] font-mono font-bold text-indigo-300 uppercase">Análisis completo desplegado</div>
+         <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
+         <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-slate-400 hover:text-white">
+           Cerrar análisis ▲
+         </button>
+       </div>`
+    : "";
+
+  return `
+    <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
+      class="p-3 rounded-xl border space-y-1.5 cursor-pointer transition ${
+        isSel
+          ? "bg-indigo-950/50 border-indigo-400 shadow-lg shadow-indigo-950/30"
+          : "bg-indigo-950/25 hover:bg-indigo-950/40 border-indigo-500/40"
+      }">
+      <div class="flex items-center justify-between gap-2">
+        <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">ANÁLISIS GEMINI</span>
+        <span class="text-[10px] font-mono text-amber-300 truncate">${safeRegion}</span>
+      </div>
+      <h4 class="text-xs font-bold text-white leading-snug">${safeTitle}</h4>
+      <p class="text-[11px] text-slate-200 leading-relaxed">${safeSummary}</p>
+      ${expandedBox}
+      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-indigo-500/20">
+        <div class="flex flex-wrap gap-1">${driversHtml}</div>
+        <span class="text-[10px] font-mono text-cyan-300 shrink-0">${isExpanded ? "▲ Ocultar" : "▼ Leer todo"}</span>
+      </div>
+    </article>`;
+}
+
 function renderFilteredNews() {
   const feedEl = document.getElementById("news-feed-list");
   if (!feedEl) return;
 
-  if (currentSituationCard && !currentNewsList.length) {
-    const driversHtml = (currentSituationCard.keyDrivers || [])
-      .map(d => `<span class="px-2 py-0.5 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-200">${escapeHtml(d)}</span>`)
-      .join("");
+  const geminiHtml = renderGeminiCardHtml();
 
-    feedEl.innerHTML = `
-      <div class="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-400/40 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">CONTEXTO DEL ACTIVO</span>
-          <span class="text-[10px] font-mono text-amber-300">${escapeHtml(currentSituationCard.bias || "Contexto")}</span>
-        </div>
-        <h4 class="text-xs sm:text-sm font-bold text-white leading-snug">${escapeHtml(currentSituationCard.title)}</h4>
-        <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(currentSituationCard.summary)}</p>
-        <div class="flex flex-wrap gap-1 pt-1">${driversHtml}</div>
-      </div>`;
-    return;
-  }
-
-  if (!currentNewsList.length) {
-    feedEl.innerHTML = `<div class="p-3 text-xs text-slate-400">Sin noticias disponibles. Pulsa Actualizar.</div>`;
-    return;
-  }
-
-  feedEl.innerHTML = currentNewsList.map((it) => {
+  const newsHtml = currentNewsList.map((it) => {
     const isSel = it.id === selectedCardId;
-    const isExpanded = it.id === expandedNewsId;
+    const isExpanded = expandedIds.has(it.id);
     const safeId = escapeHtml(it.id);
     const safeRegion = escapeHtml(it.region);
     const safeDate = escapeHtml(it.date);
@@ -655,6 +643,12 @@ function renderFilteredNews() {
         </div>
       </article>`;
   }).join("");
+
+  const emptyNote = !currentNewsList.length && !geminiHtml
+    ? `<div class="p-3 text-xs text-slate-400">Sin noticias disponibles. Pulsa Actualizar.</div>`
+    : "";
+
+  feedEl.innerHTML = geminiHtml + newsHtml + emptyNote;
 }
 
 window.addEventListener("DOMContentLoaded", () => {
