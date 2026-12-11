@@ -668,10 +668,10 @@
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
 
     const DEFAULT_TICKER_ITEMS = [
-      { description: "IBEX 35", proName: "TVC:IBEX" },
+      { description: "IBEX 35", proName: "BME:IBC" },
       { description: "ORO XAU/USD", proName: "OANDA:XAUUSD" },
       { description: "PLATA XAG/USD", proName: "OANDA:XAGUSD" },
-      { description: "NASDAQ 100", proName: "TVC:NDX" },
+      { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
       { description: "EUR/USD", proName: "FX:EURUSD" },
       { description: "INDRA (BME)", proName: "BME:IDR" },
       { description: "PETRÓLEO BRENT", proName: "TVC:UKOIL" },
@@ -679,10 +679,10 @@
     ];
 
     const DEFAULT_QUICK_ASSETS = [
-      { label: 'IBEX 35', fullTitle: 'IBEX 35 (TVC:IBEX)', symbol: 'TVC:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
+      { label: 'IBEX 35', fullTitle: 'IBEX 35 (BME:IBC)', symbol: 'BME:IBC', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
       { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
       { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
-      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (TVC:NDX)', symbol: 'TVC:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
       { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
       { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
@@ -742,14 +742,25 @@
       try { localStorage.setItem(TICKER_TAPE_STORAGE, JSON.stringify(tickerTapeItems)); } catch (e) {}
     }
 
+    function normalizeTvSymbolForWidgets(rawSym) {
+      const s = String(rawSym || '').trim().toUpperCase();
+      if (!s) return 'OANDA:XAUUSD';
+      if (s === 'TVC:IBEX' || s === 'BME:IBEX') return 'BME:IBC';
+      if (s === 'TVC:NDX') return 'NASDAQ:NDX';
+      return s;
+    }
+
     function renderDynamicTickerTape() {
       const host = document.getElementById('dynamic-ticker-tape-host');
       if (!host) return;
 
-      const safeList = tickerTapeItems.slice(0, 45).map(it => ({
-        description: String(it.description || it.proName || '').slice(0, 28),
-        proName: String(it.proName || '').trim()
-      })).filter(it => it.proName);
+      const safeList = tickerTapeItems.slice(0, 45).map(it => {
+        const syncedPro = normalizeTvSymbolForWidgets(it.proName);
+        return {
+          description: String(it.description || syncedPro).slice(0, 28),
+          proName: syncedPro
+        };
+      }).filter(it => it.proName);
 
       host.innerHTML = `
         <div class="tradingview-widget-container w-full h-full">
@@ -1356,7 +1367,7 @@
 
     function selectActiveAsset(symbol, title, meta = {}) {
       const ov = symbolOverrides[symbol] || {};
-      const finalSymbol = ov.tvSymbol || symbol;
+      const finalSymbol = normalizeTvSymbolForWidgets(ov.tvSymbol || symbol);
       const preset = quickAssetsList.find(a => a.symbol === finalSymbol || a.symbol === symbol) || {};
 
       appState.activeSymbol = finalSymbol;
