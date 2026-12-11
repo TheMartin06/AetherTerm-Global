@@ -557,6 +557,8 @@
           <button type="button" onclick="setPrefixOnFix('NASDAQ:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">NASDAQ:</button>
           <button type="button" onclick="setPrefixOnFix('BME:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">BME:</button>
           <button type="button" onclick="setPrefixOnFix('LSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">LSE:</button>
+          <button type="button" onclick="setPrefixOnFix('SIX:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">SIX:</button>
+          <button type="button" onclick="setPrefixOnFix('XETR:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">XETR:</button>
           <button type="button" onclick="setPrefixOnFix('TVC:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">TVC:</button>
         </div>
       </div>
@@ -841,6 +843,7 @@
     function getSymbolCandidates(sym, shortName = '') {
       const s = String(sym || '').toUpperCase();
       const base = (s.includes(':') ? s.split(':')[1] : s).replace(/[^A-Z0-9]/g, '');
+      const root = base.replace(/(EQ|L)$/i, '');
       const list = new Set();
       if (s) list.add(s);
 
@@ -850,10 +853,12 @@
         ['TVC:NDX', 'NASDAQ:IXIC', 'CME_MINI:NQ1!', 'NASDAQ:NDX'].forEach(x => list.add(x));
       } else if (base.includes('CL') || shortName.toLowerCase().includes('crude') || shortName.toLowerCase().includes('petr')) {
         ['TVC:USOIL', 'TVC:UKOIL', 'NYMEX:CL1!'].forEach(x => list.add(x));
-      } else if (base) {
-        [`NYSE:${base}`, `NASDAQ:${base}`, `BME:${base}`, `LSE:${base}`].forEach(x => list.add(x));
+      } else {
+        for (const b of Array.from(new Set([base, root].filter(Boolean)))) {
+          [`NYSE:${b}`, `NASDAQ:${b}`, `BME:${b}`, `LSE:${b}`, `SIX:${b}`, `XETR:${b}`, `EURONEXT:${b}`].forEach(x => list.add(x));
+        }
       }
-      return Array.from(list).slice(0, 5);
+      return Array.from(list).slice(0, 10);
     }
 
     function openExchangeFixModal() {
