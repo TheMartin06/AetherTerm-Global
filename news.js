@@ -4,9 +4,27 @@ let activeTopics = [];
 let currentNewsList = [];
 let selectedTopicFilter = "ALL";
 let selectedCardId = null;
+let showAllTopicChips = false;
+
+function decodeHtmlEntities(str) {
+  let out = String(str ?? "");
+  out = out
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code) || 32))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16) || 32));
+  for (let i = 0; i < 3; i++) {
+    out = out
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
 
 function escapeHtml(str) {
-  return String(str ?? "")
+  return decodeHtmlEntities(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -43,23 +61,37 @@ function getGeminiKeySafe() {
   }
 }
 
+function toggleAllTopicChips() {
+  showAllTopicChips = !showAllTopicChips;
+  renderCustomTopicsBar();
+}
+
 function renderCustomTopicsBar() {
   const bar = document.getElementById("custom-topics-bar");
   if (!bar) return;
 
-  const btns = activeTopics.map((t) => {
+  const visibleTopics = showAllTopicChips ? activeTopics : activeTopics.slice(0, 8);
+  const hiddenCount = Math.max(0, activeTopics.length - visibleTopics.length);
+
+  const btns = visibleTopics.map((t) => {
     const sel = selectedTopicFilter.toLowerCase() === t.toLowerCase();
     const safeLabel = escapeHtml(t);
-    const safeAttr = escapeHtml(t).replace(/&#39;/g, "\'");
-    return `<span class="inline-flex items-center gap-1 rounded-md border text-[10px] font-semibold ${sel ? "bg-cyan-500 text-slate-950 border-cyan-400" : "bg-term-bg text-slate-200 border-term-border"}">
-      <button type="button" onclick="selectTopicFilter('${safeAttr}')" class="px-2 py-0.5">${safeLabel}</button>
-      <button type="button" onclick="removeTopic('${safeAttr}')" title="Quitar tema" class="pr-1.5 py-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>
+    const safeAttr = safeLabel.replace(/&#39;/g, "\'");
+    return `<span class="inline-flex items-center gap-0.5 rounded-md border text-[10px] font-semibold ${sel ? "bg-cyan-500 text-slate-950 border-cyan-400" : "bg-term-bg text-slate-200 border-term-border"}">
+      <button type="button" onclick="selectTopicFilter('${safeAttr}')" class="px-1.5 py-0.5">${safeLabel}</button>
+      <button type="button" onclick="removeTopic('${safeAttr}')" title="Quitar tema" class="pr-1 py-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>
     </span>`;
   }).join("");
 
+  const toggleBtn = activeTopics.length > 8
+    ? `<button type="button" onclick="toggleAllTopicChips()" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-term-elevated text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/20">
+         ${showAllTopicChips ? "Menos ▲" : `+${hiddenCount} más ▼`}
+       </button>`
+    : "";
+
   const isCustomFocused = selectedTopicFilter !== "ALL" && !activeTopics.some(t => t.toLowerCase() === selectedTopicFilter.toLowerCase());
   const focusedBadge = isCustomFocused
-    ? `<span class="inline-flex items-center gap-1 rounded-md border text-[10px] font-bold bg-amber-500/20 text-amber-200 border-amber-400/50 px-2 py-0.5">
+    ? `<span class="inline-flex items-center gap-1 rounded-md border text-[10px] font-bold bg-amber-500/20 text-amber-200 border-amber-400/50 px-1.5 py-0.5">
          🎯 ${escapeHtml(selectedTopicFilter)}
        </span>`
     : "";
@@ -69,6 +101,7 @@ function renderCustomTopicsBar() {
       <button type="button" onclick="selectTopicFilter('ALL')" class="px-2 py-0.5 rounded-md text-[10px] font-bold ${selectedTopicFilter === "ALL" ? "bg-cyan-500 text-slate-950" : "bg-term-bg text-slate-300 border border-term-border"}">Todas</button>
       ${focusedBadge}
       ${btns}
+      ${toggleBtn}
     </div>
     <form onsubmit="event.preventDefault(); addUserTopic();" class="flex gap-1">
       <input id="new-topic-input" type="text" placeholder="Añadir activo o tema..." class="flex-1 bg-term-bg border border-term-border focus:border-cyan-400 rounded-md px-2 py-1 text-[10px] text-white placeholder-slate-500 outline-none" />
@@ -78,10 +111,10 @@ function renderCustomTopicsBar() {
 
 function addUserTopic(explicitTopic) {
   const inp = document.getElementById("new-topic-input");
-  const clean = (explicitTopic || inp?.value || "").trim();
+  const clean = decodeHtmlEntities(explicitTopic || inp?.value || "");
   if (!clean) return;
   if (!activeTopics.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-    activeTopics.push(clean);
+    activeTopics.unshift(clean);
   }
   saveTopicLists();
   if (inp && !explicitTopic) inp.value = "";
@@ -105,12 +138,11 @@ function selectTopicFilter(val) {
   fetchFreshNews(true);
 }
 
-// Permite que al seleccionar un activo rápido o posición de Trading 212 todo el radar se centre en él
 window.focusRadarOnAsset = function(topicTerm, addToTabs = false) {
-  const clean = String(topicTerm || "").trim();
+  const clean = decodeHtmlEntities(topicTerm || "");
   if (!clean) return;
   if (addToTabs && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
-    activeTopics.push(clean);
+    activeTopics.unshift(clean);
     saveTopicLists();
   }
   selectedTopicFilter = clean;
@@ -120,22 +152,19 @@ window.focusRadarOnAsset = function(topicTerm, addToTabs = false) {
 
 window.syncTopicsWithPortfolio = function(termsList) {
   if (!Array.isArray(termsList) || !termsList.length) return;
-  let changed = false;
-  for (const term of termsList) {
-    const clean = String(term || "").trim();
-    if (clean && !activeTopics.some(t => t.toLowerCase() === clean.toLowerCase())) {
-      activeTopics.push(clean);
-      changed = true;
+  const cleaned = termsList.map(t => decodeHtmlEntities(t)).filter(Boolean);
+  // Priorizar los primeros temas de la cartera sin saturar la lista si hay 30
+  for (const term of cleaned.slice(0, 12)) {
+    if (!activeTopics.some(t => t.toLowerCase() === term.toLowerCase())) {
+      activeTopics.push(term);
     }
   }
-  if (changed) {
-    saveTopicLists();
-    renderCustomTopicsBar();
-  }
+  saveTopicLists();
+  renderCustomTopicsBar();
 };
 
 function cleanSnippet(raw) {
-  const txt = (raw || "").replace(/\s+/g, " ").trim();
+  const txt = decodeHtmlEntities(raw || "");
   return txt.length > 160 ? `${txt.slice(0, 157)}...` : txt;
 }
 
@@ -179,13 +208,19 @@ function inferGeoAndAssetFallback(title, summary) {
     hubKey = "SANTIAGO";
   }
 
-  let asset = "ORO";
+  let asset = "MERCADO";
   let tvSymbol = "OANDA:XAUUSD";
 
   if (/(plata|silver|xag)/.test(text)) {
     asset = "PLATA";
     tvSymbol = "OANDA:XAGUSD";
-  } else if (/(indra|defensa|ibex)/.test(text)) {
+  } else if (/(oro|gold|xau)/.test(text)) {
+    asset = "ORO";
+    tvSymbol = "OANDA:XAUUSD";
+  } else if (/(ibex)/.test(text)) {
+    asset = "IBEX 35";
+    tvSymbol = "BME:IBEX";
+  } else if (/(indra|defensa)/.test(text)) {
     asset = "INDRA";
     tvSymbol = "BME:IDR";
   } else if (/(nasdaq|tecnol|wall street|fed|s&p)/.test(text)) {
@@ -253,10 +288,10 @@ async function enrichNewsWithAI(articles) {
 - lng: longitud numérica
 - hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
 - impactLevel: "critical", "high" o "medium"
-- asset: "ORO", "PLATA", "NDX", "INDRA", "EURUSD" o "BRENT"
+- asset: "ORO", "PLATA", "NDX", "INDRA", "EURUSD", "BRENT" o "IBEX 35"
 - direction: "up", "down" o "neutral"
 - impactLabel: etiqueta corta ej. "Oro XAU ↑ Alcista"
-- tvSymbol: "OANDA:XAUUSD", "OANDA:XAGUSD", "NASDAQ:NDX", "BME:IDR", "FX:EURUSD" o "TVC:UKOIL"
+- tvSymbol: "OANDA:XAUUSD", "OANDA:XAGUSD", "NASDAQ:NDX", "BME:IDR", "FX:EURUSD", "TVC:UKOIL" o "BME:IBEX"
 
 Noticias:
 ${JSON.stringify(payloadArticles)}`;
@@ -308,7 +343,7 @@ async function fetchFreshNews() {
     if (selectedTopicFilter !== "ALL") {
       rawItems = await queryLocalApiNews(selectedTopicFilter);
     } else if (activeTopics.length > 0) {
-      const batches = await Promise.all(activeTopics.slice(0, 5).map((t) => queryLocalApiNews(t)));
+      const batches = await Promise.all(activeTopics.slice(0, 4).map((t) => queryLocalApiNews(t)));
       const maxLen = Math.max(0, ...batches.map((b) => b.length));
       for (let i = 0; i < maxLen; i++) {
         for (const batch of batches) {
@@ -325,7 +360,7 @@ async function fetchFreshNews() {
 
     const picked = [];
     for (const it of rawItems) {
-      const title = (it.title || "").trim();
+      const title = decodeHtmlEntities(it.title || "");
       const snippet = cleanSnippet(it.description || "");
       const dedupeKey = title.toLowerCase().slice(0, 45);
       if (!title || seenNewsKeys.has(dedupeKey)) continue;
@@ -347,8 +382,8 @@ async function fetchFreshNews() {
 
       return {
         id: `real_${Date.now()}_${i}`,
-        title: m?.titleEs || art.title,
-        summary: m?.summaryEs || art.snippet,
+        title: decodeHtmlEntities(m?.titleEs || art.title),
+        summary: decodeHtmlEntities(m?.summaryEs || art.snippet),
         link: art.link,
         date: art.date,
         region: m?.region || fallback.region,
@@ -445,14 +480,14 @@ function renderFilteredNews() {
 window.addEventListener("DOMContentLoaded", () => {
   loadTopicLists();
   renderCustomTopicsBar();
-  fetchFreshNews(true);
+  fetchFreshNews();
 
   const aiBtn = document.getElementById("btn-ai-refresh");
   if (aiBtn) {
     aiBtn.onclick = (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      fetchFreshNews(true);
+      fetchFreshNews();
     };
   }
 });
