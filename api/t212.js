@@ -9,75 +9,88 @@ function buildAuthHeader(apiKey, apiSecret) {
   return key.startsWith("Basic ") ? key : key;
 }
 
-const KNOWN_TV_EXCHANGES = {
-  "ADC": "NYSE:ADC",
-  "PEP": "NASDAQ:PEP",
-  "MAP": "BME:MAP",
-  "MAPE": "BME:MAP",
-  "SAN": "BME:SAN",
-  "SANE": "BME:SAN",
-  "CVX": "NYSE:CVX",
-  "O": "NYSE:O",
-  "MO": "NYSE:MO",
-  "BKT": "BME:BKT",
-  "BKTE": "BME:BKT",
-  "XOM": "NYSE:XOM",
-  "MAIN": "NYSE:MAIN",
-  "VUSA": "LSE:VUSA",
-  "VUSAL": "LSE:VUSA",
-  "RIO": "NYSE:RIO",
-  "RIOL": "NYSE:RIO",
-  "LTC": "NYSE:LTC",
-  "CNQ": "NYSE:CNQ",
-  "EPR": "NYSE:EPR",
-  "T": "NYSE:T",
-  "BBVA": "BME:BBVA",
-  "BBVAE": "BME:BBVA",
-  "UNI": "BME:UNI",
-  "UNIE": "BME:UNI",
-  "SAB": "BME:SAB",
-  "SABE": "BME:SAB",
-  "SGLN": "LSE:SGLN",
-  "SGLNL": "LSE:SGLN",
-  "IDR": "BME:IDR",
-  "IDRE": "BME:IDR",
-  "STAG": "NYSE:STAG",
-  "CABK": "BME:CABK",
-  "CABKE": "BME:CABK"
+const EXACT_ASSET_MAP = {
+  "EXV1": { tvSymbol: "XETR:EXV1", yahooTicker: "EXV1.DE", newsQuery: "iShares Core EURO STOXX 50 EXV1" },
+  "VUSA": { tvSymbol: "LSE:VUSA", yahooTicker: "VUSA.L", newsQuery: "Vanguard S&P 500 VUSA" },
+  "BATS": { tvSymbol: "LSE:BATS", yahooTicker: "BATS.L", newsQuery: "British American Tobacco" },
+  "CS1":  { tvSymbol: "LSE:CS1",  yahooTicker: "CS1.L",  newsQuery: "CS1 LSE" },
+  "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", newsQuery: "Oro iShares Physical Gold SGLN" },
+  "INRG": { tvSymbol: "LSE:INRG", yahooTicker: "INRG.L", newsQuery: "iShares Global Clean Energy INRG" },
+  "BCAT": { tvSymbol: "NYSE:BCAT", yahooTicker: "BCAT", newsQuery: "BlackRock ESG Capital Allocation BCAT" },
+  "LGEN": { tvSymbol: "LSE:LGEN", yahooTicker: "LGEN.L", newsQuery: "Legal & General" },
+  "ADC":  { tvSymbol: "NYSE:ADC", yahooTicker: "ADC", newsQuery: "Agree Realty" },
+  "PEP":  { tvSymbol: "NASDAQ:PEP", yahooTicker: "PEP", newsQuery: "PepsiCo" },
+  "MAP":  { tvSymbol: "BME:MAP", yahooTicker: "MAP.MC", newsQuery: "Mapfre" },
+  "SAN":  { tvSymbol: "BME:SAN", yahooTicker: "SAN.MC", newsQuery: "Banco Santander" },
+  "CVX":  { tvSymbol: "NYSE:CVX", yahooTicker: "CVX", newsQuery: "Chevron" },
+  "O":    { tvSymbol: "NYSE:O", yahooTicker: "O", newsQuery: "Realty Income" },
+  "MO":   { tvSymbol: "NYSE:MO", yahooTicker: "MO", newsQuery: "Altria" },
+  "BKT":  { tvSymbol: "BME:BKT", yahooTicker: "BKT.MC", newsQuery: "Bankinter" },
+  "XOM":  { tvSymbol: "NYSE:XOM", yahooTicker: "XOM", newsQuery: "Exxon Mobil" },
+  "MAIN": { tvSymbol: "NYSE:MAIN", yahooTicker: "MAIN", newsQuery: "Main Street Capital" },
+  "RIO":  { tvSymbol: "NYSE:RIO", yahooTicker: "RIO", newsQuery: "Rio Tinto" },
+  "LTC":  { tvSymbol: "NYSE:LTC", yahooTicker: "LTC", newsQuery: "LTC Properties" },
+  "CNQ":  { tvSymbol: "NYSE:CNQ", yahooTicker: "CNQ", newsQuery: "Canadian Natural Resources" },
+  "EPR":  { tvSymbol: "NYSE:EPR", yahooTicker: "EPR", newsQuery: "EPR Properties" },
+  "T":    { tvSymbol: "NYSE:T", yahooTicker: "T", newsQuery: "AT&T" },
+  "BBVA": { tvSymbol: "BME:BBVA", yahooTicker: "BBVA.MC", newsQuery: "BBVA" },
+  "UNI":  { tvSymbol: "BME:UNI", yahooTicker: "UNI.MC", newsQuery: "Unicaja Banco" },
+  "SAB":  { tvSymbol: "BME:SAB", yahooTicker: "SAB.MC", newsQuery: "Banco Sabadell" },
+  "STAG": { tvSymbol: "NYSE:STAG", yahooTicker: "STAG", newsQuery: "STAG Industrial" },
+  "CABK": { tvSymbol: "BME:CABK", yahooTicker: "CABK.MC", newsQuery: "CaixaBank" },
+  "IDR":  { tvSymbol: "BME:IDR", yahooTicker: "IDR.MC", newsQuery: "Indra" },
+  "IBEX": { tvSymbol: "BME:IBC", yahooTicker: "^IBEX", newsQuery: "IBEX 35" }
 };
 
-function normalizeBaseTicker(rawTicker) {
-  const raw = String(rawTicker || "").trim().toUpperCase();
-  const base = raw.split("_")[0] || raw;
-  if (base === "IDRE") return "IDR";
-  if (base === "MAPE") return "MAP";
-  if (base === "SANE") return "SAN";
-  if (base === "BKTE") return "BKT";
-  if (base === "BBVAE") return "BBVA";
-  if (base === "UNIE") return "UNI";
-  if (base === "SABE") return "SAB";
-  if (base === "CABKE") return "CABK";
-  return base;
+function cleanBaseTicker(rawTicker) {
+  let token = String(rawTicker || "").trim().toUpperCase().split("_")[0] || "";
+  if (token === "IDRE") return "IDR";
+  if (token === "MAPE") return "MAP";
+  if (token === "SANE") return "SAN";
+  if (token === "BKTE") return "BKT";
+  if (token === "BBVAE") return "BBVA";
+  if (token === "UNIE") return "UNI";
+  if (token === "SABE") return "SAB";
+  if (token === "CABKE") return "CABK";
+
+  if (EXACT_ASSET_MAP[token]) return token;
+
+  if (token.length > 3 && token.endsWith("L")) {
+    const withoutL = token.slice(0, -1);
+    if (EXACT_ASSET_MAP[withoutL]) return withoutL;
+  }
+
+  return token;
 }
 
 function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
   const raw = String(t212Ticker || "").trim().toUpperCase();
   const parts = raw.split("_");
-  const base = normalizeBaseTicker(raw);
   const suffix = parts.slice(1).join("_");
+  const base = cleanBaseTicker(raw);
   const nameLower = String(instrumentName || "").toLowerCase();
 
-  let tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
+  if (EXACT_ASSET_MAP[base]) {
+    const m = EXACT_ASSET_MAP[base];
+    return {
+      base,
+      tvSymbol: m.tvSymbol,
+      yahooTicker: m.yahooTicker,
+      newsQuery: m.newsQuery
+    };
+  }
+
+  let tvSymbol = `NASDAQ:${base}`;
   let yahooTicker = base;
   let newsQuery = instrumentName && !/^[A-Z0-9_]{2,12}$/.test(instrumentName.trim())
     ? instrumentName.split("(")[0].trim()
-    : `${base} bolsa`;
+    : base;
 
-  if (suffix.includes("ES_EQ") || KNOWN_TV_EXCHANGES[base]?.startsWith("BME:")) {
-    tvSymbol = KNOWN_TV_EXCHANGES[base] || `BME:${base}`;
+  if (suffix.includes("ES_EQ")) {
+    tvSymbol = `BME:${base}`;
     yahooTicker = `${base}.MC`;
-  } else if (suffix.includes("UK_EQ") || suffix.includes("L_EQ") || KNOWN_TV_EXCHANGES[base]?.startsWith("LSE:")) {
-    tvSymbol = KNOWN_TV_EXCHANGES[base] || `LSE:${base}`;
+  } else if (suffix.includes("UK_EQ") || suffix.includes("L_EQ")) {
+    tvSymbol = `LSE:${base}`;
     yahooTicker = `${base}.L`;
   } else if (suffix.includes("DE_EQ")) {
     tvSymbol = `XETR:${base}`;
@@ -86,42 +99,14 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
     tvSymbol = `EURONEXT:${base}`;
     yahooTicker = `${base}.PA`;
   } else if (suffix.includes("US_EQ")) {
-    tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
+    tvSymbol = `NASDAQ:${base}`;
     yahooTicker = base.replace(".", "-");
   }
 
-  if (nameLower.includes("gold") || nameLower.includes("oro") || base === "SGLN" || base === "IGLN" || base === "4GLD") {
+  if (nameLower.includes("gold") || nameLower.includes("oro")) {
     newsQuery = "Oro";
-  } else if (nameLower.includes("silver") || nameLower.includes("plata") || base === "SSLN" || base === "ISLN") {
+  } else if (nameLower.includes("silver") || nameLower.includes("plata")) {
     newsQuery = "Plata";
-  } else if (base === "IDR" || nameLower.includes("indra")) {
-    newsQuery = "Indra";
-  } else if (base === "SAN" || nameLower.includes("santander")) {
-    newsQuery = "Banco Santander";
-  } else if (base === "BBVA") {
-    newsQuery = "BBVA";
-  } else if (base === "CABK" || nameLower.includes("caixabank")) {
-    newsQuery = "CaixaBank";
-  } else if (base === "MAP" || nameLower.includes("mapfre")) {
-    newsQuery = "Mapfre";
-  } else if (base === "SAB" || nameLower.includes("sabadell")) {
-    newsQuery = "Banco Sabadell";
-  } else if (base === "PEP" || nameLower.includes("pepsi")) {
-    newsQuery = "PepsiCo";
-  } else if (base === "XOM" || nameLower.includes("exxon")) {
-    newsQuery = "Exxon Mobil";
-  } else if (base === "CVX" || nameLower.includes("chevron")) {
-    newsQuery = "Chevron";
-  } else if (base === "O" || nameLower.includes("realty income")) {
-    newsQuery = "Realty Income";
-  } else if (base === "ADC") {
-    newsQuery = "Agree Realty";
-  } else if (base === "MO") {
-    newsQuery = "Altria";
-  } else if (base === "BKT") {
-    newsQuery = "Bankinter";
-  } else if (base === "VUSA") {
-    newsQuery = "S&P 500 ETF";
   }
 
   return { base, tvSymbol, yahooTicker, newsQuery };
