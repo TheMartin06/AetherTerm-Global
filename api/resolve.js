@@ -1,7 +1,8 @@
 const KNOWN_EXCHANGES = {
   "OANDA:XAUUSD": { tvSymbol: "OANDA:XAUUSD", yahooTicker: "GC=F", currency: "USD" },
   "OANDA:XAGUSD": { tvSymbol: "OANDA:XAGUSD", yahooTicker: "SI=F", currency: "USD" },
-  "NASDAQ:NDX": { tvSymbol: "NASDAQ:NDX", yahooTicker: "^NDX", currency: "USD" },
+  "NASDAQ:NDX": { tvSymbol: "TVC:NDX", yahooTicker: "^NDX", currency: "USD" },
+  "TVC:NDX": { tvSymbol: "TVC:NDX", yahooTicker: "^NDX", currency: "USD" },
   "TVC:IBEX": { tvSymbol: "TVC:IBEX", yahooTicker: "^IBEX", currency: "EUR" },
   "BME:IBEX": { tvSymbol: "TVC:IBEX", yahooTicker: "^IBEX", currency: "EUR" },
   "FX:EURUSD": { tvSymbol: "FX:EURUSD", yahooTicker: "EURUSD=X", currency: "USD" },
@@ -14,27 +15,37 @@ const KNOWN_TICKERS = {
   "ADC": { tvSymbol: "NYSE:ADC", yahooTicker: "ADC", currency: "USD" },
   "PEP": { tvSymbol: "NASDAQ:PEP", yahooTicker: "PEP", currency: "USD" },
   "MAP": { tvSymbol: "BME:MAP", yahooTicker: "MAP.MC", currency: "EUR" },
+  "MAPE": { tvSymbol: "BME:MAP", yahooTicker: "MAP.MC", currency: "EUR" },
   "SAN": { tvSymbol: "BME:SAN", yahooTicker: "SAN.MC", currency: "EUR" },
+  "SANE": { tvSymbol: "BME:SAN", yahooTicker: "SAN.MC", currency: "EUR" },
   "CVX": { tvSymbol: "NYSE:CVX", yahooTicker: "CVX", currency: "USD" },
   "O": { tvSymbol: "NYSE:O", yahooTicker: "O", currency: "USD" },
   "MO": { tvSymbol: "NYSE:MO", yahooTicker: "MO", currency: "USD" },
   "BKT": { tvSymbol: "BME:BKT", yahooTicker: "BKT.MC", currency: "EUR" },
+  "BKTE": { tvSymbol: "BME:BKT", yahooTicker: "BKT.MC", currency: "EUR" },
   "XOM": { tvSymbol: "NYSE:XOM", yahooTicker: "XOM", currency: "USD" },
   "MAIN": { tvSymbol: "NYSE:MAIN", yahooTicker: "MAIN", currency: "USD" },
   "VUSA": { tvSymbol: "LSE:VUSA", yahooTicker: "VUSA.L", currency: "GBX" },
+  "VUSAL": { tvSymbol: "LSE:VUSA", yahooTicker: "VUSA.L", currency: "GBX" },
   "RIO": { tvSymbol: "NYSE:RIO", yahooTicker: "RIO", currency: "USD" },
+  "RIOL": { tvSymbol: "LSE:RIO", yahooTicker: "RIO.L", currency: "GBX" },
   "LTC": { tvSymbol: "NYSE:LTC", yahooTicker: "LTC", currency: "USD" },
   "CNQ": { tvSymbol: "NYSE:CNQ", yahooTicker: "CNQ", currency: "USD" },
   "EPR": { tvSymbol: "NYSE:EPR", yahooTicker: "EPR", currency: "USD" },
   "T": { tvSymbol: "NYSE:T", yahooTicker: "T", currency: "USD" },
   "BBVA": { tvSymbol: "BME:BBVA", yahooTicker: "BBVA.MC", currency: "EUR" },
+  "BBVAE": { tvSymbol: "BME:BBVA", yahooTicker: "BBVA.MC", currency: "EUR" },
   "UNI": { tvSymbol: "BME:UNI", yahooTicker: "UNI.MC", currency: "EUR" },
+  "UNIE": { tvSymbol: "BME:UNI", yahooTicker: "UNI.MC", currency: "EUR" },
   "SAB": { tvSymbol: "BME:SAB", yahooTicker: "SAB.MC", currency: "EUR" },
+  "SABE": { tvSymbol: "BME:SAB", yahooTicker: "SAB.MC", currency: "EUR" },
   "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", currency: "GBX" },
+  "SGLNL": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", currency: "GBX" },
   "IDR": { tvSymbol: "BME:IDR", yahooTicker: "IDR.MC", currency: "EUR" },
   "IDRE": { tvSymbol: "BME:IDR", yahooTicker: "IDR.MC", currency: "EUR" },
   "STAG": { tvSymbol: "NYSE:STAG", yahooTicker: "STAG", currency: "USD" },
   "CABK": { tvSymbol: "BME:CABK", yahooTicker: "CABK.MC", currency: "EUR" },
+  "CABKE": { tvSymbol: "BME:CABK", yahooTicker: "CABK.MC", currency: "EUR" },
   "IBEX": { tvSymbol: "TVC:IBEX", yahooTicker: "^IBEX", currency: "EUR" },
   "ORO": { tvSymbol: "OANDA:XAUUSD", yahooTicker: "GC=F", currency: "USD" },
   "PLATA": { tvSymbol: "OANDA:XAGUSD", yahooTicker: "SI=F", currency: "USD" },
@@ -45,6 +56,7 @@ function mapExchangeToTvPrefix(exchDisp, exchCode, symbol) {
   const s = String(symbol || "").toUpperCase();
   if (s.endsWith(".MC")) return `BME:${s.replace(".MC", "")}`;
   if (s.endsWith(".L")) return `LSE:${s.replace(".L", "")}`;
+  if (s.endsWith(".SW")) return `SIX:${s.replace(".SW", "")}`;
   if (s.endsWith(".DE")) return `XETR:${s.replace(".DE", "")}`;
   if (s.endsWith(".PA")) return `EURONEXT:${s.replace(".PA", "")}`;
 
@@ -54,13 +66,33 @@ function mapExchangeToTvPrefix(exchDisp, exchCode, symbol) {
   if (disp.includes("NASDAQ") || code === "NMS" || code === "NGM" || code === "NCM") return `NASDAQ:${s}`;
   if (disp.includes("MADRID") || disp.includes("BME") || code === "MCE") return `BME:${s}`;
   if (disp.includes("LONDON") || disp.includes("LSE") || code === "LSE") return `LSE:${s}`;
+  if (disp.includes("SWISS") || disp.includes("ZURICH") || disp.includes("SIX") || code === "EBS" || code === "SWX") return `SIX:${s}`;
+  if (disp.includes("XETRA") || disp.includes("FRANKFURT") || code === "GER" || code === "FRA") return `XETR:${s}`;
   return `NASDAQ:${s}`;
 }
 
+function buildGlobalCandidates(cleanBase, primaryTv) {
+  const cands = new Set();
+  if (primaryTv) cands.add(primaryTv);
+  const root = cleanBase.replace(/(EQ|L)$/i, "");
+  const bases = Array.from(new Set([cleanBase, root].filter(Boolean)));
+
+  for (const b of bases) {
+    cands.add(`NYSE:${b}`);
+    cands.add(`NASDAQ:${b}`);
+    cands.add(`BME:${b}`);
+    cands.add(`LSE:${b}`);
+    cands.add(`SIX:${b}`);
+    cands.add(`XETR:${b}`);
+    cands.add(`EURONEXT:${b}`);
+  }
+  return Array.from(cands).slice(0, 10);
+}
+
 async function searchYahooSymbol(query) {
-  const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=5&newsCount=0`;
+  const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=6&newsCount=0`;
   const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.6)" },
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.7)" },
     cache: "no-store"
   });
   if (!res.ok) return null;
@@ -88,12 +120,14 @@ export default async function handler(req, res) {
   const upper = rawInput.toUpperCase();
   if (KNOWN_EXCHANGES[upper]) {
     const k = KNOWN_EXCHANGES[upper];
+    const base = k.tvSymbol.split(":")[1] || upper;
     return res.status(200).json({
       query: rawInput,
       tvSymbol: k.tvSymbol,
       yahooTicker: k.yahooTicker,
       name: nameHint || rawInput,
       currency: k.currency,
+      candidates: buildGlobalCandidates(base, k.tvSymbol),
       resolvedFrom: "known-map"
     });
   }
@@ -107,38 +141,31 @@ export default async function handler(req, res) {
       yahooTicker: k.yahooTicker,
       name: nameHint || cleanBase,
       currency: k.currency,
+      candidates: buildGlobalCandidates(cleanBase, k.tvSymbol),
       resolvedFrom: "known-ticker"
     });
   }
 
   try {
     const found = await searchYahooSymbol(cleanBase) || (nameHint ? await searchYahooSymbol(nameHint) : null);
-    if (found) {
-      return res.status(200).json({
-        query: rawInput,
-        tvSymbol: upper.includes(":") ? upper : found.tvSymbol,
-        yahooTicker: found.yahooTicker,
-        name: nameHint || found.name,
-        exchange: found.exchange,
-        resolvedFrom: "yahoo-search"
-      });
-    }
-
-    const fallbackTv = upper.includes(":") ? upper : `NASDAQ:${cleanBase}`;
+    const primaryTv = found ? (upper.includes(":") ? upper : found.tvSymbol) : (upper.includes(":") ? upper : `NASDAQ:${cleanBase}`);
     return res.status(200).json({
       query: rawInput,
-      tvSymbol: fallbackTv,
-      yahooTicker: cleanBase,
-      name: nameHint || cleanBase,
-      resolvedFrom: "fallback"
+      tvSymbol: primaryTv,
+      yahooTicker: found?.yahooTicker || cleanBase,
+      name: nameHint || found?.name || cleanBase,
+      exchange: found?.exchange || "",
+      candidates: buildGlobalCandidates(cleanBase, primaryTv),
+      resolvedFrom: found ? "yahoo-search" : "fallback"
     });
   } catch (err) {
-    const fallbackTv = upper.includes(":") ? upper : `NASDAQ:${cleanBase}`;
+    const primaryTv = upper.includes(":") ? upper : `NASDAQ:${cleanBase}`;
     return res.status(200).json({
       query: rawInput,
-      tvSymbol: fallbackTv,
+      tvSymbol: primaryTv,
       yahooTicker: cleanBase,
       name: nameHint || cleanBase,
+      candidates: buildGlobalCandidates(cleanBase, primaryTv),
       resolvedFrom: "error-fallback"
     });
   }
