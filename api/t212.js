@@ -9,12 +9,38 @@ function buildAuthHeader(apiKey, apiSecret) {
   return key.startsWith("Basic ") ? key : key;
 }
 
+const KNOWN_TV_EXCHANGES = {
+  "ADC": "NYSE:ADC",
+  "PEP": "NASDAQ:PEP",
+  "MAP": "BME:MAP",
+  "SAN": "BME:SAN",
+  "CVX": "NYSE:CVX",
+  "O": "NYSE:O",
+  "MO": "NYSE:MO",
+  "BKT": "BME:BKT",
+  "XOM": "NYSE:XOM",
+  "MAIN": "NYSE:MAIN",
+  "VUSA": "LSE:VUSA",
+  "RIO": "NYSE:RIO",
+  "LTC": "NYSE:LTC",
+  "CNQ": "NYSE:CNQ",
+  "EPR": "NYSE:EPR",
+  "T": "NYSE:T",
+  "BBVA": "BME:BBVA",
+  "UNI": "BME:UNI",
+  "SAB": "BME:SAB",
+  "SGLN": "LSE:SGLN",
+  "IDR": "BME:IDR",
+  "STAG": "NYSE:STAG",
+  "CABK": "BME:CABK"
+};
+
 function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
   const raw = String(t212Ticker || "").trim();
   const base = raw.split("_")[0].toUpperCase();
   const nameLower = String(instrumentName || "").toLowerCase();
 
-  let tvSymbol = `NASDAQ:${base}`;
+  let tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
   let yahooTicker = base;
   let newsQuery = instrumentName ? instrumentName.split("(")[0].trim() : base;
 
@@ -31,8 +57,8 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
     tvSymbol = `EURONEXT:${base}`;
     yahooTicker = `${base}.PA`;
   } else if (raw.includes("_US_EQ")) {
-    tvSymbol = `NASDAQ:${base}`;
-    yahooTicker = base;
+    tvSymbol = KNOWN_TV_EXCHANGES[base] || `NASDAQ:${base}`;
+    yahooTicker = base.replace(".", "-");
   }
 
   if (nameLower.includes("gold") || nameLower.includes("oro") || base === "SGLN" || base === "IGLN" || base === "4GLD") {
@@ -68,7 +94,6 @@ export default async function handler(req, res) {
   };
 
   try {
-    // Endpoint oficial /equity/account/summary + /equity/portfolio (con fallback a /equity/account/cash)
     const [summaryRes, portfolioRes] = await Promise.all([
       fetch(`${baseUrl}/equity/account/summary`, { headers, cache: "no-store" }),
       fetch(`${baseUrl}/equity/portfolio`, { headers, cache: "no-store" })
@@ -91,7 +116,6 @@ export default async function handler(req, res) {
 
     const rawPortfolio = portfolioRes.ok ? await portfolioRes.json() : [];
 
-    // Intentar enriquecer nombres legibles si están disponibles
     let instrumentMap = {};
     try {
       const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, { headers, cache: "no-store" });
