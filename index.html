@@ -523,6 +523,13 @@
           <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional, ej. ADC, IDR.MC)</label>
           <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
+        <div class="flex flex-wrap gap-1.5 pt-1">
+          <button type="button" onclick="setPrefixOnFix('NYSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">NYSE:</button>
+          <button type="button" onclick="setPrefixOnFix('NASDAQ:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">NASDAQ:</button>
+          <button type="button" onclick="setPrefixOnFix('BME:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">BME:</button>
+          <button type="button" onclick="setPrefixOnFix('LSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">LSE:</button>
+          <button type="button" onclick="setPrefixOnFix('TVC:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">TVC:</button>
+        </div>
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal('exchange-fix-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs text-slate-300 border border-term-border">Cancelar</button>
@@ -635,7 +642,7 @@
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
 
     const DEFAULT_TICKER_ITEMS = [
-      { description: "IBEX 35", proName: "BME:IBEX" },
+      { description: "IBEX 35", proName: "TVC:IBEX" },
       { description: "ORO XAU/USD", proName: "OANDA:XAUUSD" },
       { description: "PLATA XAG/USD", proName: "OANDA:XAGUSD" },
       { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
@@ -646,7 +653,7 @@
     ];
 
     const DEFAULT_QUICK_ASSETS = [
-      { label: 'IBEX 35', symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
+      { label: 'IBEX 35', symbol: 'TVC:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
       { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
       { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
       { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
@@ -814,6 +821,13 @@
       m.classList.add('flex');
     }
 
+        function setPrefixOnFix(prefix) {
+      const inp = document.getElementById('fix-tv-symbol');
+      const cur = (inp.value || '').trim().toUpperCase();
+      const rawSym = cur.includes(':') ? cur.split(':')[1] : cur;
+      inp.value = `${prefix}${rawSym}`;
+    }
+
     function applyExchangeFix() {
       const newTv = document.getElementById('fix-tv-symbol').value.trim().toUpperCase();
       const newYh = document.getElementById('fix-yahoo-ticker').value.trim().toUpperCase();
@@ -828,6 +842,20 @@
           ? { ...a, symbol: newTv, yahooTicker: newYh || a.yahooTicker }
           : a
       );
+
+      // Actualizar también en la tira superior si existía el símbolo anterior
+      let tapeUpdated = false;
+      tickerTapeItems = tickerTapeItems.map(it => {
+        if (it.proName === appState.activeSymbol) {
+          tapeUpdated = true;
+          return { ...it, proName: newTv };
+        }
+        return it;
+      });
+      if (tapeUpdated) {
+        saveTickerTapeConfig();
+        renderDynamicTickerTape();
+      }
 
       closeModal('exchange-fix-modal');
       selectActiveAsset(newTv, `${appState.activeNewsQuery} (${newTv})`, { yahooTicker: newYh, newsQuery: appState.activeNewsQuery });
@@ -1154,37 +1182,54 @@
       selectActiveAsset(asset.symbol, asset.fullTitle || asset.label, asset);
     }
 
-    function handleUniversalSearch(e) {
+    async function resolveAssetAuto(queryOrSymbol, nameHint = '') {
+      try {
+        const params = new URLSearchParams({ q: queryOrSymbol });
+        if (nameHint) params.set('name', nameHint);
+        const res = await fetch(`/api/resolve?${params.toString()}`, { cache: 'no-store' });
+        if (res.ok) return await res.json();
+      } catch (e) {}
+      const upper = String(queryOrSymbol || '').toUpperCase();
+      return {
+        tvSymbol: upper.includes(':') ? upper : `NASDAQ:${upper}`,
+        yahooTicker: upper.includes(':') ? upper.split(':')[1] : upper,
+        name: nameHint || queryOrSymbol
+      };
+    }
+
+    async function handleUniversalSearch(e) {
       e.preventDefault();
       const input = document.getElementById('universal-search-input');
       const rawInput = input.value.trim();
-      const raw = rawInput.toUpperCase();
-      if (!raw) return;
-
-      const aliases = {
-        'IBEX': { symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa' },
-        'IBEX 35': { symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa' },
-        'ORO': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
-        'GOLD': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
-        'PLATA': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
-        'SILVER': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
-        'INDRA': { symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra' },
-        'NASDAQ': { symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq' },
-        'PETROLEO': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
-        'BRENT': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
-        'EURUSD': { symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD' },
-        'BITCOIN': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' }
-      };
-
-      const found = aliases[raw];
-      if (found) {
-        selectActiveAsset(found.symbol, `${rawInput} (${found.symbol})`, found);
-      } else {
-        const tvSym = raw.includes(':') ? raw : `NASDAQ:${raw}`;
-        const cleanQuery = raw.includes(':') ? raw.split(':')[1] : rawInput;
-        selectActiveAsset(tvSym, tvSym, { newsQuery: cleanQuery });
-      }
+      if (!rawInput) return;
       input.value = '';
+
+      const resolved = await resolveAssetAuto(rawInput, rawInput);
+      const tvSym = resolved.tvSymbol;
+      const cleanQuery = rawInput.includes(':') ? rawInput.split(':')[1] : rawInput;
+
+      // Añadir a Activos Rápidos si no está ya para tenerlo siempre a mano y conectado
+      if (!quickAssetsList.some(a => a.symbol === tvSym)) {
+        quickAssetsList.unshift({
+          label: cleanQuery.toUpperCase().slice(0, 12),
+          fullTitle: `${resolved.name || cleanQuery} (${tvSym})`,
+          symbol: tvSym,
+          yahooTicker: resolved.yahooTicker || '',
+          newsQuery: cleanQuery,
+          short: cleanQuery.toUpperCase().slice(0, 8),
+          quoteCcy: 'EUR',
+          fxToEur: 1.0,
+          defaultEntry: 10,
+          decimals: 2,
+          source: 'CUSTOM'
+        });
+        renderQuickAssetsBar();
+      }
+
+      selectActiveAsset(tvSym, `${resolved.name || cleanQuery} (${tvSym})`, {
+        yahooTicker: resolved.yahooTicker,
+        newsQuery: cleanQuery
+      });
     }
 
     function selectActiveAsset(symbol, title, meta = {}) {
