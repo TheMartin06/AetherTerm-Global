@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060911" />
-  <title>AetherTerm Global v1.4.0-beta.dev — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.5.0-beta.dev — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
 
@@ -92,28 +92,18 @@
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- CINTA DE COTIZACIONES EN TIEMPO REAL (TRADINGVIEW TICKER TAPE) -->
-  <div class="bg-[#04060c] border-b border-term-border h-[46px] overflow-hidden select-none">
-    <div class="tradingview-widget-container w-full h-full">
-      <div class="tradingview-widget-container__widget"></div>
-      <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>
-      {
-        "symbols": [
-          { "description": "ORO XAU/USD", "proName": "OANDA:XAUUSD" },
-          { "description": "PLATA XAG/USD", "proName": "OANDA:XAGUSD" },
-          { "description": "NASDAQ 100", "proName": "NASDAQ:NDX" },
-          { "description": "EUR/USD", "proName": "FX:EURUSD" },
-          { "description": "INDRA (BME)", "proName": "BME:IDR" },
-          { "description": "PETRÓLEO BRENT", "proName": "TVC:UKOIL" },
-          { "description": "BITCOIN", "proName": "BINANCE:BTCUSDT" }
-        ],
-        "showSymbolLogo": false,
-        "isTransparent": true,
-        "displayMode": "regular",
-        "colorTheme": "dark",
-        "locale": "es"
-      }
-      </script>
+  <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE (INCLUYE IBEX 35 Y SINCRONIZABLE) -->
+  <div class="bg-[#04060c] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
+    <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
+    <div class="flex items-center gap-1 shrink-0 py-1">
+      <button type="button" onclick="syncTickerWithPortfolio()" title="Cargar tus posiciones de Trading 212 en la tira superior"
+        class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[10px] font-mono text-emerald-300 transition whitespace-nowrap">
+        ⇄ T212 a Tira
+      </button>
+      <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior (ej. IBEX 35)"
+        class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[10px] font-mono font-bold text-cyan-300 transition whitespace-nowrap">
+        + Tira
+      </button>
     </div>
   </div>
 
@@ -122,7 +112,7 @@
     <div class="max-w-[1800px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
 
       <!-- Identidad -->
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-3 shrink-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-cyan-950/60 border border-cyan-300/30">
           <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
@@ -135,18 +125,18 @@
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> EN VIVO
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 hidden sm:block">Sincronizado con Trading 212 · Precios Reales · Globo 3D</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Cartera T212 · Precios Reales · Globo 3D · Radar</p>
         </div>
       </div>
 
       <!-- Buscador Universal de Activos -->
-      <div class="flex-1 max-w-lg min-w-[230px] relative">
+      <div class="flex-1 max-w-xl min-w-[230px] relative">
         <form onsubmit="handleUniversalSearch(event)" class="relative flex items-center">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input id="universal-search-input" type="text"
-            placeholder="Buscar activo (ej. Oro, Plata, Indra, NVIDIA, BME:IDR)..."
+            placeholder="Buscar activo o símbolo (ej. IBEX, Oro, Plata, Indra, NYSE:ADC, BME:SAN)..."
             class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl pl-9 pr-24 py-2 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
           <div class="absolute right-2 flex items-center gap-1.5">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
@@ -158,31 +148,26 @@
       </div>
 
       <!-- Botones: Trading 212, Versión, Clave IA, Reloj -->
-      <div class="flex items-center gap-2 flex-wrap">
-
-        <!-- Botón Trading 212 -->
+      <div class="flex items-center gap-2 flex-wrap shrink-0">
         <button onclick="openT212Modal()" id="header-t212-btn"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="t212-btn-label">💼 Conectar Trading 212</span>
+          <span id="t212-btn-label">💼 Trading 212</span>
         </button>
 
-        <!-- Botón Historial de Versiones -->
         <button onclick="openChangelogModal()" title="Ver historial de versiones"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition shadow-sm">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition whitespace-nowrap">
           <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-          <span>v1.4.0-beta.dev</span>
+          <span>v1.5.0-beta</span>
         </button>
 
-        <!-- Botón Clave IA -->
         <button onclick="openApiKeyModal()" id="header-apikey-btn"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="apikey-btn-label">⚙️ Clave IA</span>
+          <span id="apikey-btn-label">⚙️ IA</span>
         </button>
 
-        <!-- Reloj Madrid -->
-        <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono">
+        <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono whitespace-nowrap">
           <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <div class="text-right">
             <div id="madrid-clock" class="text-xs font-bold text-white leading-none">--:--:--</div>
@@ -192,32 +177,58 @@
       </div>
     </div>
 
-    <!-- Barra secundaria: Activos rápidos sincronizados con Trading 212 + CFD Watchlist -->
-    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2 flex items-center justify-between gap-2 overflow-x-auto">
-      <div class="flex items-center gap-2 shrink-0">
-        <span id="quick-bar-title" class="text-[11px] font-semibold text-slate-400 shrink-0">Activos rápidos:</span>
-        <div id="quick-assets-bar" class="flex items-center gap-1.5"></div>
+    <!-- ZONA AMPLIA Y CÓMODA DE ACTIVOS RÁPIDOS (SOPORTA 30+ ACTIVOS SIN APRETAR) -->
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2.5 pt-1 border-t border-term-border/60 bg-term-panel/70">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="quick-bar-title" class="text-[11px] font-bold text-cyan-300">Activos rápidos:</span>
+          <span id="quick-assets-count" class="text-[10px] font-mono text-slate-400"></span>
+
+          <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
+            <button type="button" id="qtab-all" onclick="setQuickAssetsTab('ALL')"
+              class="px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950">Todos</button>
+            <button type="button" id="qtab-t212" onclick="setQuickAssetsTab('T212')"
+              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Cartera T212</button>
+            <button type="button" id="qtab-cfd" onclick="setQuickAssetsTab('CFD')"
+              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Índices / CFD</button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input id="quick-filter-input" type="text" oninput="renderQuickAssetsBar()"
+            placeholder="Filtrar entre tus activos (ej. SAN, O, Plata, IBEX)..."
+            class="bg-term-bg border border-term-border focus:border-cyan-400 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-mono" />
+
+          <button type="button" onclick="toggleQuickBarExpand()" id="btn-expand-quick"
+            class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-cyan-300 transition whitespace-nowrap">
+            Ver todos desplegados ▼
+          </button>
+
+          <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-2 text-[11px] font-mono bg-term-bg border border-term-border rounded-lg px-2.5 py-1 whitespace-nowrap">
+            <span class="text-slate-400">Invest:</span>
+            <span id="strip-total-val" class="font-bold text-white">-- €</span>
+            <span class="text-slate-600">|</span>
+            <span class="text-slate-400">Libre:</span>
+            <span id="strip-free-cash" class="font-bold text-cyan-300">-- €</span>
+            <span class="text-slate-600">|</span>
+            <span class="text-slate-400">P&L:</span>
+            <span id="strip-ppl" class="font-bold text-emerald-400">-- €</span>
+            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212" class="text-cyan-400 hover:text-cyan-300">↻</button>
+          </div>
+        </div>
       </div>
 
-      <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-2 text-[11px] font-mono shrink-0 bg-term-bg/90 border border-term-border rounded-lg px-2.5 py-1">
-        <span class="text-slate-400">Invest T212:</span>
-        <span id="strip-total-val" class="font-bold text-white">-- €</span>
-        <span class="text-slate-600">|</span>
-        <span class="text-slate-400">Libre:</span>
-        <span id="strip-free-cash" class="font-bold text-cyan-300">-- €</span>
-        <span class="text-slate-600">|</span>
-        <span id="strip-ppl" class="font-bold text-emerald-400">-- €</span>
-        <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212" class="text-cyan-400 hover:text-cyan-300 ml-1">↻</button>
-      </div>
+      <!-- Contenedor de chips: por defecto fila cómoda con scroll o envuelto completo al expandir -->
+      <div id="quick-assets-bar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
     </div>
   </header>
 
-  <!-- CUERPO PRINCIPAL DE LA TERMINAL (GRID DE 3 COLUMNAS) -->
+  <!-- CUERPO PRINCIPAL (SIN RESTRINGIR ALTURA ARTIFICIAL SI SE EXPANDE) -->
   <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 py-4">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
-      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[580px] lg:h-[690px] relative">
+      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden min-h-[620px] lg:h-[720px] relative">
 
         <div class="px-4 py-3 border-b border-term-border flex items-center justify-between gap-2 bg-term-card/60 z-10">
           <div>
@@ -239,7 +250,7 @@
           </div>
         </div>
 
-        <div id="globe-container" class="relative flex-1 w-full bg-[#04070e] overflow-hidden">
+        <div id="globe-container" class="relative flex-1 w-full bg-[#04070e] overflow-hidden min-h-[540px]">
           <canvas id="globe-canvas"></canvas>
 
           <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pointer-events-none">
@@ -293,14 +304,18 @@
       <section class="lg:col-span-5 flex flex-col gap-4">
 
         <!-- Gráfico Real en Vivo TradingView -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[400px]">
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[420px]">
           <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
               <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD (OANDA:XAUUSD)</h2>
               <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-cyan-300 border border-term-border">
                 Precio: --
               </span>
+              <button type="button" onclick="openExchangeFixModal()" title="Si TradingView dice 'Símbolo incorrecto', cámbialo aquí (NYSE, BME, LSE...)"
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
+                ✎ Símbolo
+              </button>
             </div>
 
             <div class="flex items-center gap-1 bg-term-bg p-1 rounded-lg border border-term-border" id="timeframe-selector">
@@ -316,15 +331,14 @@
           </div>
         </div>
 
-        <!-- Calculadora Automática en Tiempo Real (Modo Invest / Modo CFD) -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex-1 flex flex-col justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <!-- Calculadora Automática en Tiempo Real -->
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex flex-col justify-between gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">RIESGO 1,5 %</span>
               <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora Automática (Trading 212)</h3>
             </div>
 
-            <!-- Selector Cuenta Invest vs CFD -->
             <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border">
               <button type="button" id="mode-invest-btn" onclick="setAccountMode('INVEST')"
                 class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition">
@@ -337,8 +351,7 @@
             </div>
           </div>
 
-          <!-- Barra de estado de precio en vivo + distancia automática de SL -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-2.5 py-1.5 rounded-xl bg-term-bg/90 border border-term-border text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-term-bg/90 border border-term-border text-[11px]">
             <div class="flex items-center gap-2">
               <span id="quote-sync-dot" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
               <span id="quote-sync-status" class="font-mono text-slate-300">Sincronizando precio de mercado...</span>
@@ -359,14 +372,13 @@
             </div>
           </div>
 
-          <!-- Inputs -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
                 <span id="capital-source-tag" class="text-[9px] font-mono text-slate-400">Manual</span>
               </div>
-              <input id="t212-capital" type="number" min="1" step="0.01" value="22" oninput="userEditedCapital = true; calculateT212Risk()"
+              <input id="t212-capital" type="number" min="0" step="0.01" value="22" oninput="userEditedCapital = true; calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
             </div>
 
@@ -401,10 +413,9 @@
             </div>
           </div>
 
-          <!-- Resultados -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-term-card p-3 rounded-xl border border-term-border">
             <div>
-              <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones / Unidades</div>
+              <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones a comprar</div>
               <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">0.0000</div>
               <div id="t212-out-notional" class="text-[9px] text-slate-500">Inversión: -- €</div>
             </div>
@@ -425,16 +436,15 @@
             </div>
           </div>
 
-          <!-- Aviso de disciplina para CFD vs Invest -->
-          <div id="account-mode-banner" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
-            <span><strong>Modo Invest (Sin apalancamiento):</strong> Nunca inviertes más de tu saldo disponible ni arriesgas más del 1,5 % en el Stop Loss.</span>
+          <div id="account-mode-banner" class="px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
+            <span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>
           </div>
         </div>
 
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[690px]">
+      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden min-h-[620px] lg:h-[720px]">
 
         <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
           <div class="flex items-center justify-between gap-2">
@@ -447,12 +457,12 @@
               <svg id="ai-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
               </svg>
-              Actualizar con IA
+              Actualizar
             </button>
           </div>
         </div>
 
-        <div id="custom-topics-bar" class="px-3.5 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
+        <div id="custom-topics-bar" class="px-3 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
         <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5"></div>
 
       </section>
@@ -460,7 +470,68 @@
     </div>
   </main>
 
-  <!-- MODAL 1: CONEXIÓN CON TRADING 212 (INVEST / ISA) -->
+  <!-- MODAL TIRA SUPERIOR (AÑADIR / QUITAR ACTIVOS COMO IBEX 35) -->
+  <div id="ticker-manager-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base sm:text-lg font-bold text-white">Configurar Tira Superior (Ticker Tape)</h3>
+        <button onclick="closeModal('ticker-manager-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">
+        Añade cualquier activo o índice (como <strong>IBEX 35</strong> → <code>BME:IBEX</code>) o sincroniza tus posiciones de Trading 212.
+      </p>
+
+      <form onsubmit="handleAddTickerItem(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+        <input id="new-ticker-label" type="text" placeholder="Nombre (ej. IBEX 35)" required
+          class="bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. BME:IBEX)" required
+          class="bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
+        <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+          + Añadir a tira
+        </button>
+      </form>
+
+      <div id="ticker-items-list" class="space-y-1.5 mb-4 max-h-60 overflow-y-auto"></div>
+
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="resetDefaultTickerItems()" class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs text-slate-300">
+          Restaurar base (+ IBEX)
+        </button>
+        <button type="button" onclick="closeModal('ticker-manager-modal')" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold">
+          Listo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CORREGIR SÍMBOLO DE TRADINGVIEW PARA EL ACTIVO ACTUAL -->
+  <div id="exchange-fix-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white">Ajustar Símbolo de Gráfico</h3>
+        <button onclick="closeModal('exchange-fix-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">
+        Si TradingView muestra <em>"Símbolo incorrecto"</em> para una posición de Trading 212, prueba con su mercado exacto (ej. <code>NYSE:ADC</code>, <code>BME:SAN</code>, <code>LSE:VUSA</code>).
+      </p>
+      <div class="space-y-3 mb-4">
+        <div>
+          <label for="fix-tv-symbol" class="block text-xs font-semibold text-slate-300 mb-1">Símbolo TradingView</label>
+          <input id="fix-tv-symbol" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
+        </div>
+        <div>
+          <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional, ej. ADC, IDR.MC)</label>
+          <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('exchange-fix-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs text-slate-300 border border-term-border">Cancelar</button>
+        <button type="button" onclick="applyExchangeFix()" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TRADING 212 -->
   <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
@@ -472,15 +543,8 @@
       </div>
 
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
-        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong>. Tus posiciones abiertas aparecerán automáticamente en la barra superior de <strong>Activos rápidos</strong> y tu saldo libre se cargará solo en la calculadora.
+        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong> para importar tus posiciones abiertas y tu saldo.
       </p>
-
-      <div class="bg-term-card border border-term-border rounded-xl p-3 mb-4 text-[11px] text-slate-300 space-y-1">
-        <div class="font-bold text-cyan-300">Cómo crear tu clave segura (solo lectura):</div>
-        <div>1. Abre Trading 212 → <strong>Ajustes → API (Beta)</strong> → <strong>Generar clave API</strong>.</div>
-        <div>2. Marca <strong>únicamente</strong> permisos de lectura: <em>Datos de cuenta</em> y <em>Cartera / Posiciones</em> (sin permiso de órdenes).</div>
-        <div>3. Copia la <strong>API Key</strong> (y el <strong>API Secret</strong> si tu cuenta lo muestra) y pégalos abajo.</div>
-      </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
         <div>
@@ -501,12 +565,8 @@
           <option value="live">Cuenta Real (Live)</option>
           <option value="demo">Cuenta Práctica (Demo)</option>
         </select>
-        <p class="text-[11px] text-amber-300/90 mt-1.5">
-          Nota: La API oficial de Trading 212 lee tu cuenta <strong>Invest</strong>. Para cuando operes en <strong>CFD</strong>, usa el selector <strong>CFD (Margen)</strong> de la calculadora y los activos rápidos de Oro/Plata/Índices.
-        </p>
       </div>
 
-      <!-- Resumen de posiciones sincronizadas -->
       <div id="t212-modal-positions-box" class="hidden mb-4 p-3 rounded-xl bg-term-bg border border-term-border">
         <div class="text-xs font-bold text-emerald-300 mb-2">Posiciones abiertas sincronizadas:</div>
         <div id="t212-modal-positions-list" class="space-y-1.5 text-xs font-mono"></div>
@@ -528,88 +588,78 @@
     </div>
   </div>
 
-  <!-- MODAL 2: HISTORIAL DE VERSIONES -->
+  <!-- MODAL HISTORIAL DE VERSIONES -->
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">BUILD LOG</span>
-            <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — AetherTerm Global</h3>
-          </div>
-        </div>
+        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.5.0-beta.dev</h3>
         <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
-
-      <div class="p-6 overflow-y-auto space-y-4 text-xs">
-        <div class="p-4 rounded-xl bg-cyan-950/25 border border-cyan-500/50">
-          <div class="flex items-center justify-between mb-2">
-            <span class="font-mono font-extrabold text-cyan-300 text-sm">v1.4.0-beta.dev</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">VERSIÓN ACTUAL</span>
-          </div>
-          <ul class="space-y-1.5 text-slate-200 leading-relaxed list-disc pl-4">
-            <li><strong>Sincronización con Trading 212 Invest:</strong> Importa tus posiciones abiertas a la barra de <em>Activos rápidos</em> y carga automáticamente tu saldo real en la calculadora.</li>
-            <li><strong>Enfoque total por activo:</strong> Al seleccionar cualquier activo (de tu cartera o de seguimiento CFD), se sincronizan simultáneamente el gráfico, el precio en tiempo real, el conversor de divisa, las noticias y el globo 3D.</li>
-            <li><strong>Precios en vivo en la calculadora:</strong> Consulta automática vía <code>/api/quote</code> cada 12 segundos con Stop Loss porcentual automático y modo doble <strong>Invest (1:1)</strong> vs <strong>CFD (Margen con control estricto de riesgo 1,5 %)</strong>.</li>
-          </ul>
-        </div>
+      <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
+        <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
+          <li><strong>Activos rápidos cómodos para 30+ posiciones:</strong> filtro por pestañas (Todos / Cartera T212 / Índices y CFD), buscador rápido y opción de desplegar todos los chips sin apretar.</li>
+          <li><strong>Tira superior editable con IBEX 35:</strong> añade o quita símbolos a tu gusto o sincroniza la tira con tus posiciones de Trading 212.</li>
+          <li><strong>Corrección de símbolos de gráfico:</strong> mapeo ampliado (NYSE, BME, LSE, NASDAQ) + botón <em>✎ Símbolo</em> por si algún ticker necesita ajuste manual.</li>
+          <li><strong>Limpieza de entidades HTML y ruido en noticias:</strong> decodificación de <code>&amp;nbsp;</code> y filtros más precisos para tickers cortos.</li>
+        </ul>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 3: CLAVE API DE GEMINI -->
+  <!-- MODAL CLAVE API GEMINI -->
   <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <div class="flex items-center gap-2">
-          <span class="text-lg">⚙️</span>
-          <h3 class="text-base sm:text-lg font-bold text-white">Configurar Clave IA (Gemini)</h3>
-        </div>
+        <h3 class="text-base sm:text-lg font-bold text-white">Configurar Clave IA (Gemini)</h3>
         <button onclick="closeModal('apikey-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-
-      <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Conecta tu clave gratuita de Google AI Studio para resumir, traducir y geolocalizar las noticias reales en el mapa 3D.
-      </p>
-
       <div class="mb-4">
         <label for="gemini-key-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Tu API Key de Google AI Studio</label>
         <input id="gemini-key-input" type="password" placeholder="AIzaSy..."
           class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
       </div>
-
       <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="removeSavedApiKey()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
-          Borrar clave
-        </button>
+        <button type="button" onclick="removeSavedApiKey()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">Borrar clave</button>
         <div class="flex gap-2">
-          <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">
-            Cerrar
-          </button>
-          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-            Guardar Clave
-          </button>
+          <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Guardar Clave</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- MOTOR JAVASCRIPT -->
   <script>
     const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+    const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
+    const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
 
-    // Activos base (se combinan con tus posiciones reales de Trading 212)
+    const DEFAULT_TICKER_ITEMS = [
+      { description: "IBEX 35", proName: "BME:IBEX" },
+      { description: "ORO XAU/USD", proName: "OANDA:XAUUSD" },
+      { description: "PLATA XAG/USD", proName: "OANDA:XAGUSD" },
+      { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
+      { description: "EUR/USD", proName: "FX:EURUSD" },
+      { description: "INDRA (BME)", proName: "BME:IDR" },
+      { description: "PETRÓLEO BRENT", proName: "TVC:UKOIL" },
+      { description: "BITCOIN", proName: "BINANCE:BTCUSDT" }
+    ];
+
     const DEFAULT_QUICK_ASSETS = [
+      { label: 'IBEX 35', symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
       { label: 'Oro XAU/USD', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
       { label: 'Plata XAG/USD', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
       { label: 'Nasdaq 100', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
-      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'INVEST' },
+      { label: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
       { label: 'EUR/USD', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
 
+    let tickerTapeItems = [];
+    let symbolOverrides = {};
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
+    let quickAssetsTab = 'ALL';
+    let quickBarExpanded = false;
 
     const FINANCIAL_HUBS = {
       SHANGHAI:  { name: 'Shanghái SGE', lat: 31.2304, lng: 121.4737 },
@@ -624,7 +674,6 @@
     let userEditedCapital = false;
     let userEditedEntry = false;
     let userEditedSL = false;
-    let liveQuoteTimer = null;
 
     let appState = {
       activeSymbol: 'OANDA:XAUUSD',
@@ -633,24 +682,167 @@
       activeTitle: 'Oro XAU/USD (OANDA:XAUUSD)',
       activeDecimals: 2,
       timeframe: '15',
-      accountMode: 'INVEST', // 'INVEST' | 'CFD'
+      accountMode: 'INVEST',
       selectedNewsId: null,
       autoRotate: true
     };
 
     // -----------------------------------------------------------------------
-    // 1. GESTIÓN DE CLAVES (GEMINI Y TRADING 212)
+    // TIRA SUPERIOR DINÁMICA Y EDITABLE
+    // -----------------------------------------------------------------------
+    function loadTickerTapeConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(TICKER_TAPE_STORAGE) || 'null');
+        tickerTapeItems = Array.isArray(saved) && saved.length ? saved : [...DEFAULT_TICKER_ITEMS];
+      } catch (e) {
+        tickerTapeItems = [...DEFAULT_TICKER_ITEMS];
+      }
+      try {
+        symbolOverrides = JSON.parse(localStorage.getItem(SYMBOL_OVERRIDES_STORAGE) || '{}') || {};
+      } catch (e) {
+        symbolOverrides = {};
+      }
+    }
+
+    function saveTickerTapeConfig() {
+      try { localStorage.setItem(TICKER_TAPE_STORAGE, JSON.stringify(tickerTapeItems)); } catch (e) {}
+    }
+
+    function renderDynamicTickerTape() {
+      const host = document.getElementById('dynamic-ticker-tape-host');
+      if (!host) return;
+
+      const safeList = tickerTapeItems.slice(0, 45).map(it => ({
+        description: String(it.description || it.proName || '').slice(0, 28),
+        proName: String(it.proName || '').trim()
+      })).filter(it => it.proName);
+
+      host.innerHTML = `
+        <div class="tradingview-widget-container w-full h-full">
+          <div class="tradingview-widget-container__widget"></div>
+        </div>
+      `;
+
+      const widgetBox = host.querySelector('.tradingview-widget-container');
+      const script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js';
+      script.async = true;
+      script.text = JSON.stringify({
+        symbols: safeList,
+        showSymbolLogo: false,
+        isTransparent: true,
+        displayMode: 'regular',
+        colorTheme: 'dark',
+        locale: 'es'
+      });
+      widgetBox.appendChild(script);
+    }
+
+    function openTickerManagerModal() {
+      renderTickerItemsModalList();
+      const m = document.getElementById('ticker-manager-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function renderTickerItemsModalList() {
+      const listEl = document.getElementById('ticker-items-list');
+      if (!listEl) return;
+      listEl.innerHTML = tickerTapeItems.map((it, i) => `
+        <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
+          <span class="text-white font-semibold truncate">${it.description} <span class="text-cyan-400">(${it.proName})</span></span>
+          <button type="button" onclick="removeTickerTapeItem(${i})" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function handleAddTickerItem(e) {
+      e.preventDefault();
+      const label = document.getElementById('new-ticker-label').value.trim();
+      const proName = document.getElementById('new-ticker-proname').value.trim().toUpperCase();
+      if (!label || !proName) return;
+      tickerTapeItems.unshift({ description: label, proName });
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+      document.getElementById('new-ticker-label').value = '';
+      document.getElementById('new-ticker-proname').value = '';
+      showToast(`Añadido a la tira: ${label} (${proName})`, 'success');
+    }
+
+    function removeTickerTapeItem(idx) {
+      tickerTapeItems.splice(idx, 1);
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+    }
+
+    function resetDefaultTickerItems() {
+      tickerTapeItems = [...DEFAULT_TICKER_ITEMS];
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+      showToast('Tira restaurada con IBEX 35 y activos base.', 'info');
+    }
+
+    function syncTickerWithPortfolio() {
+      const t212Pos = quickAssetsList.filter(a => a.source === 'T212');
+      if (!t212Pos.length) {
+        showToast('Conecta primero Trading 212 para importar tus posiciones.', 'info');
+        return;
+      }
+      const baseEssentials = DEFAULT_TICKER_ITEMS.slice(0, 3); // IBEX, Oro, Plata
+      const posItems = t212Pos.map(p => ({
+        description: p.short,
+        proName: p.symbol
+      }));
+      tickerTapeItems = [...baseEssentials, ...posItems].slice(0, 38);
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      showToast(`Tira actualizada con ${posItems.length} posiciones de Trading 212`, 'success');
+    }
+
+    // -----------------------------------------------------------------------
+    // CORRECCIÓN RÁPIDA DE SÍMBOLO TRADINGVIEW SI ALGUNO FALLA
+    // -----------------------------------------------------------------------
+    function openExchangeFixModal() {
+      document.getElementById('fix-tv-symbol').value = appState.activeSymbol;
+      document.getElementById('fix-yahoo-ticker').value = appState.activeYahooTicker;
+      const m = document.getElementById('exchange-fix-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function applyExchangeFix() {
+      const newTv = document.getElementById('fix-tv-symbol').value.trim().toUpperCase();
+      const newYh = document.getElementById('fix-yahoo-ticker').value.trim().toUpperCase();
+      if (!newTv) return;
+
+      symbolOverrides[appState.activeSymbol] = { tvSymbol: newTv, yahooTicker: newYh };
+      try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
+
+      // Actualizar en quickAssetsList si existe
+      quickAssetsList = quickAssetsList.map(a =>
+        a.symbol === appState.activeSymbol
+          ? { ...a, symbol: newTv, yahooTicker: newYh || a.yahooTicker }
+          : a
+      );
+
+      closeModal('exchange-fix-modal');
+      selectActiveAsset(newTv, `${appState.activeNewsQuery} (${newTv})`, { yahooTicker: newYh, newsQuery: appState.activeNewsQuery });
+      showToast(`Símbolo actualizado a ${newTv}`, 'success');
+    }
+
+    // -----------------------------------------------------------------------
+    // GESTIÓN DE CLAVES (GEMINI Y TRADING 212)
     // -----------------------------------------------------------------------
     function getSavedApiKey() {
       try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
     }
 
     function getSavedT212Creds() {
-      try {
-        return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null');
-      } catch (e) {
-        return null;
-      }
+      try { return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null'); } catch (e) { return null; }
     }
 
     function updateApiKeyStatusUI() {
@@ -662,11 +854,11 @@
       if (key.length > 10) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
         label.textContent = 'IA Activa';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '⚙️ Clave IA';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition';
+        label.textContent = '⚙️ IA';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
 
@@ -677,12 +869,12 @@
 
       if (connected) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
-        label.textContent = `T212 (${positionsCount} pos.)`;
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition';
+        label.textContent = `T212 (${positionsCount})`;
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '💼 Conectar Trading 212';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition';
+        label.textContent = '💼 Trading 212';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
 
@@ -706,10 +898,7 @@
         return;
       }
 
-      try {
-        localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env }));
-      } catch (e) {}
-
+      try { localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env })); } catch (e) {}
       const ok = await syncTrading212Account(true);
       if (ok) closeModal('t212-modal');
     }
@@ -721,7 +910,6 @@
       updateT212StatusUI(false);
       document.getElementById('t212-portfolio-strip').classList.add('hidden');
       document.getElementById('t212-modal-positions-box').classList.add('hidden');
-      document.getElementById('quick-bar-title').textContent = 'Activos rápidos:';
       renderQuickAssetsBar();
       closeModal('t212-modal');
       showToast('Cartera Trading 212 desconectada.', 'info');
@@ -748,7 +936,6 @@
         const positions = Array.isArray(data.positions) ? data.positions : [];
         updateT212StatusUI(true, positions.length);
 
-        // Barra resumen superior
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');
         document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
@@ -758,29 +945,40 @@
         pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
         pplEl.className = data.cash.ppl >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
 
-        // Actualizar saldo libre automáticamente en la calculadora si el usuario no lo sobreescribió
-        if (!userEditedCapital && data.cash.free > 0) {
+        // Reflejar saldo libre real incluso si es 0.00 €, marcando claramente que en Invest está a 0 €
+        if (!userEditedCapital) {
           document.getElementById('t212-capital').value = data.cash.free.toFixed(2);
-          document.getElementById('capital-source-tag').textContent = 'T212 Libre';
-          document.getElementById('capital-source-tag').className = 'text-[9px] font-mono text-emerald-400';
+          const capTag = document.getElementById('capital-source-tag');
+          if (data.cash.free <= 0) {
+            capTag.textContent = 'Invest 0€';
+            capTag.className = 'text-[9px] font-mono text-amber-300';
+          } else {
+            capTag.textContent = 'T212 Libre';
+            capTag.className = 'text-[9px] font-mono text-emerald-400';
+          }
           calculateT212Risk();
         }
 
-        // Construir Activos Rápidos poniendo PRIMERO tu cartera real de Trading 212 + CFD habituales
-        const t212Assets = positions.map(p => ({
-          label: `${p.label} (${p.short})`,
-          symbol: p.tvSymbol,
-          yahooTicker: p.yahooTicker,
-          newsQuery: p.newsQuery,
-          short: p.short,
-          quoteCcy: data.currency || 'EUR',
-          fxToEur: 1.0,
-          defaultEntry: p.currentPrice || p.averagePrice || 10,
-          decimals: 2,
-          source: 'T212',
-          quantity: p.quantity,
-          ppl: p.ppl
-        }));
+        const t212Assets = positions.map(p => {
+          const ov = symbolOverrides[p.tvSymbol] || symbolOverrides[p.short] || {};
+          const finalTv = ov.tvSymbol || p.tvSymbol;
+          const finalYh = ov.yahooTicker || p.yahooTicker;
+          return {
+            label: `${p.short}`,
+            fullTitle: `${p.label} (${finalTv})`,
+            symbol: finalTv,
+            yahooTicker: finalYh,
+            newsQuery: p.newsQuery,
+            short: p.short,
+            quoteCcy: data.currency || 'EUR',
+            fxToEur: 1.0,
+            defaultEntry: p.currentPrice || p.averagePrice || 10,
+            decimals: 2,
+            source: 'T212',
+            quantity: p.quantity,
+            ppl: p.ppl
+          };
+        });
 
         const merged = [...t212Assets];
         for (const def of DEFAULT_QUICK_ASSETS) {
@@ -789,18 +987,12 @@
           }
         }
         quickAssetsList = merged;
-        document.getElementById('quick-bar-title').textContent = t212Assets.length
-          ? 'Tu Cartera T212 + Seguimiento:'
-          : 'Activos rápidos:';
-
         renderQuickAssetsBar();
 
-        // Sincronizar pestañas de noticias con los activos de tu cartera
         if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
           window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
         }
 
-        // Mostrar detalle en el modal
         const modalBox = document.getElementById('t212-modal-positions-box');
         const modalList = document.getElementById('t212-modal-positions-list');
         if (positions.length > 0) {
@@ -815,15 +1007,9 @@
           }).join('');
         }
 
-        // Si acabamos de conectar y hay posiciones, enfocar la primera posición real
-        if (notify && t212Assets.length > 0) {
-          const first = t212Assets[0];
-          selectActiveAsset(first.symbol, first.label, first);
+        if (notify) {
           showToast(`Trading 212 conectado: ${positions.length} posiciones sincronizadas`, 'success');
-        } else if (notify) {
-          showToast('Trading 212 conectado (sin posiciones abiertas actualmente)', 'success');
         }
-
         return true;
       } catch (e) {
         if (notify) showToast('Error de red al conectar con Trading 212', 'info');
@@ -840,15 +1026,12 @@
 
     function saveApiKeyFromModal() {
       const val = document.getElementById('gemini-key-input').value.trim();
-      if (!val) {
-        showToast('Introduce una clave válida o pulsa Cerrar.', 'info');
-        return;
-      }
+      if (!val) return;
       try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
       updateApiKeyStatusUI();
       closeModal('apikey-modal');
       showToast('Clave IA guardada.', 'success');
-      if (typeof fetchFreshNews === 'function') fetchFreshNews(true);
+      if (typeof fetchFreshNews === 'function') fetchFreshNews();
     }
 
     function removeSavedApiKey() {
@@ -872,7 +1055,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 2. RELOJ MADRID
+    // RELOJ MADRID
     // -----------------------------------------------------------------------
     function updateMadridClock() {
       const now = new Date();
@@ -900,21 +1083,63 @@
     }
 
     // -----------------------------------------------------------------------
-    // 3. ACTIVOS RÁPIDOS, ENFOQUE TOTAL Y COTIZACIÓN EN VIVO (/api/quote)
+    // ACTIVOS RÁPIDOS CÓMODOS PARA 30+ POSICIONES
     // -----------------------------------------------------------------------
+    function setQuickAssetsTab(tab) {
+      quickAssetsTab = tab;
+      ['ALL', 'T212', 'CFD'].forEach(k => {
+        const el = document.getElementById(`qtab-${k.toLowerCase()}`);
+        if (!el) return;
+        el.className = (k === tab)
+          ? 'px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950'
+          : 'px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white';
+      });
+      renderQuickAssetsBar();
+    }
+
+    function toggleQuickBarExpand() {
+      quickBarExpanded = !quickBarExpanded;
+      const btn = document.getElementById('btn-expand-quick');
+      btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Ver todos desplegados ▼';
+      renderQuickAssetsBar();
+    }
+
     function renderQuickAssetsBar() {
       const container = document.getElementById('quick-assets-bar');
-      container.innerHTML = quickAssetsList.map((a, idx) => {
+      const countEl = document.getElementById('quick-assets-count');
+      const filterText = (document.getElementById('quick-filter-input')?.value || '').trim().toLowerCase();
+
+      const filtered = quickAssetsList.filter(a => {
+        if (quickAssetsTab === 'T212' && a.source !== 'T212') return false;
+        if (quickAssetsTab === 'CFD' && a.source === 'T212') return false;
+        if (!filterText) return true;
+        return (
+          (a.label || '').toLowerCase().includes(filterText) ||
+          (a.short || '').toLowerCase().includes(filterText) ||
+          (a.symbol || '').toLowerCase().includes(filterText) ||
+          (a.newsQuery || '').toLowerCase().includes(filterText)
+        );
+      });
+
+      if (countEl) countEl.textContent = `(${filtered.length}/${quickAssetsList.length})`;
+
+      container.className = quickBarExpanded
+        ? 'flex flex-wrap items-center gap-1.5 py-1'
+        : 'flex items-center gap-1.5 overflow-x-auto pb-1';
+
+      container.innerHTML = filtered.map((a) => {
+        const realIdx = quickAssetsList.indexOf(a);
         const isActive = appState.activeSymbol === a.symbol;
         const badge = a.source === 'T212'
           ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
-          : '';
+          : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${a.short}</span>`;
+
         return `
-          <button type="button" onclick="selectQuickAssetByIndex(${idx})"
-            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+          <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${a.fullTitle || a.label}"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
               isActive
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow'
-                : 'bg-term-card text-slate-300 hover:text-white border border-term-border'
+                : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
             }">
             ${badge}
             <span>${a.label}</span>
@@ -926,7 +1151,7 @@
     function selectQuickAssetByIndex(idx) {
       const asset = quickAssetsList[idx];
       if (!asset) return;
-      selectActiveAsset(asset.symbol, asset.label, asset);
+      selectActiveAsset(asset.symbol, asset.fullTitle || asset.label, asset);
     }
 
     function handleUniversalSearch(e) {
@@ -937,23 +1162,18 @@
       if (!raw) return;
 
       const aliases = {
+        'IBEX': { symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa' },
+        'IBEX 35': { symbol: 'BME:IBEX', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa' },
         'ORO': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
         'GOLD': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
-        'XAUUSD': { symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro' },
         'PLATA': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
         'SILVER': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
-        'XAGUSD': { symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata' },
         'INDRA': { symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra' },
         'NASDAQ': { symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq' },
-        'NVIDIA': { symbol: 'NASDAQ:NVDA', yahooTicker: 'NVDA', newsQuery: 'Nvidia' },
-        'NVDA': { symbol: 'NASDAQ:NVDA', yahooTicker: 'NVDA', newsQuery: 'Nvidia' },
-        'APPLE': { symbol: 'NASDAQ:AAPL', yahooTicker: 'AAPL', newsQuery: 'Apple' },
-        'TESLA': { symbol: 'NASDAQ:TSLA', yahooTicker: 'TSLA', newsQuery: 'Tesla' },
         'PETROLEO': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
         'BRENT': { symbol: 'TVC:UKOIL', yahooTicker: 'BZ=F', newsQuery: 'Petróleo Brent' },
         'EURUSD': { symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD' },
-        'BITCOIN': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' },
-        'BTC': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' }
+        'BITCOIN': { symbol: 'BINANCE:BTCUSDT', yahooTicker: 'BTC-USD', newsQuery: 'Bitcoin' }
       };
 
       const found = aliases[raw];
@@ -967,31 +1187,31 @@
       input.value = '';
     }
 
-    // Al seleccionar un activo, sincroniza Gráfico + Precio Vivo + Calculadora + Noticias + Globo
     function selectActiveAsset(symbol, title, meta = {}) {
-      const preset = quickAssetsList.find(a => a.symbol === symbol) || {};
-      appState.activeSymbol = symbol;
-      appState.activeTitle = title || preset.label || symbol;
-      appState.activeYahooTicker = meta.yahooTicker || preset.yahooTicker || '';
-      appState.activeNewsQuery = meta.newsQuery || preset.newsQuery || symbol.split(':').pop();
+      const ov = symbolOverrides[symbol] || {};
+      const finalSymbol = ov.tvSymbol || symbol;
+      const preset = quickAssetsList.find(a => a.symbol === finalSymbol || a.symbol === symbol) || {};
+
+      appState.activeSymbol = finalSymbol;
+      appState.activeTitle = title || preset.fullTitle || preset.label || finalSymbol;
+      appState.activeYahooTicker = ov.yahooTicker || meta.yahooTicker || preset.yahooTicker || '';
+      appState.activeNewsQuery = meta.newsQuery || preset.newsQuery || finalSymbol.split(':').pop();
       appState.activeDecimals = meta.decimals || preset.decimals || 2;
 
-      // Resetear bloqueos manuales de entrada/SL al cambiar de activo para que tome el precio real
       userEditedEntry = false;
       userEditedSL = false;
 
       document.getElementById('active-chart-title').textContent = appState.activeTitle;
       document.getElementById('live-price-pill').textContent = 'Precio: cargando...';
 
-      // Si el activo pertenece a Invest T212 o CFD, sugerir modo adecuado
-      if (preset.source === 'T212' || preset.source === 'INVEST') {
+      if (preset.source === 'T212') {
         setAccountMode('INVEST', false);
       } else if (preset.source === 'CFD') {
         setAccountMode('CFD', false);
       }
 
       renderQuickAssetsBar();
-      loadTradingViewWidget(symbol, appState.timeframe);
+      loadTradingViewWidget(finalSymbol, appState.timeframe);
 
       if (preset.defaultEntry) {
         document.getElementById('t212-entry').value = preset.defaultEntry;
@@ -1000,10 +1220,8 @@
         applyAutoStopLossFromEntry(false);
       }
 
-      // Traer precio real en vivo desde /api/quote
       refreshLiveQuoteForActiveAsset(false);
 
-      // Centrar Noticias y Globo 3D en este activo
       if (typeof window.focusRadarOnAsset === 'function') {
         window.focusRadarOnAsset(appState.activeNewsQuery, false);
       }
@@ -1027,7 +1245,7 @@
 
         const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
         if (!res.ok) {
-          statusEl.textContent = 'Precio manual (cotización no disponible)';
+          statusEl.textContent = 'Precio manual (usa ✎ Símbolo si falta)';
           return;
         }
 
@@ -1080,13 +1298,13 @@
         cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-slate-950 transition';
         invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
         sizeTitle.textContent = 'Contratos / Cantidad CFD';
-        banner.className = 'mt-2 px-3 py-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-200 flex items-center justify-between gap-2';
+        banner.className = 'px-3 py-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-200 flex items-center justify-between gap-2';
         banner.innerHTML = '<span><strong>Modo CFD (Control Estricto):</strong> Aunque haya apalancamiento, usa <strong>exactamente esta cantidad</strong> y pon el Stop Loss al abrir para que tu pérdida máxima nunca pase del 1,5 %.</span>';
       } else {
         invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition';
         cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
         sizeTitle.textContent = 'Acciones a comprar';
-        banner.className = 'mt-2 px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2';
+        banner.className = 'px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2';
         banner.innerHTML = '<span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>';
       }
 
@@ -1108,14 +1326,12 @@
         : 'text-[9px] font-mono font-bold text-rose-400';
 
       const riskEur = capital * 0.015;
-      const rewardEur = riskEur * 2;
       const dist = Math.abs(entry - sl);
       const tpPrice = isLong ? entry + dist * 2 : entry - dist * 2;
 
       const riskPerUnitEur = dist * fxToEur;
       let units = riskPerUnitEur > 0 ? (riskEur / riskPerUnitEur) : 0;
 
-      // En Invest (sin apalancamiento), el coste total no puede superar el saldo libre
       let cappedByCash = false;
       if (appState.accountMode === 'INVEST' && entry > 0 && fxToEur > 0) {
         const maxAffordableUnits = capital / (entry * fxToEur);
@@ -1136,9 +1352,9 @@
           : units.toFixed(4);
 
       document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
-      document.getElementById('t212-out-notional').textContent = units > 0
-        ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`)
-        : 'Ajusta SL';
+      document.getElementById('t212-out-notional').textContent = capital <= 0
+        ? 'Saldo en 0 € (pon saldo)'
+        : (units > 0 ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`) : 'Ajusta SL');
       document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
       document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
       document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
@@ -1189,7 +1405,7 @@
     });
 
     // -----------------------------------------------------------------------
-    // 4. GLOBO TERRÁQUEO 3D
+    // GLOBO TERRÁQUEO 3D
     // -----------------------------------------------------------------------
     let scene, camera, renderer, globeGroup, earthMesh;
     let pinMeshes = [], pulseRings = [], arcLines = [];
@@ -1510,7 +1726,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 5. PUENTE NOTICIAS REALES <-> GLOBO 3D
+    // PUENTE NOTICIAS REALES <-> GLOBO 3D
     // -----------------------------------------------------------------------
     window.syncGlobeWithRealNews = function(items) {
       globeNewsItems = Array.isArray(items) ? items : [];
@@ -1578,7 +1794,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 6. TOASTS Y ARRANQUE
+    // TOASTS Y ARRANQUE
     // -----------------------------------------------------------------------
     function showToast(msg, type = 'info') {
       const container = document.getElementById('toast-container');
@@ -1597,6 +1813,8 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      loadTickerTapeConfig();
+      renderDynamicTickerTape();
       updateApiKeyStatusUI();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
@@ -1604,17 +1822,15 @@
       renderQuickAssetsBar();
       initGlobe3D();
 
-      // Intentar sincronizar Trading 212 automáticamente (si hay clave en servidor o en localStorage)
       const synced = await syncTrading212Account(false);
       if (!synced) {
         selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD (OANDA:XAUUSD)');
       } else if (quickAssetsList.length > 0) {
         const first = quickAssetsList[0];
-        selectActiveAsset(first.symbol, first.label, first);
+        selectActiveAsset(first.symbol, first.fullTitle || first.label, first);
       }
 
-      // Actualizar cotización en vivo cada 12 segundos
-      liveQuoteTimer = setInterval(() => {
+      setInterval(() => {
         refreshLiveQuoteForActiveAsset(false);
       }, 12000);
 
