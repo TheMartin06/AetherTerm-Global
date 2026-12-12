@@ -3,9 +3,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Método no permitido", items: [] });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const clientKey = String(req.body?.apiKey || "").trim();
+  const apiKey = (process.env.GEMINI_API_KEY || clientKey).trim();
   if (!apiKey) {
-    return res.status(501).json({ error: "GEMINI_API_KEY no configurada en el servidor", items: [] });
+    return res.status(501).json({ error: "GEMINI_API_KEY no configurada", items: [] });
   }
 
   const mode = req.body?.mode || "news";
@@ -17,36 +18,37 @@ export default async function handler(req, res) {
   const articles = Array.isArray(req.body?.articles) ? req.body.articles.slice(0, 10) : [];
 
   const prompt = mode === "situation"
-    ? `Eres un analista financiero experto en renta variable global, ETFs, divisas y materias primas. Responde en español natural, directo y sin frases hechas.
+    ? `Eres un analista financiero senior. Responde en español natural, directo y concreto, sin frases hechas ni avisos genéricos.
 Fecha actual: ${dateContext}.
-Activo: "${assetContext}" | Símbolo/Bolsa: ${symbolContext || "Global"} | Datos de cotización hoy: ${marketData || "sin dato intradía"}.
-Titulares reales encontrados hoy:
-${headlinesText || "(Sin titulares directos en RSS; analiza la empresa/ETF, su exposición geográfica, sectorial, divisa y catalizadores reales actuales)."}
+Activo: "${assetContext}" | Símbolo/Bolsa: ${symbolContext || "Global"} | Cotización hoy: ${marketData || "dato intradía en curso"}.
+Titulares recientes:
+${headlinesText || "(Sin titulares directos en este instante; analiza el negocio real de esta empresa/ETF/índice, su exposición geográfica, sectorial, divisa y catalizadores actuales)."}
 
 Devuelve un JSON válido con estas claves exactas:
 {
-  "situationTitle": "Análisis ${assetContext}: claves y contexto actual (${dateContext})",
-  "situationSummary": "4 a 5 frases concretas explicando qué hace exactamente este activo/empresa/ETF, qué factores macro o sectoriales le afectan ahora mismo, cómo influye su bolsa/divisa y qué niveles o riesgos vigilar hoy.",
+  "situationTitle": "Claves y análisis de ${assetContext} (${dateContext})",
+  "situationSummary": "4 a 5 frases concretas explicando el modelo de negocio o composición de este activo, qué factores macro, de tipos o sectoriales le afectan hoy, el papel de su divisa y qué niveles o riesgos vigilar.",
   "bias": "Alcista" | "Neutral / Consolidación" | "Volátil / Cautela",
-  "keyDrivers": ["Catalizador concreto 1", "Factor divisa/sector 2", "Riesgo clave 3"],
-  "region": "🌍 Ciudad/País principal del activo",
+  "keyDrivers": ["Catalizador real 1", "Factor divisa/sector 2", "Riesgo clave 3"],
+  "region": "🌍 País/Ciudad sede principal del activo",
   "lat": 40.71,
   "lng": -74.0,
   "hubKey": "NEWYORK",
   "impactLevel": "high"
 }`
-    : `Traduce y analiza estas noticias financieras en español claro (${dateContext}). Para cada noticia devuelve un objeto JSON en un array con:
+    : `Traduce al español y analiza estas noticias financieras (${dateContext}).
+Para CADA noticia devuelve un objeto JSON en un array con:
 - idx: índice original
-- titleEs: titular traducido y claro en español
-- summaryEs: resumen completo de 2-3 frases en español explicando qué ha pasado y por qué importa al inversor
-- region: bandera + ciudad y país principal
-- lat: latitud numérica
-- lng: longitud numérica
+- titleEs: titular traducido al español de forma natural
+- summaryEs: explicación clara en español (2-3 frases distintas al titular, explicando el contexto y su posible efecto en bolsa/sector, SIN repetir el titular)
+- region: bandera + ciudad y país REAL de la noticia (ej. "🇵🇹 Lisboa / Europa", "🇪🇸 Madrid, España", "🇺🇸 Nueva York, EE.UU.", "🇬🇧 Londres, Reino Unido", "🇩🇪 Fráncfort, Alemania")
+- lat: latitud numérica del lugar real de la noticia
+- lng: longitud numérica del lugar real de la noticia
 - hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
 - impactLevel: "critical", "high" o "medium"
-- asset: etiqueta corta del activo
+- asset: etiqueta corta (máx 10 caracteres, ej. "BANCA EU", "IBEX 35", "ADC", "ORO") acorde al contenido real de esa noticia
 - direction: "up", "down" o "neutral"
-- impactLabel: etiqueta corta ej. "Alcista ↑" o "Bajista ↓"
+- impactLabel: etiqueta corta ej. "Banca EU ↔" o "IBEX 35 ↔"
 - tvSymbol: símbolo TradingView si aplica
 
 Noticias:
