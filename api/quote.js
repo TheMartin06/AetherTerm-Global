@@ -1,88 +1,115 @@
-const SYMBOL_MAP = {
-  "OANDA:XAUUSD": "GC=F",
-  "OANDA:XAGUSD": "SI=F",
-  "NASDAQ:NDX": "^NDX",
-  "SP:SPX": "^GSPC",
-  "BME:IBEX": "^IBEX",
-  "TVC:IBEX": "^IBEX",
-  "FX:EURUSD": "EURUSD=X",
-  "BME:IDR": "IDR.MC",
-  "TVC:UKOIL": "BZ=F",
-  "BINANCE:BTCUSDT": "BTC-USD"
+const DIRECT_MAP = {
+  "OANDA:XAUUSD": { ticker: "GC=F", currency: "USD" },
+  "OANDA:XAGUSD": { ticker: "SI=F", currency: "USD" },
+  "NASDAQ:NDX": { ticker: "^NDX", currency: "USD" },
+  "TVC:NDX": { ticker: "^NDX", currency: "USD" },
+  "BME:IBC": { ticker: "^IBEX", currency: "EUR" },
+  "TVC:IBEX": { ticker: "^IBEX", currency: "EUR" },
+  "FX:EURUSD": { ticker: "EURUSD=X", currency: "USD" },
+  "TVC:UKOIL": { ticker: "BZ=F", currency: "USD" },
+  "TVC:USOIL": { ticker: "CL=F", currency: "USD" },
+  "BINANCE:BTCUSDT": { ticker: "BTC-USD", currency: "USD" },
+  "XETR:EXV1": { ticker: "EXV1.DE", currency: "EUR" },
+  "LSE:VUSA": { ticker: "VUSA.L", currency: "GBX" },
+  "LSE:BATS": { ticker: "BATS.L", currency: "GBX" },
+  "LSE:CS1": { ticker: "CS1.L", currency: "GBX" },
+  "LSE:SGLN": { ticker: "SGLN.L", currency: "GBX" },
+  "LSE:INRG": { ticker: "INRG.L", currency: "GBX" },
+  "LSE:LGEN": { ticker: "LGEN.L", currency: "GBX" },
+  "NYSE:BCAT": { ticker: "BCAT", currency: "USD" }
 };
 
-function resolveYahooTicker(rawSymbol, explicitTicker) {
-  if (explicitTicker && /^[A-Z0-9.^=-]{1,20}$/i.test(explicitTicker.trim())) {
-    return explicitTicker.trim().toUpperCase();
-  }
-  const s = String(rawSymbol || "").trim().toUpperCase();
-  if (!s) return "GC=F";
-  if (SYMBOL_MAP[s]) return SYMBOL_MAP[s];
+function tvSymbolToYahooTicker(tvSymbol) {
+  const s = (tvSymbol || "").trim().toUpperCase();
+  if (DIRECT_MAP[s]) return DIRECT_MAP[s].ticker;
 
-  if (s.includes(":")) {
-    const [ex, sym] = s.split(":");
-    if (ex === "BME") return sym === "IBEX" ? "^IBEX" : `${sym}.MC`;
-    if (ex === "TVC" && sym === "IBEX") return "^IBEX";
-    if (ex === "NASDAQ" || ex === "NYSE" || ex === "AMEX") return sym.replace(".", "-");
-    if (ex === "LSE") return `${sym}.L`;
-    if (ex === "XETR" || ex === "FWB") return `${sym}.DE`;
-    if (ex === "EURONEXT") return `${sym}.PA`;
-    if (ex === "BINANCE") return sym.endsWith("USDT") ? `${sym.replace("USDT", "")}-USD` : sym;
-    if (ex === "FX") return `${sym}=X`;
-    return sym;
-  }
-  return s;
+  if (s.startsWith("BME:")) return `${s.slice(4)}.MC`;
+  if (s.startsWith("LSE:")) return `${s.slice(4)}.L`;
+  if (s.startsWith("SIX:")) return `${s.slice(4)}.SW`;
+  if (s.startsWith("XETR:")) return `${s.slice(5)}.DE`;
+  if (s.startsWith("EURONEXT:")) return `${s.slice(9)}.PA`;
+  if (s.startsWith("NYSE:") || s.startsWith("NASDAQ:")) return s.split(":")[1].replace(".", "-");
+  if (s.includes(":")) return s.split(":")[1];
+  return s || "GC=F";
 }
 
-async function fetchYahooChartMeta(ticker) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&range=1d`;
+async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}`;
   const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.4)" },
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
     cache: "no-store"
   });
   if (!res.ok) return null;
   const data = await res.json();
-  const meta = data?.chart?.result?.[0]?.meta;
-  if (!meta || !Number.isFinite(Number(meta.regularMarketPrice))) return null;
-  return {
-    ticker,
-    price: Number(meta.regularMarketPrice),
-    prevClose: Number(meta.chartPreviousClose || meta.previousClose || meta.regularMarketPrice),
-    currency: (meta.currency || "USD").toUpperCase(),
-    shortName: meta.shortName || meta.symbol || ticker
-  };
+  const result = data?.chart?.result?.[0];
+  const meta = result?.meta;
+  if (!meta) return null;
+
+  const timestamps = result?.timestamp || [];
+  const quoteObj = result?.indicators?.quote?.[0] || {};
+  const closes = quoteObj.close || [];
+  const opens = quoteObj.open || [];
+  const highs = quoteObj.high || [];
+  const lows = quoteObj.low || [];
+
+  const history = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    const c = closes[i];
+    if (c == null || !Number.isFinite(Number(c))) continue;
+    history.push({
+      t: timestamps[i] * 1000,
+      o: Number(opens[i] ?? c),
+      h: Number(highs[i] ?? c),
+      l: Number(lows[i] ?? c),
+      c: Number(c)
+    });
+  }
+
+  let price = Number(meta.regularMarketPrice || meta.previousClose || (history.length ? history[history.length - 1].c : 0));
+  let prevClose = Number(meta.chartPreviousClose || meta.previousClose || price);
+  let currency = (meta.currency || "USD").toUpperCase();
+
+  if (currency === "GBP" && ticker.endsWith(".L") && price > 50) {
+    currency = "GBX";
+  }
+
+  if (!price || price <= 0) return null;
+  return { price, prevClose, currency, history: history.slice(-80) };
+}
+
+async function getFxToEur(currency) {
+  const ccy = (currency || "EUR").toUpperCase();
+  if (ccy === "EUR") return 1.0;
+
+  if (ccy === "GBX" || ccy === "GBP") {
+    const gbpEur = await fetchYahooChart("GBPEUR=X", "1d", "15m");
+    const rate = gbpEur ? gbpEur.price : 1.195;
+    return ccy === "GBX" ? rate / 100 : rate;
+  }
+
+  const pair = `${ccy}EUR=X`;
+  const fxData = await fetchYahooChart(pair, "1d", "15m");
+  if (fxData && fxData.price > 0) return fxData.price;
+
+  if (ccy === "USD") return 0.925;
+  if (ccy === "CHF") return 1.07;
+  return 1.0;
 }
 
 export default async function handler(req, res) {
   const symbol = (req.query.symbol || "OANDA:XAUUSD").toString();
-  const explicitTicker = (req.query.ticker || "").toString();
-  const yahooTicker = resolveYahooTicker(symbol, explicitTicker);
+  const explicitTicker = (req.query.ticker || "").toString().trim();
+  const range = (req.query.range || "5d").toString();
+  const interval = (req.query.interval || "1h").toString();
+  const yahooTicker = explicitTicker || tvSymbolToYahooTicker(symbol);
 
   try {
-    const [quote, fxEurUsd] = await Promise.all([
-      fetchYahooChartMeta(yahooTicker),
-      fetchYahooChartMeta("EURUSD=X")
-    ]);
-
+    const quote = await fetchYahooChart(yahooTicker, range, interval);
     if (!quote) {
       return res.status(404).json({ error: `Sin cotización para ${yahooTicker}` });
     }
 
-    const eurUsdRate = fxEurUsd?.price && fxEurUsd.price > 0 ? fxEurUsd.price : 1.08;
-    let fxToEur = 1.0;
-
-    if (quote.currency === "EUR") {
-      fxToEur = 1.0;
-    } else if (quote.currency === "USD") {
-      fxToEur = 1 / eurUsdRate;
-    } else if (quote.currency === "GBP") {
-      const fxEurGbp = await fetchYahooChartMeta("EURGBP=X");
-      fxToEur = fxEurGbp?.price ? 1 / fxEurGbp.price : 1.18;
-    } else if (quote.currency === "GBX" || quote.currency === "GBPENCE") {
-      const fxEurGbp = await fetchYahooChartMeta("EURGBP=X");
-      fxToEur = fxEurGbp?.price ? 0.01 / fxEurGbp.price : 0.0118;
-    }
-
+    const fxToEur = await getFxToEur(quote.currency);
     const changePct = quote.prevClose > 0
       ? ((quote.price - quote.prevClose) / quote.prevClose) * 100
       : 0;
@@ -90,13 +117,13 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({
       symbol,
-      yahooTicker: quote.ticker,
-      name: quote.shortName,
-      price: quote.price,
-      prevClose: quote.prevClose,
-      changePct,
+      yahooTicker,
+      price: Number(quote.price.toFixed(4)),
+      prevClose: Number(quote.prevClose.toFixed(4)),
+      changePct: Number(changePct.toFixed(2)),
       currency: quote.currency,
       fxToEur: Number(fxToEur.toFixed(5)),
+      history: quote.history,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
