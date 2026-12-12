@@ -1,14 +1,11 @@
-const CACHE_NAME = "aetherterm-v1.8.0-beta.1b";
+const CACHE_NAME = "aetherterm-v1.8.0-beta.1c";
 
 const ASSETS = [
   "/",
   "/index.html",
   "/news.js",
   "/calc.js",
-  "/manifest.json",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-512.png"
+  "/manifest.json"
 ];
 
 const CDN_HOSTS = new Set([
