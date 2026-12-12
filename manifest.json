@@ -1,30 +1,11 @@
 {
-"name": "AetherTerm Global",
-"short_name": "AetherTerm",
-"description": "Terminal Financiera Personal con Globo 3D, Cartera Trading 212 y Radar IA",
-"start_url": "/",
-"display": "standalone",
-"background_color": "#060911",
-"theme_color": "#060911",
-"orientation": "any",
-"icons": [
-{
-"src": "/icons/icon-192.png",
-"sizes": "192x192",
-"type": "image/png",
-"purpose": "any"
-},
-{
-"src": "/icons/icon-512.png",
-"sizes": "512x512",
-"type": "image/png",
-"purpose": "any"
-},
-{
-"src": "/icons/icon-maskable-512.png",
-"sizes": "512x512",
-"type": "image/png",
-"purpose": "maskable"
-}
-]
+  "name": "AetherTerm Global — Terminal Financiera",
+  "short_name": "AetherTerm",
+  "description": "Terminal financiera personal con cartera Trading 212, cotizaciones en vivo, globo 3D y radar de noticias.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "orientation": "any",
+  "icons": []
 }
