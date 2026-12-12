@@ -1,10 +1,30 @@
 {
-  "name": "AetherTerm Global",
-  "short_name": "AetherTerm",
-  "description": "Terminal financiera personal con globo 3D, noticias reales y calculadora de riesgo.",
-  "start_url": "./index.html",
-  "display": "standalone",
-  "background_color": "#060911",
-  "theme_color": "#060911",
-  "orientation": "any"
+"name": "AetherTerm Global",
+"short_name": "AetherTerm",
+"description": "Terminal Financiera Personal con Globo 3D, Cartera Trading 212 y Radar IA",
+"start_url": "/",
+"display": "standalone",
+"background_color": "#060911",
+"theme_color": "#060911",
+"orientation": "any",
+"icons": [
+{
+"src": "/icons/icon-192.png",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any"
+},
+{
+"src": "/icons/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any"
+},
+{
+"src": "/icons/icon-maskable-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "maskable"
+}
+]
 }
