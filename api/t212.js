@@ -9,12 +9,58 @@ function buildAuthHeader(apiKey, apiSecret) {
   return key.startsWith("Basic ") ? key : key;
 }
 
+const INSTRUMENTS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas
+const INSTRUMENTS_MIN_COOLDOWN_MS = 50 * 1000;        // 50 segundos
+
+let cachedInstrumentMap = {};
+let instrumentsFetchedAt = 0;
+let lastInstrumentAttemptAt = 0;
+
+async function getInstrumentMetadataMap(baseUrl, headers) {
+  const now = Date.now();
+  const hasCached = Object.keys(cachedInstrumentMap).length > 0;
+  const isFresh = hasCached && (now - instrumentsFetchedAt) < INSTRUMENTS_CACHE_TTL_MS;
+
+  if (isFresh) {
+    return cachedInstrumentMap;
+  }
+
+  // No volver a pedir antes de 50 segundos
+  if ((now - lastInstrumentAttemptAt) < INSTRUMENTS_MIN_COOLDOWN_MS) {
+    return cachedInstrumentMap;
+  }
+
+  lastInstrumentAttemptAt = now;
+  try {
+    const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, { headers, cache: "no-store" });
+    if (instRes.status === 429) {
+      // Servir caché aunque esté caducada si la API devuelve 429
+      return cachedInstrumentMap;
+    }
+    if (instRes.ok) {
+      const instList = await instRes.json();
+      if (Array.isArray(instList) && instList.length > 0) {
+        const nextMap = {};
+        for (const inst of instList) {
+          if (inst.ticker) nextMap[inst.ticker] = inst;
+        }
+        cachedInstrumentMap = nextMap;
+        instrumentsFetchedAt = Date.now();
+      }
+    }
+  } catch (e) {
+    // Mantener caché caducada si falla la red
+  }
+
+  return cachedInstrumentMap;
+}
+
 const EXACT_ASSET_MAP = {
   "EXV1": { tvSymbol: "XETR:EXV1", yahooTicker: "EXV1.DE", newsQuery: "iShares STOXX Europe 600 Banks EXV1" },
   "VUSA": { tvSymbol: "LSE:VUSA", yahooTicker: "VUSA.L", newsQuery: "Vanguard S&P 500 VUSA" },
   "BATS": { tvSymbol: "LSE:BATS", yahooTicker: "BATS.L", newsQuery: "British American Tobacco" },
   "CS1":  { tvSymbol: "LSE:CS1",  yahooTicker: "CS1.L",  newsQuery: "CS1 FTSE 100" },
-  "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", newsQuery: "Oro iShares Physical Gold" },
+  "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", newsQuery: "precio del oro mercado" },
   "INRG": { tvSymbol: "LSE:INRG", yahooTicker: "INRG.L", newsQuery: "iShares Global Clean Energy" },
   "BCAT": { tvSymbol: "NYSE:BCAT", yahooTicker: "BCAT", newsQuery: "BlackRock Capital Allocation BCAT" },
   "LGEN": { tvSymbol: "LSE:LGEN", yahooTicker: "LGEN.L", newsQuery: "Legal & General" },
@@ -38,7 +84,7 @@ const EXACT_ASSET_MAP = {
   "SAB":  { tvSymbol: "BME:SAB", yahooTicker: "SAB.MC", newsQuery: "Banco Sabadell" },
   "STAG": { tvSymbol: "NYSE:STAG", yahooTicker: "STAG", newsQuery: "STAG Industrial" },
   "CABK": { tvSymbol: "BME:CABK", yahooTicker: "CABK.MC", newsQuery: "CaixaBank" },
-  "IDR":  { tvSymbol: "BME:IDR", yahooTicker: "IDR.MC", newsQuery: "Indra" },
+  "IDR":  { tvSymbol: "BME:IDR", yahooTicker: "IDR.MC", newsQuery: "Indra acciones bolsa" },
   "IBEX": { tvSymbol: "BME:IBC", yahooTicker: "^IBEX", newsQuery: "IBEX 35" }
 };
 
@@ -108,9 +154,9 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
   }
 
   if (nameLower.includes("gold") || nameLower.includes("oro")) {
-    newsQuery = "Oro";
+    newsQuery = "precio del oro mercado";
   } else if (nameLower.includes("silver") || nameLower.includes("plata")) {
-    newsQuery = "Plata";
+    newsQuery = "precio de la plata mercado";
   }
 
   return { base, tvSymbol, yahooTicker, newsQuery };
@@ -168,19 +214,7 @@ export default async function handler(req, res) {
     }
 
     const rawPortfolio = portfolioRes.ok ? await portfolioRes.json() : [];
-
-    let instrumentMap = {};
-    try {
-      const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, { headers, cache: "no-store" });
-      if (instRes.ok) {
-        const instList = await instRes.json();
-        if (Array.isArray(instList)) {
-          for (const inst of instList) {
-            if (inst.ticker) instrumentMap[inst.ticker] = inst;
-          }
-        }
-      }
-    } catch (e) {}
+    const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
 
     const cash = summaryData?.cash || {};
     const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
