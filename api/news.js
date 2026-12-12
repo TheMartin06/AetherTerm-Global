@@ -21,9 +21,9 @@ function decodeEntities(str) {
 }
 
 function parseRssXml(xml) {
-  const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+  const itemBlocks = String(xml || "").match(/<item>[\s\S]*?<\/item>/gi) || [];
   const extractTag = (block, tag) => {
-    const m = block.match(new RegExp(`<${tag}[^>]*>([\s\S]*?)<\/${tag}>`, "i"));
+    const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\/${tag}>`, "i"));
     return m ? decodeEntities(m[1]) : "";
   };
 
@@ -96,7 +96,6 @@ export default async function handler(req, res) {
     let merged = [];
 
     if (mode === "mix") {
-      // Mezcla real multi-mercado: IBEX/España, Wall Street, Oro/Materias Primas, Europa/BCE y Tecnología
       const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
       const [gMix, yMix] = await Promise.all([
         Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(mq)}&hl=es&gl=ES&ceid=ES:es`))),
