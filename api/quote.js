@@ -19,6 +19,9 @@ const DIRECT_MAP = {
   "NYSE:BCAT": { ticker: "BCAT", currency: "USD" }
 };
 
+const VALID_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo", "ytd", "1y", "2y", "5y", "max"]);
+const VALID_INTERVALS = new Set(["5m", "15m", "30m", "60m", "1h", "1d", "1wk", "1mo"]);
+
 function tvSymbolToYahooTicker(tvSymbol) {
   const s = (tvSymbol || "").trim().toUpperCase();
   if (DIRECT_MAP[s]) return DIRECT_MAP[s].ticker;
@@ -34,7 +37,10 @@ function tvSymbolToYahooTicker(tvSymbol) {
 }
 
 async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}`;
+  const safeRange = VALID_RANGES.has(range.toLowerCase()) ? range.toLowerCase() : "5d";
+  const safeInterval = VALID_INTERVALS.has(interval.toLowerCase()) ? interval.toLowerCase() : "1h";
+
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${encodeURIComponent(safeInterval)}&range=${encodeURIComponent(safeRange)}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
     cache: "no-store"
@@ -74,7 +80,7 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   }
 
   if (!price || price <= 0) return null;
-  return { price, prevClose, currency, history: history.slice(-80) };
+  return { price, prevClose, currency, range: safeRange, interval: safeInterval, history: history.slice(-150) };
 }
 
 async function getFxToEur(currency) {
@@ -118,6 +124,8 @@ export default async function handler(req, res) {
     return res.status(200).json({
       symbol,
       yahooTicker,
+      range: quote.range,
+      interval: quote.interval,
       price: Number(quote.price.toFixed(4)),
       prevClose: Number(quote.prevClose.toFixed(4)),
       changePct: Number(changePct.toFixed(2)),
