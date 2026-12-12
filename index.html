@@ -438,7 +438,7 @@
                 <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa → EUR</label>
                 <span id="t212-ccy-label" class="text-[9px] font-mono text-slate-400">USD</span>
               </div>
-              <input id="t212-fx" type="number" step="0.0001" min="0.0001" value="0.925" oninput="calculateT212Risk()"
+              <input id="t212-fx" type="number" step="0.0001" min="0.0001" value="0.925" oninput="fxRateInvalid = false; updateFxWarningBanner(); calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
           </div>
@@ -464,6 +464,10 @@
               <div id="t212-out-reward" class="text-sm sm:text-base font-mono font-extrabold text-emerald-300">+0.66 €</div>
               <div class="text-[9px] text-slate-500">Ratio 1 a 2</div>
             </div>
+          </div>
+
+          <div id="fx-fallback-banner" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-500/40 text-[10px] text-rose-200">
+            <strong>Aviso tipo de cambio:</strong> No se pudo obtener el cambio automático a EUR. Introduce manualmente el valor en <em>Divisa → EUR</em> para calcular la posición.
           </div>
 
           <div id="account-mode-banner" class="px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
@@ -719,10 +723,10 @@
 
     const DEFAULT_QUICK_ASSETS = [
       { label: 'IBEX 35', fullTitle: 'IBEX 35 (BME:IBC)', symbol: 'BME:IBC', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
-      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'Oro', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
-      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'Plata', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
-      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
-      { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
+      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'precio del oro mercado', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
+      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'precio de la plata mercado', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq 100 bolsa', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra acciones bolsa', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
       { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
 
@@ -746,6 +750,7 @@
     let userEditedCapital = false;
     let userEditedEntry = false;
     let userEditedSL = false;
+    let fxRateInvalid = false;
 
     window.appState = {
       activeSymbol: 'OANDA:XAUUSD',
@@ -1644,6 +1649,8 @@
       }
 
       if (preset.defaultEntry) {
+        fxRateInvalid = false;
+        updateFxWarningBanner();
         document.getElementById('t212-entry').value = preset.defaultEntry;
         document.getElementById('t212-fx').value = preset.fxToEur || 1.0;
         document.getElementById('t212-ccy-label').textContent = preset.quoteCcy || 'USD';
@@ -1696,8 +1703,15 @@
           ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
           : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40';
 
-        document.getElementById('t212-fx').value = q.fxToEur;
         document.getElementById('t212-ccy-label').textContent = q.currency;
+        if (q.fxFallback || q.fxToEur == null || Number(q.fxToEur) <= 0) {
+          fxRateInvalid = true;
+          document.getElementById('t212-fx').value = '';
+        } else {
+          fxRateInvalid = false;
+          document.getElementById('t212-fx').value = q.fxToEur;
+        }
+        updateFxWarningBanner();
 
         if (!userEditedEntry) {
           document.getElementById('t212-entry').value = q.price.toFixed(decimals);
@@ -1748,12 +1762,30 @@
       if (recalc) calculateT212Risk();
     }
 
+    function updateFxWarningBanner() {
+      const b = document.getElementById('fx-fallback-banner');
+      if (!b) return;
+      if (fxRateInvalid) b.classList.remove('hidden');
+      else b.classList.add('hidden');
+    }
+
     function calculateT212Risk() {
       const capital = Math.max(0, parseFloat(document.getElementById('t212-capital').value) || 0);
       const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
       const sl = parseFloat(document.getElementById('t212-sl').value) || 0;
-      const fxToEur = Math.max(0.0001, parseFloat(document.getElementById('t212-fx').value) || 1);
+      const rawFx = parseFloat(document.getElementById('t212-fx').value);
       const decimals = appState.activeDecimals || 2;
+
+      if (fxRateInvalid || !Number.isFinite(rawFx) || rawFx <= 0) {
+        document.getElementById('t212-out-size').textContent = '--';
+        document.getElementById('t212-out-notional').textContent = 'Falta tipo de cambio';
+        document.getElementById('t212-out-risk').textContent = '-- €';
+        document.getElementById('t212-out-tp').textContent = '--';
+        document.getElementById('t212-out-reward').textContent = '-- €';
+        return;
+      }
+
+      const fxToEur = rawFx;
 
       const isLong = entry >= sl;
       const dirBadge = document.getElementById('t212-dir-badge');
@@ -2271,17 +2303,50 @@
         selectActiveAsset(first.symbol, first.fullTitle || first.label, first);
       }
 
-      // Actualizar cotización en vivo cada 12 segundos
-      setInterval(() => {
-        refreshLiveQuoteForActiveAsset(false);
-      }, 12000);
+      let quoteIntervalId = null;
+      let t212IntervalId = null;
 
-      // Actualizar estado y P&L de cartera Trading 212 automáticamente cada 45 segundos
-      setInterval(() => {
-        if (getSavedT212Creds()?.apiKey || t212AccountState) {
-          syncTrading212Account(false);
+      function startPollingIntervals() {
+        if (!quoteIntervalId) {
+          quoteIntervalId = setInterval(() => {
+            if (!document.hidden) refreshLiveQuoteForActiveAsset(false);
+          }, 12000);
         }
-      }, 45000);
+        if (!t212IntervalId) {
+          t212IntervalId = setInterval(() => {
+            if (!document.hidden && (getSavedT212Creds()?.apiKey || t212AccountState)) {
+              syncTrading212Account(false);
+            }
+          }, 60000);
+        }
+      }
+
+      function stopPollingIntervals() {
+        if (quoteIntervalId) {
+          clearInterval(quoteIntervalId);
+          quoteIntervalId = null;
+        }
+        if (t212IntervalId) {
+          clearInterval(t212IntervalId);
+          t212IntervalId = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stopPollingIntervals();
+        } else {
+          refreshLiveQuoteForActiveAsset(false);
+          if (getSavedT212Creds()?.apiKey || t212AccountState) {
+            syncTrading212Account(false);
+          }
+          startPollingIntervals();
+        }
+      });
+
+      if (!document.hidden) {
+        startPollingIntervals();
+      }
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
