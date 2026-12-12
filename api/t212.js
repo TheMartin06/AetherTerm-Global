@@ -10,13 +10,13 @@ function buildAuthHeader(apiKey, apiSecret) {
 }
 
 const EXACT_ASSET_MAP = {
-  "EXV1": { tvSymbol: "XETR:EXV1", yahooTicker: "EXV1.DE", newsQuery: "iShares Core EURO STOXX 50 EXV1" },
+  "EXV1": { tvSymbol: "XETR:EXV1", yahooTicker: "EXV1.DE", newsQuery: "iShares STOXX Europe 600 Banks EXV1" },
   "VUSA": { tvSymbol: "LSE:VUSA", yahooTicker: "VUSA.L", newsQuery: "Vanguard S&P 500 VUSA" },
   "BATS": { tvSymbol: "LSE:BATS", yahooTicker: "BATS.L", newsQuery: "British American Tobacco" },
-  "CS1":  { tvSymbol: "LSE:CS1",  yahooTicker: "CS1.L",  newsQuery: "CS1 LSE" },
-  "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", newsQuery: "Oro iShares Physical Gold SGLN" },
-  "INRG": { tvSymbol: "LSE:INRG", yahooTicker: "INRG.L", newsQuery: "iShares Global Clean Energy INRG" },
-  "BCAT": { tvSymbol: "NYSE:BCAT", yahooTicker: "BCAT", newsQuery: "BlackRock ESG Capital Allocation BCAT" },
+  "CS1":  { tvSymbol: "LSE:CS1",  yahooTicker: "CS1.L",  newsQuery: "CS1 FTSE 100" },
+  "SGLN": { tvSymbol: "LSE:SGLN", yahooTicker: "SGLN.L", newsQuery: "Oro iShares Physical Gold" },
+  "INRG": { tvSymbol: "LSE:INRG", yahooTicker: "INRG.L", newsQuery: "iShares Global Clean Energy" },
+  "BCAT": { tvSymbol: "NYSE:BCAT", yahooTicker: "BCAT", newsQuery: "BlackRock Capital Allocation BCAT" },
   "LGEN": { tvSymbol: "LSE:LGEN", yahooTicker: "LGEN.L", newsQuery: "Legal & General" },
   "ADC":  { tvSymbol: "NYSE:ADC", yahooTicker: "ADC", newsQuery: "Agree Realty" },
   "PEP":  { tvSymbol: "NASDAQ:PEP", yahooTicker: "PEP", newsQuery: "PepsiCo" },
@@ -52,12 +52,14 @@ function cleanBaseTicker(rawTicker) {
   if (token === "UNIE") return "UNI";
   if (token === "SABE") return "SAB";
   if (token === "CABKE") return "CABK";
+  if (token === "EXV1D") return "EXV1";
 
   if (EXACT_ASSET_MAP[token]) return token;
 
-  if (token.length > 3 && token.endsWith("L")) {
-    const withoutL = token.slice(0, -1);
-    if (EXACT_ASSET_MAP[withoutL]) return withoutL;
+  // Sufijos de clase o bolsa en Trading 212 (ej. VUSAL -> VUSA, SGLNL -> SGLN, INRGL -> INRG, LGENL -> LGEN, CS1L -> CS1, BATSL -> BATS, EXV1D -> EXV1)
+  if (token.length > 3 && (token.endsWith("L") || token.endsWith("D"))) {
+    const trimmed = token.slice(0, -1);
+    if (EXACT_ASSET_MAP[trimmed]) return trimmed;
   }
 
   return token;
@@ -95,6 +97,9 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
   } else if (suffix.includes("DE_EQ")) {
     tvSymbol = `XETR:${base}`;
     yahooTicker = `${base}.DE`;
+  } else if (suffix.includes("CH_EQ")) {
+    tvSymbol = `SIX:${base}`;
+    yahooTicker = `${base}.SW`;
   } else if (suffix.includes("FR_EQ") || suffix.includes("NL_EQ")) {
     tvSymbol = `EURONEXT:${base}`;
     yahooTicker = `${base}.PA`;
