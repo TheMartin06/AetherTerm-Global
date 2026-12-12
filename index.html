@@ -16,8 +16,6 @@
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
-  <!-- Calculadora pura compartida con tests -->
-  <script src="calc.js"></script>
 
   <!-- Tipografías: Inter y JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -664,7 +662,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
           <li><strong>Sincronización unificada y sin duplicados:</strong> un único flujo al cambiar de activo, deduplicación de <code>IDRE/IDR</code> y botón <code>×</code> para quitar activos añadidos.</li>
-          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 60 segundos.</li>
+          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 45 segundos.</li>
           <li><strong>Candidatos rápidos de símbolo:</strong> botones de prueba rápida en <em>✎ Símbolo</em> para índices y valores fuera de su mercado por defecto.</li>
           <li><strong>Scroll natural de página:</strong> desplazamiento vertical libre sin encajonar secciones.</li>
         </ul>
@@ -767,6 +765,7 @@
     };
     const appState = window.appState;
 
+
     function escapeHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -816,6 +815,8 @@
       try { localStorage.setItem(TICKER_TAPE_STORAGE, JSON.stringify(tickerTapeItems)); } catch (e) {}
     }
 
+
+
     function getQuoteParamsForTimeframe(tf) {
       switch (String(tf || '15')) {
         case '5':   return { range: '1d',  interval: '5m',  tvInterval: '5',  label: '1 día (5m)' };
@@ -836,12 +837,13 @@
 
     function isRestrictedInFreeTvEmbed(sym) {
       const s = String(sym || '').toUpperCase();
+      // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
       return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
     }
 
     function isAllowedInTickerTapeWidget(sym) {
       const s = String(sym || '').toUpperCase();
-      if (!s || (s.endsWith('D') && s.includes('EXV1D'))) return false;
+      if (!s || s.endsWith('D') && s.includes('EXV1D')) return false;
       if (s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX') return false;
       return true;
     }
@@ -915,6 +917,7 @@
       const plotW = w - leftPad - rightPad;
       const plotH = h - topPad - botPad;
 
+      // Rejilla
       ctx.strokeStyle = 'rgba(30, 45, 74, 0.5)';
       ctx.lineWidth = 1;
       ctx.fillStyle = '#64748b';
@@ -943,6 +946,7 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
+      // Área degradada bajo la línea
       ctx.lineTo(leftPad + plotW, topPad + plotH);
       ctx.lineTo(leftPad, topPad + plotH);
       ctx.closePath();
@@ -952,6 +956,7 @@
       ctx.fillStyle = grad;
       ctx.fill();
 
+      // Etiquetas de fecha/hora en el eje inferior
       ctx.fillStyle = '#94a3b8';
       ctx.font = '9px JetBrains Mono, monospace';
       const firstDate = new Date(history[0].t);
@@ -1311,6 +1316,7 @@
         t212AccountState = data;
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
 
+        // Deduplicar por ticker base (ej. IDRE / IDR -> IDR una sola vez)
         const dedupMap = new Map();
         for (const pos of rawPositions) {
           const key = pos.short;
@@ -1467,7 +1473,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // ACTIVOS RÁPIDOS
+    // ACTIVOS RÁPIDOS (CON BOTÓN QUITAR PARA ACTIVOS AÑADIDOS)
     // -----------------------------------------------------------------------
     function setQuickAssetsTab(tab) {
       quickAssetsTab = tab;
@@ -1763,11 +1769,25 @@
       else b.classList.add('hidden');
     }
 
+    function parseDecimalInput(val) {
+      const normalized = String(val ?? '').trim().replace(',', '.');
+      if (!normalized) return NaN;
+      return Number(normalized);
+    }
+
+    function renderCalcErrorState() {
+      document.getElementById('t212-out-size').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-notional').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-risk').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-tp').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-reward').textContent = 'Error de cálculo';
+    }
+
     function calculateT212Risk() {
-      const capital = Math.max(0, parseFloat(document.getElementById('t212-capital').value) || 0);
-      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
-      const sl = parseFloat(document.getElementById('t212-sl').value) || 0;
-      const rawFx = parseFloat(document.getElementById('t212-fx').value);
+      const capital = parseDecimalInput(document.getElementById('t212-capital').value);
+      const entry = parseDecimalInput(document.getElementById('t212-entry').value);
+      const sl = parseDecimalInput(document.getElementById('t212-sl').value);
+      const rawFx = parseDecimalInput(document.getElementById('t212-fx').value);
       const decimals = appState.activeDecimals || 2;
 
       if (fxRateInvalid || !Number.isFinite(rawFx) || rawFx <= 0) {
@@ -1779,12 +1799,20 @@
         return;
       }
 
-      const calcFn = window.AetherCalc?.calcPosition;
-      const result = typeof calcFn === 'function'
-        ? calcFn({ capital, entry, sl, fxToEur: rawFx, mode: appState.accountMode })
-        : null;
+      const calcFn = (window.AetherCalc && typeof window.AetherCalc.calcPosition === 'function')
+        ? window.AetherCalc.calcPosition
+        : (typeof calcPosition === 'function' ? calcPosition : null);
 
-      if (!result) return;
+      if (!calcFn) {
+        renderCalcErrorState();
+        return;
+      }
+
+      const result = calcFn({ capital, entry, sl, fxToEur: rawFx, mode: appState.accountMode });
+      if (!result) {
+        renderCalcErrorState();
+        return;
+      }
 
       const dirBadge = document.getElementById('t212-dir-badge');
       dirBadge.textContent = result.isLong ? 'COMPRA' : 'VENTA';
@@ -1792,21 +1820,26 @@
         ? 'text-[9px] font-mono font-bold text-emerald-400'
         : 'text-[9px] font-mono font-bold text-rose-400';
 
-      const unitsFormatted = result.units >= 100
-        ? result.units.toFixed(2)
-        : result.units >= 1
-          ? result.units.toFixed(3)
-          : result.units.toFixed(4);
+      const units = result.units;
+      const cappedByCash = result.cappedByCash;
+      const notionalEur = result.exposureEur;
+      const actualRiskEur = result.actualRiskEur;
+      const actualRewardEur = result.actualRewardEur;
+      const tpPrice = result.tpPrice;
 
-      document.getElementById('t212-out-size').textContent = result.units > 0 ? unitsFormatted : '0.00';
+      const unitsFormatted = units >= 100
+        ? units.toFixed(2)
+        : units >= 1
+          ? units.toFixed(3)
+          : units.toFixed(4);
+
+      document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
       document.getElementById('t212-out-notional').textContent = capital <= 0
         ? 'Saldo en 0 € (pon saldo)'
-        : (result.units > 0
-            ? (result.cappedByCash ? `Tope saldo: ${result.notionalEur.toFixed(2)} €` : `Exp.: ~${result.notionalEur.toFixed(2)} €`)
-            : 'Ajusta SL');
-      document.getElementById('t212-out-risk').textContent = `-${result.riskEur.toFixed(2)} €`;
-      document.getElementById('t212-out-tp').textContent = entry > 0 ? result.tp.toFixed(decimals) : '0.00';
-      document.getElementById('t212-out-reward').textContent = `+${result.rewardEur.toFixed(2)} €`;
+        : (units > 0 ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`) : 'Ajusta SL');
+      document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
+      document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
+      document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
     }
 
     function changeTimeframe(tf) {
@@ -2338,6 +2371,7 @@
       }
     });
   </script>
+  <script src="calc.js"></script>
   <script src="news.js"></script>
 </body>
 </html>
