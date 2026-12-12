@@ -3,7 +3,7 @@ const TOPICS_STORAGE_KEY = "aetherterm_user_topics_v1";
 let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
-let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
+let newsMode = "ACTIVE";
 let selectedCardId = null;
 let expandedIds = new Set();
 
@@ -146,12 +146,12 @@ function inferGeoAndAssetFallback(title, summary) {
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
-  } else if (/(europa|bce|fráncfort|alemania|eurozona|bruselas|dax|xetra)/.test(text)) {
+  } else if (/(europa|bce|fráncfort|alemania|eurozona|bruselas|dax|xetra|stoxx)/.test(text)) {
     region = "🇩🇪 Fráncfort, Eurozona";
     lat = 50.11;
     lng = 8.68;
     hubKey = "FRANKFURT";
-  } else if (/(londres|reino unido|lbma|libra|lse)/.test(text)) {
+  } else if (/(londres|reino unido|lbma|libra|lse|ftse|uk)/.test(text)) {
     region = "🇬🇧 Londres, Reino Unido";
     lat = 51.51;
     lng = -0.12;
@@ -161,35 +161,13 @@ function inferGeoAndAssetFallback(title, summary) {
     lat = 47.37;
     lng = 8.54;
     hubKey = "FRANKFURT";
-  } else if (/(jap|tokio|yen|boj)/.test(text)) {
-    region = "🇯🇵 Tokio, Japón";
-    lat = 35.68;
-    lng = 139.65;
-    hubKey = "TOKYO";
   }
 
   let asset = getCurrentActiveTopicLabel().toUpperCase().slice(0, 10);
   let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
 
-  if (/(plata|silver|xag)/.test(text)) {
-    asset = "PLATA";
-    tvSymbol = "OANDA:XAGUSD";
-  } else if (/(oro|gold|xau)/.test(text)) {
-    asset = "ORO";
-    tvSymbol = "OANDA:XAUUSD";
-  } else if (/(ibex)/.test(text)) {
-    asset = "IBEX 35";
-    tvSymbol = "BME:IBC";
-  } else if (/(indra|defensa)/.test(text)) {
-    asset = "INDRA";
-    tvSymbol = "BME:IDR";
-  } else if (/(nasdaq|tecnol|wall street|fed|s&p)/.test(text)) {
-    asset = "NDX";
-    tvSymbol = "NASDAQ:NDX";
-  }
-
-  const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato)/.test(text);
-  const isDown = /(cae|desploma|baja|retrocede|pierde|presión bajista)/.test(text);
+  const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato|rise|gain|surge)/.test(text);
+  const isDown = /(cae|desploma|baja|retrocede|pierde|presión bajista|fall|drop|slip)/.test(text);
   const direction = isUp ? "up" : isDown ? "down" : "neutral";
   const arrow = direction === "up" ? "↑" : direction === "down" ? "↓" : "↔";
   const impactLevel = /(récord|dispara|desploma|fed|bce|crisis|guerra|arancel)/.test(text) ? "critical" : "high";
@@ -237,22 +215,9 @@ async function enrichNewsWithAI(articles) {
   const key = getGeminiKeySafe();
   if (!key) return null;
 
-  const prompt = `Analiza estas noticias financieras en español claro (${new Date().toLocaleDateString("es-ES")}). Para cada una devuelve un objeto JSON en un array con:
-- idx: índice original
-- titleEs: titular traducido/adaptado a español claro
-- summaryEs: explicación clara y completa en español (2-3 frases) sin recortes
-- region: bandera + ciudad y país principal
-- lat: latitud numérica
-- lng: longitud numérica
-- hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
-- impactLevel: "critical", "high" o "medium"
-- asset: etiqueta corta del activo o tema
-- direction: "up", "down" o "neutral"
-- impactLabel: etiqueta corta ej. "Oro ↑"
-- tvSymbol: símbolo TradingView si aplica
-
-Noticias:
-${JSON.stringify(payloadArticles)}`;
+  const prompt = `Traduce y resume en español claro estas noticias financieras (${new Date().toLocaleDateString("es-ES")}). Devuelve un JSON array con:
+- idx, titleEs, summaryEs (2-3 frases completas), region, lat, lng, hubKey, impactLevel, asset, direction, impactLabel, tvSymbol.
+Noticias: ${JSON.stringify(payloadArticles)}`;
 
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
@@ -272,34 +237,34 @@ ${JSON.stringify(payloadArticles)}`;
   }
 }
 
-// Genera siempre la tarjeta de análisis situacional de Gemini adaptada al momento/día/lugar/empresa (o lectura de titulares)
 async function buildGeminiAnalysisCard(topicLabel, articles = []) {
   const cleanTopic = decodeHtmlEntities(topicLabel || "Mercados globales");
   const sym = window.appState?.activeSymbol || "";
+  const priceText = document.getElementById("live-price-pill")?.textContent || "";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  const headlinesContext = articles.slice(0, 4).map(a => `- ${a.title}`).join("\n");
+  const headlinesText = articles.slice(0, 5).map(a => `- ${a.title}`).join("\n");
+
+  const fallbackSummary = articles.length
+    ? `Análisis de ${cleanTopic} (${sym || "Global"}) a ${dateStr} (${priceText}): se detectan ${articles.length} titulares activos. Revisa cómo impactan en el sentimiento del sector, la divisa de cotización y tu nivel de Stop Loss antes de operar.`
+    : `Análisis de ${cleanTopic} (${sym || "Global"}) a ${dateStr} (${priceText}): sin nuevos titulares de última hora en el flujo directo, el comportamiento del activo viene marcado por su sector, la divisa de cotización y la tendencia del índice de referencia.`;
 
   const dynamicFallback = {
     id: `gemini_${Date.now()}`,
     isGeminiAnalysis: true,
-    region: "🌍 Análisis dinámico · " + dateStr,
+    region: `🌍 ${sym || "Mercado"} · ${dateStr}`,
     lat: 40.41,
     lng: -3.70,
     hubKey: "FRANKFURT",
     impactLevel: "high",
-    title: `Lectura de situación: ${cleanTopic} (${dateStr})`,
-    summary: articles.length
-      ? `Pulso del día (${dateStr}) en torno a ${cleanTopic}: se registran ${articles.length} titulares activos. Revisa el impacto directo en su cotización, divisa y sector antes de tomar decisiones.`
-      : `Pulso del día (${dateStr}) para ${cleanTopic} (${sym || "mercado global"}): al no haber titulares recientes en el feed en este instante, conviene vigilar el comportamiento del precio en su bolsa, su divisa de referencia y el control de riesgo del 1,5 %.`,
-    fullText: articles.length
-      ? `Fecha: ${dateStr} · Activo: ${cleanTopic} (${sym})\n\nSíntesis de titulares detectados:\n${headlinesContext}\n\nClave operativa: contrasta si el movimiento responde a un catalizador puntual o a ruido de corto plazo, y mantén siempre definido tu Stop Loss.`
-      : `Fecha: ${dateStr} · Activo: ${cleanTopic} (${sym})\n\nEstado sin titulares recientes en el RSS: en días o sesiones con poca noticia directa sobre ${cleanTopic}, el precio suele guiarse por el tono general del mercado, la divisa en la que cotiza y los flujos de su sector/región. Comprueba el gráfico y ajusta el tamaño de posición a tu riesgo máximo del 1,5 %.`,
-    bias: articles.length ? "Con noticias" : "Sin titular directo",
-    keyDrivers: [dateStr, cleanTopic, "Riesgo 1,5 %"],
+    title: `Lectura IA: ${cleanTopic} (${dateStr})`,
+    summary: fallbackSummary,
+    fullText: `${fallbackSummary}\n\n${headlinesText ? `Titulares analizados:\n${headlinesText}` : "Nota: configura tu API Key de Gemini en ⚙️ IA o en Vercel (GEMINI_API_KEY) para obtener análisis fundamental y sectorial profundo en tiempo real."}`,
+    bias: articles.length ? "Con titulares" : "En seguimiento",
+    keyDrivers: [dateStr, sym || cleanTopic, "Riesgo 1,5 %"],
     impacts: [{
       asset: cleanTopic.toUpperCase().slice(0, 10),
       direction: "neutral",
-      label: "Análisis IA",
+      label: "Análisis Gemini",
       tvSymbol: sym || "OANDA:XAUUSD"
     }]
   };
@@ -312,7 +277,9 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
         mode: "situation",
         assetContext: cleanTopic,
         symbolContext: sym,
-        dateContext: `${dateStr} · Titulares: ${headlinesContext || "ninguno"}`
+        marketData: priceText,
+        headlinesText,
+        dateContext: dateStr
       })
     });
     if (serverRes.ok) {
@@ -329,8 +296,8 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
           impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "high",
           title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
           summary: sumText,
-          fullText: `${sumText}\n\nFactores clave (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
-          bias: s.bias || "Análisis IA",
+          fullText: `${sumText}\n\nClaves (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
+          bias: s.bias || "Análisis Gemini",
           keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
         };
       }
@@ -341,10 +308,9 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
   if (!key) return dynamicFallback;
 
   try {
-    const prompt = `Hoy es ${dateStr}. Activo/tema: "${cleanTopic}" (${sym}).
-${articles.length ? `Titulares recientes:\n${headlinesContext}\n` : "No hay titulares recientes hoy en el RSS.\n"}
-Escribe en español claro un análisis situacional específico para este momento y lugar en formato JSON:
-{"situationTitle":"","situationSummary":"3-4 frases claras sobre la situación actual, catalizadores y contexto","bias":"Análisis IA","keyDrivers":["punto 1","punto 2","punto 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
+    const prompt = `Hoy es ${dateStr}. Analiza "${cleanTopic}" (${sym}, cotización: ${priceText}).
+${headlinesText ? `Titulares reales hoy:\n${headlinesText}` : "Sin titulares directos hoy."}
+Devuelve JSON: {"situationTitle":"","situationSummary":"4 frases concretas sobre la empresa/ETF, sector, divisa y qué vigilar hoy","bias":"Análisis IA","keyDrivers":["clave 1","clave 2","clave 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: "POST",
@@ -378,10 +344,11 @@ Escribe en español claro un análisis situacional específico para este momento
   }
 }
 
-async function queryLocalApiNews(q, hl = "es", gl = "ES", ceid = "ES:es") {
+async function queryLocalApiNews(q, ticker = "") {
   try {
-    const url = `/api/news?q=${encodeURIComponent(q)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}&_t=${Date.now()}`;
-    const res = await fetch(url, { cache: "no-store" });
+    const params = new URLSearchParams({ q, _t: Date.now().toString() });
+    if (ticker) params.set("ticker", ticker);
+    const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.items) ? data.items : [];
@@ -401,15 +368,16 @@ async function fetchFreshNews() {
 
   const seenNewsKeys = new Set();
   const activeTopicLabel = getCurrentActiveTopicLabel();
+  const activeYahoo = window.appState?.activeYahooTicker || "";
   const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados globales (mezcla)";
 
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Actualizando titulares y análisis IA (${escapeHtml(topicForAnalysis)})...</div>`;
+  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Buscando titulares reales y análisis Gemini (${escapeHtml(topicForAnalysis)})...</div>`;
 
   try {
     let rawItems = [];
 
     if (newsMode === "ACTIVE") {
-      rawItems = await queryLocalApiNews(activeTopicLabel);
+      rawItems = await queryLocalApiNews(activeTopicLabel, activeYahoo);
     } else if (activeTopics.length > 0) {
       const batches = await Promise.all(activeTopics.slice(0, 5).map((t) => queryLocalApiNews(t)));
       const maxLen = Math.max(0, ...batches.map((b) => b.length));
@@ -431,30 +399,11 @@ async function fetchFreshNews() {
       seenNewsKeys.add(dedupeKey);
       picked.push({
         title,
-        snippet: snippet || "Pulsa para desplegar la lectura completa y abrir el enlace original.",
+        snippet: snippet || "Pulsa para desplegar la lectura completa y abrir la noticia original.",
         link: sanitizeUrl(it.link),
         date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
       });
       if (picked.length >= 7) break;
-    }
-
-    // Si en modo "Todas" no salió nada de los temas, buscar actualidad general de bolsa
-    if (!picked.length && newsMode === "ALL") {
-      const genItems = await queryLocalApiNews("bolsa mercados financieros economia");
-      for (const it of genItems) {
-        const title = decodeHtmlEntities(it.title || "");
-        const snippet = cleanSnippet(it.description || "");
-        const dedupeKey = title.toLowerCase().slice(0, 45);
-        if (!title || seenNewsKeys.has(dedupeKey)) continue;
-        seenNewsKeys.add(dedupeKey);
-        picked.push({
-          title,
-          snippet: snippet || "Pulsa para desplegar la lectura completa y abrir el enlace original.",
-          link: sanitizeUrl(it.link),
-          date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
-        });
-        if (picked.length >= 6) break;
-      }
     }
 
     const [aiList, geminiCard] = await Promise.all([
@@ -472,7 +421,7 @@ async function fetchFreshNews() {
         id: `real_${Date.now()}_${i}`,
         title: titleEs,
         summary: summaryEs,
-        fullText: decodeHtmlEntities(`${titleEs}\n\n${summaryEs}${art.snippet && !summaryEs.includes(art.snippet) ? `\n\nDetalle adicional: ${art.snippet}` : ""}`),
+        fullText: decodeHtmlEntities(`${titleEs}\n\n${summaryEs}${art.snippet && !summaryEs.includes(art.snippet) ? `\n\nDetalle: ${art.snippet}` : ""}`),
         link: art.link,
         date: art.date,
         region: m?.region || fallback.region,
@@ -644,11 +593,7 @@ function renderFilteredNews() {
       </article>`;
   }).join("");
 
-  const emptyNote = !currentNewsList.length && !geminiHtml
-    ? `<div class="p-3 text-xs text-slate-400">Sin noticias disponibles. Pulsa Actualizar.</div>`
-    : "";
-
-  feedEl.innerHTML = geminiHtml + newsHtml + emptyNote;
+  feedEl.innerHTML = geminiHtml + newsHtml;
 }
 
 window.addEventListener("DOMContentLoaded", () => {
