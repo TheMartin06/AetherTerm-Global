@@ -178,7 +178,7 @@
     </div>
 
     <!-- ZONA DE ACTIVOS RÁPIDOS -->
-    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 pb-2.5 pt-1 border-t border-term-border/60 bg-term-panel/70">
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-6 pb-3 pt-1.5 border-t border-term-border/60 bg-term-panel/70">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div class="flex flex-wrap items-center gap-2">
           <span id="quick-bar-title" class="text-[11px] font-bold text-cyan-300">Activos rápidos:</span>
@@ -201,7 +201,7 @@
 
           <button type="button" onclick="toggleQuickBarExpand()" id="btn-expand-quick"
             class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-cyan-300 transition whitespace-nowrap">
-            Ver todos desplegados ▼
+            Expandir lista ▼
           </button>
 
           <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-2 text-[11px] font-mono bg-term-bg border border-term-border rounded-lg px-2.5 py-1 whitespace-nowrap">
@@ -224,8 +224,8 @@
   </header>
 
   <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
-  <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-5 py-4 space-y-5">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+  <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
       <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden relative">
@@ -234,9 +234,9 @@
           <div>
             <div class="flex items-center gap-2">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">MAPA MUNDIAL 3D</span>
-              <h2 class="text-sm font-bold text-white">Focos del Activo Activo</h2>
+              <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
-            <p class="text-[11px] text-slate-400">Sincronizado con el activo seleccionado · Clic en pin</p>
+            <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
@@ -250,7 +250,7 @@
           </div>
         </div>
 
-        <div id="globe-container" class="relative w-full bg-[#04070e] overflow-hidden h-[560px]">
+        <div id="globe-container" class="relative w-full bg-[#04070e] overflow-hidden h-[620px]">
           <canvas id="globe-canvas"></canvas>
 
           <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pointer-events-none">
@@ -301,10 +301,10 @@
       </section>
 
       <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA AUTOMÁTICA -->
-      <section class="lg:col-span-5 flex flex-col gap-4">
+      <section class="lg:col-span-5 flex flex-col gap-5">
 
         <!-- Gráfico Real en Vivo TradingView -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[420px]">
+        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[440px]">
           <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
@@ -478,7 +478,7 @@
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[700px]">
+      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[740px]">
 
         <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
           <div class="flex items-center justify-between gap-2">
@@ -497,14 +497,14 @@
         </div>
 
         <div id="custom-topics-bar" class="px-3 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
-        <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5"></div>
+        <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3"></div>
 
       </section>
 
     </div>
 
     <!-- SECCIÓN PROPIA DE CARTERA TRADING 212 (FUERA DEL MODAL, CON ACTUALIZACIÓN AUTOMÁTICA) -->
-    <section id="portfolio-section" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4">
+    <section id="portfolio-section" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-5">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">CARTERA T212</span>
@@ -662,7 +662,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
           <li><strong>Sincronización unificada y sin duplicados:</strong> un único flujo al cambiar de activo, deduplicación de <code>IDRE/IDR</code> y botón <code>×</code> para quitar activos añadidos.</li>
-          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 45 segundos.</li>
+          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 60 segundos.</li>
           <li><strong>Candidatos rápidos de símbolo:</strong> botones de prueba rápida en <em>✎ Símbolo</em> para índices y valores fuera de su mercado por defecto.</li>
           <li><strong>Scroll natural de página:</strong> desplazamiento vertical libre sin encajonar secciones.</li>
         </ul>
@@ -1490,7 +1490,7 @@
     function toggleQuickBarExpand() {
       quickBarExpanded = !quickBarExpanded;
       const btn = document.getElementById('btn-expand-quick');
-      btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Ver todos desplegados ▼';
+      btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Expandir lista ▼';
       renderQuickAssetsBar();
     }
 
@@ -2260,7 +2260,7 @@
         selectRealNewsItem(globeNewsItems[0].id, true, false);
       } else {
         document.getElementById('focus-title').textContent = 'Sin titulares recientes para este activo';
-        document.getElementById('focus-summary').textContent = 'Prueba a pulsar "Todas" o actualiza con IA.';
+        document.getElementById('focus-summary').textContent = 'Prueba a cambiar a "Global" o pulsa Actualizar.';
         document.getElementById('focus-impacts').innerHTML = '';
         document.getElementById('focus-link').classList.add('hidden');
       }
