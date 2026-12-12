@@ -4,7 +4,17 @@ export default async function handler(req, res) {
   }
 
   const clientKey = String(req.body?.apiKey || "").trim();
-  const apiKey = (process.env.GEMINI_API_KEY || clientKey).trim();
+  const usingServerKey = !clientKey;
+
+  if (usingServerKey) {
+    const expectedToken = (process.env.APP_TOKEN || "").trim();
+    const sentToken = (req.headers["x-app-token"] || "").toString().trim();
+    if (!expectedToken || sentToken !== expectedToken) {
+      return res.status(401).json({ error: "No autorizado: token de aplicación inválido o ausente.", items: [] });
+    }
+  }
+
+  const apiKey = (clientKey || process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
     return res.status(501).json({ error: "GEMINI_API_KEY no configurada", items: [] });
   }
