@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+!DOCTYPE html>
 <html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
@@ -2043,6 +2043,24 @@
       animateGlobe();
     }
 
+    function buildArcPoints(p0, p1, radius, segments = 48) {
+      const a = p0.clone().normalize();
+      const b = p1.clone().normalize();
+      const angle = a.angleTo(b);
+      const lift = radius * (0.04 + 0.22 * (angle / Math.PI));
+      const pts = [];
+
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const v = a.clone().lerp(b, t);
+        if (v.lengthSq() < 1e-8) continue;
+        v.normalize().multiplyScalar(radius + lift * Math.sin(Math.PI * t));
+        pts.push(v);
+      }
+
+      return pts;
+    }
+
     function rebuildGlobeMarkersAndArcs() {
       if (!globeGroup) return;
       pinMeshes.forEach(m => globeGroup.remove(m));
@@ -2081,7 +2099,24 @@
         globeGroup.add(ringMesh);
         pulseRings.push(ringMesh);
 
-        // Arc lines disabled on globe to prevent crossing lines over Asia and coastlines
+        const hub = FINANCIAL_HUBS[item.hubKey];
+        if (hub) {
+          const endPos = latLngToVector3(hub.lat, hub.lng, radius);
+          if (pos.distanceTo(endPos) > 0.15) {
+            const arcGeometry = new THREE.BufferGeometry().setFromPoints(
+              buildArcPoints(pos, endPos, radius)
+            );
+            const arcMaterial = new THREE.LineBasicMaterial({
+              color: colorHex,
+              transparent: true,
+              opacity: 0.45,
+              depthWrite: false
+            });
+            const arcLine = new THREE.Line(arcGeometry, arcMaterial);
+            globeGroup.add(arcLine);
+            arcLines.push(arcLine);
+          }
+        }
       });
     }
 
