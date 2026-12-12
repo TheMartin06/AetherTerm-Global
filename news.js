@@ -65,6 +65,14 @@ function getGeminiKeySafe() {
   }
 }
 
+function getSavedAppTokenSafe() {
+  try {
+    return (localStorage.getItem("aetherterm_app_token_v1") || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+
 function getCurrentActiveTopicLabel() {
   const raw = window.appState?.activeNewsQuery || window.appState?.activeTitle || "Oro";
   return decodeHtmlEntities(String(raw).replace(/\(.*?\)/g, "").replace(/_[A-Z0-9]+$/i, "").trim()) || "Oro";
@@ -234,6 +242,7 @@ async function enrichNewsWithAI(articles) {
   if (!articles.length) return null;
 
   const key = getGeminiKeySafe();
+  const appToken = getSavedAppTokenSafe();
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
@@ -242,9 +251,12 @@ async function enrichNewsWithAI(articles) {
   }));
 
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (appToken) headers["x-app-token"] = appToken;
+
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         mode: "news",
         apiKey: key,
@@ -289,6 +301,7 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
   const headlinesText = articles.slice(0, 5).map(a => `- ${a.title} (${a.publisher})`).join("\n");
   const key = getGeminiKeySafe();
+  const appToken = getSavedAppTokenSafe();
 
   const fallbackSummary = articles.length
     ? `Pulso de ${cleanTopic} (${sym}) a ${dateStr} (${priceText}): se han recopilado ${articles.length} titulares financieros activos. Evalúa la dirección del precio respecto a su media reciente y ajusta el tamaño de posición al 1,5 % de riesgo.`
@@ -316,9 +329,12 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
   };
 
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (appToken) headers["x-app-token"] = appToken;
+
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         mode: "situation",
         apiKey: key,
@@ -457,7 +473,6 @@ async function fetchFreshNews() {
       const fallback = inferGeoAndAssetFallback(art.title, art.publisher);
       const titleEs = decodeHtmlEntities(m?.titleEs || art.title);
 
-      // Evitar repetir el titular dentro del resumen o de la lectura ampliada
       let summaryEs = decodeHtmlEntities(m?.summaryEs || "");
       if (!summaryEs || summaryEs.toLowerCase() === titleEs.toLowerCase() || summaryEs.toLowerCase() === art.title.toLowerCase()) {
         summaryEs = art.rawDesc && art.rawDesc.toLowerCase() !== art.title.toLowerCase()
