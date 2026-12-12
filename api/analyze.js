@@ -9,38 +9,44 @@ export default async function handler(req, res) {
   }
 
   const mode = req.body?.mode || "news";
-  const assetContext = String(req.body?.assetContext || "").trim().slice(0, 120);
+  const assetContext = String(req.body?.assetContext || "").trim().slice(0, 140);
   const symbolContext = String(req.body?.symbolContext || "").trim().slice(0, 60);
-  const dateContext = String(req.body?.dateContext || new Date().toISOString().slice(0, 10)).slice(0, 30);
+  const marketData = String(req.body?.marketData || "").trim().slice(0, 220);
+  const headlinesText = String(req.body?.headlinesText || "").trim().slice(0, 1200);
+  const dateContext = String(req.body?.dateContext || new Date().toISOString().slice(0, 10)).slice(0, 40);
   const articles = Array.isArray(req.body?.articles) ? req.body.articles.slice(0, 10) : [];
 
   const prompt = mode === "situation"
-    ? `Eres un analista financiero claro y directo en español. Hoy es ${dateContext}.
-Analiza el estado actual del activo "${assetContext || "mercado"}" (símbolo/mercado: ${symbolContext || "global"}) teniendo en cuenta su sector, geografía, ciclo actual y factores que lo mueven hoy.
-Devuelve un objeto JSON con estas claves exactas:
+    ? `Eres un analista financiero experto en renta variable global, ETFs, divisas y materias primas. Responde en español natural, directo y sin frases hechas.
+Fecha actual: ${dateContext}.
+Activo: "${assetContext}" | Símbolo/Bolsa: ${symbolContext || "Global"} | Datos de cotización hoy: ${marketData || "sin dato intradía"}.
+Titulares reales encontrados hoy:
+${headlinesText || "(Sin titulares directos en RSS; analiza la empresa/ETF, su exposición geográfica, sectorial, divisa y catalizadores reales actuales)."}
+
+Devuelve un JSON válido con estas claves exactas:
 {
-  "situationTitle": "Situación y claves hoy para ${assetContext || "este activo"}",
-  "situationSummary": "Análisis claro y específico en 3-5 frases sobre qué mueve hoy a este activo, su contexto de mercado/bolsa y qué vigilar.",
-  "bias": "Alcista / Vigilar" | "Neutral / Rango" | "Precaución / Riesgo",
-  "keyDrivers": ["Catalizador 1", "Catalizador 2", "Riesgo clave"],
-  "region": "🇺🇸 Nueva York / Mercado Global",
+  "situationTitle": "Análisis ${assetContext}: claves y contexto actual (${dateContext})",
+  "situationSummary": "4 a 5 frases concretas explicando qué hace exactamente este activo/empresa/ETF, qué factores macro o sectoriales le afectan ahora mismo, cómo influye su bolsa/divisa y qué niveles o riesgos vigilar hoy.",
+  "bias": "Alcista" | "Neutral / Consolidación" | "Volátil / Cautela",
+  "keyDrivers": ["Catalizador concreto 1", "Factor divisa/sector 2", "Riesgo clave 3"],
+  "region": "🌍 Ciudad/País principal del activo",
   "lat": 40.71,
   "lng": -74.0,
   "hubKey": "NEWYORK",
   "impactLevel": "high"
 }`
-    : `Analiza estas noticias financieras en español claro (fecha de referencia: ${dateContext}). Para cada noticia devuelve un objeto JSON en un array con:
+    : `Traduce y analiza estas noticias financieras en español claro (${dateContext}). Para cada noticia devuelve un objeto JSON en un array con:
 - idx: índice original
-- titleEs: titular traducido/adaptado a español claro
-- summaryEs: resumen claro y completo en español (2-3 frases) sin recortes sobre qué ocurre y cómo afecta al mercado
-- region: bandera + ciudad y país principal (ej. "🇨🇳 Shanghái, China", "🇪🇸 Madrid, España", "🇺🇸 Washington, EE.UU.")
+- titleEs: titular traducido y claro en español
+- summaryEs: resumen completo de 2-3 frases en español explicando qué ha pasado y por qué importa al inversor
+- region: bandera + ciudad y país principal
 - lat: latitud numérica
 - lng: longitud numérica
 - hubKey: "SHANGHAI", "LONDON", "NEWYORK", "FRANKFURT", "TOKYO" o "SANTIAGO"
 - impactLevel: "critical", "high" o "medium"
-- asset: etiqueta corta del activo o tema
+- asset: etiqueta corta del activo
 - direction: "up", "down" o "neutral"
-- impactLabel: etiqueta corta ej. "Oro ↑" o "Bolsa ↔"
+- impactLabel: etiqueta corta ej. "Alcista ↑" o "Bajista ↓"
 - tvSymbol: símbolo TradingView si aplica
 
 Noticias:
