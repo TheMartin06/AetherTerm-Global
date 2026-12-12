@@ -1926,16 +1926,16 @@
         ctx.stroke();
       });
 
-      ctx.fillStyle = '#0f2942';
+      // Modo de contorno costero limpio por tramos para evitar artefactos de relleno
       ctx.strokeStyle = '#14b8a6';
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.35;
       ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
 
       const drawRing = (ring) => {
-        if (!ring || ring.length < 3) return;
+        if (!ring || ring.length < 2) return;
         const W = canvas.width, H = canvas.height;
 
-        // Dividir el anillo en segmentos contiguos si hay salto de longitud (> 180 deg)
         const segments = [[]];
         let prevLng = null;
         for (const [lng, lat] of ring) {
@@ -1955,10 +1955,6 @@
             if (idx === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           });
-          if (seg.length >= 3) {
-            ctx.closePath();
-            ctx.fill();
-          }
           ctx.stroke();
         }
       };
