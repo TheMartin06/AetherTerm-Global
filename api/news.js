@@ -20,30 +20,8 @@ function decodeEntities(str) {
   return out.replace(/\s+/g, " ").trim();
 }
 
-function buildCleanQuery(rawQ, lang = "es") {
-  const cleaned = decodeEntities(rawQ).replace(/when:\S+/gi, "").trim().slice(0, 90);
-  if (!cleaned) {
-    return lang === "en" ? "stock market finance" : "bolsa mercados financieros";
-  }
-  if (/^[A-Za-z0-9.^-]{1,4}$/.test(cleaned)) {
-    return lang === "en" ? `${cleaned} stock` : `${cleaned} bolsa`;
-  }
-  return cleaned;
-}
-
-async function fetchRss(queryStr, hl, gl, ceid) {
-  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(queryStr)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
-  const response = await fetch(rssUrl, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-      "Accept": "application/rss+xml, application/xml, text/xml, */*"
-    },
-    cache: "no-store"
-  });
-  if (!response.ok) return [];
-  const xml = await response.text();
+function parseRssXml(xml) {
   const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
-
   const extractTag = (block, tag) => {
     const m = block.match(new RegExp(`<${tag}[^>]*>([\s\S]*?)<\/${tag}>`, "i"));
     return m ? decodeEntities(m[1]) : "";
@@ -56,27 +34,86 @@ async function fetchRss(queryStr, hl, gl, ceid) {
       pubDate: extractTag(block, "pubDate"),
       description: extractTag(block, "description")
     }))
-    .filter((it) => it.title)
-    .sort((a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0))
-    .slice(0, 10);
+    .filter((it) => it.title && !it.title.toLowerCase().includes("google news"));
+}
+
+async function fetchRssUrl(rssUrl) {
+  try {
+    const response = await fetch(rssUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml, */*"
+      },
+      cache: "no-store"
+    });
+    if (!response.ok) return [];
+    const xml = await response.text();
+    return parseRssXml(xml);
+  } catch (e) {
+    return [];
+  }
+}
+
+async function fetchYahooFinanceNews(queryOrTicker) {
+  const q = decodeEntities(queryOrTicker).trim();
+  if (!q) return [];
+  try {
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=8`;
+    const res = await fetch(searchUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      cache: "no-store"
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const newsArr = Array.isArray(data?.news) ? data.news : [];
+    return newsArr.map((n) => ({
+      title: decodeEntities(n.title || ""),
+      link: n.link || "#",
+      pubDate: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : "",
+      description: decodeEntities(`${n.publisher ? `[${n.publisher}] ` : ""}${n.title || ""}`)
+    })).filter((it) => it.title);
+  } catch (e) {
+    return [];
+  }
 }
 
 export default async function handler(req, res) {
-  const rawQ = (req.query.q || "bolsa mercados").toString();
-  const hl = (req.query.hl || "es").toString();
-  const gl = (req.query.gl || "ES").toString();
-  const ceid = (req.query.ceid || "ES:es").toString();
+  const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
+  const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
+
+  const queriesToTry = [];
+  if (rawQ) {
+    queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=es&gl=ES&ceid=ES:es`);
+    queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=en-US&gl=US&ceid=US:en`);
+  }
 
   try {
-    let items = await fetchRss(buildCleanQuery(rawQ, "es"), hl, gl, ceid);
+    const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
+      Promise.all(queriesToTry.map(fetchRssUrl)),
+      fetchYahooFinanceNews(rawQ),
+      ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker) : Promise.resolve([])
+    ]);
 
-    if (!items.length) {
-      items = await fetchRss(buildCleanQuery(rawQ, "en"), "en-US", "US", "US:en");
+    const merged = [
+      ...yahooByTicker,
+      ...yahooByQuery,
+      ...(googleBatches[0] || []),
+      ...(googleBatches[1] || [])
+    ];
+
+    const seen = new Set();
+    const items = [];
+    for (const it of merged) {
+      const key = it.title.toLowerCase().slice(0, 50);
+      if (!it.title || seen.has(key)) continue;
+      seen.add(key);
+      items.push(it);
+      if (items.length >= 10) break;
     }
 
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Error obteniendo RSS", items: [] });
+    return res.status(500).json({ error: err.message || "Error obteniendo noticias", items: [] });
   }
 }
