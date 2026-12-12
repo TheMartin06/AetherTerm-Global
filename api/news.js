@@ -28,12 +28,21 @@ function parseRssXml(xml) {
   };
 
   return itemBlocks
-    .map((block) => ({
-      title: extractTag(block, "title"),
-      link: extractTag(block, "link") || "#",
-      pubDate: extractTag(block, "pubDate"),
-      description: extractTag(block, "description")
-    }))
+    .map((block) => {
+      const rawTitle = extractTag(block, "title");
+      const parts = rawTitle.split(" - ");
+      const publisher = parts.length > 1 ? parts.pop().trim() : "";
+      const cleanTitle = parts.join(" - ").trim() || rawTitle;
+      const rawDesc = extractTag(block, "description");
+      const descClean = rawDesc && rawDesc.toLowerCase() !== cleanTitle.toLowerCase() ? rawDesc : "";
+      return {
+        title: cleanTitle,
+        publisher,
+        link: extractTag(block, "link") || "#",
+        pubDate: extractTag(block, "pubDate"),
+        description: descClean
+      };
+    })
     .filter((it) => it.title && !it.title.toLowerCase().includes("google news"));
 }
 
@@ -54,11 +63,11 @@ async function fetchRssUrl(rssUrl) {
   }
 }
 
-async function fetchYahooFinanceNews(queryOrTicker) {
+async function fetchYahooFinanceNews(queryOrTicker, limit = 8) {
   const q = decodeEntities(queryOrTicker).trim();
   if (!q) return [];
   try {
-    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=8`;
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=${limit}`;
     const res = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
       cache: "no-store"
@@ -68,9 +77,10 @@ async function fetchYahooFinanceNews(queryOrTicker) {
     const newsArr = Array.isArray(data?.news) ? data.news : [];
     return newsArr.map((n) => ({
       title: decodeEntities(n.title || ""),
+      publisher: decodeEntities(n.publisher || "Yahoo Finance"),
       link: n.link || "#",
       pubDate: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : "",
-      description: decodeEntities(`${n.publisher ? `[${n.publisher}] ` : ""}${n.title || ""}`)
+      description: ""
     })).filter((it) => it.title);
   } catch (e) {
     return [];
@@ -80,31 +90,49 @@ async function fetchYahooFinanceNews(queryOrTicker) {
 export default async function handler(req, res) {
   const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
   const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
-
-  const queriesToTry = [];
-  if (rawQ) {
-    queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=es&gl=ES&ceid=ES:es`);
-    queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=en-US&gl=US&ceid=US:en`);
-  }
+  const mode = (req.query.mode || "single").toString().toLowerCase();
 
   try {
-    const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
-      Promise.all(queriesToTry.map(fetchRssUrl)),
-      fetchYahooFinanceNews(rawQ),
-      ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker) : Promise.resolve([])
-    ]);
+    let merged = [];
 
-    const merged = [
-      ...yahooByTicker,
-      ...yahooByQuery,
-      ...(googleBatches[0] || []),
-      ...(googleBatches[1] || [])
-    ];
+    if (mode === "mix") {
+      // Mezcla real multi-mercado: IBEX/España, Wall Street, Oro/Materias Primas, Europa/BCE y Tecnología
+      const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
+      const [gMix, yMix] = await Promise.all([
+        Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(mq)}&hl=es&gl=ES&ceid=ES:es`))),
+        Promise.all(mixQueries.map(mq => fetchYahooFinanceNews(mq, 3)))
+      ]);
+      const maxLen = 4;
+      for (let i = 0; i < maxLen; i++) {
+        for (const b of [...gMix, ...yMix]) {
+          if (b[i]) merged.push(b[i]);
+        }
+      }
+    } else {
+      const queriesToTry = [];
+      if (rawQ) {
+        queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=es&gl=ES&ceid=ES:es`);
+        queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=en-US&gl=US&ceid=US:en`);
+      }
+
+      const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
+        Promise.all(queriesToTry.map(fetchRssUrl)),
+        fetchYahooFinanceNews(rawQ, 6),
+        ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker, 6) : Promise.resolve([])
+      ]);
+
+      merged = [
+        ...(googleBatches[0] || []),
+        ...yahooByTicker,
+        ...yahooByQuery,
+        ...(googleBatches[1] || [])
+      ];
+    }
 
     const seen = new Set();
     const items = [];
     for (const it of merged) {
-      const key = it.title.toLowerCase().slice(0, 50);
+      const key = it.title.toLowerCase().slice(0, 52);
       if (!it.title || seen.has(key)) continue;
       seen.add(key);
       items.push(it);
