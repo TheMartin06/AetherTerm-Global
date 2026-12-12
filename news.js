@@ -1,8 +1,11 @@
 const TOPICS_STORAGE_KEY = "aetherterm_user_topics_v1";
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const GEMINI_SESSION_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 
 let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
+let noGeminiKeyNotice = false;
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
@@ -71,6 +74,37 @@ function getSavedAppTokenSafe() {
   } catch (e) {
     return "";
   }
+}
+
+function computeHeadlinesHash(scopeKey, articles) {
+  const input = `${scopeKey}|${articles.map(a => `${a.title}::${a.date}`).join("||")}`;
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `aether_gem_v3_${(hash >>> 0).toString(16)}`;
+}
+
+function readGeminiSessionCache(cacheKey) {
+  try {
+    const raw = sessionStorage.getItem(cacheKey);
+    if (!raw) return null;
+    const entry = JSON.parse(raw);
+    if (!entry || !entry.ts || (Date.now() - entry.ts) > GEMINI_SESSION_CACHE_TTL_MS) {
+      sessionStorage.removeItem(cacheKey);
+      return null;
+    }
+    return entry.data || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeGeminiSessionCache(cacheKey, data) {
+  try {
+    sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
+  } catch (e) {}
 }
 
 function getCurrentActiveTopicLabel() {
@@ -238,11 +272,88 @@ function inferGeoAndAssetFallback(title, publisher = "") {
   };
 }
 
-async function enrichNewsWithAI(articles) {
-  if (!articles.length) return null;
+const CLIENT_BUNDLE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          idx: { type: "INTEGER" },
+          titleEs: { type: "STRING" },
+          summaryEs: { type: "STRING" },
+          region: { type: "STRING" },
+          lat: { type: "NUMBER" },
+          lng: { type: "NUMBER" },
+          hubKey: { type: "STRING" },
+          impactLevel: { type: "STRING" },
+          asset: { type: "STRING" },
+          direction: { type: "STRING" },
+          impactLabel: { type: "STRING" },
+          tvSymbol: { type: "STRING" }
+        },
+        required: ["idx", "titleEs", "summaryEs", "region", "hubKey", "impactLevel", "asset", "direction", "impactLabel"]
+      }
+    },
+    situation: {
+      type: "OBJECT",
+      properties: {
+        situationTitle: { type: "STRING" },
+        situationSummary: { type: "STRING" },
+        bias: { type: "STRING" },
+        keyDrivers: {
+          type: "ARRAY",
+          items: { type: "STRING" }
+        },
+        region: { type: "STRING" },
+        lat: { type: "NUMBER" },
+        lng: { type: "NUMBER" },
+        hubKey: { type: "STRING" },
+        impactLevel: { type: "STRING" }
+      },
+      required: ["situationTitle", "situationSummary", "bias", "keyDrivers", "region", "hubKey", "impactLevel"]
+    }
+  },
+  required: ["items", "situation"]
+};
 
+async function callGeminiDirectBundle(key, prompt) {
+  for (const model of GEMINI_MODELS) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": key
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: CLIENT_BUNDLE_SCHEMA
+          }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return raw ? JSON.parse(raw) : null;
+      }
+      if (res.status === 404 || res.status === 403) {
+        continue;
+      }
+      break;
+    } catch (e) {}
+  }
+  return null;
+}
+
+async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
   const key = getGeminiKeySafe();
   const appToken = getSavedAppTokenSafe();
+  const headlinesText = articles.slice(0, 6).map(a => `- ${a.title} (${a.publisher})`).join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
@@ -250,83 +361,7 @@ async function enrichNewsWithAI(articles) {
     desc: a.rawDesc
   }));
 
-  try {
-    const headers = { "Content-Type": "application/json" };
-    if (appToken) headers["x-app-token"] = appToken;
-
-    const serverRes = await fetch("/api/analyze", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        mode: "news",
-        apiKey: key,
-        dateContext: new Date().toLocaleDateString("es-ES"),
-        articles: payloadArticles
-      })
-    });
-    if (serverRes.ok) {
-      const data = await serverRes.json();
-      if (Array.isArray(data.items) && data.items.length) return data.items;
-    }
-  } catch (e) {}
-
-  if (!key) return null;
-
-  const prompt = `Traduce al español y resume en 2 frases claras (sin repetir el titular) estas noticias financieras (${new Date().toLocaleDateString("es-ES")}). Devuelve JSON array con:
-idx, titleEs, summaryEs, region (bandera + ciudad/país real de la noticia), lat, lng, hubKey, impactLevel, asset (máx 10 chars), direction, impactLabel, tvSymbol.
-Noticias: ${JSON.stringify(payloadArticles)}`;
-
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
-      })
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-async function buildGeminiAnalysisCard(topicLabel, articles = []) {
-  const cleanTopic = decodeHtmlEntities(topicLabel || "Mercados globales");
-  const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
-  const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
-  const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  const headlinesText = articles.slice(0, 5).map(a => `- ${a.title} (${a.publisher})`).join("\n");
-  const key = getGeminiKeySafe();
-  const appToken = getSavedAppTokenSafe();
-
-  const fallbackSummary = articles.length
-    ? `Pulso de ${cleanTopic} (${sym}) a ${dateStr} (${priceText}): se han recopilado ${articles.length} titulares financieros activos. Evalúa la dirección del precio respecto a su media reciente y ajusta el tamaño de posición al 1,5 % de riesgo.`
-    : `Pulso de ${cleanTopic} (${sym}) a ${dateStr} (${priceText}): seguimiento centrado en el comportamiento técnico del precio, la evolución de su sector y la divisa de referencia.`;
-
-  const dynamicFallback = {
-    id: `gemini_${Date.now()}`,
-    isGeminiAnalysis: true,
-    region: `🌍 ${sym} · ${dateStr}`,
-    lat: 40.41,
-    lng: -3.70,
-    hubKey: "FRANKFURT",
-    impactLevel: "high",
-    title: `Lectura IA: ${cleanTopic} (${dateStr})`,
-    summary: fallbackSummary,
-    fullText: `${fallbackSummary}${headlinesText ? `\n\nTitulares en seguimiento:\n${headlinesText}` : ""}`,
-    bias: "Análisis IA",
-    keyDrivers: [dateStr, sym, "Riesgo 1,5 %"],
-    impacts: [{
-      asset: cleanTopic.toUpperCase().slice(0, 10),
-      direction: "neutral",
-      label: "Análisis Gemini",
-      tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
-    }]
-  };
+  let serverUnauthorizedOrMissingKey = false;
 
   try {
     const headers = { "Content-Type": "application/json" };
@@ -336,74 +371,57 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
       method: "POST",
       headers,
       body: JSON.stringify({
-        mode: "situation",
+        mode: "bundle",
         apiKey: key,
-        assetContext: cleanTopic,
+        assetContext: topicLabel,
         symbolContext: sym,
         marketData: priceText,
         headlinesText,
-        dateContext: dateStr
+        dateContext: dateStr,
+        articles: payloadArticles
       })
     });
+
     if (serverRes.ok) {
-      const sData = await serverRes.json();
-      if (sData?.situation?.situationSummary) {
-        const s = sData.situation;
-        const sumText = decodeHtmlEntities(s.situationSummary);
-        return {
-          ...dynamicFallback,
-          region: s.region || dynamicFallback.region,
-          lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : dynamicFallback.lat,
-          lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : dynamicFallback.lng,
-          hubKey: s.hubKey || dynamicFallback.hubKey,
-          impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "high",
-          title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
-          summary: sumText,
-          fullText: `${sumText}\n\nFactores clave (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
-          bias: s.bias || "Análisis Gemini",
-          keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
-        };
-      }
+      const data = await serverRes.json();
+      return {
+        authorized: true,
+        items: Array.isArray(data.items) ? data.items : [],
+        situation: data.situation || null
+      };
+    }
+
+    if (serverRes.status === 401 || serverRes.status === 501) {
+      serverUnauthorizedOrMissingKey = true;
     }
   } catch (e) {}
 
-  if (!key) return dynamicFallback;
-
-  try {
-    const prompt = `Hoy es ${dateStr}. Analiza "${cleanTopic}" (${sym}, cotización: ${priceText}).
-${headlinesText ? `Titulares reales hoy:\n${headlinesText}` : "Sin titulares directos hoy."}
-Devuelve JSON: {"situationTitle":"","situationSummary":"4 frases concretas sobre la empresa/ETF/mercado, sector, divisa y qué vigilar hoy","bias":"Análisis IA","keyDrivers":["clave 1","clave 2","clave 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
-
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
-      })
-    });
-    if (!res.ok) return dynamicFallback;
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    const s = raw ? JSON.parse(raw) : null;
-    if (!s?.situationSummary) return dynamicFallback;
-
-    const sumText = decodeHtmlEntities(s.situationSummary);
+  if (!key) {
     return {
-      ...dynamicFallback,
-      region: s.region || dynamicFallback.region,
-      lat: Number.isFinite(Number(s.lat)) ? Number(s.lat) : dynamicFallback.lat,
-      lng: Number.isFinite(Number(s.lng)) ? Number(s.lng) : dynamicFallback.lng,
-      hubKey: s.hubKey || dynamicFallback.hubKey,
-      title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
-      summary: sumText,
-      fullText: `${sumText}\n\nClaves (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
-      bias: s.bias || "Análisis IA",
-      keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
+      authorized: !serverUnauthorizedOrMissingKey && false,
+      items: [],
+      situation: null
     };
-  } catch (e) {
-    return dynamicFallback;
   }
+
+  const prompt = `Eres un analista financiero objetivo. Responde en español claro y neutral. No des recomendaciones de compra ni venta.
+Fecha: ${dateStr}. Activo/Mercado: "${topicLabel}" (${sym}, cotización: ${priceText}).
+Titulares:
+${headlinesText || "(Sin titulares directos)"}
+Regla para "bias": describe contexto informativo/técnico (nunca recomendación de compra/venta), o "Sin datos suficientes" si faltan datos.
+Devuelve JSON con "items" (traduce y resume sin repetir el titular) y "situation".
+Noticias: ${JSON.stringify(payloadArticles)}`;
+
+  const directParsed = await callGeminiDirectBundle(key, prompt);
+  if (directParsed) {
+    return {
+      authorized: true,
+      items: Array.isArray(directParsed.items) ? directParsed.items : [],
+      situation: directParsed.situation || null
+    };
+  }
+
+  return { authorized: true, items: [], situation: null };
 }
 
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
@@ -432,6 +450,9 @@ async function fetchFreshNews() {
   const activeTopicLabel = getCurrentActiveTopicLabel();
   const activeYahoo = window.appState?.activeYahooTicker || "";
   const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados Globales (IBEX, Wall Street, Europa y Materias Primas)";
+  const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
+  const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
+  const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
 
   feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Buscando titulares reales y análisis Gemini (${escapeHtml(topicForAnalysis)})...</div>`;
 
@@ -463,13 +484,30 @@ async function fetchFreshNews() {
       if (picked.length >= 7) break;
     }
 
-    const [aiList, geminiCard] = await Promise.all([
-      enrichNewsWithAI(picked),
-      buildGeminiAnalysisCard(topicForAnalysis, picked)
-    ]);
+    const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
+    const cacheKey = computeHeadlinesHash(cacheScope, picked);
+    const hasClientKey = Boolean(getGeminiKeySafe());
+    const hasAppToken = Boolean(getSavedAppTokenSafe());
+
+    let bundle = readGeminiSessionCache(cacheKey);
+    if (!bundle) {
+      bundle = await fetchSingleGeminiBundle({
+        topicLabel: topicForAnalysis,
+        sym,
+        priceText,
+        dateStr,
+        articles: picked
+      });
+      if (bundle && bundle.authorized && (bundle.items?.length || bundle.situation?.situationSummary)) {
+        writeGeminiSessionCache(cacheKey, bundle);
+      }
+    }
+
+    const aiList = Array.isArray(bundle?.items) ? bundle.items : [];
+    const sit = bundle?.situation || null;
 
     currentNewsList = picked.map((art, i) => {
-      const m = Array.isArray(aiList) ? aiList.find((x) => x.idx === i) : null;
+      const m = aiList.find((x) => Number(x.idx) === i);
       const fallback = inferGeoAndAssetFallback(art.title, art.publisher);
       const titleEs = decodeHtmlEntities(m?.titleEs || art.title);
 
@@ -507,7 +545,38 @@ async function fetchFreshNews() {
       };
     });
 
-    currentGeminiCard = geminiCard;
+    if (sit && sit.situationSummary) {
+      noGeminiKeyNotice = false;
+      const sumText = decodeHtmlEntities(sit.situationSummary);
+      const biasText = decodeHtmlEntities(sit.bias || "Sin datos suficientes");
+      const drivers = Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym];
+      currentGeminiCard = {
+        id: `gemini_${Date.now()}`,
+        isGeminiAnalysis: true,
+        region: decodeHtmlEntities(sit.region || `🌍 ${sym} · ${dateStr}`),
+        lat: Number.isFinite(Number(sit.lat)) ? Number(sit.lat) : 40.41,
+        lng: Number.isFinite(Number(sit.lng)) ? Number(sit.lng) : -3.70,
+        hubKey: sit.hubKey || "FRANKFURT",
+        impactLevel: ["critical", "high", "medium"].includes(sit.impactLevel) ? sit.impactLevel : "high",
+        title: decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`),
+        summary: sumText,
+        fullText: `${sumText}\n\nContexto: ${biasText}\nClaves (${dateStr}): ${drivers.join(" · ")}`,
+        bias: biasText,
+        keyDrivers: [biasText, ...drivers].slice(0, 3),
+        impacts: [{
+          asset: topicForAnalysis.toUpperCase().slice(0, 10),
+          direction: "neutral",
+          label: biasText.slice(0, 18),
+          tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
+        }]
+      };
+    } else if (!hasClientKey && !hasAppToken) {
+      currentGeminiCard = null;
+      noGeminiKeyNotice = true;
+    } else {
+      currentGeminiCard = null;
+      noGeminiKeyNotice = false;
+    }
 
     const combinedForGlobe = currentGeminiCard
       ? [currentGeminiCard, ...currentNewsList]
@@ -549,7 +618,12 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
 };
 
 function renderGeminiCardHtml() {
-  if (!currentGeminiCard) return "";
+  if (!currentGeminiCard) {
+    if (noGeminiKeyNotice) {
+      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">Conecta tu clave IA para ver el análisis</div>`;
+    }
+    return "";
+  }
   const g = currentGeminiCard;
   const isSel = g.id === selectedCardId;
   const isExpanded = expandedIds.has(g.id);
