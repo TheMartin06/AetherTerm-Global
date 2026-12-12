@@ -785,10 +785,11 @@
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
-          <li><strong>Sincronización unificada y sin duplicados:</strong> un único flujo al cambiar de activo, deduplicación de <code>IDRE/IDR</code> y botón <code>×</code> para quitar activos añadidos.</li>
-          <li><strong>Posiciones T212 en sección propia y actualización automática:</strong> movidas fuera del modal a una sección dedicada abajo con refresco automático cada 60 segundos.</li>
-          <li><strong>Candidatos rápidos de símbolo:</strong> botones de prueba rápida en <em>✎ Símbolo</em> para índices y valores fuera de su mercado por defecto.</li>
-          <li><strong>Scroll natural de página:</strong> desplazamiento vertical libre sin encajonar secciones.</li>
+          <li><strong>Cartografía 3D y geolocalización (Fases 1–2B):</strong> silueta mundial costera por segmentos sin artefactos en Asia y detección geográfica ampliada en el radar (Malasia, Singapur, Japón, Corea, India y Asia-Pacífico).</li>
+          <li><strong>Amplitud visual y tono unificado (Fase 3):</strong> mayor separación entre columnas, equilibrio de alturas entre globo, gráfico y radar, y etiquetas limpias.</li>
+          <li><strong>Ficha Inteligente de Activo, Favoritos y Vigilancia (Fase 4):</strong> métricas de posición (precio medio, % rentabilidad, peso en cartera), pestaña <code>★ Favoritos</code> y notas/alertas de nivel en <code>localStorage</code>.</li>
+          <li><strong>Normalización de divisas y peniques (Fase 5):</strong> detección automática de cotizaciones en peniques (<code>GBX</code>) y conversión homogénea a divisa de cuenta (<code>EUR</code>) para calcular valoración real y pesos en cartera sin distorsiones.</li>
+          <li><strong>Sincronización T212 y scroll natural:</strong> posiciones en sección propia con ordenación por peso o P&L, deduplicación de tickers y refresco automático cada 60 segundos.</li>
         </ul>
       </div>
     </div>
@@ -1484,16 +1485,99 @@
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
-    function computePositionMetrics(pos, totalPortfolioValue) {
+    let cachedFxToEurMap = { EUR: 1.0, USD: 0.925, GBP: 1.19, GBX: 0.0119, CHF: 1.07 };
+
+    function detectPositionCurrencyAndScale(pos, accountCcy = 'EUR') {
+      const qty = Number(pos.quantity || 0);
+      const avgRaw = Number(pos.averagePrice || 0);
+      const curRaw = Number(pos.currentPrice || avgRaw || 0);
+      const ppl = Number(pos.ppl || 0);
+      const tvSym = String(pos.tvSymbol || '').toUpperCase();
+      const yhTicker = String(pos.yahooTicker || '').toUpperCase();
+      const explicitCcy = String(pos.currency || pos.quoteCurrency || '').trim();
+
+      let unitCcy = accountCcy;
+      let isPence = false;
+
+      if (explicitCcy === 'GBX' || explicitCcy === 'GBp' || explicitCcy.toUpperCase() === 'GBX') {
+        unitCcy = 'GBX';
+        isPence = true;
+      } else if (explicitCcy) {
+        unitCcy = explicitCcy.toUpperCase();
+      } else if (tvSym.startsWith('LSE:') || yhTicker.endsWith('.L')) {
+        // En LSE muchos ETFs y acciones cotizan en peniques (GBX) cuando el precio unitario es >= 100
+        if (curRaw >= 100 || avgRaw >= 100) {
+          unitCcy = 'GBX';
+          isPence = true;
+        } else {
+          unitCcy = 'GBP';
+        }
+      } else if (tvSym.startsWith('NYSE:') || tvSym.startsWith('NASDAQ:') || tvSym.startsWith('AMEX:')) {
+        unitCcy = 'USD';
+      } else if (tvSym.startsWith('SIX:')) {
+        unitCcy = 'CHF';
+      } else if (tvSym.startsWith('BME:') || tvSym.startsWith('XETR:') || tvSym.startsWith('EURONEXT:') || tvSym.startsWith('MIL:')) {
+        unitCcy = 'EUR';
+      }
+
+      // Verificación cruzada con P&L real en divisa de cuenta (EUR):
+      // En cuenta EUR, valEur - costEur ≈ ppl (ajustado por FX). Si sin dividir por 100 el nominal supera 20x el ppl/capital razonable y es LSE o precio alto, es GBX.
+      const diffRaw = qty * (curRaw - avgRaw);
+      if (!isPence && qty > 0 && Math.abs(ppl) > 0.05 && Math.abs(diffRaw) > 0) {
+        const ratio = Math.abs(diffRaw / ppl);
+        if (ratio > 40 && ratio < 220) {
+          isPence = true;
+          unitCcy = 'GBX';
+        }
+      }
+
+      const displayUnit = isPence ? 'GBX' : unitCcy;
+      const fxRate = Number(cachedFxToEurMap[displayUnit]) || (isPence ? 0.0119 : (unitCcy === 'EUR' ? 1.0 : 0.925));
+
+      // Valoración aproximada en divisa de cuenta (EUR):
+      // Si la posición trae currentValue / totalValue en EUR desde backend, la priorizamos; si no, convertimos con fxRate.
+      const backendValEur = Number(pos.currentValueEur || pos.valueEur || 0);
+      const valAccount = backendValEur > 0 ? backendValEur : (qty * curRaw * fxRate);
+      const costAccount = qty * avgRaw * fxRate;
+
+      return {
+        unitCcy: displayUnit,
+        isPence,
+        fxToAccount: fxRate,
+        valAccount,
+        costAccount
+      };
+    }
+
+    function computePositionMetrics(pos, totalPortfolioValueAccount, accountCcy = 'EUR') {
       const qty = Number(pos.quantity || 0);
       const avg = Number(pos.averagePrice || 0);
       const cur = Number(pos.currentPrice || avg || 0);
       const ppl = Number(pos.ppl || 0);
-      const val = qty * cur;
-      const cost = qty * avg;
-      const pct = cost > 0 ? ((val - cost) / cost) * 100 : (avg > 0 ? ((cur - avg) / avg) * 100 : 0);
-      const weight = totalPortfolioValue > 0 ? (val / totalPortfolioValue) * 100 : 0;
-      return { qty, avg, cur, ppl, val, cost, pct, weight };
+      const norm = detectPositionCurrencyAndScale(pos, accountCcy);
+
+      const val = norm.valAccount;
+      const cost = norm.costAccount;
+      // % rentabilidad invariante a escala de moneda (se calcula en la misma divisa unitaria o usando ppl sobre coste en EUR)
+      const pct = avg > 0
+        ? ((cur - avg) / avg) * 100
+        : (cost > 0 ? (ppl / cost) * 100 : 0);
+
+      const weight = totalPortfolioValueAccount > 0 ? (val / totalPortfolioValueAccount) * 100 : 0;
+
+      return {
+        qty,
+        avg,
+        cur,
+        ppl,
+        val,
+        cost,
+        pct,
+        weight,
+        unitCcy: norm.unitCcy,
+        isPence: norm.isPence,
+        fxToAccount: norm.fxToAccount
+      };
     }
 
     function updateActiveAssetDossier(livePriceOverride = null) {
@@ -1542,15 +1626,16 @@
       if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} EUR`;
 
       if (pos) {
-        const totalVal = lastDedupedPositions.reduce((acc, item) => acc + (Number(item.quantity || 0) * Number(item.currentPrice || item.averagePrice || 0)), 0);
-        const m = computePositionMetrics(pos, totalVal);
+        const totalVal = lastDedupedPositions.reduce((acc, item) => acc + detectPositionMetricsSafeVal(item, lastAccountCurrency), 0);
+        const m = computePositionMetrics(pos, totalVal, lastAccountCurrency);
         const sign = m.ppl >= 0 ? '+' : '';
         const pctSign = m.pct >= 0 ? '+' : '';
         const cls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const safeUnitCcy = escapeHtml(m.unitCcy);
 
         if (qtyEl) qtyEl.textContent = `${m.qty} uds`;
-        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)} ${ccy}` : '--';
-        if (valEl) valEl.textContent = `${m.val.toFixed(2)} ${ccy}`;
+        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)} ${safeUnitCcy}` : '--';
+        if (valEl) valEl.textContent = `~${m.val.toFixed(2)} ${ccy}`;
         if (pnlEl) {
           pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy} (${pctSign}${m.pct.toFixed(2)}%)`;
           pnlEl.className = `font-bold ${cls} mt-0.5`;
@@ -1605,6 +1690,10 @@
       }
     }
 
+    function detectPositionMetricsSafeVal(pos, accountCcy = 'EUR') {
+      return detectPositionCurrencyAndScale(pos, accountCcy).valAccount;
+    }
+
     function rerenderPortfolioFromState() {
       renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
     }
@@ -1622,14 +1711,14 @@
       }
 
       const totalPortfolioValue = lastDedupedPositions.reduce(
-        (acc, item) => acc + (Number(item.quantity || 0) * Number(item.currentPrice || item.averagePrice || 0)),
+        (acc, item) => acc + detectPositionMetricsSafeVal(item, lastAccountCurrency),
         0
       );
 
       const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
       const enriched = lastDedupedPositions.map(p => ({
         raw: p,
-        metrics: computePositionMetrics(p, totalPortfolioValue)
+        metrics: computePositionMetrics(p, totalPortfolioValue, lastAccountCurrency)
       }));
 
       enriched.sort((a, b) => {
@@ -1649,6 +1738,7 @@
         const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
+        const safeUnitCcy = escapeHtml(m.unitCcy);
         const isFav = isSymbolFavorite(p.tvSymbol);
 
         return `
@@ -1656,6 +1746,7 @@
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="font-extrabold text-white truncate">${safeShort}</span>
+                <span class="px-1 rounded text-[9px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>
                 ${isFav ? '<span class="text-amber-400 text-[10px]">★</span>' : ''}
               </div>
               <span class="font-bold ${pCls} shrink-0">${pSign}${m.ppl.toFixed(2)} ${safeCcy}</span>
@@ -1665,8 +1756,8 @@
               <span class="font-bold ${pCls} shrink-0">${pctSign}${m.pct.toFixed(1)}%</span>
             </div>
             <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
-              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '--'}</span>
-              <span class="text-right">Act ${m.cur.toFixed(2)} · Val ${m.val.toFixed(1)}€</span>
+              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '--'} ${safeUnitCcy}</span>
+              <span class="text-right">Act ${m.cur.toFixed(2)} ${safeUnitCcy} · ~${m.val.toFixed(1)} ${safeCcy}</span>
             </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-[9px] text-slate-400">
@@ -2105,6 +2196,16 @@
         } else {
           fxRateInvalid = false;
           document.getElementById('t212-fx').value = q.fxToEur;
+          const qCcy = String(q.currency || '').trim();
+          if (qCcy === 'GBp' || qCcy === 'GBX') {
+            cachedFxToEurMap.GBX = Number(q.fxToEur);
+            cachedFxToEurMap.GBP = Number(q.fxToEur) * 100;
+          } else if (qCcy) {
+            cachedFxToEurMap[qCcy.toUpperCase()] = Number(q.fxToEur);
+          }
+          if (lastDedupedPositions.length) {
+            rerenderPortfolioFromState();
+          }
         }
         updateFxWarningBanner();
 
