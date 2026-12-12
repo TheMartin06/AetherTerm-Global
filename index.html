@@ -1678,8 +1678,7 @@
         const params = new URLSearchParams({
           symbol: appState.activeSymbol,
           range: tfCfg.range,
-          interval: tfCfg.interval,
-          _t: Date.now().toString()
+          interval: tfCfg.interval
         });
         if (appState.activeYahooTicker) params.set('ticker', appState.activeYahooTicker);
 
