@@ -56,7 +56,6 @@ function cleanBaseTicker(rawTicker) {
 
   if (EXACT_ASSET_MAP[token]) return token;
 
-  // Sufijos de clase o bolsa en Trading 212 (ej. VUSAL -> VUSA, SGLNL -> SGLN, INRGL -> INRG, LGENL -> LGEN, CS1L -> CS1, BATSL -> BATS, EXV1D -> EXV1)
   if (token.length > 3 && (token.endsWith("L") || token.endsWith("D"))) {
     const trimmed = token.slice(0, -1);
     if (EXACT_ASSET_MAP[trimmed]) return trimmed;
