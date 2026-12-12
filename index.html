@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060911" />
-  <title>AetherTerm Global v1.8.0-beta.dev — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.7.0-beta.dev — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
 
@@ -2084,12 +2084,14 @@
         const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
         const endPos = latLngToVector3(hub.lat, hub.lng, radius);
         const dist = pos.distanceTo(endPos);
-        if (dist > 0.15) {
-          const midPoint = pos.clone().add(endPos).multiplyScalar(0.5).normalize().multiplyScalar(radius + dist * 0.26);
+        const isEastAsiaArc = numLng > 95 && numLat > 10;
+        if (dist > 0.18 && !isEastAsiaArc) {
+          const lift = Math.min(0.22, dist * 0.12);
+          const midPoint = pos.clone().add(endPos).multiplyScalar(0.5).normalize().multiplyScalar(radius + lift);
           const curve = new THREE.QuadraticBezierCurve3(pos, midPoint, endPos);
           const arcLine = new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints(curve.getPoints(32)),
-            new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42 })
+            new THREE.BufferGeometry().setFromPoints(curve.getPoints(36)),
+            new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.34 })
           );
           globeGroup.add(arcLine);
           arcLines.push(arcLine);
