@@ -140,7 +140,7 @@ function renderNewsHeaderBar() {
               ? "bg-cyan-500 text-slate-950 shadow"
               : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
           }">
-          🎯 Activo: ${currentLabel}
+          🎯 ${currentLabel}
         </button>
         <button type="button" onclick="setNewsViewMode('ALL')"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
@@ -148,7 +148,7 @@ function renderNewsHeaderBar() {
               ? "bg-cyan-500 text-slate-950 shadow"
               : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
           }">
-          Todas (Mezcla)
+          Global
         </button>
       </div>
       <span class="text-[10px] font-mono text-slate-400 shrink-0">${isActiveMode ? "Sincronizado" : "Global"}</span>
@@ -509,7 +509,7 @@ async function fetchFreshNews() {
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
 
-  feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Buscando titulares reales y análisis Gemini (${escapeHtml(topicForAnalysis)})...</div>`;
+  feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-cyan-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
 
   try {
     let rawItems = [];
@@ -570,7 +570,7 @@ async function fetchFreshNews() {
       if (!summaryEs || summaryEs.toLowerCase() === titleEs.toLowerCase() || summaryEs.toLowerCase() === art.title.toLowerCase()) {
         summaryEs = art.rawDesc && art.rawDesc.toLowerCase() !== art.title.toLowerCase()
           ? art.rawDesc
-          : `Publicado por ${art.publisher} (${art.date}). Pulsa "Abrir noticia original" para consultar el artículo completo en la fuente.`;
+          : `Fuente: ${art.publisher} (${art.date}). Abre el enlace para leer el artículo completo.`;
       }
 
       const fullText = decodeHtmlEntities(
@@ -704,7 +704,7 @@ function renderGeminiCardHtml() {
 
   return `
     <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
-      class="p-3 rounded-xl border space-y-1.5 cursor-pointer transition ${
+      class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
         isSel
           ? "bg-indigo-950/50 border-indigo-400 shadow-lg shadow-indigo-950/30"
           : "bg-indigo-950/25 hover:bg-indigo-950/40 border-indigo-500/40"
@@ -766,7 +766,7 @@ function renderFilteredNews() {
 
     return `
       <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
-        class="p-3 rounded-xl border space-y-1.5 cursor-pointer transition ${
+        class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
           isSel
             ? "bg-term-elevated border-cyan-400/75 shadow-lg shadow-cyan-950/30"
             : "bg-term-card hover:bg-term-elevated/60 border-term-border"
