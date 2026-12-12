@@ -182,7 +182,13 @@ function inferGeoAndAssetFallback(title, publisher = "") {
   let asset = newsMode === "ACTIVE" ? getCurrentShortTicker() : "MERCADO";
   let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
 
-  const reChina = /(?<![\p{L}\p{N}])(?:china|shanghái|shanghai|pekín|beijing|asia|yuan)(?![\p{L}\p{N}])/iu;
+  const reMalasia = /(?<![\p{L}\p{N}])(?:malasia|malaysia|kuala lumpur|penang|johor|sarawak|sabah|ringgit|myr|bursa malaysia)(?![\p{L}\p{N}])/iu;
+  const reSingapur = /(?<![\p{L}\p{N}])(?:singapur|singapore|sgx)(?![\p{L}\p{N}])/iu;
+  const reJapon = /(?<![\p{L}\p{N}])(?:japón|japon|japan|tokio|tokyo|nikkei|tocom|yen|jpy|boj)(?![\p{L}\p{N}])/iu;
+  const reCorea = /(?<![\p{L}\p{N}])(?:corea|korea|seúl|seul|seoul|kospi)(?![\p{L}\p{N}])/iu;
+  const reIndia = /(?<![\p{L}\p{N}])(?:india|mumbai|bombay|nueva delhi|new delhi|nifty|sensex|rupia)(?![\p{L}\p{N}])/iu;
+  const reChina = /(?<![\p{L}\p{N}])(?:china|shanghái|shanghai|pekín|beijing|shenzhen|hong kong|yuan|cny|cnh)(?![\p{L}\p{N}])/iu;
+  const reAsiaGeneral = /(?<![\p{L}\p{N}])(?:asia|asiático|asiatico|asian|apac|sudeste asiático|southeast asia)(?![\p{L}\p{N}])/iu;
   const rePortugal = /(?<![\p{L}\p{N}])(?:portugal|lisboa|caixa geral)(?![\p{L}\p{N}])/iu;
   const reFrancia = /(?<![\p{L}\p{N}])(?:bnp|paribas|cetelem|francia|parís|paris|cac)(?![\p{L}\p{N}])/iu;
   const reEspana = /(?<![\p{L}\p{N}])(?:spain|españa|espana|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell|sánchez|sanchez)(?![\p{L}\p{N}])/iu;
@@ -191,10 +197,46 @@ function inferGeoAndAssetFallback(title, publisher = "") {
   const reSuiza = /(?<![\p{L}\p{N}])(?:suiza|switzerland|zurich|zúrich|six)(?![\p{L}\p{N}])/iu;
   const reEEUU = /(?<![\p{L}\p{N}])(?:ee\.uu\.|estados unidos|united states|nueva york|new york|wall street|nasdaq|s&p|fed|comex)(?![\p{L}\p{N}])/iu;
 
-  if (reChina.test(text)) {
+  if (reMalasia.test(text)) {
+    region = "🇲🇾 Kuala Lumpur, Malasia";
+    lat = 3.139;
+    lng = 101.6869;
+    hubKey = "SHANGHAI";
+    if (newsMode === "ALL") asset = "ASIA";
+  } else if (reSingapur.test(text)) {
+    region = "🇸🇬 Singapur";
+    lat = 1.3521;
+    lng = 103.8198;
+    hubKey = "SHANGHAI";
+    if (newsMode === "ALL") asset = "ASIA";
+  } else if (reJapon.test(text)) {
+    region = "🇯🇵 Tokio, Japón";
+    lat = 35.6762;
+    lng = 139.6503;
+    hubKey = "TOKYO";
+    if (newsMode === "ALL") asset = "NIKKEI";
+  } else if (reCorea.test(text)) {
+    region = "🇰🇷 Seúl, Corea del Sur";
+    lat = 37.5665;
+    lng = 126.978;
+    hubKey = "TOKYO";
+    if (newsMode === "ALL") asset = "ASIA";
+  } else if (reIndia.test(text)) {
+    region = "🇮🇳 Mumbai, India";
+    lat = 19.076;
+    lng = 72.8777;
+    hubKey = "SHANGHAI";
+    if (newsMode === "ALL") asset = "INDIA";
+  } else if (reChina.test(text)) {
     region = "🇨🇳 Shanghái, China";
     lat = 31.23;
     lng = 121.47;
+    hubKey = "SHANGHAI";
+    if (newsMode === "ALL") asset = "ASIA";
+  } else if (reAsiaGeneral.test(text)) {
+    region = "🌏 Asia-Pacífico";
+    lat = 15.87;
+    lng = 108.22;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (rePortugal.test(text)) {
