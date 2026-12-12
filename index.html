@@ -2043,8 +2043,12 @@
       const radius = 1.865;
 
       globeNewsItems.forEach(item => {
+        if (item.lat === null || item.lat === undefined || item.lng === null || item.lng === undefined) return;
+        const numLat = Number(item.lat);
+        const numLng = Number(item.lng);
+        if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
         const colorHex = item.impactLevel === 'critical' ? 0xf43f5e : item.impactLevel === 'high' ? 0xfbbf24 : 0x22d3ee;
-        const pos = latLngToVector3(item.lat, item.lng, radius);
+        const pos = latLngToVector3(numLat, numLng, radius);
 
         const pinMesh = new THREE.Mesh(
           new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.046, 16, 16),
@@ -2221,7 +2225,8 @@
 
       appState.selectedNewsId = newsId;
       if (typeof window.highlightNewsCard === 'function') window.highlightNewsCard(newsId, scrollCardIntoView);
-      if (rotateGlobe) focusGlobeOnCoords(item.lat, item.lng);
+      const hasCoords = item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng));
+      if (rotateGlobe && hasCoords) focusGlobeOnCoords(Number(item.lat), Number(item.lng));
 
       const badge = document.getElementById('focus-badge');
       if (item.impactLevel === 'critical') {
@@ -2236,7 +2241,7 @@
       }
 
       const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
-      document.getElementById('focus-location').textContent = item.region;
+      document.getElementById('focus-location').textContent = hasCoords ? (item.region || 'Sin ubicación en el mapa') : 'Sin ubicación en el mapa';
       document.getElementById('focus-hub').textContent = `→ ${hub.name}`;
       document.getElementById('focus-title').textContent = item.title;
       document.getElementById('focus-summary').textContent = item.summary;
