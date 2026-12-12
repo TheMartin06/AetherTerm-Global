@@ -122,8 +122,20 @@ export default async function handler(req, res) {
     ? "https://demo.trading212.com/api/v0"
     : "https://live.trading212.com/api/v0";
 
-  const headerKey = req.headers["x-t212-key"] || process.env.T212_API_KEY || "";
-  const headerSecret = req.headers["x-t212-secret"] || process.env.T212_API_SECRET || "";
+  const clientKey = (req.headers["x-t212-key"] || "").toString().trim();
+  const clientSecret = (req.headers["x-t212-secret"] || "").toString().trim();
+  const usingServerKey = !clientKey;
+
+  if (usingServerKey) {
+    const expectedToken = (process.env.APP_TOKEN || "").trim();
+    const sentToken = (req.headers["x-app-token"] || "").toString().trim();
+    if (!expectedToken || sentToken !== expectedToken) {
+      return res.status(401).json({ error: "No autorizado: token de aplicación inválido o ausente." });
+    }
+  }
+
+  const headerKey = clientKey || (process.env.T212_API_KEY || "").trim();
+  const headerSecret = clientSecret || (process.env.T212_API_SECRET || "").trim();
   const authHeader = buildAuthHeader(headerKey, headerSecret);
 
   if (!authHeader) {
