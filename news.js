@@ -3,7 +3,7 @@ const TOPICS_STORAGE_KEY = "aetherterm_user_topics_v1";
 let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
-let newsMode = "ACTIVE";
+let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
 
@@ -70,6 +70,12 @@ function getCurrentActiveTopicLabel() {
   return decodeHtmlEntities(String(raw).replace(/\(.*?\)/g, "").replace(/_[A-Z0-9]+$/i, "").trim()) || "Oro";
 }
 
+function getCurrentShortTicker() {
+  const sym = String(window.appState?.activeSymbol || "");
+  if (sym.includes(":")) return sym.split(":")[1].toUpperCase().slice(0, 8);
+  return getCurrentActiveTopicLabel().toUpperCase().slice(0, 8);
+}
+
 function setNewsViewMode(mode) {
   newsMode = mode;
   renderNewsHeaderBar();
@@ -124,38 +130,64 @@ window.syncTopicsWithPortfolio = function(termsList) {
   saveTopicLists();
 };
 
-function cleanSnippet(raw) {
-  return decodeHtmlEntities(raw || "");
-}
+function inferGeoAndAssetFallback(title, publisher = "") {
+  const text = `${title} ${publisher}`.toLowerCase();
 
-function inferGeoAndAssetFallback(title, summary) {
-  const text = `${title} ${summary}`.toLowerCase();
-
-  let region = "🇺🇸 Nueva York / Global";
+  let region = "🇺🇸 Nueva York / EE. UU.";
   let lat = 40.71;
   let lng = -74.0;
   let hubKey = "NEWYORK";
+  let asset = newsMode === "ACTIVE" ? getCurrentShortTicker() : "MERCADO";
+  let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
 
   if (/(china|shangh|pek|beijing|asia|yuan)/.test(text)) {
     region = "🇨🇳 Shanghái, China";
     lat = 31.23;
     lng = 121.47;
     hubKey = "SHANGHAI";
-  } else if (/(espa|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell)/.test(text)) {
+    if (newsMode === "ALL") asset = "ASIA";
+  } else if (/(portugal|lisboa|caixa geral)/.test(text)) {
+    region = "🇵🇹 Lisboa / Europa";
+    lat = 38.72;
+    lng = -9.14;
+    hubKey = "FRANKFURT";
+    asset = "BANCA EU";
+  } else if (/(bnp|paribas|cetelem|francia|parís|paris|cac)/.test(text)) {
+    region = "🇫🇷 París, Eurozona";
+    lat = 48.85;
+    lng = 2.35;
+    hubKey = "FRANKFURT";
+    asset = "BANCA EU";
+  } else if (/(spain|espa|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell|sanchez)/.test(text)) {
     region = "🇪🇸 Madrid, España";
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
-  } else if (/(europa|bce|fráncfort|alemania|eurozona|bruselas|dax|xetra|stoxx)/.test(text)) {
+    if (/(ibex|spain|espa|madrid|stock market)/.test(text)) {
+      asset = "IBEX 35";
+      tvSymbol = "BME:IBC";
+    } else if (/(mapfre)/.test(text)) {
+      asset = "MAPFRE";
+      tvSymbol = "BME:MAP";
+    } else if (/(caixabank)/.test(text)) {
+      asset = "CABK";
+      tvSymbol = "BME:CABK";
+    } else if (/(santander)/.test(text)) {
+      asset = "SAN";
+      tvSymbol = "BME:SAN";
+    }
+  } else if (/(europa|bce|ecb|fráncfort|alemania|eurozona|bruselas|dax|xetra|stoxx)/.test(text)) {
     region = "🇩🇪 Fráncfort, Eurozona";
     lat = 50.11;
     lng = 8.68;
     hubKey = "FRANKFURT";
-  } else if (/(londres|reino unido|lbma|libra|lse|ftse|uk)/.test(text)) {
+    if (newsMode === "ALL") asset = "EUROPA";
+  } else if (/(londres|london|reino unido|uk|lbma|libra|lse|ftse)/.test(text)) {
     region = "🇬🇧 Londres, Reino Unido";
     lat = 51.51;
     lng = -0.12;
     hubKey = "LONDON";
+    if (newsMode === "ALL") asset = "FTSE / UK";
   } else if (/(suiza|zurich|zúrich|six)/.test(text)) {
     region = "🇨🇭 Zúrich, Suiza";
     lat = 47.37;
@@ -163,14 +195,25 @@ function inferGeoAndAssetFallback(title, summary) {
     hubKey = "FRANKFURT";
   }
 
-  let asset = getCurrentActiveTopicLabel().toUpperCase().slice(0, 10);
-  let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
+  if (/(gold|oro|xau)/.test(text)) {
+    asset = "ORO";
+    tvSymbol = "OANDA:XAUUSD";
+  } else if (/(silver|plata|xag)/.test(text)) {
+    asset = "PLATA";
+    tvSymbol = "OANDA:XAGUSD";
+  } else if (/(oil|petr|brent|chevron|exxon)/.test(text)) {
+    asset = "ENERGÍA";
+    tvSymbol = "TVC:UKOIL";
+  } else if (/(walmart|wmt)/.test(text)) {
+    asset = "WMT";
+    tvSymbol = "NYSE:WMT";
+  }
 
-  const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato|rise|gain|surge)/.test(text);
-  const isDown = /(cae|desploma|baja|retrocede|pierde|presión bajista|fall|drop|slip)/.test(text);
+  const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato|rise|gain|surge|undervalued|growth)/.test(text);
+  const isDown = /(cae|desploma|baja|retrocede|pierde|downturn|fall|drop|slip|lowest)/.test(text);
   const direction = isUp ? "up" : isDown ? "down" : "neutral";
   const arrow = direction === "up" ? "↑" : direction === "down" ? "↓" : "↔";
-  const impactLevel = /(récord|dispara|desploma|fed|bce|crisis|guerra|arancel)/.test(text) ? "critical" : "high";
+  const impactLevel = /(récord|dispara|desploma|fed|bce|ecb|crisis|guerra|arancel|bidding|million)/.test(text) ? "critical" : "high";
 
   return {
     region,
@@ -190,10 +233,12 @@ function inferGeoAndAssetFallback(title, summary) {
 async function enrichNewsWithAI(articles) {
   if (!articles.length) return null;
 
+  const key = getGeminiKeySafe();
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
-    desc: a.snippet
+    publisher: a.publisher,
+    desc: a.rawDesc
   }));
 
   try {
@@ -202,6 +247,7 @@ async function enrichNewsWithAI(articles) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mode: "news",
+        apiKey: key,
         dateContext: new Date().toLocaleDateString("es-ES"),
         articles: payloadArticles
       })
@@ -212,11 +258,10 @@ async function enrichNewsWithAI(articles) {
     }
   } catch (e) {}
 
-  const key = getGeminiKeySafe();
   if (!key) return null;
 
-  const prompt = `Traduce y resume en español claro estas noticias financieras (${new Date().toLocaleDateString("es-ES")}). Devuelve un JSON array con:
-- idx, titleEs, summaryEs (2-3 frases completas), region, lat, lng, hubKey, impactLevel, asset, direction, impactLabel, tvSymbol.
+  const prompt = `Traduce al español y resume en 2 frases claras (sin repetir el titular) estas noticias financieras (${new Date().toLocaleDateString("es-ES")}). Devuelve JSON array con:
+idx, titleEs, summaryEs, region (bandera + ciudad/país real de la noticia), lat, lng, hubKey, impactLevel, asset (máx 10 chars), direction, impactLabel, tvSymbol.
 Noticias: ${JSON.stringify(payloadArticles)}`;
 
   try {
@@ -239,33 +284,34 @@ Noticias: ${JSON.stringify(payloadArticles)}`;
 
 async function buildGeminiAnalysisCard(topicLabel, articles = []) {
   const cleanTopic = decodeHtmlEntities(topicLabel || "Mercados globales");
-  const sym = window.appState?.activeSymbol || "";
-  const priceText = document.getElementById("live-price-pill")?.textContent || "";
+  const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
+  const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  const headlinesText = articles.slice(0, 5).map(a => `- ${a.title}`).join("\n");
+  const headlinesText = articles.slice(0, 5).map(a => `- ${a.title} (${a.publisher})`).join("\n");
+  const key = getGeminiKeySafe();
 
   const fallbackSummary = articles.length
-    ? `Análisis de ${cleanTopic} (${sym || "Global"}) a ${dateStr} (${priceText}): se detectan ${articles.length} titulares activos. Revisa cómo impactan en el sentimiento del sector, la divisa de cotización y tu nivel de Stop Loss antes de operar.`
-    : `Análisis de ${cleanTopic} (${sym || "Global"}) a ${dateStr} (${priceText}): sin nuevos titulares de última hora en el flujo directo, el comportamiento del activo viene marcado por su sector, la divisa de cotización y la tendencia del índice de referencia.`;
+    ? `Pulso de ${cleanTopic} (${sym}) a ${dateStr} (${priceText}): se han recopilado ${articles.length} titulares financieros activos. Evalúa la dirección del precio respecto a su media reciente y ajusta el tamaño de posición al 1,5 % de riesgo.`
+    : `Pulso de ${cleanTopic} (${sym}) a ${dateStr} (${priceText}): seguimiento centrado en el comportamiento técnico del precio, la evolución de su sector y la divisa de referencia.`;
 
   const dynamicFallback = {
     id: `gemini_${Date.now()}`,
     isGeminiAnalysis: true,
-    region: `🌍 ${sym || "Mercado"} · ${dateStr}`,
+    region: `🌍 ${sym} · ${dateStr}`,
     lat: 40.41,
     lng: -3.70,
     hubKey: "FRANKFURT",
     impactLevel: "high",
     title: `Lectura IA: ${cleanTopic} (${dateStr})`,
     summary: fallbackSummary,
-    fullText: `${fallbackSummary}\n\n${headlinesText ? `Titulares analizados:\n${headlinesText}` : "Nota: configura tu API Key de Gemini en ⚙️ IA o en Vercel (GEMINI_API_KEY) para obtener análisis fundamental y sectorial profundo en tiempo real."}`,
-    bias: articles.length ? "Con titulares" : "En seguimiento",
-    keyDrivers: [dateStr, sym || cleanTopic, "Riesgo 1,5 %"],
+    fullText: `${fallbackSummary}${headlinesText ? `\n\nTitulares en seguimiento:\n${headlinesText}` : ""}`,
+    bias: "Análisis IA",
+    keyDrivers: [dateStr, sym, "Riesgo 1,5 %"],
     impacts: [{
       asset: cleanTopic.toUpperCase().slice(0, 10),
       direction: "neutral",
       label: "Análisis Gemini",
-      tvSymbol: sym || "OANDA:XAUUSD"
+      tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
     }]
   };
 
@@ -275,6 +321,7 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mode: "situation",
+        apiKey: key,
         assetContext: cleanTopic,
         symbolContext: sym,
         marketData: priceText,
@@ -296,7 +343,7 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
           impactLevel: ["critical", "high", "medium"].includes(s.impactLevel) ? s.impactLevel : "high",
           title: decodeHtmlEntities(s.situationTitle || dynamicFallback.title),
           summary: sumText,
-          fullText: `${sumText}\n\nClaves (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
+          fullText: `${sumText}\n\nFactores clave (${dateStr}): ${(Array.isArray(s.keyDrivers) ? s.keyDrivers : []).join(" · ")}`,
           bias: s.bias || "Análisis Gemini",
           keyDrivers: Array.isArray(s.keyDrivers) && s.keyDrivers.length ? s.keyDrivers.slice(0, 3) : dynamicFallback.keyDrivers
         };
@@ -304,13 +351,12 @@ async function buildGeminiAnalysisCard(topicLabel, articles = []) {
     }
   } catch (e) {}
 
-  const key = getGeminiKeySafe();
   if (!key) return dynamicFallback;
 
   try {
     const prompt = `Hoy es ${dateStr}. Analiza "${cleanTopic}" (${sym}, cotización: ${priceText}).
 ${headlinesText ? `Titulares reales hoy:\n${headlinesText}` : "Sin titulares directos hoy."}
-Devuelve JSON: {"situationTitle":"","situationSummary":"4 frases concretas sobre la empresa/ETF, sector, divisa y qué vigilar hoy","bias":"Análisis IA","keyDrivers":["clave 1","clave 2","clave 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
+Devuelve JSON: {"situationTitle":"","situationSummary":"4 frases concretas sobre la empresa/ETF/mercado, sector, divisa y qué vigilar hoy","bias":"Análisis IA","keyDrivers":["clave 1","clave 2","clave 3"],"region":"${dynamicFallback.region}","lat":${dynamicFallback.lat},"lng":${dynamicFallback.lng},"hubKey":"${dynamicFallback.hubKey}","impactLevel":"high"}`;
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: "POST",
@@ -344,9 +390,9 @@ Devuelve JSON: {"situationTitle":"","situationSummary":"4 frases concretas sobre
   }
 }
 
-async function queryLocalApiNews(q, ticker = "") {
+async function queryLocalApiNews(q, ticker = "", mode = "single") {
   try {
-    const params = new URLSearchParams({ q, _t: Date.now().toString() });
+    const params = new URLSearchParams({ q, mode, _t: Date.now().toString() });
     if (ticker) params.set("ticker", ticker);
     const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
     if (!res.ok) return [];
@@ -369,7 +415,7 @@ async function fetchFreshNews() {
   const seenNewsKeys = new Set();
   const activeTopicLabel = getCurrentActiveTopicLabel();
   const activeYahoo = window.appState?.activeYahooTicker || "";
-  const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados globales (mezcla)";
+  const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados Globales (IBEX, Wall Street, Europa y Materias Primas)";
 
   feedEl.innerHTML = `<div class="p-3 text-xs font-mono text-cyan-300 animate-pulse">Buscando titulares reales y análisis Gemini (${escapeHtml(topicForAnalysis)})...</div>`;
 
@@ -377,29 +423,24 @@ async function fetchFreshNews() {
     let rawItems = [];
 
     if (newsMode === "ACTIVE") {
-      rawItems = await queryLocalApiNews(activeTopicLabel, activeYahoo);
-    } else if (activeTopics.length > 0) {
-      const batches = await Promise.all(activeTopics.slice(0, 5).map((t) => queryLocalApiNews(t)));
-      const maxLen = Math.max(0, ...batches.map((b) => b.length));
-      for (let i = 0; i < maxLen; i++) {
-        for (const batch of batches) {
-          if (batch[i]) rawItems.push(batch[i]);
-        }
-      }
+      rawItems = await queryLocalApiNews(activeTopicLabel, activeYahoo, "single");
     } else {
-      rawItems = await queryLocalApiNews("bolsa mercados financieros");
+      rawItems = await queryLocalApiNews("mercados globales", "", "mix");
     }
 
     const picked = [];
     for (const it of rawItems) {
       const title = decodeHtmlEntities(it.title || "");
-      const snippet = cleanSnippet(it.description || "");
-      const dedupeKey = title.toLowerCase().slice(0, 45);
+      const publisher = decodeHtmlEntities(it.publisher || "Fuente financiera");
+      const rawDesc = decodeHtmlEntities(it.description || "");
+      const dedupeKey = title.toLowerCase().slice(0, 50);
       if (!title || seenNewsKeys.has(dedupeKey)) continue;
       seenNewsKeys.add(dedupeKey);
+
       picked.push({
         title,
-        snippet: snippet || "Pulsa para desplegar la lectura completa y abrir la noticia original.",
+        publisher,
+        rawDesc,
         link: sanitizeUrl(it.link),
         date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
       });
@@ -413,15 +454,26 @@ async function fetchFreshNews() {
 
     currentNewsList = picked.map((art, i) => {
       const m = Array.isArray(aiList) ? aiList.find((x) => x.idx === i) : null;
-      const fallback = inferGeoAndAssetFallback(art.title, art.snippet);
+      const fallback = inferGeoAndAssetFallback(art.title, art.publisher);
       const titleEs = decodeHtmlEntities(m?.titleEs || art.title);
-      const summaryEs = decodeHtmlEntities(m?.summaryEs || art.snippet);
+
+      // Evitar repetir el titular dentro del resumen o de la lectura ampliada
+      let summaryEs = decodeHtmlEntities(m?.summaryEs || "");
+      if (!summaryEs || summaryEs.toLowerCase() === titleEs.toLowerCase() || summaryEs.toLowerCase() === art.title.toLowerCase()) {
+        summaryEs = art.rawDesc && art.rawDesc.toLowerCase() !== art.title.toLowerCase()
+          ? art.rawDesc
+          : `Publicado por ${art.publisher} (${art.date}). Pulsa "Abrir noticia original" para consultar el artículo completo en la fuente.`;
+      }
+
+      const fullText = decodeHtmlEntities(
+        `Medio: ${art.publisher} · Fecha: ${art.date}\n\n${summaryEs}`
+      );
 
       return {
         id: `real_${Date.now()}_${i}`,
         title: titleEs,
         summary: summaryEs,
-        fullText: decodeHtmlEntities(`${titleEs}\n\n${summaryEs}${art.snippet && !summaryEs.includes(art.snippet) ? `\n\nDetalle: ${art.snippet}` : ""}`),
+        fullText,
         link: art.link,
         date: art.date,
         region: m?.region || fallback.region,
@@ -554,11 +606,11 @@ function renderFilteredNews() {
 
     const expandedPanelHtml = isExpanded
       ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-cyan-500/30 space-y-2 text-xs text-slate-100 leading-relaxed">
-           <div class="text-[10px] font-mono font-bold text-cyan-300 uppercase">Lectura ampliada</div>
+           <div class="text-[10px] font-mono font-bold text-cyan-300 uppercase">Contexto y fuente</div>
            <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
            <div class="flex items-center justify-between pt-1 border-t border-term-border/70">
              <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-slate-400 hover:text-white">
-               Cerrar lectura ▲
+               Cerrar ▲
              </button>
              <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
                class="px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200">
