@@ -1,60 +1,64 @@
-const { describe, it } = require('node:test');
-const assert = require('node:assert/strict');
-const { calcPosition } = require('./calc.js');
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { calcPosition } = require("./calc.js");
 
-describe('calcPosition - Calculadora de Riesgo Trading 212', () => {
-  it('Modo Invest limitado por saldo disponible (1:1)', () => {
-    // Saldo 100€, entrada 50€, SL 49.5€ (dist 0.5€). Riesgo 1.5% = 1.5€.
-    // Por riesgo daría 3 unidades (150€), pero por saldo máximo solo puede comprar 2 unidades (100€).
-    const res = calcPosition({ capital: 100, entry: 50, sl: 49.5, fxToEur: 1, mode: 'INVEST' });
-    assert.equal(res.cappedByCash, true);
-    assert.equal(res.units, 2);
-    assert.equal(res.notionalEur, 100);
-    assert.equal(res.actualRiskEur, 1);
-    assert.equal(res.actualRewardEur, 2);
-    assert.equal(res.tpPrice, 51);
-  });
+test("Modo INVEST limitado por saldo disponible", () => {
+  const res = calcPosition({ capital: 100, entry: 50, sl: 49.9, fxToEur: 1, mode: "INVEST" });
+  assert.ok(res !== null);
+  assert.equal(res.cappedByCash, true);
+  assert.ok(Math.abs(res.units - 2) < 1e-9);
+  assert.ok(Math.abs(res.exposureEur - 100) < 1e-9);
+  assert.ok(Math.abs(res.actualRiskEur - 0.2) < 1e-9);
+  assert.ok(Math.abs(res.tpPrice - 50.2) < 1e-9);
+  assert.ok(Math.abs(res.actualRewardEur - 0.4) < 1e-9);
+});
 
-  it('Modo CFD sin límite de efectivo (permite apalancamiento respetando el 1.5% de riesgo)', () => {
-    const res = calcPosition({ capital: 100, entry: 50, sl: 49.5, fxToEur: 1, mode: 'CFD' });
-    assert.equal(res.cappedByCash, false);
-    assert.equal(res.units, 3);
-    assert.equal(res.notionalEur, 150);
-    assert.equal(res.actualRiskEur, 1.5);
-    assert.equal(res.actualRewardEur, 3);
-  });
+test("Modo CFD sin tope de efectivo (calcula por riesgo 1.5%)", () => {
+  const res = calcPosition({ capital: 100, entry: 200, sl: 199, fxToEur: 1, mode: "CFD" });
+  assert.ok(res !== null);
+  assert.equal(res.cappedByCash, false);
+  assert.ok(Math.abs(res.units - 1.5) < 1e-9);
+  assert.ok(Math.abs(res.exposureEur - 300) < 1e-9);
+  assert.ok(Math.abs(res.actualRiskEur - 1.5) < 1e-9);
+  assert.ok(Math.abs(res.tpPrice - 202) < 1e-9);
+  assert.ok(Math.abs(res.actualRewardEur - 3.0) < 1e-9);
+});
 
-  it('Entrada igual a Stop Loss devuelve 0 unidades para evitar división por cero', () => {
-    const res = calcPosition({ capital: 1000, entry: 100, sl: 100, fxToEur: 1, mode: 'CFD' });
-    assert.equal(res.units, 0);
-    assert.equal(res.actualRiskEur, 0);
-    assert.equal(res.notionalEur, 0);
-  });
+test("Entrada igual a Stop Loss devuelve 0 unidades sin NaN ni Infinity", () => {
+  const res = calcPosition({ capital: 500, entry: 100, sl: 100, fxToEur: 1, mode: "CFD" });
+  assert.ok(res !== null);
+  assert.equal(res.units, 0);
+  assert.equal(res.actualRiskEur, 0);
+  assert.equal(res.exposureEur, 0);
+  assert.equal(res.tpPrice, 100);
+  assert.equal(res.actualRewardEur, 0);
+});
 
-  it('Saldo 0 devuelve 0 en todos los resultados', () => {
-    const res = calcPosition({ capital: 0, entry: 100, sl: 95, fxToEur: 1, mode: 'INVEST' });
-    assert.equal(res.units, 0);
-    assert.equal(res.actualRiskEur, 0);
-    assert.equal(res.notionalEur, 0);
-  });
+test("Saldo 0 devuelve 0 unidades y 0 riesgo", () => {
+  const res = calcPosition({ capital: 0, entry: 120, sl: 115, fxToEur: 1, mode: "INVEST" });
+  assert.ok(res !== null);
+  assert.equal(res.units, 0);
+  assert.equal(res.actualRiskEur, 0);
+  assert.equal(res.exposureEur, 0);
+  assert.equal(res.actualRewardEur, 0);
+});
 
-  it('Conversión de divisa USD a EUR correcta', () => {
-    // Saldo 1000€, riesgo 15€. Entrada 100 USD, SL 90 USD (dist 10 USD).
-    // Con fxToEur = 0.9, riesgo por unidad = 9€. Unidades = 15 / 9 = 1.6666...
-    const res = calcPosition({ capital: 1000, entry: 100, sl: 90, fxToEur: 0.9, mode: 'CFD' });
-    assert.equal(res.isLong, true);
-    assert.ok(Math.abs(res.units - (15 / 9)) < 1e-6);
-    assert.ok(Math.abs(res.actualRiskEur - 15) < 1e-6);
-    assert.equal(res.tpPrice, 120);
-  });
+test("Conversión de divisa USD vs EUR", () => {
+  const resEur = calcPosition({ capital: 1000, entry: 100, sl: 95, fxToEur: 1.0, mode: "CFD" });
+  const resUsd = calcPosition({ capital: 1000, entry: 100, sl: 95, fxToEur: 0.9, mode: "CFD" });
+  assert.ok(resEur !== null && resUsd !== null);
+  assert.ok(Math.abs(resEur.units - 3) < 1e-9);
+  assert.ok(Math.abs(resUsd.units - (15 / 4.5)) < 1e-9);
+  assert.ok(Math.abs(resUsd.actualRiskEur - 15) < 1e-9);
+  assert.ok(Math.abs(resUsd.actualRewardEur - 30) < 1e-9);
+});
 
-  it('Posición en corto (SL por encima de la entrada)', () => {
-    // Entrada 100€, SL 105€ (dist 5€). TP debe ser 100 - (5 * 2) = 90€.
-    const res = calcPosition({ capital: 1000, entry: 100, sl: 105, fxToEur: 1, mode: 'CFD' });
-    assert.equal(res.isLong, false);
-    assert.equal(res.units, 3); // 15€ / 5€ = 3
-    assert.equal(res.tpPrice, 90);
-    assert.equal(res.actualRiskEur, 15);
-    assert.equal(res.actualRewardEur, 30);
-  });
+test("Posición en corto (SL por encima de la entrada)", () => {
+  const res = calcPosition({ capital: 1000, entry: 100, sl: 105, fxToEur: 1, mode: "CFD" });
+  assert.ok(res !== null);
+  assert.equal(res.isLong, false);
+  assert.ok(Math.abs(res.units - 3) < 1e-9);
+  assert.ok(Math.abs(res.actualRiskEur - 15) < 1e-9);
+  assert.ok(Math.abs(res.tpPrice - 90) < 1e-9);
+  assert.ok(Math.abs(res.actualRewardEur - 30) < 1e-9);
 });
