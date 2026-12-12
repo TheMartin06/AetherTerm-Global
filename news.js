@@ -175,87 +175,101 @@ window.syncTopicsWithPortfolio = function(termsList) {
 function inferGeoAndAssetFallback(title, publisher = "") {
   const text = `${title} ${publisher}`.toLowerCase();
 
-  let region = "🇺🇸 Nueva York / EE. UU.";
-  let lat = 40.71;
-  let lng = -74.0;
-  let hubKey = "NEWYORK";
+  let region = "Sin ubicación en el mapa";
+  let lat = null;
+  let lng = null;
+  let hubKey = "LONDON";
   let asset = newsMode === "ACTIVE" ? getCurrentShortTicker() : "MERCADO";
   let tvSymbol = window.appState?.activeSymbol || "OANDA:XAUUSD";
 
-  if (/(china|shangh|pek|beijing|asia|yuan)/.test(text)) {
+  const reChina = /(?<![\p{L}\p{N}])(?:china|shanghái|shanghai|pekín|beijing|asia|yuan)(?![\p{L}\p{N}])/iu;
+  const rePortugal = /(?<![\p{L}\p{N}])(?:portugal|lisboa|caixa geral)(?![\p{L}\p{N}])/iu;
+  const reFrancia = /(?<![\p{L}\p{N}])(?:bnp|paribas|cetelem|francia|parís|paris|cac)(?![\p{L}\p{N}])/iu;
+  const reEspana = /(?<![\p{L}\p{N}])(?:spain|españa|espana|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell|sánchez|sanchez)(?![\p{L}\p{N}])/iu;
+  const reEuropa = /(?<![\p{L}\p{N}])(?:europa|europe|bce|ecb|fráncfort|frankfurt|alemania|germany|eurozona|eurozone|bruselas|brussels|dax|xetra|stoxx)(?![\p{L}\p{N}])/iu;
+  const reReinoUnido = /(?<![\p{L}\p{N}])(?:reino unido|londres|london|ftse|lbma|libra|lse)(?![\p{L}\p{N}])/iu;
+  const reSuiza = /(?<![\p{L}\p{N}])(?:suiza|switzerland|zurich|zúrich|six)(?![\p{L}\p{N}])/iu;
+  const reEEUU = /(?<![\p{L}\p{N}])(?:ee\.uu\.|estados unidos|united states|nueva york|new york|wall street|nasdaq|s&p|fed|comex)(?![\p{L}\p{N}])/iu;
+
+  if (reChina.test(text)) {
     region = "🇨🇳 Shanghái, China";
     lat = 31.23;
     lng = 121.47;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
-  } else if (/(portugal|lisboa|caixa geral)/.test(text)) {
+  } else if (rePortugal.test(text)) {
     region = "🇵🇹 Lisboa / Europa";
     lat = 38.72;
     lng = -9.14;
     hubKey = "FRANKFURT";
     asset = "BANCA EU";
-  } else if (/(bnp|paribas|cetelem|francia|parís|paris|cac)/.test(text)) {
+  } else if (reFrancia.test(text)) {
     region = "🇫🇷 París, Eurozona";
     lat = 48.85;
     lng = 2.35;
     hubKey = "FRANKFURT";
     asset = "BANCA EU";
-  } else if (/(spain|espa|madrid|ibex|indra|bme|santander|bbva|caixabank|mapfre|bankinter|sabadell|sanchez)/.test(text)) {
+  } else if (reEspana.test(text)) {
     region = "🇪🇸 Madrid, España";
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
-    if (/(ibex|spain|espa|madrid|stock market)/.test(text)) {
+    if (/(?<![\p{L}\p{N}])(?:ibex|spain|españa|espana|madrid|stock market)(?![\p{L}\p{N}])/iu.test(text)) {
       asset = "IBEX 35";
       tvSymbol = "BME:IBC";
-    } else if (/(mapfre)/.test(text)) {
+    } else if (/(?<![\p{L}\p{N}])(?:mapfre)(?![\p{L}\p{N}])/iu.test(text)) {
       asset = "MAPFRE";
       tvSymbol = "BME:MAP";
-    } else if (/(caixabank)/.test(text)) {
+    } else if (/(?<![\p{L}\p{N}])(?:caixabank)(?![\p{L}\p{N}])/iu.test(text)) {
       asset = "CABK";
       tvSymbol = "BME:CABK";
-    } else if (/(santander)/.test(text)) {
+    } else if (/(?<![\p{L}\p{N}])(?:santander)(?![\p{L}\p{N}])/iu.test(text)) {
       asset = "SAN";
       tvSymbol = "BME:SAN";
     }
-  } else if (/(europa|bce|ecb|fráncfort|alemania|eurozona|bruselas|dax|xetra|stoxx)/.test(text)) {
+  } else if (reEuropa.test(text)) {
     region = "🇩🇪 Fráncfort, Eurozona";
     lat = 50.11;
     lng = 8.68;
     hubKey = "FRANKFURT";
     if (newsMode === "ALL") asset = "EUROPA";
-  } else if (/(londres|london|reino unido|uk|lbma|libra|lse|ftse)/.test(text)) {
+  } else if (reReinoUnido.test(text)) {
     region = "🇬🇧 Londres, Reino Unido";
     lat = 51.51;
     lng = -0.12;
     hubKey = "LONDON";
     if (newsMode === "ALL") asset = "FTSE / UK";
-  } else if (/(suiza|zurich|zúrich|six)/.test(text)) {
+  } else if (reSuiza.test(text)) {
     region = "🇨🇭 Zúrich, Suiza";
     lat = 47.37;
     lng = 8.54;
     hubKey = "FRANKFURT";
+  } else if (reEEUU.test(text)) {
+    region = "🇺🇸 Nueva York / EE. UU.";
+    lat = 40.71;
+    lng = -74.0;
+    hubKey = "NEWYORK";
   }
 
-  if (/(gold|oro|xau)/.test(text)) {
+  if (/(?<![\p{L}\p{N}])(?:gold|oro|xau)(?![\p{L}\p{N}])/iu.test(text)) {
     asset = "ORO";
     tvSymbol = "OANDA:XAUUSD";
-  } else if (/(silver|plata|xag)/.test(text)) {
+  } else if (/(?<![\p{L}\p{N}])(?:silver|plata|xag)(?![\p{L}\p{N}])/iu.test(text)) {
     asset = "PLATA";
     tvSymbol = "OANDA:XAGUSD";
-  } else if (/(oil|petr|brent|chevron|exxon)/.test(text)) {
+  } else if (/(?<![\p{L}\p{N}])(?:oil|petróleo|petroleo|brent|chevron|exxon)(?![\p{L}\p{N}])/iu.test(text)) {
     asset = "ENERGÍA";
     tvSymbol = "TVC:UKOIL";
-  } else if (/(walmart|wmt)/.test(text)) {
+  } else if (/(?<![\p{L}\p{N}])(?:walmart|wmt)(?![\p{L}\p{N}])/iu.test(text)) {
     asset = "WMT";
     tvSymbol = "NYSE:WMT";
   }
 
-  const isUp = /(sube|dispara|repunta|alza|récord|impulsa|gana|contrato|rise|gain|surge|undervalued|growth)/.test(text);
-  const isDown = /(cae|desploma|baja|retrocede|pierde|downturn|fall|drop|slip|lowest)/.test(text);
+  const isUp = /(?<![\p{L}\p{N}])(?:sube|dispara|repunta|alza|récord|record|impulsa|gana|contrato|rise|gain|surge|undervalued|growth)(?![\p{L}\p{N}])/iu.test(text);
+  const isDown = /(?<![\p{L}\p{N}])(?:cae|desploma|baja|retrocede|pierde|downturn|fall|drop|slip|lowest)(?![\p{L}\p{N}])/iu.test(text);
   const direction = isUp ? "up" : isDown ? "down" : "neutral";
   const arrow = direction === "up" ? "↑" : direction === "down" ? "↓" : "↔";
-  const impactLevel = /(récord|dispara|desploma|fed|bce|ecb|crisis|guerra|arancel|bidding|million)/.test(text) ? "critical" : "high";
+  const impactLevel = /(?<![\p{L}\p{N}])(?:récord|record|dispara|desploma|fed|bce|ecb|crisis|guerra|arancel|bidding|million)(?![\p{L}\p{N}])/iu.test(text) ? "critical" : "high";
 
   return {
     region,
@@ -271,7 +285,6 @@ function inferGeoAndAssetFallback(title, publisher = "") {
     }]
   };
 }
-
 const CLIENT_BUNDLE_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -529,9 +542,9 @@ async function fetchFreshNews() {
         fullText,
         link: art.link,
         date: art.date,
-        region: m?.region || fallback.region,
-        lat: Number.isFinite(Number(m?.lat)) ? Number(m.lat) : fallback.lat,
-        lng: Number.isFinite(Number(m?.lng)) ? Number(m.lng) : fallback.lng,
+        region: (m?.lat !== null && m?.lat !== undefined && Number.isFinite(Number(m?.lat)) && m?.lng !== null && m?.lng !== undefined && Number.isFinite(Number(m?.lng))) ? (m?.region || fallback.region) : (fallback.lat == null ? "Sin ubicación en el mapa" : (m?.region || fallback.region)),
+        lat: (m?.lat !== null && m?.lat !== undefined && Number.isFinite(Number(m?.lat))) ? Number(m.lat) : fallback.lat,
+        lng: (m?.lng !== null && m?.lng !== undefined && Number.isFinite(Number(m?.lng))) ? Number(m.lng) : fallback.lng,
         hubKey: m?.hubKey || fallback.hubKey,
         impactLevel: ["critical", "high", "medium"].includes(m?.impactLevel) ? m.impactLevel : fallback.impactLevel,
         impacts: m?.asset
