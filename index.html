@@ -187,6 +187,8 @@
           <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
             <button type="button" id="qtab-all" onclick="setQuickAssetsTab('ALL')"
               class="px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950">Todos</button>
+            <button type="button" id="qtab-fav" onclick="setQuickAssetsTab('FAV')"
+              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">★ Favoritos</button>
             <button type="button" id="qtab-t212" onclick="setQuickAssetsTab('T212')"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Cartera T212</button>
             <button type="button" id="qtab-cfd" onclick="setQuickAssetsTab('CFD')"
@@ -361,6 +363,121 @@
           </div>
         </div>
 
+        <!-- Ficha Inteligente del Activo Activo (Fase 4: Capa 1 + Capa 2) -->
+        <div id="active-asset-dossier" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">FICHA ACTIVO</span>
+              <h3 id="dossier-asset-name" class="text-xs sm:text-sm font-bold text-white truncate">Oro XAU/USD</h3>
+              <span id="dossier-source-badge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border">CFD / Mercado</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="btn-toggle-favorite" onclick="toggleFavoriteActiveAsset()" title="Fijar o quitar de favoritos"
+                class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
+                ☆ Favorito
+              </button>
+              <button type="button" onclick="addActiveAssetToTickerTape()" title="Añadir activo actual a la tira superior"
+                class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-cyan-300 transition">
+                + Tira
+              </button>
+              <button type="button" id="btn-toggle-dossier-details" onclick="toggleDossierDetails()"
+                class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[11px] font-mono font-bold text-cyan-200 transition">
+                Detalle ▼
+              </button>
+            </div>
+          </div>
+
+          <!-- Capa 1: Métricas siempre visibles -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
+            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+              <div class="text-[10px] text-slate-400">Posición T212</div>
+              <div id="dossier-qty" class="font-bold text-white mt-0.5">Sin posición</div>
+            </div>
+            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+              <div class="text-[10px] text-slate-400">Precio Medio</div>
+              <div id="dossier-avg-price" class="font-bold text-slate-200 mt-0.5">--</div>
+            </div>
+            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+              <div class="text-[10px] text-slate-400">Valor Posición</div>
+              <div id="dossier-value" class="font-bold text-cyan-300 mt-0.5">--</div>
+            </div>
+            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+              <div class="text-[10px] text-slate-400">Rentabilidad</div>
+              <div id="dossier-pnl" class="font-bold text-slate-300 mt-0.5">--</div>
+            </div>
+            <div class="bg-term-bg p-2 rounded-xl border border-term-border col-span-2 sm:col-span-1">
+              <div class="text-[10px] text-slate-400">Peso Cartera</div>
+              <div id="dossier-weight" class="font-bold text-amber-300 mt-0.5">--</div>
+            </div>
+          </div>
+
+          <!-- Capa 2: Detalle bajo demanda (Posición/Riesgo, Notas/Vigilancia, Catalizadores) -->
+          <div id="dossier-details-drawer" class="hidden pt-2 border-t border-term-border/80 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
+                <button type="button" id="dtab-pos" onclick="setDossierTab('POS')"
+                  class="px-2.5 py-1 rounded font-bold bg-cyan-500 text-slate-950">Posición & Riesgo</button>
+                <button type="button" id="dtab-notes" onclick="setDossierTab('NOTES')"
+                  class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Notas & Vigilancia</button>
+                <button type="button" id="dtab-cat" onclick="setDossierTab('CAT')"
+                  class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Catalizadores</button>
+              </div>
+              <span id="dossier-alert-pill" class="hidden px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
+            </div>
+
+            <!-- Subvista 1: Posición & Riesgo -->
+            <div id="dossier-pane-pos" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono bg-term-bg/80 p-3 rounded-xl border border-term-border">
+              <div>
+                <span class="text-slate-400 block text-[10px]">Dist. vs Precio Medio</span>
+                <span id="dossier-dist-avg" class="font-bold text-white">--</span>
+              </div>
+              <div>
+                <span class="text-slate-400 block text-[10px]">Divisa / Cambio EUR</span>
+                <span id="dossier-fx-info" class="font-bold text-amber-300">--</span>
+              </div>
+              <div class="flex items-center sm:justify-end">
+                <button type="button" onclick="document.getElementById('t212-sl').focus()"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[10px] font-bold text-emerald-300 transition">
+                  Ajustar Riesgo ↓
+                </button>
+              </div>
+            </div>
+
+            <!-- Subvista 2: Notas & Vigilancia -->
+            <div id="dossier-pane-notes" class="hidden bg-term-bg/80 p-3 rounded-xl border border-term-border space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label for="dossier-watch-price" class="block text-[10px] font-mono text-slate-400 mb-1">Nivel vigilancia (Precio)</label>
+                  <input id="dossier-watch-price" type="number" step="any" placeholder="Ej. 3750.00"
+                    class="w-full bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-amber-300 outline-none" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="dossier-note-text" class="block text-[10px] font-mono text-slate-400 mb-1">Tesis / Nota rápida del activo</label>
+                  <div class="flex gap-1.5">
+                    <input id="dossier-note-text" type="text" placeholder="Ej. Vigilar soporte tras resultados o dividendo..."
+                      class="flex-1 bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" />
+                    <button type="button" onclick="saveActiveAssetNote()"
+                      class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shrink-0">
+                      Guardar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subvista 3: Catalizadores -->
+            <div id="dossier-pane-cat" class="hidden bg-term-bg/80 p-3 rounded-xl border border-term-border flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span id="dossier-cat-summary" class="text-slate-300">Consulta los titulares y focos geográficos sincronizados con este activo.</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="if (typeof window.focusRadarOnAsset === 'function') window.focusRadarOnAsset(appState.activeNewsQuery, false)"
+                  class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-mono text-cyan-300 transition">
+                  ↻ Refrescar Noticias
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Calculadora Automática en Tiempo Real -->
         <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex flex-col justify-between gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -511,7 +628,14 @@
           <h2 class="text-sm sm:text-base font-bold text-white">Posiciones Abiertas (Sincronización Automática)</h2>
           <span id="portfolio-last-sync" class="text-[11px] font-mono text-slate-400"></span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="portfolio-sort-select" onchange="rerenderPortfolioFromState()"
+            class="bg-term-bg border border-term-border rounded-lg px-2.5 py-1 text-xs font-mono text-slate-200 outline-none">
+            <option value="WEIGHT_DESC">Orden: Mayor peso %</option>
+            <option value="PPL_DESC">Orden: Mayor beneficio €</option>
+            <option value="PPL_ASC">Orden: Mayor pérdida €</option>
+            <option value="PCT_DESC">Orden: Mayor % rentab.</option>
+          </select>
           <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-cyan-300 transition">
             ↻ Sincronizar ahora
           </button>
@@ -709,6 +833,8 @@
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
     const APP_TOKEN_STORAGE = 'aetherterm_app_token_v1';
+    const FAVORITES_STORAGE = 'aetherterm_favorites_v1';
+    const ASSET_NOTES_STORAGE = 'aetherterm_asset_notes_v1';
 
     const DEFAULT_TICKER_ITEMS = [
       { description: "IBEX 35", proName: "BME:IBC" },
@@ -1256,36 +1382,300 @@
       showToast('Cartera Trading 212 desconectada.', 'info');
     }
 
+    let favoriteSymbolsSet = new Set();
+    let assetNotesMap = {};
+    let dossierExpanded = false;
+    let activeDossierTab = 'POS';
+    let lastDedupedPositions = [];
+    let lastAccountCurrency = 'EUR';
+
+    function loadAssetExtrasFromStorage() {
+      try {
+        const favs = JSON.parse(localStorage.getItem(FAVORITES_STORAGE) || '[]');
+        favoriteSymbolsSet = new Set(Array.isArray(favs) ? favs.map(s => String(s).toUpperCase()) : []);
+      } catch (e) {
+        favoriteSymbolsSet = new Set();
+      }
+      try {
+        assetNotesMap = JSON.parse(localStorage.getItem(ASSET_NOTES_STORAGE) || '{}') || {};
+      } catch (e) {
+        assetNotesMap = {};
+      }
+    }
+
+    function saveFavoritesToStorage() {
+      try { localStorage.setItem(FAVORITES_STORAGE, JSON.stringify(Array.from(favoriteSymbolsSet))); } catch (e) {}
+    }
+
+    function saveAssetNotesToStorage() {
+      try { localStorage.setItem(ASSET_NOTES_STORAGE, JSON.stringify(assetNotesMap)); } catch (e) {}
+    }
+
+    function isSymbolFavorite(sym) {
+      return favoriteSymbolsSet.has(String(sym || '').toUpperCase());
+    }
+
+    function toggleFavoriteActiveAsset() {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      if (!sym) return;
+      if (favoriteSymbolsSet.has(sym)) {
+        favoriteSymbolsSet.delete(sym);
+        showToast(`Quitado de favoritos: ${sym}`, 'info');
+      } else {
+        favoriteSymbolsSet.add(sym);
+        showToast(`Añadido a favoritos: ${sym}`, 'success');
+      }
+      saveFavoritesToStorage();
+      renderQuickAssetsBar();
+      updateActiveAssetDossier();
+    }
+
+    function addActiveAssetToTickerTape() {
+      const sym = normalizeTvSymbolForWidgets(appState.activeSymbol);
+      const label = (appState.activeNewsQuery || sym.split(':').pop() || sym).toUpperCase().slice(0, 14);
+      if (tickerTapeItems.some(it => normalizeTvSymbolForWidgets(it.proName) === sym)) {
+        showToast(`${label} ya está en la tira superior.`, 'info');
+        return;
+      }
+      tickerTapeItems.unshift({ description: label, proName: sym });
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      showToast(`Añadido ${label} (${sym}) a la tira superior`, 'success');
+    }
+
+    function toggleDossierDetails() {
+      dossierExpanded = !dossierExpanded;
+      const drawer = document.getElementById('dossier-details-drawer');
+      const btn = document.getElementById('btn-toggle-dossier-details');
+      if (drawer) drawer.classList.toggle('hidden', !dossierExpanded);
+      if (btn) btn.textContent = dossierExpanded ? 'Ocultar ▲' : 'Detalle ▼';
+    }
+
+    function setDossierTab(tab) {
+      activeDossierTab = tab;
+      ['POS', 'NOTES', 'CAT'].forEach(k => {
+        const btn = document.getElementById(`dtab-${k.toLowerCase()}`);
+        const pane = document.getElementById(`dossier-pane-${k.toLowerCase()}`);
+        if (btn) {
+          btn.className = (k === tab)
+            ? 'px-2.5 py-1 rounded font-bold bg-cyan-500 text-slate-950'
+            : 'px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white';
+        }
+        if (pane) {
+          pane.classList.toggle('hidden', k !== tab);
+        }
+      });
+    }
+
+    function saveActiveAssetNote() {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      if (!sym) return;
+      const wpRaw = document.getElementById('dossier-watch-price')?.value.trim();
+      const noteText = document.getElementById('dossier-note-text')?.value.trim() || '';
+      const watchPrice = wpRaw !== '' && Number.isFinite(Number(wpRaw)) ? Number(wpRaw) : null;
+
+      if (watchPrice === null && !noteText) {
+        delete assetNotesMap[sym];
+      } else {
+        assetNotesMap[sym] = { watchPrice, note: noteText, updatedAt: Date.now() };
+      }
+      saveAssetNotesToStorage();
+      updateActiveAssetDossier();
+      showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
+    }
+
+    function computePositionMetrics(pos, totalPortfolioValue) {
+      const qty = Number(pos.quantity || 0);
+      const avg = Number(pos.averagePrice || 0);
+      const cur = Number(pos.currentPrice || avg || 0);
+      const ppl = Number(pos.ppl || 0);
+      const val = qty * cur;
+      const cost = qty * avg;
+      const pct = cost > 0 ? ((val - cost) / cost) * 100 : (avg > 0 ? ((cur - avg) / avg) * 100 : 0);
+      const weight = totalPortfolioValue > 0 ? (val / totalPortfolioValue) * 100 : 0;
+      return { qty, avg, cur, ppl, val, cost, pct, weight };
+    }
+
+    function updateActiveAssetDossier(livePriceOverride = null) {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === sym) || {};
+      const pos = lastDedupedPositions.find(p =>
+        String(p.tvSymbol || '').toUpperCase() === sym ||
+        (preset.short && String(p.short || '').toUpperCase() === String(preset.short).toUpperCase())
+      );
+
+      const nameEl = document.getElementById('dossier-asset-name');
+      const srcEl = document.getElementById('dossier-source-badge');
+      const favBtn = document.getElementById('btn-toggle-favorite');
+      if (nameEl) nameEl.textContent = appState.activeTitle || sym;
+      if (srcEl) {
+        if (pos || preset.source === 'T212') {
+          srcEl.textContent = 'Cartera T212';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else {
+          srcEl.textContent = preset.source === 'CUSTOM' ? 'Personalizado' : 'CFD / Mercado';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border';
+        }
+      }
+      if (favBtn) {
+        const isFav = isSymbolFavorite(sym);
+        favBtn.textContent = isFav ? '★ Favorito' : '☆ Favorito';
+        favBtn.className = isFav
+          ? 'px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] font-mono font-bold text-amber-300 transition'
+          : 'px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition';
+      }
+
+      const qtyEl = document.getElementById('dossier-qty');
+      const avgEl = document.getElementById('dossier-avg-price');
+      const valEl = document.getElementById('dossier-value');
+      const pnlEl = document.getElementById('dossier-pnl');
+      const wgtEl = document.getElementById('dossier-weight');
+      const distAvgEl = document.getElementById('dossier-dist-avg');
+      const fxInfoEl = document.getElementById('dossier-fx-info');
+
+      const ccy = escapeHtml(lastAccountCurrency || 'EUR');
+      const currentEntry = livePriceOverride !== null
+        ? Number(livePriceOverride)
+        : (parseFloat(document.getElementById('t212-entry')?.value) || 0);
+      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || 'EUR';
+      const fxVal = document.getElementById('t212-fx')?.value || '1';
+      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} EUR`;
+
+      if (pos) {
+        const totalVal = lastDedupedPositions.reduce((acc, item) => acc + (Number(item.quantity || 0) * Number(item.currentPrice || item.averagePrice || 0)), 0);
+        const m = computePositionMetrics(pos, totalVal);
+        const sign = m.ppl >= 0 ? '+' : '';
+        const pctSign = m.pct >= 0 ? '+' : '';
+        const cls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+
+        if (qtyEl) qtyEl.textContent = `${m.qty} uds`;
+        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)} ${ccy}` : '--';
+        if (valEl) valEl.textContent = `${m.val.toFixed(2)} ${ccy}`;
+        if (pnlEl) {
+          pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy} (${pctSign}${m.pct.toFixed(2)}%)`;
+          pnlEl.className = `font-bold ${cls} mt-0.5`;
+        }
+        if (wgtEl) wgtEl.textContent = `${m.weight.toFixed(1)} %`;
+        if (distAvgEl) {
+          distAvgEl.textContent = m.avg > 0 ? `${pctSign}${m.pct.toFixed(2)} % vs media` : '--';
+          distAvgEl.className = `font-bold ${cls}`;
+        }
+      } else {
+        if (qtyEl) qtyEl.textContent = 'Sin posición';
+        if (avgEl) avgEl.textContent = '--';
+        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : '--';
+        if (pnlEl) {
+          pnlEl.textContent = '--';
+          pnlEl.className = 'font-bold text-slate-400 mt-0.5';
+        }
+        if (wgtEl) wgtEl.textContent = '0.0 %';
+        if (distAvgEl) {
+          distAvgEl.textContent = 'No en cartera T212';
+          distAvgEl.className = 'font-bold text-slate-300';
+        }
+      }
+
+      // Sync Notes & Watchlist alert pill
+      const savedNote = assetNotesMap[sym] || null;
+      const wpInput = document.getElementById('dossier-watch-price');
+      const noteInput = document.getElementById('dossier-note-text');
+      const alertPill = document.getElementById('dossier-alert-pill');
+
+      if (wpInput && document.activeElement !== wpInput) {
+        wpInput.value = savedNote && savedNote.watchPrice !== null ? savedNote.watchPrice : '';
+      }
+      if (noteInput && document.activeElement !== noteInput) {
+        noteInput.value = savedNote ? (savedNote.note || '') : '';
+      }
+
+      if (alertPill) {
+        if (savedNote && savedNote.watchPrice !== null && currentEntry > 0) {
+          const diffPct = ((currentEntry - savedNote.watchPrice) / savedNote.watchPrice) * 100;
+          const reached = Math.abs(diffPct) <= 0.5;
+          alertPill.textContent = reached
+            ? `⚡ Nivel alcanzado (${savedNote.watchPrice})`
+            : `Vigilancia: ${savedNote.watchPrice} (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%)`;
+          alertPill.classList.remove('hidden');
+        } else if (savedNote && savedNote.note) {
+          alertPill.textContent = '📝 Nota activa';
+          alertPill.classList.remove('hidden');
+        } else {
+          alertPill.classList.add('hidden');
+        }
+      }
+    }
+
+    function rerenderPortfolioFromState() {
+      renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
+    }
+
     function renderPortfolioSectionCards(positions, currency) {
       const grid = document.getElementById('portfolio-positions-grid');
       if (!grid) return;
 
-      if (!positions.length) {
+      lastDedupedPositions = Array.isArray(positions) ? positions : [];
+      lastAccountCurrency = currency || 'EUR';
+
+      if (!lastDedupedPositions.length) {
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
         return;
       }
 
-      const safeCcy = escapeHtml(currency || 'EUR');
-      grid.innerHTML = positions.map((p) => {
+      const totalPortfolioValue = lastDedupedPositions.reduce(
+        (acc, item) => acc + (Number(item.quantity || 0) * Number(item.currentPrice || item.averagePrice || 0)),
+        0
+      );
+
+      const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
+      const enriched = lastDedupedPositions.map(p => ({
+        raw: p,
+        metrics: computePositionMetrics(p, totalPortfolioValue)
+      }));
+
+      enriched.sort((a, b) => {
+        if (sortMode === 'PPL_DESC') return b.metrics.ppl - a.metrics.ppl;
+        if (sortMode === 'PPL_ASC') return a.metrics.ppl - b.metrics.ppl;
+        if (sortMode === 'PCT_DESC') return b.metrics.pct - a.metrics.pct;
+        return b.metrics.weight - a.metrics.weight;
+      });
+
+      const safeCcy = escapeHtml(lastAccountCurrency);
+      grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
-        const pNum = Number(p.ppl || 0);
-        const pSign = pNum >= 0 ? '+' : '';
-        const pCls = pNum >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const pSign = m.ppl >= 0 ? '+' : '';
+        const pctSign = m.pct >= 0 ? '+' : '';
+        const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const barCls = m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400';
         const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
-        const safeQty = escapeHtml(p.quantity);
-        const safeCur = escapeHtml(Number(p.currentPrice || 0).toFixed(2));
+        const isFav = isSymbolFavorite(p.tvSymbol);
+
         return `
           <div ${onClickAttr} class="p-3 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-1.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-extrabold text-white truncate">${safeShort}</span>
-              <span class="font-bold ${pCls} shrink-0">${pSign}${pNum.toFixed(2)} ${safeCcy}</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-extrabold text-white truncate">${safeShort}</span>
+                ${isFav ? '<span class="text-amber-400 text-[10px]">★</span>' : ''}
+              </div>
+              <span class="font-bold ${pCls} shrink-0">${pSign}${m.ppl.toFixed(2)} ${safeCcy}</span>
             </div>
-            <div class="text-[11px] text-slate-300 truncate">${safeLabel}</div>
-            <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
-              <span>${safeQty} uds</span>
-              <span>Act: ${safeCur}</span>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="text-slate-300 truncate">${safeLabel}</span>
+              <span class="font-bold ${pCls} shrink-0">${pctSign}${m.pct.toFixed(1)}%</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
+              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '--'}</span>
+              <span class="text-right">Act ${m.cur.toFixed(2)} · Val ${m.val.toFixed(1)}€</span>
+            </div>
+            <div class="space-y-1 pt-0.5">
+              <div class="flex items-center justify-between text-[9px] text-slate-400">
+                <span>Peso cartera</span>
+                <span class="text-cyan-300 font-bold">${m.weight.toFixed(1)}%</span>
+              </div>
+              <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
+                <div class="h-full ${barCls} rounded-full" style="width: ${Math.min(100, Math.max(3, m.weight)).toFixed(1)}%"></div>
+              </div>
             </div>
           </div>
         `;
@@ -1374,6 +1764,8 @@
             quoteCcy: data.currency || 'EUR',
             fxToEur: 1.0,
             defaultEntry: p.currentPrice || p.averagePrice || 10,
+            averagePrice: p.averagePrice || 0,
+            currentPrice: p.currentPrice || 0,
             decimals: 2,
             source: 'T212',
             quantity: p.quantity,
@@ -1390,6 +1782,7 @@
         quickAssetsList = merged;
         renderQuickAssetsBar();
         renderPortfolioSectionCards(positions, data.currency);
+        updateActiveAssetDossier();
 
         if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
           window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
@@ -1477,7 +1870,7 @@
     // -----------------------------------------------------------------------
     function setQuickAssetsTab(tab) {
       quickAssetsTab = tab;
-      ['ALL', 'T212', 'CFD'].forEach(k => {
+      ['ALL', 'FAV', 'T212', 'CFD'].forEach(k => {
         const el = document.getElementById(`qtab-${k.toLowerCase()}`);
         if (!el) return;
         el.className = (k === tab)
@@ -1512,6 +1905,7 @@
       const filterText = (document.getElementById('quick-filter-input')?.value || '').trim().toLowerCase();
 
       const filtered = quickAssetsList.filter(a => {
+        if (quickAssetsTab === 'FAV' && !isSymbolFavorite(a.symbol)) return false;
         if (quickAssetsTab === 'T212' && a.source !== 'T212') return false;
         if (quickAssetsTab === 'CFD' && a.source === 'T212') return false;
         if (!filterText) return true;
@@ -1535,6 +1929,7 @@
         const safeShort = escapeHtml(a.short);
         const safeLabel = escapeHtml(a.label);
         const safeTitle = escapeHtml(a.fullTitle || a.label);
+        const favStar = isSymbolFavorite(a.symbol) ? `<span class="${isActive ? 'text-slate-950' : 'text-amber-400'}">★</span>` : '';
         const badge = a.source === 'T212'
           ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
           : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${safeShort}</span>`;
@@ -1551,7 +1946,7 @@
           }">
             <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${safeTitle}"
               class="inline-flex items-center gap-1 px-2.5 py-1">
-              ${badge}
+              ${favStar}${badge}
               <span>${safeLabel}</span>
             </button>
             ${removeBtn}
@@ -1657,6 +2052,7 @@
         applyAutoStopLossFromEntry(false);
       }
 
+      updateActiveAssetDossier();
       refreshLiveQuoteForActiveAsset(false);
 
       if (typeof window.focusRadarOnAsset === 'function') {
@@ -1720,6 +2116,7 @@
         }
 
         calculateT212Risk();
+        updateActiveAssetDossier(q.price);
         const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         statusEl.textContent = `Precio real sincronizado (${timeStr})`;
       } catch (e) {
@@ -2339,6 +2736,7 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       loadTickerTapeConfig();
+      loadAssetExtrasFromStorage();
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
       updateMadridClock();
