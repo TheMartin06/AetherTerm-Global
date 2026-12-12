@@ -319,6 +319,14 @@
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 ✎ Símbolo
               </button>
+              <button type="button" id="btn-toggle-fallback-chart" onclick="toggleChartRendererMode()" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-cyan-300 border border-term-border transition">
+                📊 Respaldo
+              </button>
+              <a id="open-tv-external-link" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer" title="Abrir este símbolo directamente en TradingView"
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-slate-300 border border-term-border transition">
+                TV ↗
+              </a>
             </div>
 
             <div class="flex items-center gap-1 bg-term-bg p-1 rounded-lg border border-term-border" id="timeframe-selector">
@@ -331,6 +339,20 @@
 
           <div id="tv-chart-wrapper" class="flex-1 w-full bg-[#060911] relative">
             <div id="tradingview_widget_container" class="w-full h-full"></div>
+            <div id="fallback-chart-panel" class="hidden absolute inset-0 bg-[#060911] p-3 flex flex-col justify-between">
+              <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
+                <span id="fallback-chart-subtitle" class="text-cyan-300">Gráfico de respaldo (Cotización real Yahoo Finance)</span>
+                <a id="fallback-tv-btn" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer"
+                  class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold hover:bg-cyan-500/30">
+                  Ver completo en TradingView ↗
+                </a>
+              </div>
+              <canvas id="fallback-price-canvas" class="w-full flex-1 my-1"></canvas>
+              <div id="fallback-chart-footer" class="text-[10px] font-mono text-slate-400 flex justify-between">
+                <span>Datos intradía/históricos sincronizados</span>
+                <span>Pulsa "📊 Respaldo" arriba para volver al widget</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -742,11 +764,138 @@
       try { localStorage.setItem(TICKER_TAPE_STORAGE, JSON.stringify(tickerTapeItems)); } catch (e) {}
     }
 
+
+    let forceFallbackChart = false;
+    let lastQuoteHistory = [];
+
+    function isRestrictedInFreeTvEmbed(sym) {
+      const s = String(sym || '').toUpperCase();
+      // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
+      return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
+    }
+
+    function isAllowedInTickerTapeWidget(sym) {
+      const s = String(sym || '').toUpperCase();
+      if (!s || s.endsWith('D') && s.includes('EXV1D')) return false;
+      if (s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX') return false;
+      return true;
+    }
+
+    function updateExternalTvLinks(sym) {
+      const clean = encodeURIComponent(String(sym || 'OANDA:XAUUSD'));
+      const url = `https://es.tradingview.com/chart/?symbol=${clean}`;
+      const a1 = document.getElementById('open-tv-external-link');
+      const a2 = document.getElementById('fallback-tv-btn');
+      if (a1) a1.href = url;
+      if (a2) a2.href = url;
+    }
+
+    function toggleChartRendererMode() {
+      forceFallbackChart = !forceFallbackChart;
+      const btn = document.getElementById('btn-toggle-fallback-chart');
+      if (btn) {
+        btn.textContent = forceFallbackChart ? '📈 Widget TV' : '📊 Respaldo';
+      }
+      if (forceFallbackChart) {
+        showFallbackChartPanel();
+      } else {
+        hideFallbackChartPanel();
+        loadTradingViewWidget(appState.activeSymbol, appState.timeframe);
+      }
+    }
+
+    function showFallbackChartPanel() {
+      const panel = document.getElementById('fallback-chart-panel');
+      if (!panel) return;
+      panel.classList.remove('hidden');
+      drawFallbackCanvasChart(lastQuoteHistory);
+    }
+
+    function hideFallbackChartPanel() {
+      const panel = document.getElementById('fallback-chart-panel');
+      if (panel) panel.classList.add('hidden');
+    }
+
+    function drawFallbackCanvasChart(history) {
+      const canvas = document.getElementById('fallback-price-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, Math.floor(rect.width || 600));
+      const h = Math.max(180, Math.floor(rect.height || 260));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#060911';
+      ctx.fillRect(0, 0, w, h);
+
+      if (!Array.isArray(history) || history.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px JetBrains Mono, monospace';
+        ctx.fillText('Cargando serie histórica de cotización...', 20, h / 2);
+        return;
+      }
+
+      const vals = history.map(p => Number(p.c)).filter(Number.isFinite);
+      const minVal = Math.min(...vals);
+      const maxVal = Math.max(...vals);
+      const pad = (maxVal - minVal) * 0.1 || 1;
+      const lo = minVal - pad;
+      const hi = maxVal + pad;
+
+      const leftPad = 14;
+      const rightPad = 62;
+      const topPad = 16;
+      const botPad = 22;
+      const plotW = w - leftPad - rightPad;
+      const plotH = h - topPad - botPad;
+
+      // Rejilla
+      ctx.strokeStyle = 'rgba(30, 45, 74, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px JetBrains Mono, monospace';
+      for (let i = 0; i <= 4; i++) {
+        const y = topPad + (plotH * i) / 4;
+        const val = hi - ((hi - lo) * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(leftPad, y);
+        ctx.lineTo(w - rightPad, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(appState.activeDecimals || 2), w - rightPad + 6, y + 3);
+      }
+
+      const isUp = vals[vals.length - 1] >= vals[0];
+      const lineColor = isUp ? '#10b981' : '#f43f5e';
+
+      ctx.beginPath();
+      vals.forEach((v, idx) => {
+        const x = leftPad + (plotW * idx) / (vals.length - 1);
+        const y = topPad + plotH - ((v - lo) / (hi - lo)) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Área degradada bajo la línea
+      ctx.lineTo(leftPad + plotW, topPad + plotH);
+      ctx.lineTo(leftPad, topPad + plotH);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, topPad, 0, topPad + plotH);
+      grad.addColorStop(0, isUp ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)');
+      grad.addColorStop(1, 'rgba(6, 9, 17, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
     function normalizeTvSymbolForWidgets(rawSym) {
       const s = String(rawSym || '').trim().toUpperCase();
       if (!s) return 'OANDA:XAUUSD';
       if (s === 'TVC:IBEX' || s === 'BME:IBEX') return 'BME:IBC';
       if (s === 'TVC:NDX') return 'NASDAQ:NDX';
+      if (s.includes('EXV1D')) return 'XETR:EXV1';
       return s;
     }
 
@@ -760,7 +909,7 @@
           description: String(it.description || syncedPro).slice(0, 28),
           proName: syncedPro
         };
-      }).filter(it => it.proName);
+      }).filter(it => it.proName && isAllowedInTickerTapeWidget(it.proName));
 
       host.innerHTML = `
         <div class="tradingview-widget-container w-full h-full">
@@ -1063,8 +1212,10 @@
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
-          updateT212StatusUI(false);
-          if (notify) showToast(data.error || 'No se pudo conectar con Trading 212', 'info');
+          if (!t212AccountState) {
+            updateT212StatusUI(false);
+          }
+          if (notify) showToast(data.error || 'Trading 212 ocupado; manteniendo datos actuales', 'info');
           return false;
         }
 
@@ -1390,7 +1541,13 @@
       }
 
       renderQuickAssetsBar();
-      loadTradingViewWidget(finalSymbol, appState.timeframe);
+      updateExternalTvLinks(finalSymbol);
+      if (forceFallbackChart || isRestrictedInFreeTvEmbed(finalSymbol)) {
+        showFallbackChartPanel();
+      } else {
+        hideFallbackChartPanel();
+        loadTradingViewWidget(finalSymbol, appState.timeframe);
+      }
 
       if (preset.defaultEntry) {
         document.getElementById('t212-entry').value = preset.defaultEntry;
@@ -1429,6 +1586,10 @@
         }
 
         const q = await res.json();
+        if (Array.isArray(q.history) && q.history.length) {
+          lastQuoteHistory = q.history;
+          drawFallbackCanvasChart(lastQuoteHistory);
+        }
         const decimals = q.price < 5 ? 4 : 2;
         appState.activeDecimals = decimals;
 
