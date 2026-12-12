@@ -22,6 +22,9 @@ const DIRECT_MAP = {
 const VALID_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo", "ytd", "1y", "2y", "5y", "max"]);
 const VALID_INTERVALS = new Set(["5m", "15m", "30m", "60m", "1h", "1d", "1wk", "1mo"]);
 
+const FX_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+const fxCache = new Map();
+
 function tvSymbolToYahooTicker(tvSymbol) {
   const s = (tvSymbol || "").trim().toUpperCase();
   if (DIRECT_MAP[s]) return DIRECT_MAP[s].ticker;
@@ -85,21 +88,32 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
 
 async function getFxToEur(currency) {
   const ccy = (currency || "EUR").toUpperCase();
-  if (ccy === "EUR") return 1.0;
+  if (ccy === "EUR") return { rate: 1.0, fxFallback: false };
+
+  const now = Date.now();
+  const cached = fxCache.get(ccy);
+  if (cached && (now - cached.ts) < FX_CACHE_TTL_MS) {
+    return { rate: cached.rate, fxFallback: false };
+  }
 
   if (ccy === "GBX" || ccy === "GBP") {
     const gbpEur = await fetchYahooChart("GBPEUR=X", "1d", "15m");
-    const rate = gbpEur ? gbpEur.price : 1.195;
-    return ccy === "GBX" ? rate / 100 : rate;
+    if (gbpEur && gbpEur.price > 0) {
+      const rate = ccy === "GBX" ? gbpEur.price / 100 : gbpEur.price;
+      fxCache.set(ccy, { rate, ts: now });
+      return { rate, fxFallback: false };
+    }
+    return { rate: null, fxFallback: true };
   }
 
   const pair = `${ccy}EUR=X`;
   const fxData = await fetchYahooChart(pair, "1d", "15m");
-  if (fxData && fxData.price > 0) return fxData.price;
+  if (fxData && fxData.price > 0) {
+    fxCache.set(ccy, { rate: fxData.price, ts: now });
+    return { rate: fxData.price, fxFallback: false };
+  }
 
-  if (ccy === "USD") return 0.925;
-  if (ccy === "CHF") return 1.07;
-  return 1.0;
+  return { rate: null, fxFallback: true };
 }
 
 export default async function handler(req, res) {
@@ -115,12 +129,12 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: `Sin cotización para ${yahooTicker}` });
     }
 
-    const fxToEur = await getFxToEur(quote.currency);
+    const fxResult = await getFxToEur(quote.currency);
     const changePct = quote.prevClose > 0
       ? ((quote.price - quote.prevClose) / quote.prevClose) * 100
       : 0;
 
-    res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=20");
     return res.status(200).json({
       symbol,
       yahooTicker,
@@ -130,9 +144,10 @@ export default async function handler(req, res) {
       prevClose: Number(quote.prevClose.toFixed(4)),
       changePct: Number(changePct.toFixed(2)),
       currency: quote.currency,
-      fxToEur: Number(fxToEur.toFixed(5)),
-      history: quote.history,
-      updatedAt: new Date().toISOString()
+      fxToEur: fxResult.rate != null ? Number(fxResult.rate.toFixed(5)) : null,
+      fxFallback: fxResult.fxFallback,
+      updatedAt: new Date().toISOString(),
+      history: quote.history
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || "Error consultando cotización" });
