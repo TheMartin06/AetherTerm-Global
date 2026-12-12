@@ -98,7 +98,7 @@ export default async function handler(req, res) {
     if (mode === "mix") {
       const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
       const [gMix, yMix] = await Promise.all([
-        Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(mq)}&hl=es&gl=ES&ceid=ES:es`))),
+        Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(`${mq} when:2d`)}&hl=es&gl=ES&ceid=ES:es`))),
         Promise.all(mixQueries.map(mq => fetchYahooFinanceNews(mq, 3)))
       ]);
       const maxLen = 4;
@@ -108,11 +108,13 @@ export default async function handler(req, res) {
         }
       }
     } else {
-      const queriesToTry = [];
-      if (rawQ) {
-        queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=es&gl=ES&ceid=ES:es`);
-        queriesToTry.push(`https://news.google.com/rss/search?q=${encodeURIComponent(rawQ)}&hl=en-US&gl=US&ceid=US:en`);
-      }
+      const googleQuery = rawQ ? `${rawQ} when:2d` : "";
+      const queriesToTry = googleQuery
+        ? [
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es`,
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en`
+          ]
+        : [];
 
       const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
         Promise.all(queriesToTry.map(fetchRssUrl)),
@@ -120,12 +122,18 @@ export default async function handler(req, res) {
         ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker, 6) : Promise.resolve([])
       ]);
 
-      merged = [
-        ...(googleBatches[0] || []),
-        ...yahooByTicker,
-        ...yahooByQuery,
-        ...(googleBatches[1] || [])
+      const sources = [
+        googleBatches[0] || [],
+        yahooByTicker,
+        yahooByQuery,
+        googleBatches[1] || []
       ];
+      const maxLen = Math.max(0, ...sources.map((s) => s.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const src of sources) {
+          if (src[i]) merged.push(src[i]);
+        }
+      }
     }
 
     const seen = new Set();
