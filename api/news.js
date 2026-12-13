@@ -1,116 +1,155 @@
-function decodeXml(str) {
-  return String(str || "")
+function decodeEntities(str) {
+  let out = String(str ?? "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+    .replace(/<[^>]+>/g, " ");
 
-function parseRssItems(xmlText) {
-  const items = [];
-  const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-  let match;
+  out = out
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code) || 32))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16) || 32));
 
-  while ((match = itemRegex.exec(xmlText)) !== null) {
-    const block = match[1];
-    const titleMatch = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-    const linkMatch = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i);
-    const pubDateMatch = block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i);
-    const descMatch = block.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i);
-    const sourceMatch = block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i);
-
-    const rawTitle = decodeXml(titleMatch ? titleMatch[1] : "");
-    let title = rawTitle;
-    let publisher = decodeXml(sourceMatch ? sourceMatch[1] : "");
-
-    if (!publisher && rawTitle.includes(" - ")) {
-      const parts = rawTitle.split(" - ");
-      publisher = parts.pop().trim();
-      title = parts.join(" - ").trim();
-    }
-
-    const link = decodeXml(linkMatch ? linkMatch[1] : "");
-    const pubDate = decodeXml(pubDateMatch ? pubDateMatch[1] : "");
-    const description = decodeXml(descMatch ? descMatch[1] : "");
-
-    if (title) {
-      items.push({
-        title,
-        publisher: publisher || "Google News",
-        link,
-        pubDate,
-        description
-      });
-    }
+  for (let pass = 0; pass < 3; pass++) {
+    out = out
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'");
   }
 
-  return items;
+  return out.replace(/\s+/g, " ").trim();
 }
 
-async function fetchGoogleNewsRss(queryStr, hl = "es", gl = "ES", ceid = "ES:es") {
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(queryStr)}&hl=${encodeURIComponent(hl)}&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (compatible; AetherTerm/1.8)"
-    }
-  });
-  if (!res.ok) return [];
-  const xml = await res.text();
-  return parseRssItems(xml);
+function parseRssXml(xml) {
+  const itemBlocks = String(xml || "").match(/<item>[\s\S]*?<\/item>/gi) || [];
+  const extractTag = (block, tag) => {
+    const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\/${tag}>`, "i"));
+    return m ? decodeEntities(m[1]) : "";
+  };
+
+  return itemBlocks
+    .map((block) => {
+      const rawTitle = extractTag(block, "title");
+      const parts = rawTitle.split(" - ");
+      const publisher = parts.length > 1 ? parts.pop().trim() : "";
+      const cleanTitle = parts.join(" - ").trim() || rawTitle;
+      const rawDesc = extractTag(block, "description");
+      const descClean = rawDesc && rawDesc.toLowerCase() !== cleanTitle.toLowerCase() ? rawDesc : "";
+      return {
+        title: cleanTitle,
+        publisher,
+        link: extractTag(block, "link") || "#",
+        pubDate: extractTag(block, "pubDate"),
+        description: descClean
+      };
+    })
+    .filter((it) => it.title && !it.title.toLowerCase().includes("google news"));
+}
+
+async function fetchRssUrl(rssUrl) {
+  try {
+    const response = await fetch(rssUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml, */*"
+      },
+      cache: "no-store"
+    });
+    if (!response.ok) return [];
+    const xml = await response.text();
+    return parseRssXml(xml);
+  } catch (e) {
+    return [];
+  }
+}
+
+async function fetchYahooFinanceNews(queryOrTicker, limit = 8) {
+  const q = decodeEntities(queryOrTicker).trim();
+  if (!q) return [];
+  try {
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=${limit}`;
+    const res = await fetch(searchUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      cache: "no-store"
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const newsArr = Array.isArray(data?.news) ? data.news : [];
+    return newsArr.map((n) => ({
+      title: decodeEntities(n.title || ""),
+      publisher: decodeEntities(n.publisher || "Yahoo Finance"),
+      link: n.link || "#",
+      pubDate: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : "",
+      description: ""
+    })).filter((it) => it.title);
+  } catch (e) {
+    return [];
+  }
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store, max-age=0");
-
-  if (req.method !== "GET") {
-    return res.status(405).json({ items: [], error: "Método no permitido" });
-  }
-
-  const q = String(req.query?.q || "mercados financieros").trim();
-  const mode = String(req.query?.mode || "single").trim().toLowerCase();
-  const rawWhen = String(req.query?.when || "2d").trim().toLowerCase();
-  const when = rawWhen === "7d" ? "7d" : "2d";
+  const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
+  const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
+  const mode = (req.query.mode || "single").toString().toLowerCase();
+  const when = (req.query.when || "2d").toString().toLowerCase() === "7d" ? "7d" : "2d";
 
   try {
+    let merged = [];
+
     if (mode === "mix") {
-      const queries = [
-        `IBEX 35 bolsa mercados when:${when}`,
-        `Wall Street S&P 500 Nasdaq when:${when}`,
-        `oro plata materias primas mercado when:${when}`
-      ];
-
-      const batches = await Promise.all(
-        queries.map((qry) => fetchGoogleNewsRss(qry).catch(() => []))
-      );
-
-      const seen = new Set();
-      const merged = [];
-      for (const list of batches) {
-        for (const it of list) {
-          const key = it.title.toLowerCase().slice(0, 60);
-          if (!seen.has(key)) {
-            seen.add(key);
-            merged.push(it);
-          }
+      const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
+      const [gMix, yMix] = await Promise.all([
+        Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(`${mq} when:${when}`)}&hl=es&gl=ES&ceid=ES:es`))),
+        Promise.all(mixQueries.map(mq => fetchYahooFinanceNews(mq, 3)))
+      ]);
+      const maxLen = 4;
+      for (let i = 0; i < maxLen; i++) {
+        for (const b of [...gMix, ...yMix]) {
+          if (b[i]) merged.push(b[i]);
         }
       }
+    } else {
+      const googleQuery = rawQ ? `${rawQ} when:${when}` : "";
+      const queriesToTry = googleQuery
+        ? [
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es`,
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en`
+          ]
+        : [];
 
-      return res.status(200).json({ when, items: merged.slice(0, 12) });
+      const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
+        Promise.all(queriesToTry.map(fetchRssUrl)),
+        fetchYahooFinanceNews(rawQ, 6),
+        ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker, 6) : Promise.resolve([])
+      ]);
+
+      const sources = [
+        googleBatches[0] || [],
+        yahooByTicker,
+        yahooByQuery,
+        googleBatches[1] || []
+      ];
+      const maxLen = Math.max(0, ...sources.map((s) => s.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const src of sources) {
+          if (src[i]) merged.push(src[i]);
+        }
+      }
     }
 
-    const singleQuery = `${q} bolsa OR mercado OR acciones when:${when}`;
-    const items = await fetchGoogleNewsRss(singleQuery);
-    return res.status(200).json({ when, items: items.slice(0, 12) });
+    const seen = new Set();
+    const items = [];
+    for (const it of merged) {
+      const key = it.title.toLowerCase().slice(0, 52);
+      if (!it.title || seen.has(key)) continue;
+      seen.add(key);
+      items.push(it);
+      if (items.length >= 10) break;
+    }
+
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    return res.status(200).json({ items });
   } catch (err) {
-    return res.status(500).json({
-      items: [],
-      error: err?.message || "Error consultando noticias"
-    });
+    return res.status(500).json({ error: err.message || "Error obteniendo noticias", items: [] });
   }
 }
