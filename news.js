@@ -480,13 +480,20 @@ Noticias: ${JSON.stringify(payloadArticles)}`;
 }
 
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
-  try {
-    const params = new URLSearchParams({ q, mode, _t: Date.now().toString() });
+  const fetchWithWindow = async (whenWindow) => {
+    const params = new URLSearchParams({ q, mode, when: whenWindow, _t: Date.now().toString() });
     if (ticker) params.set("ticker", ticker);
     const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.items) ? data.items : [];
+  };
+
+  try {
+    const items2d = await fetchWithWindow("2d");
+    if (items2d.length >= 5) return items2d;
+    const items7d = await fetchWithWindow("7d");
+    return items7d.length > items2d.length ? items7d : items2d;
   } catch (e) {
     return [];
   }
