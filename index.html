@@ -1485,65 +1485,46 @@
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
-    let cachedFxToEurMap = { EUR: 1.0, USD: 0.925, GBP: 1.19, GBX: 0.0119, CHF: 1.07 };
+    let liveFxToEurMap = { EUR: 1.0 };
+
+    function normalizeCurrencyCode(rawCode) {
+      const s = String(rawCode || '').trim();
+      if (!s) return '';
+      if (s === 'GBp' || s.toUpperCase() === 'GBX') return 'GBX';
+      return s.toUpperCase();
+    }
 
     function detectPositionCurrencyAndScale(pos, accountCcy = 'EUR') {
       const qty = Number(pos.quantity || 0);
       const avgRaw = Number(pos.averagePrice || 0);
       const curRaw = Number(pos.currentPrice || avgRaw || 0);
-      const ppl = Number(pos.ppl || 0);
-      const tvSym = String(pos.tvSymbol || '').toUpperCase();
-      const yhTicker = String(pos.yahooTicker || '').toUpperCase();
-      const explicitCcy = String(pos.currency || pos.quoteCurrency || '').trim();
+      const accCcy = normalizeCurrencyCode(accountCcy) || 'EUR';
 
-      let unitCcy = accountCcy;
-      let isPence = false;
+      // Usar estrictamente pos.currency (o pos.currencyCode) cuando exista; sin heurísticas ni divisas inventadas
+      const explicitCcy = normalizeCurrencyCode(pos.currency ?? pos.currencyCode ?? '');
+      const isPence = explicitCcy === 'GBX';
 
-      if (explicitCcy === 'GBX' || explicitCcy === 'GBp' || explicitCcy.toUpperCase() === 'GBX') {
-        unitCcy = 'GBX';
-        isPence = true;
-      } else if (explicitCcy) {
-        unitCcy = explicitCcy.toUpperCase();
-      } else if (tvSym.startsWith('LSE:') || yhTicker.endsWith('.L')) {
-        // En LSE muchos ETFs y acciones cotizan en peniques (GBX) cuando el precio unitario es >= 100
-        if (curRaw >= 100 || avgRaw >= 100) {
-          unitCcy = 'GBX';
-          isPence = true;
-        } else {
-          unitCcy = 'GBP';
-        }
-      } else if (tvSym.startsWith('NYSE:') || tvSym.startsWith('NASDAQ:') || tvSym.startsWith('AMEX:')) {
-        unitCcy = 'USD';
-      } else if (tvSym.startsWith('SIX:')) {
-        unitCcy = 'CHF';
-      } else if (tvSym.startsWith('BME:') || tvSym.startsWith('XETR:') || tvSym.startsWith('EURONEXT:') || tvSym.startsWith('MIL:')) {
-        unitCcy = 'EUR';
-      }
-
-      // Verificación cruzada con P&L real en divisa de cuenta (EUR):
-      // En cuenta EUR, valEur - costEur ≈ ppl (ajustado por FX). Si sin dividir por 100 el nominal supera 20x el ppl/capital razonable y es LSE o precio alto, es GBX.
-      const diffRaw = qty * (curRaw - avgRaw);
-      if (!isPence && qty > 0 && Math.abs(ppl) > 0.05 && Math.abs(diffRaw) > 0) {
-        const ratio = Math.abs(diffRaw / ppl);
-        if (ratio > 40 && ratio < 220) {
-          isPence = true;
-          unitCcy = 'GBX';
+      let fxRate = null;
+      if (explicitCcy) {
+        if (explicitCcy === accCcy) {
+          fxRate = 1.0;
+        } else if (Object.prototype.hasOwnProperty.call(liveFxToEurMap, explicitCcy) && Number(liveFxToEurMap[explicitCcy]) > 0) {
+          fxRate = Number(liveFxToEurMap[explicitCcy]);
         }
       }
 
-      const displayUnit = isPence ? 'GBX' : unitCcy;
-      const fxRate = Number(cachedFxToEurMap[displayUnit]) || (isPence ? 0.0119 : (unitCcy === 'EUR' ? 1.0 : 0.925));
-
-      // Valoración aproximada en divisa de cuenta (EUR):
-      // Si la posición trae currentValue / totalValue en EUR desde backend, la priorizamos; si no, convertimos con fxRate.
       const backendValEur = Number(pos.currentValueEur || pos.valueEur || 0);
-      const valAccount = backendValEur > 0 ? backendValEur : (qty * curRaw * fxRate);
-      const costAccount = qty * avgRaw * fxRate;
+      const hasValidValuation = backendValEur > 0 || (fxRate !== null && fxRate > 0);
+      const valAccount = backendValEur > 0
+        ? backendValEur
+        : (fxRate !== null && fxRate > 0 ? (qty * curRaw * fxRate) : null);
+      const costAccount = (fxRate !== null && fxRate > 0) ? (qty * avgRaw * fxRate) : null;
 
       return {
-        unitCcy: displayUnit,
+        unitCcy: explicitCcy,
         isPence,
         fxToAccount: fxRate,
+        hasValidValuation,
         valAccount,
         costAccount
       };
@@ -1558,12 +1539,16 @@
 
       const val = norm.valAccount;
       const cost = norm.costAccount;
-      // % rentabilidad invariante a escala de moneda (se calcula en la misma divisa unitaria o usando ppl sobre coste en EUR)
-      const pct = avg > 0
-        ? ((cur - avg) / avg) * 100
-        : (cost > 0 ? (ppl / cost) * 100 : 0);
+      const hasValidValuation = norm.hasValidValuation && val !== null && Number.isFinite(val);
 
-      const weight = totalPortfolioValueAccount > 0 ? (val / totalPortfolioValueAccount) * 100 : 0;
+      // Si no hay cambio real en vivo para esa divisa, peso, valor y rentabilidad se devuelven como null ("—")
+      const pct = hasValidValuation
+        ? (avg > 0 ? ((cur - avg) / avg) * 100 : (cost > 0 ? (ppl / cost) * 100 : null))
+        : null;
+
+      const weight = (hasValidValuation && totalPortfolioValueAccount > 0)
+        ? (val / totalPortfolioValueAccount) * 100
+        : null;
 
       return {
         qty,
@@ -1574,6 +1559,7 @@
         cost,
         pct,
         weight,
+        hasValidValuation,
         unitCcy: norm.unitCcy,
         isPence: norm.isPence,
         fxToAccount: norm.fxToAccount
@@ -1622,35 +1608,54 @@
         ? Number(livePriceOverride)
         : (parseFloat(document.getElementById('t212-entry')?.value) || 0);
       const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || 'EUR';
-      const fxVal = document.getElementById('t212-fx')?.value || '1';
+      const fxVal = document.getElementById('t212-fx')?.value || '—';
       if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} EUR`;
 
       if (pos) {
-        const totalVal = lastDedupedPositions.reduce((acc, item) => acc + detectPositionMetricsSafeVal(item, lastAccountCurrency), 0);
+        const totalVal = lastDedupedPositions.reduce((acc, item) => {
+          const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
+          return v !== null ? acc + v : acc;
+        }, 0);
         const m = computePositionMetrics(pos, totalVal, lastAccountCurrency);
         const sign = m.ppl >= 0 ? '+' : '';
-        const pctSign = m.pct >= 0 ? '+' : '';
         const cls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
         const safeUnitCcy = escapeHtml(m.unitCcy);
+        const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
 
         if (qtyEl) qtyEl.textContent = `${m.qty} uds`;
-        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)} ${safeUnitCcy}` : '--';
-        if (valEl) valEl.textContent = `~${m.val.toFixed(2)} ${ccy}`;
-        if (pnlEl) {
-          pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy} (${pctSign}${m.pct.toFixed(2)}%)`;
-          pnlEl.className = `font-bold ${cls} mt-0.5`;
-        }
-        if (wgtEl) wgtEl.textContent = `${m.weight.toFixed(1)} %`;
-        if (distAvgEl) {
-          distAvgEl.textContent = m.avg > 0 ? `${pctSign}${m.pct.toFixed(2)} % vs media` : '--';
-          distAvgEl.className = `font-bold ${cls}`;
+        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)}${unitSuffix}` : '—';
+
+        if (m.hasValidValuation && m.val !== null) {
+          const pctSign = (m.pct !== null && m.pct >= 0) ? '+' : '';
+          const pctText = m.pct !== null ? ` (${pctSign}${m.pct.toFixed(2)}%)` : '';
+          if (valEl) valEl.textContent = `~${m.val.toFixed(2)} ${ccy}`;
+          if (pnlEl) {
+            pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy}${pctText}`;
+            pnlEl.className = `font-bold ${cls} mt-0.5`;
+          }
+          if (wgtEl) wgtEl.textContent = m.weight !== null ? `${m.weight.toFixed(1)} %` : '—';
+          if (distAvgEl) {
+            distAvgEl.textContent = m.pct !== null ? `${pctSign}${m.pct.toFixed(2)} % vs media` : '—';
+            distAvgEl.className = `font-bold ${cls}`;
+          }
+        } else {
+          if (valEl) valEl.textContent = '—';
+          if (pnlEl) {
+            pnlEl.textContent = '—';
+            pnlEl.className = 'font-bold text-slate-400 mt-0.5';
+          }
+          if (wgtEl) wgtEl.textContent = '—';
+          if (distAvgEl) {
+            distAvgEl.textContent = 'Sin cambio FX en vivo';
+            distAvgEl.className = 'font-bold text-slate-400';
+          }
         }
       } else {
         if (qtyEl) qtyEl.textContent = 'Sin posición';
-        if (avgEl) avgEl.textContent = '--';
-        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : '--';
+        if (avgEl) avgEl.textContent = '—';
+        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : '—';
         if (pnlEl) {
-          pnlEl.textContent = '--';
+          pnlEl.textContent = '—';
           pnlEl.className = 'font-bold text-slate-400 mt-0.5';
         }
         if (wgtEl) wgtEl.textContent = '0.0 %';
@@ -1703,17 +1708,18 @@
       if (!grid) return;
 
       lastDedupedPositions = Array.isArray(positions) ? positions : [];
-      lastAccountCurrency = currency || 'EUR';
+      lastAccountCurrency = normalizeCurrencyCode(currency) || 'EUR';
+      liveFxToEurMap[lastAccountCurrency] = 1.0;
 
       if (!lastDedupedPositions.length) {
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
         return;
       }
 
-      const totalPortfolioValue = lastDedupedPositions.reduce(
-        (acc, item) => acc + detectPositionMetricsSafeVal(item, lastAccountCurrency),
-        0
-      );
+      const totalPortfolioValue = lastDedupedPositions.reduce((acc, item) => {
+        const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
+        return v !== null ? acc + v : acc;
+      }, 0);
 
       const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
       const enriched = lastDedupedPositions.map(p => ({
@@ -1724,53 +1730,109 @@
       enriched.sort((a, b) => {
         if (sortMode === 'PPL_DESC') return b.metrics.ppl - a.metrics.ppl;
         if (sortMode === 'PPL_ASC') return a.metrics.ppl - b.metrics.ppl;
-        if (sortMode === 'PCT_DESC') return b.metrics.pct - a.metrics.pct;
-        return b.metrics.weight - a.metrics.weight;
+        if (sortMode === 'PCT_DESC') {
+          const ap = a.metrics.pct ?? -Infinity;
+          const bp = b.metrics.pct ?? -Infinity;
+          return bp - ap;
+        }
+        const aw = a.metrics.weight ?? -1;
+        const bw = b.metrics.weight ?? -1;
+        return bw - aw;
       });
 
       const safeCcy = escapeHtml(lastAccountCurrency);
       grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
-        const pctSign = m.pct >= 0 ? '+' : '';
         const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        const barCls = m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400';
+        const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
         const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
         const safeUnitCcy = escapeHtml(m.unitCcy);
+        const unitBadge = safeUnitCcy
+          ? `<span class="px-1 rounded text-[9px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>`
+          : '';
+        const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
         const isFav = isSymbolFavorite(p.tvSymbol);
+
+        const pplDisplay = m.hasValidValuation ? `${pSign}${m.ppl.toFixed(2)} ${safeCcy}` : '—';
+        const pctDisplay = (m.hasValidValuation && m.pct !== null)
+          ? `${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(1)}%`
+          : '—';
+        const valDisplay = (m.hasValidValuation && m.val !== null)
+          ? `~${m.val.toFixed(1)} ${safeCcy}`
+          : '—';
+        const weightDisplay = (m.hasValidValuation && m.weight !== null)
+          ? `${m.weight.toFixed(1)}%`
+          : '—';
+        const barWidth = (m.hasValidValuation && m.weight !== null)
+          ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
+          : '0';
 
         return `
           <div ${onClickAttr} class="p-3 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-1.5">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="font-extrabold text-white truncate">${safeShort}</span>
-                <span class="px-1 rounded text-[9px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>
+                ${unitBadge}
                 ${isFav ? '<span class="text-amber-400 text-[10px]">★</span>' : ''}
               </div>
-              <span class="font-bold ${pCls} shrink-0">${pSign}${m.ppl.toFixed(2)} ${safeCcy}</span>
+              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
             </div>
             <div class="flex items-center justify-between gap-2 text-[11px]">
               <span class="text-slate-300 truncate">${safeLabel}</span>
-              <span class="font-bold ${pCls} shrink-0">${pctSign}${m.pct.toFixed(1)}%</span>
+              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pctDisplay}</span>
             </div>
             <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
-              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '--'} ${safeUnitCcy}</span>
-              <span class="text-right">Act ${m.cur.toFixed(2)} ${safeUnitCcy} · ~${m.val.toFixed(1)} ${safeCcy}</span>
+              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
+              <span class="text-right">Act ${m.cur.toFixed(2)}${unitSuffix} · ${valDisplay}</span>
             </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-[9px] text-slate-400">
                 <span>Peso cartera</span>
-                <span class="text-cyan-300 font-bold">${m.weight.toFixed(1)}%</span>
+                <span class="text-cyan-300 font-bold">${weightDisplay}</span>
               </div>
               <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
-                <div class="h-full ${barCls} rounded-full" style="width: ${Math.min(100, Math.max(3, m.weight)).toFixed(1)}%"></div>
+                <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
               </div>
             </div>
           </div>
         `;
       }).join('');
+    }
+
+        async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
+      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
+      liveFxToEurMap[acc] = 1.0;
+      const needed = new Set();
+      for (const p of (positions || [])) {
+        const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
+        if (c && c !== acc && !(Number(liveFxToEurMap[c]) > 0)) {
+          needed.add(c === 'GBX' ? 'GBP' : c);
+        }
+      }
+      if (!needed.size) return;
+
+      let updated = false;
+      await Promise.all(Array.from(needed).map(async (ccy) => {
+        try {
+          const res = await fetch(`/api/quote?symbol=${encodeURIComponent(`FX:${ccy}${acc}`)}&ticker=${encodeURIComponent(`${ccy}${acc}=X`)}&range=1d&interval=15m`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const q = await res.json();
+          const rate = Number(q.price || 0);
+          if (rate > 0) {
+            liveFxToEurMap[ccy] = rate;
+            if (ccy === 'GBP') liveFxToEurMap.GBX = rate / 100;
+            updated = true;
+          }
+        } catch (e) {}
+      }));
+
+      if (updated) {
+        rerenderPortfolioFromState();
+        updateActiveAssetDossier();
+      }
     }
 
     async function syncTrading212Account(notify = false) {
@@ -1874,6 +1936,7 @@
         renderQuickAssetsBar();
         renderPortfolioSectionCards(positions, data.currency);
         updateActiveAssetDossier();
+        prefetchPortfolioLiveFxRates(positions, data.currency);
 
         if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
           window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
@@ -2196,12 +2259,15 @@
         } else {
           fxRateInvalid = false;
           document.getElementById('t212-fx').value = q.fxToEur;
-          const qCcy = String(q.currency || '').trim();
-          if (qCcy === 'GBp' || qCcy === 'GBX') {
-            cachedFxToEurMap.GBX = Number(q.fxToEur);
-            cachedFxToEurMap.GBP = Number(q.fxToEur) * 100;
+          const qCcy = normalizeCurrencyCode(q.currency);
+          if (qCcy === 'GBX') {
+            liveFxToEurMap.GBX = Number(q.fxToEur);
+            liveFxToEurMap.GBP = Number(q.fxToEur) * 100;
           } else if (qCcy) {
-            cachedFxToEurMap[qCcy.toUpperCase()] = Number(q.fxToEur);
+            liveFxToEurMap[qCcy] = Number(q.fxToEur);
+            if (qCcy === 'GBP') {
+              liveFxToEurMap.GBX = Number(q.fxToEur) / 100;
+            }
           }
           if (lastDedupedPositions.length) {
             rerenderPortfolioFromState();
