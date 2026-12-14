@@ -1,0 +1,36 @@
+body {
+      background-color: #060911;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060911;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e2d4a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    .terminal-glow {
+      box-shadow: 0 0 0 1px rgba(30, 45, 74, 0.8), 0 12px 32px -8px rgba(0, 0, 0, 0.75);
+    }
+
+    #globe-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      cursor: grab;
+      touch-action: none;
+    }
+    #globe-container canvas:active {
+      cursor: grabbing;
+    }

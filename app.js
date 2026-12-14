@@ -1,0 +1,2164 @@
+const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
+    const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+    const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
+    const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
+    const APP_TOKEN_STORAGE = 'aetherterm_app_token_v1';
+    const FAVORITES_STORAGE = 'aetherterm_favorites_v1';
+    const ASSET_NOTES_STORAGE = 'aetherterm_asset_notes_v1';
+
+    const DEFAULT_TICKER_ITEMS = [
+      { description: "IBEX 35", proName: "BME:IBC" },
+      { description: "ORO XAU/USD", proName: "OANDA:XAUUSD" },
+      { description: "PLATA XAG/USD", proName: "OANDA:XAGUSD" },
+      { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
+      { description: "EUR/USD", proName: "FX:EURUSD" },
+      { description: "INDRA (BME)", proName: "BME:IDR" },
+      { description: "PETRÓLEO BRENT", proName: "TVC:UKOIL" },
+      { description: "BITCOIN", proName: "BINANCE:BTCUSDT" }
+    ];
+
+    const DEFAULT_QUICK_ASSETS = [
+      { label: 'IBEX 35', fullTitle: 'IBEX 35 (BME:IBC)', symbol: 'BME:IBC', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
+      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'precio del oro mercado', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
+      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'precio de la plata mercado', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq 100 bolsa', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra acciones bolsa', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
+      { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
+    ];
+
+    let tickerTapeItems = [];
+    let symbolOverrides = {};
+    let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
+    let t212AccountState = null;
+    let quickAssetsTab = 'ALL';
+    let quickBarExpanded = false;
+
+    const FINANCIAL_HUBS = {
+      SHANGHAI:  { name: 'Shanghái SGE', lat: 31.2304, lng: 121.4737 },
+      LONDON:    { name: 'Londres LBMA', lat: 51.5074, lng: -0.1278 },
+      NEWYORK:   { name: 'Nueva York COMEX', lat: 40.7128, lng: -74.0060 },
+      FRANKFURT: { name: 'Fráncfort BCE', lat: 50.1109, lng: 8.6821 },
+      TOKYO:     { name: 'Tokio TOCOM', lat: 35.6762, lng: 139.6503 },
+      SANTIAGO:  { name: 'Santiago / Lima Minería', lat: -33.4489, lng: -70.6693 }
+    };
+
+    let globeNewsItems = [];
+    let userEditedCapital = false;
+    let userEditedEntry = false;
+    let userEditedSL = false;
+    let fxRateInvalid = false;
+
+    window.appState = {
+      activeSymbol: 'OANDA:XAUUSD',
+      activeYahooTicker: 'GC=F',
+      activeNewsQuery: 'Oro',
+      activeTitle: 'Oro XAU/USD',
+      activeDecimals: 2,
+      timeframe: '15',
+      accountMode: 'INVEST',
+      selectedNewsId: null,
+      autoRotate: true
+    };
+    const appState = window.appState;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getSavedAppToken() {
+      try {
+        return (localStorage.getItem(APP_TOKEN_STORAGE) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function saveAppTokenFromInput() {
+      const inp = document.getElementById('app-token-input');
+      if (!inp) return;
+      const val = inp.value.trim();
+      try {
+        if (val) localStorage.setItem(APP_TOKEN_STORAGE, val);
+        else localStorage.removeItem(APP_TOKEN_STORAGE);
+      } catch (e) {}
+      showToast(val ? 'Token de acceso guardado.' : 'Token de acceso borrado.', 'info');
+    }
+
+    // -----------------------------------------------------------------------
+    // TIRA SUPERIOR DINÁMICA Y EDITABLE
+    // -----------------------------------------------------------------------
+    function loadTickerTapeConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(TICKER_TAPE_STORAGE) || 'null');
+        tickerTapeItems = Array.isArray(saved) && saved.length ? saved : [...DEFAULT_TICKER_ITEMS];
+      } catch (e) {
+        tickerTapeItems = [...DEFAULT_TICKER_ITEMS];
+      }
+      try {
+        symbolOverrides = JSON.parse(localStorage.getItem(SYMBOL_OVERRIDES_STORAGE) || '{}') || {};
+      } catch (e) {
+        symbolOverrides = {};
+      }
+    }
+
+    function saveTickerTapeConfig() {
+      try { localStorage.setItem(TICKER_TAPE_STORAGE, JSON.stringify(tickerTapeItems)); } catch (e) {}
+    }
+
+    function getQuoteParamsForTimeframe(tf) {
+      switch (String(tf || '15')) {
+        case '5':   return { range: '1d',  interval: '5m',  tvInterval: '5',  label: '1 día (5m)' };
+        case '15':  return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 días (15m)' };
+        case '60':  return { range: '1mo', interval: '1h',  tvInterval: '60', label: '1 mes (1h)' };
+        case 'D':   return { range: '3mo', interval: '1d',  tvInterval: 'D',  label: '3 meses (1D)' };
+        case '1M':  return { range: '1mo', interval: '1d',  tvInterval: 'D',  label: '1 Mes' };
+        case '6M':  return { range: '6mo', interval: '1d',  tvInterval: 'D',  label: '6 Meses' };
+        case 'YTD': return { range: 'ytd', interval: '1d',  tvInterval: 'D',  label: 'YTD (Año en curso)' };
+        case '1Y':  return { range: '1y',  interval: '1wk', tvInterval: 'W',  label: '1 Año' };
+        case '5Y':  return { range: '5y',  interval: '1wk', tvInterval: 'W',  label: '5 Años' };
+        default:    return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 días' };
+      }
+    }
+
+    let forceFallbackChart = false;
+    let lastQuoteHistory = [];
+
+    function isRestrictedInFreeTvEmbed(sym) {
+      const s = String(sym || '').toUpperCase();
+      // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
+      return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
+    }
+
+    function isAllowedInTickerTapeWidget(sym) {
+      const s = String(sym || '').toUpperCase();
+      if (!s || s.endsWith('D') && s.includes('EXV1D')) return false;
+      if (s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX') return false;
+      return true;
+    }
+
+    function updateExternalTvLinks(sym) {
+      const clean = encodeURIComponent(String(sym || 'OANDA:XAUUSD'));
+      const url = `https://es.tradingview.com/chart/?symbol=${clean}`;
+      const a1 = document.getElementById('open-tv-external-link');
+      const a2 = document.getElementById('fallback-tv-btn');
+      if (a1) a1.href = url;
+      if (a2) a2.href = url;
+    }
+
+    function toggleChartRendererMode() {
+      forceFallbackChart = !forceFallbackChart;
+      const btn = document.getElementById('btn-toggle-fallback-chart');
+      if (btn) {
+        btn.textContent = forceFallbackChart ? '📈 Widget TV' : '📊 Respaldo';
+      }
+      if (forceFallbackChart) {
+        showFallbackChartPanel();
+      } else {
+        hideFallbackChartPanel();
+        loadTradingViewWidget(appState.activeSymbol, appState.timeframe);
+      }
+    }
+
+    function showFallbackChartPanel() {
+      const panel = document.getElementById('fallback-chart-panel');
+      if (!panel) return;
+      panel.classList.remove('hidden');
+      drawFallbackCanvasChart(lastQuoteHistory);
+    }
+
+    function hideFallbackChartPanel() {
+      const panel = document.getElementById('fallback-chart-panel');
+      if (panel) panel.classList.add('hidden');
+    }
+
+    function drawFallbackCanvasChart(history) {
+      const canvas = document.getElementById('fallback-price-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, Math.floor(rect.width || 600));
+      const h = Math.max(180, Math.floor(rect.height || 260));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#060911';
+      ctx.fillRect(0, 0, w, h);
+
+      if (!Array.isArray(history) || history.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px JetBrains Mono, monospace';
+        ctx.fillText('Cargando serie histórica de cotización...', 20, h / 2);
+        return;
+      }
+
+      const vals = history.map(p => Number(p.c)).filter(Number.isFinite);
+      const minVal = Math.min(...vals);
+      const maxVal = Math.max(...vals);
+      const pad = (maxVal - minVal) * 0.1 || 1;
+      const lo = minVal - pad;
+      const hi = maxVal + pad;
+
+      const leftPad = 14;
+      const rightPad = 62;
+      const topPad = 16;
+      const botPad = 22;
+      const plotW = w - leftPad - rightPad;
+      const plotH = h - topPad - botPad;
+
+      // Rejilla
+      ctx.strokeStyle = 'rgba(30, 45, 74, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px JetBrains Mono, monospace';
+      for (let i = 0; i <= 4; i++) {
+        const y = topPad + (plotH * i) / 4;
+        const val = hi - ((hi - lo) * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(leftPad, y);
+        ctx.lineTo(w - rightPad, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(appState.activeDecimals || 2), w - rightPad + 6, y + 3);
+      }
+
+      const isUp = vals[vals.length - 1] >= vals[0];
+      const lineColor = isUp ? '#10b981' : '#f43f5e';
+
+      ctx.beginPath();
+      vals.forEach((v, idx) => {
+        const x = leftPad + (plotW * idx) / (vals.length - 1);
+        const y = topPad + plotH - ((v - lo) / (hi - lo)) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Área degradada bajo la línea
+      ctx.lineTo(leftPad + plotW, topPad + plotH);
+      ctx.lineTo(leftPad, topPad + plotH);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, topPad, 0, topPad + plotH);
+      grad.addColorStop(0, isUp ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)');
+      grad.addColorStop(1, 'rgba(6, 9, 17, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Etiquetas de fecha/hora en el eje inferior
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      const firstDate = new Date(history[0].t);
+      const midDate = new Date(history[Math.floor(history.length / 2)].t);
+      const lastDate = new Date(history[history.length - 1].t);
+      const isIntraday = ['5', '15', '60'].includes(String(appState.timeframe));
+      const fmt = (d) => isIntraday
+        ? d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' });
+
+      ctx.fillText(fmt(firstDate), leftPad, h - 6);
+      ctx.fillText(fmt(midDate), leftPad + plotW * 0.42, h - 6);
+      ctx.fillText(fmt(lastDate), Math.max(leftPad, w - rightPad - 55), h - 6);
+
+      const tfMeta = getQuoteParamsForTimeframe(appState.timeframe);
+      const subEl = document.getElementById('fallback-chart-subtitle');
+      if (subEl) subEl.textContent = `Gráfico de respaldo · ${tfMeta.label}`;
+    }
+
+    function normalizeTvSymbolForWidgets(rawSym) {
+      const s = String(rawSym || '').trim().toUpperCase();
+      if (!s) return 'OANDA:XAUUSD';
+      if (s === 'TVC:IBEX' || s === 'BME:IBEX') return 'BME:IBC';
+      if (s === 'TVC:NDX') return 'NASDAQ:NDX';
+      if (s.includes('EXV1D')) return 'XETR:EXV1';
+      return s;
+    }
+
+    function renderDynamicTickerTape() {
+      const host = document.getElementById('dynamic-ticker-tape-host');
+      if (!host) return;
+
+      const safeList = tickerTapeItems.slice(0, 45).map(it => {
+        const syncedPro = normalizeTvSymbolForWidgets(it.proName);
+        return {
+          description: String(it.description || syncedPro).slice(0, 28),
+          proName: syncedPro
+        };
+      }).filter(it => it.proName && isAllowedInTickerTapeWidget(it.proName));
+
+      host.innerHTML = `
+        <div class="tradingview-widget-container w-full h-full">
+          <div class="tradingview-widget-container__widget"></div>
+        </div>
+      `;
+
+      const widgetBox = host.querySelector('.tradingview-widget-container');
+      const script = document.createElement('script');
+      script.type = 'text/javascript';
+      script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js';
+      script.async = true;
+      script.text = JSON.stringify({
+        symbols: safeList,
+        showSymbolLogo: false,
+        isTransparent: true,
+        displayMode: 'regular',
+        colorTheme: 'dark',
+        locale: 'es'
+      });
+      widgetBox.appendChild(script);
+    }
+
+    function openTickerManagerModal() {
+      renderTickerItemsModalList();
+      const m = document.getElementById('ticker-manager-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function renderTickerItemsModalList() {
+      const listEl = document.getElementById('ticker-items-list');
+      if (!listEl) return;
+      listEl.innerHTML = tickerTapeItems.map((it, i) => `
+        <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
+          <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-cyan-400">(${escapeHtml(it.proName)})</span></span>
+          <button type="button" onclick="removeTickerTapeItem(${i})" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function handleAddTickerItem(e) {
+      e.preventDefault();
+      const label = document.getElementById('new-ticker-label').value.trim();
+      const proName = document.getElementById('new-ticker-proname').value.trim().toUpperCase();
+      if (!label || !proName) return;
+      tickerTapeItems.unshift({ description: label, proName });
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+      document.getElementById('new-ticker-label').value = '';
+      document.getElementById('new-ticker-proname').value = '';
+      showToast(`Añadido a la tira: ${label} (${proName})`, 'success');
+    }
+
+    function removeTickerTapeItem(idx) {
+      tickerTapeItems.splice(idx, 1);
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+    }
+
+    function resetDefaultTickerItems() {
+      tickerTapeItems = [...DEFAULT_TICKER_ITEMS];
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      renderTickerItemsModalList();
+      showToast('Tira restaurada con IBEX 35 y activos base.', 'info');
+    }
+
+    function syncTickerWithPortfolio() {
+      const t212Pos = quickAssetsList.filter(a => a.source === 'T212');
+      if (!t212Pos.length) {
+        showToast('Conecta primero Trading 212 para importar tus posiciones.', 'info');
+        return;
+      }
+      const baseEssentials = DEFAULT_TICKER_ITEMS.slice(0, 4);
+      const posItems = t212Pos.map(p => ({
+        description: p.short,
+        proName: p.symbol
+      }));
+      tickerTapeItems = [...baseEssentials, ...posItems].slice(0, 38);
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      showToast(`Tira actualizada con ${posItems.length} posiciones de Trading 212`, 'success');
+    }
+
+    // -----------------------------------------------------------------------
+    // CANDIDATOS Y AJUSTE DE SÍMBOLO TRADINGVIEW
+    // -----------------------------------------------------------------------
+    function getSymbolCandidates(sym, shortName = '') {
+      const s = String(sym || '').toUpperCase();
+      const base = (s.includes(':') ? s.split(':')[1] : s).replace(/[^A-Z0-9]/g, '');
+      const root = base.replace(/(EQ|L)$/i, '');
+      const list = new Set();
+      if (s) list.add(s);
+
+      if (base.includes('IBEX')) {
+        ['TVC:IBEX', 'BME:IBC', 'INDEX:IBX', 'SP:IBEX'].forEach(x => list.add(x));
+      } else if (base.includes('NDX') || shortName.toLowerCase().includes('nasdaq')) {
+        ['TVC:NDX', 'NASDAQ:IXIC', 'CME_MINI:NQ1!', 'NASDAQ:NDX'].forEach(x => list.add(x));
+      } else if (base.includes('CL') || shortName.toLowerCase().includes('crude') || shortName.toLowerCase().includes('petr')) {
+        ['TVC:USOIL', 'TVC:UKOIL', 'NYMEX:CL1!'].forEach(x => list.add(x));
+      } else {
+        for (const b of Array.from(new Set([base, root].filter(Boolean)))) {
+          [`NYSE:${b}`, `NASDAQ:${b}`, `BME:${b}`, `LSE:${b}`, `SIX:${b}`, `XETR:${b}`, `EURONEXT:${b}`].forEach(x => list.add(x));
+        }
+      }
+      return Array.from(list).slice(0, 10);
+    }
+
+    function openExchangeFixModal() {
+      document.getElementById('fix-tv-symbol').value = appState.activeSymbol;
+      document.getElementById('fix-yahoo-ticker').value = appState.activeYahooTicker;
+
+      const candidates = getSymbolCandidates(appState.activeSymbol, appState.activeTitle);
+      const box = document.getElementById('candidate-symbols-box');
+      box.innerHTML = candidates.map(c => `
+        <button type="button" onclick="quickSelectCandidateSymbol('${c}')"
+          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-cyan-500/40 text-[10px] font-mono text-cyan-200 transition">
+          Probar ${c}
+        </button>
+      `).join('');
+
+      const m = document.getElementById('exchange-fix-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function quickSelectCandidateSymbol(cand) {
+      document.getElementById('fix-tv-symbol').value = cand;
+      applyExchangeFix();
+    }
+
+    function setPrefixOnFix(prefix) {
+      const inp = document.getElementById('fix-tv-symbol');
+      const cur = (inp.value || '').trim().toUpperCase();
+      const rawSym = cur.includes(':') ? cur.split(':')[1] : cur;
+      inp.value = `${prefix}${rawSym}`;
+    }
+
+    function applyExchangeFix() {
+      const newTv = document.getElementById('fix-tv-symbol').value.trim().toUpperCase();
+      const newYh = document.getElementById('fix-yahoo-ticker').value.trim().toUpperCase();
+      if (!newTv) return;
+
+      const oldSym = appState.activeSymbol;
+      symbolOverrides[oldSym] = { tvSymbol: newTv, yahooTicker: newYh };
+      try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
+
+      quickAssetsList = quickAssetsList.map(a =>
+        a.symbol === oldSym
+          ? { ...a, symbol: newTv, fullTitle: `${a.label} (${newTv})`, yahooTicker: newYh || a.yahooTicker }
+          : a
+      );
+
+      let tapeUpdated = false;
+      tickerTapeItems = tickerTapeItems.map(it => {
+        if (it.proName === oldSym) {
+          tapeUpdated = true;
+          return { ...it, proName: newTv };
+        }
+        return it;
+      });
+      if (tapeUpdated) {
+        saveTickerTapeConfig();
+        renderDynamicTickerTape();
+      }
+
+      closeModal('exchange-fix-modal');
+      selectActiveAsset(newTv, `${appState.activeNewsQuery} (${newTv})`, { yahooTicker: newYh, newsQuery: appState.activeNewsQuery });
+      showToast(`Símbolo actualizado a ${newTv}`, 'success');
+    }
+
+    // -----------------------------------------------------------------------
+    // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
+    // -----------------------------------------------------------------------
+    function getSavedApiKey() {
+      try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+    }
+
+    function getSavedT212Creds() {
+      try { return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null'); } catch (e) { return null; }
+    }
+
+    function updateApiKeyStatusUI() {
+      const key = getSavedApiKey();
+      const dot = document.getElementById('apikey-status-dot');
+      const label = document.getElementById('apikey-btn-label');
+      const btn = document.getElementById('header-apikey-btn');
+
+      if (key.length > 10) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        label.textContent = 'IA Activa';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = '⚙️ IA';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
+      }
+    }
+
+    function updateT212StatusUI(connected, positionsCount = 0) {
+      const dot = document.getElementById('t212-status-dot');
+      const label = document.getElementById('t212-btn-label');
+      const btn = document.getElementById('header-t212-btn');
+
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        label.textContent = `T212 (${positionsCount})`;
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = '💼 Trading 212';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
+      }
+    }
+
+    function openT212Modal() {
+      const creds = getSavedT212Creds() || {};
+      document.getElementById('t212-api-key-input').value = creds.apiKey || '';
+      document.getElementById('t212-api-secret-input').value = creds.apiSecret || '';
+      document.getElementById('t212-env-select').value = creds.env || 'live';
+      const m = document.getElementById('t212-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    async function saveAndSyncTrading212() {
+      const apiKey = document.getElementById('t212-api-key-input').value.trim();
+      const apiSecret = document.getElementById('t212-api-secret-input').value.trim();
+      const env = document.getElementById('t212-env-select').value;
+
+      if (!apiKey) {
+        showToast('Introduce tu API Key de Trading 212.', 'info');
+        return;
+      }
+
+      try { localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env })); } catch (e) {}
+      const ok = await syncTrading212Account(true);
+      if (ok) closeModal('t212-modal');
+    }
+
+    function disconnectTrading212() {
+      try { localStorage.removeItem(T212_CREDS_STORAGE); } catch (e) {}
+      t212AccountState = null;
+      quickAssetsList = [...DEFAULT_QUICK_ASSETS];
+      updateT212StatusUI(false);
+      document.getElementById('t212-portfolio-strip').classList.add('hidden');
+      document.getElementById('portfolio-last-sync').textContent = '';
+      document.getElementById('portfolio-positions-grid').innerHTML = `
+        <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
+          Cartera desconectada. Conecta tu clave desde <strong>💼 Trading 212</strong> para ver tus posiciones.
+        </div>
+      `;
+      renderQuickAssetsBar();
+      closeModal('t212-modal');
+      showToast('Cartera Trading 212 desconectada.', 'info');
+    }
+
+    let favoriteSymbolsSet = new Set();
+    let assetNotesMap = {};
+    let dossierExpanded = false;
+    let activeDossierTab = 'POS';
+    let lastDedupedPositions = [];
+    let lastAccountCurrency = 'EUR';
+
+    function loadAssetExtrasFromStorage() {
+      try {
+        const favs = JSON.parse(localStorage.getItem(FAVORITES_STORAGE) || '[]');
+        favoriteSymbolsSet = new Set(Array.isArray(favs) ? favs.map(s => String(s).toUpperCase()) : []);
+      } catch (e) {
+        favoriteSymbolsSet = new Set();
+      }
+      try {
+        assetNotesMap = JSON.parse(localStorage.getItem(ASSET_NOTES_STORAGE) || '{}') || {};
+      } catch (e) {
+        assetNotesMap = {};
+      }
+    }
+
+    function saveFavoritesToStorage() {
+      try { localStorage.setItem(FAVORITES_STORAGE, JSON.stringify(Array.from(favoriteSymbolsSet))); } catch (e) {}
+    }
+
+    function saveAssetNotesToStorage() {
+      try { localStorage.setItem(ASSET_NOTES_STORAGE, JSON.stringify(assetNotesMap)); } catch (e) {}
+    }
+
+    function isSymbolFavorite(sym) {
+      return favoriteSymbolsSet.has(String(sym || '').toUpperCase());
+    }
+
+    function toggleFavoriteActiveAsset() {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      if (!sym) return;
+      if (favoriteSymbolsSet.has(sym)) {
+        favoriteSymbolsSet.delete(sym);
+        showToast(`Quitado de favoritos: ${sym}`, 'info');
+      } else {
+        favoriteSymbolsSet.add(sym);
+        showToast(`Añadido a favoritos: ${sym}`, 'success');
+      }
+      saveFavoritesToStorage();
+      renderQuickAssetsBar();
+      updateActiveAssetDossier();
+    }
+
+    function addActiveAssetToTickerTape() {
+      const sym = normalizeTvSymbolForWidgets(appState.activeSymbol);
+      const label = (appState.activeNewsQuery || sym.split(':').pop() || sym).toUpperCase().slice(0, 14);
+      if (tickerTapeItems.some(it => normalizeTvSymbolForWidgets(it.proName) === sym)) {
+        showToast(`${label} ya está en la tira superior.`, 'info');
+        return;
+      }
+      tickerTapeItems.unshift({ description: label, proName: sym });
+      saveTickerTapeConfig();
+      renderDynamicTickerTape();
+      showToast(`Añadido ${label} (${sym}) a la tira superior`, 'success');
+    }
+
+    function toggleDossierDetails() {
+      dossierExpanded = !dossierExpanded;
+      const drawer = document.getElementById('dossier-details-drawer');
+      const btn = document.getElementById('btn-toggle-dossier-details');
+      if (drawer) drawer.classList.toggle('hidden', !dossierExpanded);
+      if (btn) btn.textContent = dossierExpanded ? 'Ocultar ▲' : 'Detalle ▼';
+    }
+
+    function setDossierTab(tab) {
+      activeDossierTab = tab;
+      ['POS', 'NOTES', 'CAT'].forEach(k => {
+        const btn = document.getElementById(`dtab-${k.toLowerCase()}`);
+        const pane = document.getElementById(`dossier-pane-${k.toLowerCase()}`);
+        if (btn) {
+          btn.className = (k === tab)
+            ? 'px-2.5 py-1 rounded font-bold bg-cyan-500 text-slate-950'
+            : 'px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white';
+        }
+        if (pane) {
+          pane.classList.toggle('hidden', k !== tab);
+        }
+      });
+    }
+
+    function saveActiveAssetNote() {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      if (!sym) return;
+      const wpRaw = document.getElementById('dossier-watch-price')?.value.trim();
+      const noteText = document.getElementById('dossier-note-text')?.value.trim() || '';
+      const watchPrice = wpRaw !== '' && Number.isFinite(Number(wpRaw)) ? Number(wpRaw) : null;
+
+      if (watchPrice === null && !noteText) {
+        delete assetNotesMap[sym];
+      } else {
+        assetNotesMap[sym] = { watchPrice, note: noteText, updatedAt: Date.now() };
+      }
+      saveAssetNotesToStorage();
+      updateActiveAssetDossier();
+      showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
+    }
+
+    let liveFxToEurMap = { EUR: 1.0 };
+
+    function normalizeCurrencyCode(rawCode) {
+      const s = String(rawCode || '').trim();
+      if (!s) return '';
+      if (s === 'GBp' || s.toUpperCase() === 'GBX') return 'GBX';
+      return s.toUpperCase();
+    }
+
+    function detectPositionCurrencyAndScale(pos, accountCcy = 'EUR') {
+      const qty = Number(pos.quantity || 0);
+      const avgRaw = Number(pos.averagePrice || 0);
+      const curRaw = Number(pos.currentPrice || avgRaw || 0);
+      const accCcy = normalizeCurrencyCode(accountCcy) || 'EUR';
+
+      // Usar estrictamente pos.currency (o pos.currencyCode) cuando exista; sin heurísticas ni divisas inventadas
+      const explicitCcy = normalizeCurrencyCode(pos.currency ?? pos.currencyCode ?? '');
+      const isPence = explicitCcy === 'GBX';
+
+      let fxRate = null;
+      if (explicitCcy) {
+        if (explicitCcy === accCcy) {
+          fxRate = 1.0;
+        } else if (Object.prototype.hasOwnProperty.call(liveFxToEurMap, explicitCcy) && Number(liveFxToEurMap[explicitCcy]) > 0) {
+          fxRate = Number(liveFxToEurMap[explicitCcy]);
+        }
+      }
+
+      const backendValEur = Number(pos.currentValueEur || pos.valueEur || 0);
+      const hasValidValuation = backendValEur > 0 || (fxRate !== null && fxRate > 0);
+      const valAccount = backendValEur > 0
+        ? backendValEur
+        : (fxRate !== null && fxRate > 0 ? (qty * curRaw * fxRate) : null);
+      const costAccount = (fxRate !== null && fxRate > 0) ? (qty * avgRaw * fxRate) : null;
+
+      return {
+        unitCcy: explicitCcy,
+        isPence,
+        fxToAccount: fxRate,
+        hasValidValuation,
+        valAccount,
+        costAccount
+      };
+    }
+
+    function computePositionMetrics(pos, totalPortfolioValueAccount, accountCcy = 'EUR') {
+      const qty = Number(pos.quantity || 0);
+      const avg = Number(pos.averagePrice || 0);
+      const cur = Number(pos.currentPrice || avg || 0);
+      const ppl = Number(pos.ppl || 0);
+      const norm = detectPositionCurrencyAndScale(pos, accountCcy);
+
+      const val = norm.valAccount;
+      const cost = norm.costAccount;
+      const hasValidValuation = norm.hasValidValuation && val !== null && Number.isFinite(val);
+
+      // Si no hay cambio real en vivo para esa divisa, peso, valor y rentabilidad se devuelven como null ("—")
+      const pct = hasValidValuation
+        ? (avg > 0 ? ((cur - avg) / avg) * 100 : (cost > 0 ? (ppl / cost) * 100 : null))
+        : null;
+
+      const weight = (hasValidValuation && totalPortfolioValueAccount > 0)
+        ? (val / totalPortfolioValueAccount) * 100
+        : null;
+
+      return {
+        qty,
+        avg,
+        cur,
+        ppl,
+        val,
+        cost,
+        pct,
+        weight,
+        hasValidValuation,
+        unitCcy: norm.unitCcy,
+        isPence: norm.isPence,
+        fxToAccount: norm.fxToAccount
+      };
+    }
+
+    function updateActiveAssetDossier(livePriceOverride = null) {
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === sym) || {};
+      const pos = lastDedupedPositions.find(p =>
+        String(p.tvSymbol || '').toUpperCase() === sym ||
+        (preset.short && String(p.short || '').toUpperCase() === String(preset.short).toUpperCase())
+      );
+
+      const nameEl = document.getElementById('dossier-asset-name');
+      const srcEl = document.getElementById('dossier-source-badge');
+      const favBtn = document.getElementById('btn-toggle-favorite');
+      if (nameEl) nameEl.textContent = appState.activeTitle || sym;
+      if (srcEl) {
+        if (pos || preset.source === 'T212') {
+          srcEl.textContent = 'Cartera T212';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else {
+          srcEl.textContent = preset.source === 'CUSTOM' ? 'Personalizado' : 'CFD / Mercado';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border';
+        }
+      }
+      if (favBtn) {
+        const isFav = isSymbolFavorite(sym);
+        favBtn.textContent = isFav ? '★ Favorito' : '☆ Favorito';
+        favBtn.className = isFav
+          ? 'px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] font-mono font-bold text-amber-300 transition'
+          : 'px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition';
+      }
+
+      const qtyEl = document.getElementById('dossier-qty');
+      const avgEl = document.getElementById('dossier-avg-price');
+      const valEl = document.getElementById('dossier-value');
+      const pnlEl = document.getElementById('dossier-pnl');
+      const wgtEl = document.getElementById('dossier-weight');
+      const distAvgEl = document.getElementById('dossier-dist-avg');
+      const fxInfoEl = document.getElementById('dossier-fx-info');
+
+      const ccy = escapeHtml(lastAccountCurrency || 'EUR');
+      const currentEntry = livePriceOverride !== null
+        ? Number(livePriceOverride)
+        : (parseFloat(document.getElementById('t212-entry')?.value) || 0);
+      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || 'EUR';
+      const fxVal = document.getElementById('t212-fx')?.value || '—';
+      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} EUR`;
+
+      if (pos) {
+        const totalVal = lastDedupedPositions.reduce((acc, item) => {
+          const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
+          return v !== null ? acc + v : acc;
+        }, 0);
+        const m = computePositionMetrics(pos, totalVal, lastAccountCurrency);
+        const sign = m.ppl >= 0 ? '+' : '';
+        const cls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const safeUnitCcy = escapeHtml(m.unitCcy);
+        const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
+
+        if (qtyEl) qtyEl.textContent = `${m.qty} uds`;
+        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)}${unitSuffix}` : '—';
+
+        if (m.hasValidValuation && m.val !== null) {
+          const pctSign = (m.pct !== null && m.pct >= 0) ? '+' : '';
+          const pctText = m.pct !== null ? ` (${pctSign}${m.pct.toFixed(2)}%)` : '';
+          if (valEl) valEl.textContent = `~${m.val.toFixed(2)} ${ccy}`;
+          if (pnlEl) {
+            pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy}${pctText}`;
+            pnlEl.className = `font-bold ${cls} mt-0.5`;
+          }
+          if (wgtEl) wgtEl.textContent = m.weight !== null ? `${m.weight.toFixed(1)} %` : '—';
+          if (distAvgEl) {
+            distAvgEl.textContent = m.pct !== null ? `${pctSign}${m.pct.toFixed(2)} % vs media` : '—';
+            distAvgEl.className = `font-bold ${cls}`;
+          }
+        } else {
+          if (valEl) valEl.textContent = '—';
+          if (pnlEl) {
+            pnlEl.textContent = '—';
+            pnlEl.className = 'font-bold text-slate-400 mt-0.5';
+          }
+          if (wgtEl) wgtEl.textContent = '—';
+          if (distAvgEl) {
+            distAvgEl.textContent = 'Sin cambio FX en vivo';
+            distAvgEl.className = 'font-bold text-slate-400';
+          }
+        }
+      } else {
+        if (qtyEl) qtyEl.textContent = 'Sin posición';
+        if (avgEl) avgEl.textContent = '—';
+        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : '—';
+        if (pnlEl) {
+          pnlEl.textContent = '—';
+          pnlEl.className = 'font-bold text-slate-400 mt-0.5';
+        }
+        if (wgtEl) wgtEl.textContent = '0.0 %';
+        if (distAvgEl) {
+          distAvgEl.textContent = 'No en cartera T212';
+          distAvgEl.className = 'font-bold text-slate-300';
+        }
+      }
+
+      // Sync Notes & Watchlist alert pill
+      const savedNote = assetNotesMap[sym] || null;
+      const wpInput = document.getElementById('dossier-watch-price');
+      const noteInput = document.getElementById('dossier-note-text');
+      const alertPill = document.getElementById('dossier-alert-pill');
+
+      if (wpInput && document.activeElement !== wpInput) {
+        wpInput.value = savedNote && savedNote.watchPrice !== null ? savedNote.watchPrice : '';
+      }
+      if (noteInput && document.activeElement !== noteInput) {
+        noteInput.value = savedNote ? (savedNote.note || '') : '';
+      }
+
+      if (alertPill) {
+        if (savedNote && savedNote.watchPrice !== null && currentEntry > 0) {
+          const diffPct = ((currentEntry - savedNote.watchPrice) / savedNote.watchPrice) * 100;
+          const reached = Math.abs(diffPct) <= 0.5;
+          alertPill.textContent = reached
+            ? `⚡ Nivel alcanzado (${savedNote.watchPrice})`
+            : `Vigilancia: ${savedNote.watchPrice} (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%)`;
+          alertPill.classList.remove('hidden');
+        } else if (savedNote && savedNote.note) {
+          alertPill.textContent = '📝 Nota activa';
+          alertPill.classList.remove('hidden');
+        } else {
+          alertPill.classList.add('hidden');
+        }
+      }
+    }
+
+    function detectPositionMetricsSafeVal(pos, accountCcy = 'EUR') {
+      return detectPositionCurrencyAndScale(pos, accountCcy).valAccount;
+    }
+
+    function rerenderPortfolioFromState() {
+      renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
+    }
+
+    function renderPortfolioSectionCards(positions, currency) {
+      const grid = document.getElementById('portfolio-positions-grid');
+      if (!grid) return;
+
+      lastDedupedPositions = Array.isArray(positions) ? positions : [];
+      lastAccountCurrency = normalizeCurrencyCode(currency) || 'EUR';
+      liveFxToEurMap[lastAccountCurrency] = 1.0;
+
+      if (!lastDedupedPositions.length) {
+        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
+        return;
+      }
+
+      const totalPortfolioValue = lastDedupedPositions.reduce((acc, item) => {
+        const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
+        return v !== null ? acc + v : acc;
+      }, 0);
+
+      const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
+      const enriched = lastDedupedPositions.map(p => ({
+        raw: p,
+        metrics: computePositionMetrics(p, totalPortfolioValue, lastAccountCurrency)
+      }));
+
+      enriched.sort((a, b) => {
+        if (sortMode === 'PPL_DESC') return b.metrics.ppl - a.metrics.ppl;
+        if (sortMode === 'PPL_ASC') return a.metrics.ppl - b.metrics.ppl;
+        if (sortMode === 'PCT_DESC') {
+          const ap = a.metrics.pct ?? -Infinity;
+          const bp = b.metrics.pct ?? -Infinity;
+          return bp - ap;
+        }
+        const aw = a.metrics.weight ?? -1;
+        const bw = b.metrics.weight ?? -1;
+        return bw - aw;
+      });
+
+      const safeCcy = escapeHtml(lastAccountCurrency);
+      grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
+        const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
+        const pSign = m.ppl >= 0 ? '+' : '';
+        const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
+        const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
+        const safeShort = escapeHtml(p.short);
+        const safeLabel = escapeHtml(p.label);
+        const safeUnitCcy = escapeHtml(m.unitCcy);
+        const unitBadge = safeUnitCcy
+          ? `<span class="px-1 rounded text-[9px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>`
+          : '';
+        const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
+        const isFav = isSymbolFavorite(p.tvSymbol);
+
+        const pplDisplay = m.hasValidValuation ? `${pSign}${m.ppl.toFixed(2)} ${safeCcy}` : '—';
+        const pctDisplay = (m.hasValidValuation && m.pct !== null)
+          ? `${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(1)}%`
+          : '—';
+        const valDisplay = (m.hasValidValuation && m.val !== null)
+          ? `~${m.val.toFixed(1)} ${safeCcy}`
+          : '—';
+        const weightDisplay = (m.hasValidValuation && m.weight !== null)
+          ? `${m.weight.toFixed(1)}%`
+          : '—';
+        const barWidth = (m.hasValidValuation && m.weight !== null)
+          ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
+          : '0';
+
+        return `
+          <div ${onClickAttr} class="p-3 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-extrabold text-white truncate">${safeShort}</span>
+                ${unitBadge}
+                ${isFav ? '<span class="text-amber-400 text-[10px]">★</span>' : ''}
+              </div>
+              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="text-slate-300 truncate">${safeLabel}</span>
+              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pctDisplay}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
+              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
+              <span class="text-right">Act ${m.cur.toFixed(2)}${unitSuffix} · ${valDisplay}</span>
+            </div>
+            <div class="space-y-1 pt-0.5">
+              <div class="flex items-center justify-between text-[9px] text-slate-400">
+                <span>Peso cartera</span>
+                <span class="text-cyan-300 font-bold">${weightDisplay}</span>
+              </div>
+              <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
+                <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+        async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
+      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
+      liveFxToEurMap[acc] = 1.0;
+      const needed = new Set();
+      for (const p of (positions || [])) {
+        const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
+        if (c && c !== acc && !(Number(liveFxToEurMap[c]) > 0)) {
+          needed.add(c === 'GBX' ? 'GBP' : c);
+        }
+      }
+      if (!needed.size) return;
+
+      let updated = false;
+      await Promise.all(Array.from(needed).map(async (ccy) => {
+        try {
+          const res = await fetch(`/api/quote?symbol=${encodeURIComponent(`FX:${ccy}${acc}`)}&ticker=${encodeURIComponent(`${ccy}${acc}=X`)}&range=1d&interval=15m`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const q = await res.json();
+          const rate = Number(q.price || 0);
+          if (rate > 0) {
+            liveFxToEurMap[ccy] = rate;
+            if (ccy === 'GBP') liveFxToEurMap.GBX = rate / 100;
+            updated = true;
+          }
+        } catch (e) {}
+      }));
+
+      if (updated) {
+        rerenderPortfolioFromState();
+        updateActiveAssetDossier();
+      }
+    }
+
+    async function syncTrading212Account(notify = false) {
+      const creds = getSavedT212Creds();
+      const headers = { 'Content-Type': 'application/json' };
+      const appToken = getSavedAppToken();
+      if (appToken) headers['x-app-token'] = appToken;
+      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
+      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
+      if (creds?.env) headers['x-t212-env'] = creds.env;
+
+      try {
+        const res = await fetch('/api/t212', { headers, cache: 'no-store' });
+        const data = await res.json();
+
+        if (!res.ok || !data.connected) {
+          if (!t212AccountState) {
+            updateT212StatusUI(false);
+          }
+          if (notify) showToast(data.error || 'Trading 212 ocupado; manteniendo datos actuales', 'info');
+          return false;
+        }
+
+        t212AccountState = data;
+        const rawPositions = Array.isArray(data.positions) ? data.positions : [];
+
+        // Deduplicar por ticker base (ej. IDRE / IDR -> IDR una sola vez)
+        const dedupMap = new Map();
+        for (const pos of rawPositions) {
+          const key = pos.short;
+          if (!dedupMap.has(key)) {
+            dedupMap.set(key, pos);
+          } else {
+            const prev = dedupMap.get(key);
+            dedupMap.set(key, {
+              ...prev,
+              quantity: Number((prev.quantity + pos.quantity).toFixed(6)),
+              ppl: Number((prev.ppl + pos.ppl).toFixed(2))
+            });
+          }
+        }
+        const positions = Array.from(dedupMap.values());
+
+        updateT212StatusUI(true, positions.length);
+
+        const strip = document.getElementById('t212-portfolio-strip');
+        strip.classList.remove('hidden');
+        document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
+        document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const pplEl = document.getElementById('strip-ppl');
+        const sign = data.cash.ppl >= 0 ? '+' : '';
+        pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
+        pplEl.className = data.cash.ppl >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+
+        const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
+
+        if (!userEditedCapital) {
+          document.getElementById('t212-capital').value = data.cash.free.toFixed(2);
+          const capTag = document.getElementById('capital-source-tag');
+          if (data.cash.free <= 0) {
+            capTag.textContent = 'Invest 0€';
+            capTag.className = 'text-[9px] font-mono text-amber-300';
+          } else {
+            capTag.textContent = 'T212 Libre';
+            capTag.className = 'text-[9px] font-mono text-emerald-400';
+          }
+          calculateT212Risk();
+        }
+
+        const t212Assets = positions.map(p => {
+          const ov = symbolOverrides[p.tvSymbol] || symbolOverrides[p.short] || {};
+          const finalTv = ov.tvSymbol || p.tvSymbol;
+          const finalYh = ov.yahooTicker || p.yahooTicker;
+          return {
+            label: `${p.short}`,
+            fullTitle: `${p.label} (${finalTv})`,
+            symbol: finalTv,
+            yahooTicker: finalYh,
+            newsQuery: p.newsQuery,
+            short: p.short,
+            quoteCcy: data.currency || 'EUR',
+            fxToEur: 1.0,
+            defaultEntry: p.currentPrice || p.averagePrice || 10,
+            averagePrice: p.averagePrice || 0,
+            currentPrice: p.currentPrice || 0,
+            decimals: 2,
+            source: 'T212',
+            quantity: p.quantity,
+            ppl: p.ppl
+          };
+        });
+
+        const merged = [...t212Assets];
+        for (const def of DEFAULT_QUICK_ASSETS) {
+          if (!merged.some(m => m.symbol === def.symbol || m.short === def.short)) {
+            merged.push(def);
+          }
+        }
+        quickAssetsList = merged;
+        renderQuickAssetsBar();
+        renderPortfolioSectionCards(positions, data.currency);
+        updateActiveAssetDossier();
+        prefetchPortfolioLiveFxRates(positions, data.currency);
+
+        if (typeof window.syncTopicsWithPortfolio === 'function' && t212Assets.length) {
+          window.syncTopicsWithPortfolio(t212Assets.map(a => a.newsQuery));
+        }
+
+        if (notify) {
+          showToast(`Trading 212 sincronizado (${positions.length} posiciones)`, 'success');
+        }
+        return true;
+      } catch (e) {
+        if (notify) showToast('Error de red al conectar con Trading 212', 'info');
+        return false;
+      }
+    }
+
+    function openApiKeyModal() {
+      document.getElementById('gemini-key-input').value = getSavedApiKey();
+      const tokInp = document.getElementById('app-token-input');
+      if (tokInp) tokInp.value = getSavedAppToken();
+      const m = document.getElementById('apikey-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function saveApiKeyFromModal() {
+      const val = document.getElementById('gemini-key-input').value.trim();
+      if (!val) return;
+      try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
+      updateApiKeyStatusUI();
+      closeModal('apikey-modal');
+      showToast('Clave IA guardada.', 'success');
+      if (typeof fetchFreshNews === 'function') fetchFreshNews();
+    }
+
+    function removeSavedApiKey() {
+      try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
+      document.getElementById('gemini-key-input').value = '';
+      updateApiKeyStatusUI();
+      closeModal('apikey-modal');
+      showToast('Clave IA eliminada.', 'info');
+    }
+
+    function openChangelogModal() {
+      const m = document.getElementById('changelog-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(modalId) {
+      const m = document.getElementById(modalId);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // -----------------------------------------------------------------------
+    // RELOJ MADRID
+    // -----------------------------------------------------------------------
+    function updateMadridClock() {
+      const now = new Date();
+      document.getElementById('madrid-clock').textContent = now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
+
+      const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
+      const day = madridNow.getDay();
+      const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
+      const dot = document.getElementById('market-status-dot');
+      const lbl = document.getElementById('market-session-label');
+
+      if (day === 0 || day === 6) {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        lbl.textContent = 'MAD · CERRADO';
+      } else if (hr >= 15.5 && hr <= 18.5) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        lbl.textContent = 'MAD · SOLAPE NY/EU';
+      } else if (hr >= 9 && hr < 22) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        lbl.textContent = 'MAD · ACTIVO';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        lbl.textContent = 'MAD · ASIA';
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // ACTIVOS RÁPIDOS (CON BOTÓN QUITAR PARA ACTIVOS AÑADIDOS)
+    // -----------------------------------------------------------------------
+    function setQuickAssetsTab(tab) {
+      quickAssetsTab = tab;
+      ['ALL', 'FAV', 'T212', 'CFD'].forEach(k => {
+        const el = document.getElementById(`qtab-${k.toLowerCase()}`);
+        if (!el) return;
+        el.className = (k === tab)
+          ? 'px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950'
+          : 'px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white';
+      });
+      renderQuickAssetsBar();
+    }
+
+    function toggleQuickBarExpand() {
+      quickBarExpanded = !quickBarExpanded;
+      const btn = document.getElementById('btn-expand-quick');
+      btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Expandir lista ▼';
+      renderQuickAssetsBar();
+    }
+
+    function removeCustomQuickAsset(idx) {
+      const removed = quickAssetsList[idx];
+      if (!removed) return;
+      quickAssetsList.splice(idx, 1);
+      if (appState.activeSymbol === removed.symbol && quickAssetsList.length > 0) {
+        selectQuickAssetByIndex(0);
+      } else {
+        renderQuickAssetsBar();
+      }
+      showToast(`Quitado ${removed.label}`, 'info');
+    }
+
+    function renderQuickAssetsBar() {
+      const container = document.getElementById('quick-assets-bar');
+      const countEl = document.getElementById('quick-assets-count');
+      const filterText = (document.getElementById('quick-filter-input')?.value || '').trim().toLowerCase();
+
+      const filtered = quickAssetsList.filter(a => {
+        if (quickAssetsTab === 'FAV' && !isSymbolFavorite(a.symbol)) return false;
+        if (quickAssetsTab === 'T212' && a.source !== 'T212') return false;
+        if (quickAssetsTab === 'CFD' && a.source === 'T212') return false;
+        if (!filterText) return true;
+        return (
+          (a.label || '').toLowerCase().includes(filterText) ||
+          (a.short || '').toLowerCase().includes(filterText) ||
+          (a.symbol || '').toLowerCase().includes(filterText) ||
+          (a.newsQuery || '').toLowerCase().includes(filterText)
+        );
+      });
+
+      if (countEl) countEl.textContent = `(${filtered.length}/${quickAssetsList.length})`;
+
+      container.className = quickBarExpanded
+        ? 'flex flex-wrap items-center gap-1.5 py-1'
+        : 'flex items-center gap-1.5 overflow-x-auto pb-1';
+
+      container.innerHTML = filtered.map((a) => {
+        const realIdx = quickAssetsList.indexOf(a);
+        const isActive = appState.activeSymbol === a.symbol;
+        const safeShort = escapeHtml(a.short);
+        const safeLabel = escapeHtml(a.label);
+        const safeTitle = escapeHtml(a.fullTitle || a.label);
+        const favStar = isSymbolFavorite(a.symbol) ? `<span class="${isActive ? 'text-slate-950' : 'text-amber-400'}">★</span>` : '';
+        const badge = a.source === 'T212'
+          ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
+          : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${safeShort}</span>`;
+
+        const removeBtn = a.source === 'CUSTOM'
+          ? `<button type="button" onclick="event.stopPropagation(); removeCustomQuickAsset(${realIdx})" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
+          : '';
+
+        return `
+          <div class="inline-flex items-center rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+            isActive
+              ? 'bg-cyan-500 text-slate-950 font-bold shadow'
+              : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
+          }">
+            <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${safeTitle}"
+              class="inline-flex items-center gap-1 px-2.5 py-1">
+              ${favStar}${badge}
+              <span>${safeLabel}</span>
+            </button>
+            ${removeBtn}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectQuickAssetByIndex(idx) {
+      const asset = quickAssetsList[idx];
+      if (!asset) return;
+      selectActiveAsset(asset.symbol, asset.fullTitle || asset.label, asset);
+    }
+
+    async function resolveAssetAuto(queryOrSymbol, nameHint = '') {
+      const raw = String(queryOrSymbol || '').trim();
+      const upper = raw.toUpperCase();
+
+      // Atajos conocidos y coherentes antes de depender de /api/resolve
+      const knownMap = {
+        'IBEX': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
+        'IBEX 35': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
+        'ORO': { tvSymbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', name: 'Oro XAU/USD' },
+        'PLATA': { tvSymbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', name: 'Plata XAG/USD' },
+        'INDRA': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' },
+        'MAP': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
+        'MAPFRE': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
+        'SAN': { tvSymbol: 'BME:SAN', yahooTicker: 'SAN.MC', name: 'Banco Santander' },
+        'BBVA': { tvSymbol: 'BME:BBVA', yahooTicker: 'BBVA.MC', name: 'BBVA' },
+        'CABK': { tvSymbol: 'BME:CABK', yahooTicker: 'CABK.MC', name: 'CaixaBank' },
+        'BKT': { tvSymbol: 'BME:BKT', yahooTicker: 'BKT.MC', name: 'Bankinter' },
+        'SAB': { tvSymbol: 'BME:SAB', yahooTicker: 'SAB.MC', name: 'Banco Sabadell' },
+        'IDR': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' }
+      };
+
+      if (knownMap[upper]) {
+        return knownMap[upper];
+      }
+
+      try {
+        const params = new URLSearchParams({ q: raw });
+        if (nameHint) params.set('name', nameHint);
+        const res = await fetch(`/api/resolve?${params.toString()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.tvSymbol) return data;
+        }
+      } catch (e) {}
+
+      return {
+        tvSymbol: upper.includes(':') ? upper : `NYSE:${upper}`,
+        yahooTicker: upper.includes(':') ? upper.split(':')[1] : upper,
+        name: nameHint || raw
+      };
+    }
+
+    async function handleUniversalSearch(e) {
+      e.preventDefault();
+      const input = document.getElementById('universal-search-input');
+      const rawInput = input.value.trim();
+      if (!rawInput) return;
+      input.value = '';
+
+      const resolved = await resolveAssetAuto(rawInput, rawInput);
+      const tvSym = resolved.tvSymbol;
+      const cleanQuery = rawInput.includes(':') ? rawInput.split(':')[1] : rawInput;
+
+      if (!quickAssetsList.some(a => a.symbol === tvSym)) {
+        quickAssetsList.unshift({
+          label: cleanQuery.toUpperCase().slice(0, 12),
+          fullTitle: `${resolved.name || cleanQuery} (${tvSym})`,
+          symbol: tvSym,
+          yahooTicker: resolved.yahooTicker || '',
+          newsQuery: cleanQuery,
+          short: cleanQuery.toUpperCase().slice(0, 8),
+          quoteCcy: 'EUR',
+          fxToEur: 1.0,
+          defaultEntry: 10,
+          decimals: 2,
+          source: 'CUSTOM'
+        });
+        renderQuickAssetsBar();
+      }
+
+      selectActiveAsset(tvSym, `${resolved.name || cleanQuery} (${tvSym})`, {
+        yahooTicker: resolved.yahooTicker,
+        newsQuery: cleanQuery
+      });
+    }
+
+    function selectActiveAsset(symbol, title, meta = {}) {
+      const ov = symbolOverrides[symbol] || {};
+      const finalSymbol = normalizeTvSymbolForWidgets(ov.tvSymbol || symbol);
+      const preset = quickAssetsList.find(a => a.symbol === finalSymbol || a.symbol === symbol) || {};
+
+      appState.activeSymbol = finalSymbol;
+      appState.activeTitle = title || preset.fullTitle || preset.label || finalSymbol;
+      appState.activeYahooTicker = ov.yahooTicker || meta.yahooTicker || preset.yahooTicker || '';
+      appState.activeNewsQuery = meta.newsQuery || preset.newsQuery || finalSymbol.split(':').pop();
+      appState.activeDecimals = meta.decimals || preset.decimals || 2;
+
+      userEditedEntry = false;
+      userEditedSL = false;
+
+      document.getElementById('active-chart-title').textContent = appState.activeTitle;
+      document.getElementById('active-tv-symbol-badge').textContent = finalSymbol;
+      document.getElementById('live-price-pill').textContent = 'Precio: cargando...';
+
+      if (preset.source === 'T212') {
+        setAccountMode('INVEST', false);
+      } else if (preset.source === 'CFD') {
+        setAccountMode('CFD', false);
+      }
+
+      renderQuickAssetsBar();
+      updateExternalTvLinks(finalSymbol);
+      if (forceFallbackChart || isRestrictedInFreeTvEmbed(finalSymbol)) {
+        showFallbackChartPanel();
+      } else {
+        hideFallbackChartPanel();
+        loadTradingViewWidget(finalSymbol, appState.timeframe);
+      }
+
+      if (preset.defaultEntry) {
+        fxRateInvalid = false;
+        updateFxWarningBanner();
+        document.getElementById('t212-entry').value = preset.defaultEntry;
+        document.getElementById('t212-fx').value = preset.fxToEur || 1.0;
+        document.getElementById('t212-ccy-label').textContent = preset.quoteCcy || 'USD';
+        applyAutoStopLossFromEntry(false);
+      }
+
+      updateActiveAssetDossier();
+      refreshLiveQuoteForActiveAsset(false);
+
+      if (typeof window.focusRadarOnAsset === 'function') {
+        window.focusRadarOnAsset(appState.activeNewsQuery, false);
+      }
+    }
+
+    async function refreshLiveQuoteForActiveAsset(forceResetEdits = false) {
+      if (forceResetEdits) {
+        userEditedEntry = false;
+        userEditedSL = false;
+      }
+
+      const statusEl = document.getElementById('quote-sync-status');
+      const pillEl = document.getElementById('live-price-pill');
+
+      try {
+        const tfCfg = getQuoteParamsForTimeframe(appState.timeframe);
+        const params = new URLSearchParams({
+          symbol: appState.activeSymbol,
+          range: tfCfg.range,
+          interval: tfCfg.interval
+        });
+        if (appState.activeYahooTicker) params.set('ticker', appState.activeYahooTicker);
+
+        const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          statusEl.textContent = 'Precio manual (usa ✎ Símbolo si falta)';
+          return;
+        }
+
+        const q = await res.json();
+        if (Array.isArray(q.history) && q.history.length) {
+          lastQuoteHistory = q.history;
+          drawFallbackCanvasChart(lastQuoteHistory);
+        }
+        const decimals = q.price < 5 ? 4 : 2;
+        appState.activeDecimals = decimals;
+
+        const sign = q.changePct >= 0 ? '+' : '';
+        pillEl.textContent = `${q.price.toFixed(decimals)} ${q.currency} (${sign}${q.changePct.toFixed(2)}%)`;
+        pillEl.className = q.changePct >= 0
+          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
+          : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40';
+
+        document.getElementById('t212-ccy-label').textContent = q.currency;
+        if (q.fxFallback || q.fxToEur == null || Number(q.fxToEur) <= 0) {
+          fxRateInvalid = true;
+          document.getElementById('t212-fx').value = '';
+        } else {
+          fxRateInvalid = false;
+          document.getElementById('t212-fx').value = q.fxToEur;
+          const qCcy = normalizeCurrencyCode(q.currency);
+          if (qCcy === 'GBX') {
+            liveFxToEurMap.GBX = Number(q.fxToEur);
+            liveFxToEurMap.GBP = Number(q.fxToEur) * 100;
+          } else if (qCcy) {
+            liveFxToEurMap[qCcy] = Number(q.fxToEur);
+            if (qCcy === 'GBP') {
+              liveFxToEurMap.GBX = Number(q.fxToEur) / 100;
+            }
+          }
+          if (lastDedupedPositions.length) {
+            rerenderPortfolioFromState();
+          }
+        }
+        updateFxWarningBanner();
+
+        if (!userEditedEntry) {
+          document.getElementById('t212-entry').value = q.price.toFixed(decimals);
+        }
+        if (!userEditedSL) {
+          applyAutoStopLossFromEntry(false);
+        }
+
+        calculateT212Risk();
+        updateActiveAssetDossier(q.price);
+        const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        statusEl.textContent = `Precio real sincronizado (${timeStr})`;
+      } catch (e) {
+        statusEl.textContent = 'Sin conexión de precio en vivo';
+      }
+    }
+
+    function applyAutoStopLossFromEntry(resetManualFlag = true) {
+      if (resetManualFlag) userEditedSL = false;
+      const entry = parseFloat(document.getElementById('t212-entry').value) || 0;
+      const pct = parseFloat(document.getElementById('auto-sl-pct').value) || 0.006;
+      if (entry <= 0) return;
+      const sl = entry * (1 - pct);
+      document.getElementById('t212-sl').value = sl.toFixed(appState.activeDecimals || 2);
+      calculateT212Risk();
+    }
+
+    function setAccountMode(mode, recalc = true) {
+      appState.accountMode = mode;
+      const invBtn = document.getElementById('mode-invest-btn');
+      const cfdBtn = document.getElementById('mode-cfd-btn');
+      const banner = document.getElementById('account-mode-banner');
+      const sizeTitle = document.getElementById('t212-size-title');
+
+      if (mode === 'CFD') {
+        cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-slate-950 transition';
+        invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        sizeTitle.textContent = 'Contratos / Cantidad CFD';
+        banner.className = 'px-3 py-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-200 flex items-center justify-between gap-2';
+        banner.innerHTML = '<span><strong>Modo CFD (Control Estricto):</strong> Aunque haya apalancamiento, usa <strong>exactamente esta cantidad</strong> y pon el Stop Loss al abrir para que tu pérdida máxima nunca pase del 1,5 %.</span>';
+      } else {
+        invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition';
+        cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        sizeTitle.textContent = 'Acciones a comprar';
+        banner.className = 'px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2';
+        banner.innerHTML = '<span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>';
+      }
+
+      if (recalc) calculateT212Risk();
+    }
+
+    function updateFxWarningBanner() {
+      const b = document.getElementById('fx-fallback-banner');
+      if (!b) return;
+      if (fxRateInvalid) b.classList.remove('hidden');
+      else b.classList.add('hidden');
+    }
+
+    function parseDecimalInput(val) {
+      const normalized = String(val ?? '').trim().replace(',', '.');
+      if (!normalized) return NaN;
+      return Number(normalized);
+    }
+
+    function renderCalcErrorState() {
+      document.getElementById('t212-out-size').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-notional').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-risk').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-tp').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-reward').textContent = 'Error de cálculo';
+    }
+
+    function calculateT212Risk() {
+      const capital = parseDecimalInput(document.getElementById('t212-capital').value);
+      const entry = parseDecimalInput(document.getElementById('t212-entry').value);
+      const sl = parseDecimalInput(document.getElementById('t212-sl').value);
+      const rawFx = parseDecimalInput(document.getElementById('t212-fx').value);
+      const decimals = appState.activeDecimals || 2;
+
+      if (fxRateInvalid || !Number.isFinite(rawFx) || rawFx <= 0) {
+        document.getElementById('t212-out-size').textContent = '--';
+        document.getElementById('t212-out-notional').textContent = 'Falta tipo de cambio';
+        document.getElementById('t212-out-risk').textContent = '-- €';
+        document.getElementById('t212-out-tp').textContent = '--';
+        document.getElementById('t212-out-reward').textContent = '-- €';
+        return;
+      }
+
+      const calcFn = (window.AetherCalc && typeof window.AetherCalc.calcPosition === 'function')
+        ? window.AetherCalc.calcPosition
+        : (typeof calcPosition === 'function' ? calcPosition : null);
+
+      if (!calcFn) {
+        renderCalcErrorState();
+        return;
+      }
+
+      const result = calcFn({ capital, entry, sl, fxToEur: rawFx, mode: appState.accountMode });
+      if (!result) {
+        renderCalcErrorState();
+        return;
+      }
+
+      const dirBadge = document.getElementById('t212-dir-badge');
+      dirBadge.textContent = result.isLong ? 'COMPRA' : 'VENTA';
+      dirBadge.className = result.isLong
+        ? 'text-[9px] font-mono font-bold text-emerald-400'
+        : 'text-[9px] font-mono font-bold text-rose-400';
+
+      const units = result.units;
+      const cappedByCash = result.cappedByCash;
+      const notionalEur = result.exposureEur;
+      const actualRiskEur = result.actualRiskEur;
+      const actualRewardEur = result.actualRewardEur;
+      const tpPrice = result.tpPrice;
+
+      const unitsFormatted = units >= 100
+        ? units.toFixed(2)
+        : units >= 1
+          ? units.toFixed(3)
+          : units.toFixed(4);
+
+      document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
+      document.getElementById('t212-out-notional').textContent = capital <= 0
+        ? 'Saldo en 0 € (pon saldo)'
+        : (units > 0 ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`) : 'Ajusta SL');
+      document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
+      document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
+      document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
+    }
+
+    function changeTimeframe(tf) {
+      appState.timeframe = tf;
+      const tfCfg = getQuoteParamsForTimeframe(tf);
+      document.querySelectorAll('.tf-btn').forEach(btn => {
+        if (btn.getAttribute('data-tf') === tf) {
+          btn.className = 'tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500 text-slate-950 transition';
+        } else {
+          btn.className = 'tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
+        }
+      });
+      if (!forceFallbackChart && !isRestrictedInFreeTvEmbed(appState.activeSymbol)) {
+        loadTradingViewWidget(appState.activeSymbol, tfCfg.tvInterval);
+      }
+      refreshLiveQuoteForActiveAsset(false);
+    }
+
+    function loadTradingViewWidget(symbol, interval) {
+      const container = document.getElementById('tradingview_widget_container');
+      container.innerHTML = '';
+
+      if (typeof TradingView !== 'undefined' && TradingView.widget) {
+        new TradingView.widget({
+          autosize: true,
+          symbol: symbol,
+          interval: interval,
+          timezone: 'Europe/Madrid',
+          theme: 'dark',
+          style: '1',
+          locale: 'es',
+          toolbar_bg: '#0c1220',
+          enable_publishing: false,
+          hide_top_toolbar: false,
+          hide_legend: false,
+          save_image: false,
+          container_id: 'tradingview_widget_container',
+          backgroundColor: '#060911',
+          gridColor: 'rgba(30, 45, 74, 0.35)'
+        });
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('universal-search-input').focus();
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // GLOBO TERRÁQUEO 3D
+    // -----------------------------------------------------------------------
+    let scene, camera, renderer, globeGroup, earthMesh;
+    let pinMeshes = [], pulseRings = [], arcLines = [];
+    let isDragging = false, prevMouse = { x: 0, y: 0 };
+    let targetRotation = { x: 0.45, y: -1.75 };
+    let raycaster, mouseVector;
+
+    function latLngToVector3(lat, lng, radius) {
+      const phi = (90 - lat) * (Math.PI / 180);
+      const theta = (lng + 180) * (Math.PI / 180);
+      return new THREE.Vector3(
+        -(radius * Math.sin(phi) * Math.cos(theta)),
+        radius * Math.cos(phi),
+        radius * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+
+    function renderGeoJsonToTexture(geoJsonFeatures) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#050b18';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.12)';
+      ctx.lineWidth = 1;
+      [0.25, 0.5, 0.75].forEach(ratio => {
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height * ratio);
+        ctx.lineTo(canvas.width, canvas.height * ratio);
+        ctx.stroke();
+      });
+
+      // Modo de contorno costero limpio por tramos para evitar artefactos de relleno
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 1.35;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      const drawRing = (ring) => {
+        if (!ring || ring.length < 2) return;
+        const W = canvas.width, H = canvas.height;
+
+        const segments = [[]];
+        let prevLng = null;
+        for (const [lng, lat] of ring) {
+          if (prevLng !== null && Math.abs(lng - prevLng) > 180) {
+            segments.push([]);
+          }
+          segments[segments.length - 1].push([lng, lat]);
+          prevLng = lng;
+        }
+
+        for (const seg of segments) {
+          if (seg.length < 2) continue;
+          ctx.beginPath();
+          seg.forEach(([lng, lat], idx) => {
+            const x = ((lng + 180) / 360) * W;
+            const y = ((90 - lat) / 180) * H;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+      };
+
+      geoJsonFeatures.forEach(feature => {
+        const geom = feature.geometry;
+        if (!geom) return;
+        if (geom.type === 'Polygon') geom.coordinates.forEach(drawRing);
+        else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(p => p.forEach(drawRing));
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    async function loadRealWorldCartography() {
+      const badge = document.getElementById('globe-loading-badge');
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+        if (!res.ok) throw new Error('Error atlas');
+        const topology = await res.json();
+        if (typeof topojson !== 'undefined' && topology.objects?.countries) {
+          const geoData = topojson.feature(topology, topology.objects.countries);
+          if (earthMesh) {
+            earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
+            earthMesh.material.needsUpdate = true;
+          }
+          if (badge) {
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
+            setTimeout(() => badge.classList.add('opacity-70'), 2500);
+          }
+          return;
+        }
+      } catch (e) {}
+      if (badge) badge.classList.add('hidden');
+    }
+
+    function initGlobe3D() {
+      const container = document.getElementById('globe-container');
+      const canvas = document.getElementById('globe-canvas');
+      if (typeof THREE === 'undefined') return;
+
+      const width = container.clientWidth || 420;
+      const height = container.clientHeight || 550;
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
+      camera.position.z = 5.3;
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+      const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      dirLight.position.set(5, 3, 5);
+      scene.add(dirLight);
+
+      globeGroup = new THREE.Group();
+      scene.add(globeGroup);
+
+      const radius = 1.85;
+      const baseCanvas = document.createElement('canvas');
+      baseCanvas.width = 64;
+      baseCanvas.height = 32;
+      const bCtx = baseCanvas.getContext('2d');
+      bCtx.fillStyle = '#050b18';
+      bCtx.fillRect(0, 0, 64, 32);
+
+      earthMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 64, 64),
+        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 14, specular: new THREE.Color(0x132f4c) })
+      );
+      globeGroup.add(earthMesh);
+
+      globeGroup.add(new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 1.04, 48, 48),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.07, side: THREE.BackSide })
+      ));
+
+      raycaster = new THREE.Raycaster();
+      mouseVector = new THREE.Vector2();
+
+      rebuildGlobeMarkersAndArcs();
+      setupGlobeInteractions(canvas);
+      loadRealWorldCartography();
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      animateGlobe();
+    }
+
+    function buildArcPoints(p0, p1, radius, segments = 48) {
+      const a = p0.clone().normalize();
+      const b = p1.clone().normalize();
+      const angle = a.angleTo(b);
+      const lift = radius * (0.04 + 0.22 * (angle / Math.PI));
+      const pts = [];
+
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const v = a.clone().lerp(b, t);
+        if (v.lengthSq() < 1e-8) continue;
+        v.normalize().multiplyScalar(radius + lift * Math.sin(Math.PI * t));
+        pts.push(v);
+      }
+
+      return pts;
+    }
+
+    function rebuildGlobeMarkersAndArcs() {
+      if (!globeGroup) return;
+      pinMeshes.forEach(m => globeGroup.remove(m));
+      pulseRings.forEach(r => globeGroup.remove(r));
+      arcLines.forEach(a => globeGroup.remove(a));
+      pinMeshes = [];
+      pulseRings = [];
+      arcLines = [];
+
+      const radius = 1.865;
+
+      globeNewsItems.forEach(item => {
+        if (item.lat === null || item.lat === undefined || item.lng === null || item.lng === undefined) return;
+        const numLat = Number(item.lat);
+        const numLng = Number(item.lng);
+        if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
+        const colorHex = item.impactLevel === 'critical' ? 0xf43f5e : item.impactLevel === 'high' ? 0xfbbf24 : 0x22d3ee;
+        const pos = latLngToVector3(numLat, numLng, radius);
+
+        const pinMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(item.impactLevel === 'critical' ? 0.056 : 0.046, 16, 16),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        pinMesh.position.copy(pos);
+        pinMesh.userData = { newsId: item.id, newsItem: item };
+        globeGroup.add(pinMesh);
+        pinMeshes.push(pinMesh);
+
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.068, 0.098, 24),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+        );
+        ringMesh.position.copy(pos.clone().multiplyScalar(1.004));
+        ringMesh.lookAt(pos.clone().multiplyScalar(2));
+        ringMesh.userData = { phase: Math.random() * Math.PI * 2 };
+        globeGroup.add(ringMesh);
+        pulseRings.push(ringMesh);
+
+        const hub = FINANCIAL_HUBS[item.hubKey];
+        if (hub) {
+          const endPos = latLngToVector3(hub.lat, hub.lng, radius);
+          if (pos.distanceTo(endPos) > 0.15) {
+            const arcGeometry = new THREE.BufferGeometry().setFromPoints(
+              buildArcPoints(pos, endPos, radius)
+            );
+            const arcMaterial = new THREE.LineBasicMaterial({
+              color: colorHex,
+              transparent: true,
+              opacity: 0.45,
+              depthWrite: false
+            });
+            const arcLine = new THREE.Line(arcGeometry, arcMaterial);
+            globeGroup.add(arcLine);
+            arcLines.push(arcLine);
+          }
+        }
+      });
+    }
+
+    function setupGlobeInteractions(canvas) {
+      const tooltip = document.getElementById('globe-hover-tooltip');
+      let pointerDownPos = { x: 0, y: 0 };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        prevMouse = { x: e.clientX, y: e.clientY };
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (isDragging && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 6) {
+          const rect = canvas.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouseVector, camera);
+            const intersects = raycaster.intersectObjects(pinMeshes);
+            if (intersects.length > 0) selectRealNewsItem(intersects[0].object.userData.newsItem.id, true, true);
+          }
+        }
+        isDragging = false;
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouseVector.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseVector.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        if (isDragging) {
+          targetRotation.y += (e.clientX - prevMouse.x) * 0.007;
+          targetRotation.x = Math.max(-1.15, Math.min(1.15, targetRotation.x + (e.clientY - prevMouse.y) * 0.007));
+          prevMouse = { x: e.clientX, y: e.clientY };
+          tooltip.classList.add('hidden');
+          return;
+        }
+
+        raycaster.setFromCamera(mouseVector, camera);
+        const intersects = raycaster.intersectObjects(pinMeshes);
+        if (intersects.length > 0) {
+          const hit = intersects[0].object.userData.newsItem;
+          canvas.style.cursor = 'pointer';
+          tooltip.style.left = `${Math.min(rect.width - 235, Math.max(10, e.clientX - rect.left + 12))}px`;
+          tooltip.style.top = `${Math.max(12, e.clientY - rect.top - 10)}px`;
+          document.getElementById('tooltip-region').textContent = hit.region;
+          document.getElementById('tooltip-title').textContent = hit.title;
+          document.getElementById('tooltip-assets').textContent = (hit.impacts || []).map(i => i.label).join(' · ');
+          tooltip.classList.remove('hidden');
+        } else {
+          canvas.style.cursor = 'grab';
+          tooltip.classList.add('hidden');
+        }
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camera.position.z = Math.max(3.3, Math.min(7.2, camera.position.z + e.deltaY * 0.0025));
+      }, { passive: false });
+    }
+
+    function focusGlobeOnCoords(lat, lng) {
+      if (!globeGroup) return;
+      appState.autoRotate = false;
+      updateAutoRotateBtnUI();
+
+      const targetY = -((lng + 90) * Math.PI) / 180;
+      const targetX = (lat * Math.PI) / 180;
+      const currentY = globeGroup.rotation.y;
+      let diffY = (targetY - currentY) % (Math.PI * 2);
+      if (diffY > Math.PI) diffY -= Math.PI * 2;
+      if (diffY < -Math.PI) diffY += Math.PI * 2;
+
+      targetRotation.y = currentY + diffY;
+      targetRotation.x = Math.max(-1.1, Math.min(1.1, targetX * 0.85));
+    }
+
+    function toggleGlobeAutoRotate() {
+      appState.autoRotate = !appState.autoRotate;
+      updateAutoRotateBtnUI();
+    }
+
+    function updateAutoRotateBtnUI() {
+      const btn = document.getElementById('btn-autorotate');
+      if (appState.autoRotate) {
+        btn.textContent = '↻ Auto';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition';
+      } else {
+        btn.textContent = '❚❚ Fijo';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
+      }
+    }
+
+    function resetGlobeView() {
+      appState.autoRotate = true;
+      updateAutoRotateBtnUI();
+      if (camera) camera.position.z = 5.3;
+      targetRotation.x = 0.4;
+    }
+
+    function animateGlobe() {
+      requestAnimationFrame(animateGlobe);
+      if (!renderer || !scene || !camera || !globeGroup) return;
+
+      if (appState.autoRotate && !isDragging) targetRotation.y += 0.002;
+      globeGroup.rotation.x += (targetRotation.x - globeGroup.rotation.x) * 0.08;
+      globeGroup.rotation.y += (targetRotation.y - globeGroup.rotation.y) * 0.08;
+
+      const t = Date.now() * 0.0035;
+      pulseRings.forEach(ring => {
+        const s = 1 + 0.45 * Math.sin(t + ring.userData.phase);
+        ring.scale.set(s, s, 1);
+        ring.material.opacity = 0.78 - 0.4 * Math.sin(t + ring.userData.phase);
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    // -----------------------------------------------------------------------
+    // PUENTE NOTICIAS REALES <-> GLOBO 3D
+    // -----------------------------------------------------------------------
+    window.syncGlobeWithRealNews = function(items) {
+      globeNewsItems = Array.isArray(items) ? items : [];
+      rebuildGlobeMarkersAndArcs();
+
+      if (globeNewsItems.length > 0) {
+        selectRealNewsItem(globeNewsItems[0].id, true, false);
+      } else {
+        document.getElementById('focus-title').textContent = 'Sin titulares recientes para este activo';
+        document.getElementById('focus-summary').textContent = 'Prueba a cambiar a "Global" o pulsa Actualizar.';
+        document.getElementById('focus-impacts').innerHTML = '';
+        document.getElementById('focus-link').classList.add('hidden');
+      }
+    };
+
+    window.selectRealNewsItem = function(newsId, rotateGlobe = true, scrollCardIntoView = false) {
+      const item = globeNewsItems.find(n => n.id === newsId);
+      if (!item) return;
+
+      appState.selectedNewsId = newsId;
+      if (typeof window.highlightNewsCard === 'function') window.highlightNewsCard(newsId, scrollCardIntoView);
+      const hasCoords = item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng));
+      if (rotateGlobe && hasCoords) focusGlobeOnCoords(Number(item.lat), Number(item.lng));
+
+      const badge = document.getElementById('focus-badge');
+      if (item.impactLevel === 'critical') {
+        badge.textContent = 'CRÍTICO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else if (item.impactLevel === 'high') {
+        badge.textContent = 'ALTO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else {
+        badge.textContent = 'CONTEXTO';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+      }
+
+      const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
+      document.getElementById('focus-location').textContent = hasCoords ? (item.region || 'Sin ubicación en el mapa') : 'Sin ubicación en el mapa';
+      document.getElementById('focus-hub').textContent = `→ ${hub.name}`;
+      document.getElementById('focus-title').textContent = item.title;
+      document.getElementById('focus-summary').textContent = item.summary;
+
+      const linkEl = document.getElementById('focus-link');
+      if (item.link && item.link !== '#') {
+        linkEl.href = item.link;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+
+      document.getElementById('focus-impacts').innerHTML = (item.impacts || []).map(imp => {
+        const cls = imp.direction === 'up'
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : imp.direction === 'down'
+            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+            : 'bg-slate-800 text-slate-300 border-slate-700';
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${cls}">${escapeHtml(imp.label)}</span>`;
+      }).join('');
+    };
+
+    function loadFocusedAssetChart() {
+      const item = globeNewsItems.find(n => n.id === appState.selectedNewsId);
+      if (!item || !item.impacts || item.impacts.length === 0) return;
+      const primary = item.impacts[0];
+      selectActiveAsset(primary.tvSymbol, `${primary.asset} (${primary.tvSymbol})`);
+    }
+
+    // -----------------------------------------------------------------------
+    // TOASTS Y ARRANQUE
+    // -----------------------------------------------------------------------
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        info: 'bg-term-panel/95 border-cyan-500/50 text-cyan-200'
+      };
+      el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-md transition-all duration-300 pointer-events-auto ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadTickerTapeConfig();
+      loadAssetExtrasFromStorage();
+      renderDynamicTickerTape();
+      updateApiKeyStatusUI();
+      updateMadridClock();
+      setInterval(updateMadridClock, 1000);
+
+      renderQuickAssetsBar();
+      initGlobe3D();
+
+      const synced = await syncTrading212Account(false);
+      if (!synced) {
+        selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD');
+      } else if (quickAssetsList.length > 0) {
+        const first = quickAssetsList[0];
+        selectActiveAsset(first.symbol, first.fullTitle || first.label, first);
+      }
+
+      let quoteIntervalId = null;
+      let t212IntervalId = null;
+
+      function startPollingIntervals() {
+        if (!quoteIntervalId) {
+          quoteIntervalId = setInterval(() => {
+            if (!document.hidden) refreshLiveQuoteForActiveAsset(false);
+          }, 12000);
+        }
+        if (!t212IntervalId) {
+          t212IntervalId = setInterval(() => {
+            if (!document.hidden && (getSavedT212Creds()?.apiKey || t212AccountState)) {
+              syncTrading212Account(false);
+            }
+          }, 60000);
+        }
+      }
+
+      function stopPollingIntervals() {
+        if (quoteIntervalId) {
+          clearInterval(quoteIntervalId);
+          quoteIntervalId = null;
+        }
+        if (t212IntervalId) {
+          clearInterval(t212IntervalId);
+          t212IntervalId = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stopPollingIntervals();
+        } else {
+          refreshLiveQuoteForActiveAsset(false);
+          if (getSavedT212Creds()?.apiKey || t212AccountState) {
+            syncTrading212Account(false);
+          }
+          startPollingIntervals();
+        }
+      });
+
+      if (!document.hidden) {
+        startPollingIntervals();
+      }
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    });
