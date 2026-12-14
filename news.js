@@ -19,7 +19,7 @@ function escapeRegex(str) {
 function matchesWholeWord(haystack, needle) {
   const cleanNeedle = String(needle ?? "").trim();
   if (!cleanNeedle) return false;
-  const re = new RegExp(`(?<![\p{L}\p{N}])${escapeRegex(cleanNeedle)}(?![\p{L}\p{N}])`, "iu");
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(cleanNeedle)}(?![\\p{L}\\p{N}])`, "iu");
   return re.test(String(haystack ?? ""));
 }
 
