@@ -20,7 +20,7 @@
   <!-- Tipografías: Inter y JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <script>
     tailwind.config = {
@@ -33,14 +33,14 @@
           },
           colors: {
             term: {
-              bg: '#060911',
-              panel: '#0c1220',
-              card: '#111a2e',
-              elevated: '#17233d',
-              border: '#1e2d4a',
-              accent: '#06b6d4',
-              gold: '#f59e0b',
-              silver: '#cbd5e1'
+              bg: '#121210',
+              panel: '#181715',
+              card: '#1f1e1b',
+              elevated: '#272521',
+              border: '#2f2d28',
+              accent: '#d49b42',
+              gold: '#d49b42',
+              silver: '#a69f93'
             }
           }
         }
@@ -62,11 +62,11 @@
     <div class="flex items-center gap-1 shrink-0 py-1">
       <button type="button" onclick="syncTickerWithPortfolio()" title="Cargar tus posiciones de Trading 212 en la tira superior"
         class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[10px] font-mono text-emerald-300 transition whitespace-nowrap">
-        ⇄ T212 a Tira
+        T212 a tira
       </button>
       <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior"
         class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[10px] font-mono font-bold text-cyan-300 transition whitespace-nowrap">
-        + Tira
+        Añadir a tira
       </button>
     </div>
   </div>
@@ -77,7 +77,7 @@
 
       <!-- Identidad -->
       <div class="flex items-center gap-3 shrink-0">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-cyan-950/60 border border-cyan-300/30">
+        <div class="w-9 h-9 rounded-lg bg-term-card flex items-center justify-center border border-term-border">
           <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
           </svg>
@@ -116,7 +116,7 @@
         <button onclick="openT212Modal()" id="header-t212-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="t212-btn-label">💼 Trading 212</span>
+          <span id="t212-btn-label">Trading 212</span>
         </button>
 
         <button onclick="openChangelogModal()" title="Ver historial de versiones"
@@ -128,7 +128,7 @@
         <button onclick="openApiKeyModal()" id="header-apikey-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="apikey-btn-label">⚙️ IA</span>
+          <span id="apikey-btn-label">IA</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono whitespace-nowrap">
@@ -152,7 +152,7 @@
             <button type="button" id="qtab-all" onclick="setQuickAssetsTab('ALL')"
               class="px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950">Todos</button>
             <button type="button" id="qtab-fav" onclick="setQuickAssetsTab('FAV')"
-              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">★ Favoritos</button>
+              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Favorito activos</button>
             <button type="button" id="qtab-t212" onclick="setQuickAssetsTab('T212')"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Cartera T212</button>
             <button type="button" id="qtab-cfd" onclick="setQuickAssetsTab('CFD')"
@@ -207,7 +207,7 @@
           <div class="flex items-center gap-1.5">
             <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
               class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition">
-              ↻ Auto
+              Auto
             </button>
             <button onclick="resetGlobeView()"
               class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
@@ -241,9 +241,9 @@
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
                 <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">EN VIVO</span>
-                <span id="focus-location" class="text-[11px] font-mono text-cyan-300">🌍 Radar Global</span>
+                <span id="focus-location" class="text-[11px] font-mono text-cyan-300">Radar global</span>
               </div>
-              <span id="focus-hub" class="text-[10px] font-mono text-slate-400">→ Londres LBMA</span>
+              <span id="focus-hub" class="text-[10px] font-mono text-slate-400">Londres LBMA</span>
             </div>
             <h3 id="focus-title" class="text-xs sm:text-sm font-bold text-white leading-snug">
               Sincronizando titulares reales en el globo...
@@ -255,10 +255,10 @@
               <div id="focus-impacts" class="flex flex-wrap gap-1.5"></div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <a id="focus-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-slate-200 transition">
-                  Fuente ↗
+                  Fuente
                 </a>
                 <button onclick="loadFocusedAssetChart()" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 transition">
-                  Ver Gráfico →
+                  Ver gráfico
                 </button>
               </div>
             </div>
@@ -283,15 +283,15 @@
               </span>
               <button type="button" onclick="openExchangeFixModal()" title="Ajustar símbolo de TradingView o probar candidatos"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
-                ✎ Símbolo
+                Símbolo
               </button>
               <button type="button" id="btn-toggle-fallback-chart" onclick="toggleChartRendererMode()" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-cyan-300 border border-term-border transition">
-                📊 Respaldo
+                Respaldo
               </button>
               <a id="open-tv-external-link" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer" title="Abrir este símbolo directamente en TradingView"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-slate-300 border border-term-border transition">
-                TV ↗
+                TradingView
               </a>
             </div>
 
@@ -321,7 +321,7 @@
               <canvas id="fallback-price-canvas" class="w-full flex-1 my-1"></canvas>
               <div id="fallback-chart-footer" class="text-[10px] font-mono text-slate-400 flex justify-between">
                 <span>Datos intradía/históricos sincronizados</span>
-                <span>Pulsa "📊 Respaldo" arriba para volver al widget</span>
+                <span>Pulsa "Respaldo" arriba para volver al widget</span>
               </div>
             </div>
           </div>
@@ -338,15 +338,15 @@
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" id="btn-toggle-favorite" onclick="toggleFavoriteActiveAsset()" title="Fijar o quitar de favoritos"
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
-                ☆ Favorito
+                Favorito
               </button>
               <button type="button" onclick="addActiveAssetToTickerTape()" title="Añadir activo actual a la tira superior"
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-cyan-300 transition">
-                + Tira
+                Añadir a tira
               </button>
               <button type="button" id="btn-toggle-dossier-details" onclick="toggleDossierDetails()"
                 class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[11px] font-mono font-bold text-cyan-200 transition">
-                Detalle ▼
+                Detalle
               </button>
             </div>
           </div>
@@ -478,7 +478,7 @@
               </select>
               <button type="button" onclick="refreshLiveQuoteForActiveAsset(true)" title="Traer precio actual ahora"
                 class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-mono font-bold text-cyan-200 transition">
-                ↻ Precio Vivo
+                Precio vivo
               </button>
             </div>
           </div>
@@ -568,7 +568,7 @@
               <h2 class="text-sm font-bold text-white">Noticias Reales</h2>
             </div>
             <button id="btn-ai-refresh" type="button"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-[11px] shadow transition active:scale-95">
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-elevated hover:bg-term-card text-amber-300 border border-amber-500/40 font-bold text-[11px] shadow transition active:scale-95">
               <svg id="ai-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
               </svg>
@@ -601,17 +601,17 @@
             <option value="PCT_DESC">Orden: Mayor % rentab.</option>
           </select>
           <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-cyan-300 transition">
-            ↻ Sincronizar ahora
+            Sincronizar ahora
           </button>
           <button type="button" onclick="openT212Modal()" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
-            ⚙️ Credenciales
+            Credenciales
           </button>
         </div>
       </div>
 
       <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Conecta tu cuenta de Trading 212 desde el botón <strong>💼 Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
+          Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
         </div>
       </div>
     </section>
@@ -751,7 +751,7 @@
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
           <li><strong>Cartografía 3D y geolocalización (Fases 1–2B):</strong> silueta mundial costera por segmentos sin artefactos en Asia y detección geográfica ampliada en el radar (Malasia, Singapur, Japón, Corea, India y Asia-Pacífico).</li>
           <li><strong>Amplitud visual y tono unificado (Fase 3):</strong> mayor separación entre columnas, equilibrio de alturas entre globo, gráfico y radar, y etiquetas limpias.</li>
-          <li><strong>Ficha Inteligente de Activo, Favoritos y Vigilancia (Fase 4):</strong> métricas de posición (precio medio, % rentabilidad, peso en cartera), pestaña <code>★ Favoritos</code> y notas/alertas de nivel en <code>localStorage</code>.</li>
+          <li><strong>Ficha Inteligente de Activo, Favoritos y Vigilancia (Fase 4):</strong> métricas de posición (precio medio, % rentabilidad, peso en cartera), pestaña <code>Favorito activos</code> y notas/alertas de nivel en <code>localStorage</code>.</li>
           <li><strong>Normalización de divisas y peniques (Fase 5):</strong> detección automática de cotizaciones en peniques (<code>GBX</code>) y conversión homogénea a divisa de cuenta (<code>EUR</code>) para calcular valoración real y pesos en cartera sin distorsiones.</li>
           <li><strong>Sincronización T212 y scroll natural:</strong> posiciones en sección propia con ordenación por peso o P&L, deduplicación de tickers y refresco automático cada 60 segundos.</li>
         </ul>
