@@ -7,6 +7,8 @@
   <title>AetherTerm Global v1.9.0 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -510,12 +512,18 @@
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
-              <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center justify-between gap-1 mb-1">
                 <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
-                <span id="capital-source-tag" class="text-[11px] font-mono text-slate-400">Manual</span>
+                <select id="t212-capital-source" onchange="handleCapitalSourceChange()"
+                  class="bg-term-card border border-term-border rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-300 outline-none">
+                  <option value="FREE" selected>Libre</option>
+                  <option value="TOTAL">Total</option>
+                  <option value="MANUAL">Manual</option>
+                </select>
               </div>
-              <input id="t212-capital" type="number" min="0" step="0.01" value="22" oninput="userEditedCapital = true; calculateT212Risk()"
+              <input id="t212-capital" type="number" min="0" step="0.01" value="22" oninput="handleManualCapitalInput()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
+              <div id="capital-source-tag" class="text-[11px] font-mono text-slate-400 mt-0.5">Libre</div>
             </div>
 
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
