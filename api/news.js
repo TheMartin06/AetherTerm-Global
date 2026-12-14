@@ -174,7 +174,7 @@ export default async function handler(req, res) {
       }
     }
 
-    items = items.slice(0, 10);
+    items = items.slice(0, 20);
 
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
