@@ -90,3 +90,18 @@ input[type="number"],
 .editorial-table-row {
   border-bottom: 1px solid var(--border);
 }
+
+#globe-container {
+  background-color: var(--bg);
+}
+
+.mobile-tab-bar {
+  background-color: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 1023px) {
+  .mobile-hidden-pane {
+    display: none !important;
+  }
+}
