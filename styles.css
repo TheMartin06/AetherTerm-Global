@@ -69,3 +69,24 @@ input[type="number"],
   border: 1px solid var(--border);
   border-radius: 0.75rem;
 }
+
+.editorial-panel {
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.editorial-panel-head {
+  background-color: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.editorial-metric-cell {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+}
+
+.editorial-table-row {
+  border-bottom: 1px solid var(--border);
+}
