@@ -192,7 +192,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       canvas.height = h;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#060911';
+      ctx.fillStyle = '#121210';
       ctx.fillRect(0, 0, w, h);
 
       if (!Array.isArray(history) || history.length < 2) {
@@ -795,7 +795,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const safeUnitCcy = escapeHtml(m.unitCcy);
         const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
 
-        if (qtyEl) qtyEl.textContent = `${m.qty} uds`;
+        if (qtyEl) qtyEl.textContent = `${formatCleanQty(m.qty)} uds`;
         if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)}${unitSuffix}` : '—';
 
         if (m.hasValidValuation && m.val !== null) {
@@ -1472,11 +1472,17 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const decimals = q.price < 5 ? 4 : 2;
         appState.activeDecimals = decimals;
 
-        const sign = q.changePct >= 0 ? '+' : '';
-        pillEl.textContent = `${q.price.toFixed(decimals)} ${q.currency} (${sign}${q.changePct.toFixed(2)}%)`;
-        pillEl.className = q.changePct >= 0
-          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
-          : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40';
+        const hasPct = q.changePct !== null && q.changePct !== undefined && Number.isFinite(Number(q.changePct));
+        const pctNum = hasPct ? Number(q.changePct) : 0;
+        const sign = pctNum >= 0 ? '+' : '';
+        pillEl.textContent = hasPct
+          ? `${q.price.toFixed(decimals)} ${q.currency} (${sign}${pctNum.toFixed(2)}%)`
+          : `${q.price.toFixed(decimals)} ${q.currency}`;
+        pillEl.className = !hasPct
+          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border'
+          : (pctNum >= 0
+            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
+            : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40');
 
         document.getElementById('t212-ccy-label').textContent = q.currency;
         if (q.fxFallback || q.fxToEur == null || Number(q.fxToEur) <= 0) {
@@ -1828,15 +1834,27 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       setupGlobeInteractions(canvas);
       loadRealWorldCartography();
 
-      window.addEventListener('resize', () => {
+      const syncGlobeViewportSize = () => {
         if (!renderer || !camera) return;
         const w = container.clientWidth;
         const h = container.clientHeight;
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-      });
+        if (w > 0 && h > 0) {
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+      };
 
+      window.addEventListener('resize', syncGlobeViewportSize);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const globeRo = new ResizeObserver(() => {
+          syncGlobeViewportSize();
+        });
+        globeRo.observe(container);
+      }
+
+      syncGlobeViewportSize();
       animateGlobe();
     }
 
