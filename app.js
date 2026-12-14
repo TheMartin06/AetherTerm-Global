@@ -19,11 +19,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     const DEFAULT_QUICK_ASSETS = [
       { label: 'IBEX 35', fullTitle: 'IBEX 35 (BME:IBC)', symbol: 'BME:IBC', yahooTicker: '^IBEX', newsQuery: 'IBEX 35 bolsa', short: 'IBEX', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 11500, decimals: 2, source: 'CFD' },
-      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'precio del oro mercado', short: 'ORO', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
-      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'precio de la plata mercado', short: 'PLATA', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
-      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq 100 bolsa', short: 'NDX', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
+      { label: 'Oro XAU/USD', fullTitle: 'Oro XAU/USD (OANDA:XAUUSD)', symbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', newsQuery: 'precio del oro mercado', short: 'ORO', quoteCcy: 'USD', fxToEur: null, defaultEntry: 3728.00, decimals: 2, source: 'CFD' },
+      { label: 'Plata XAG/USD', fullTitle: 'Plata XAG/USD (OANDA:XAGUSD)', symbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', newsQuery: 'precio de la plata mercado', short: 'PLATA', quoteCcy: 'USD', fxToEur: null, defaultEntry: 44.50, decimals: 2, source: 'CFD' },
+      { label: 'Nasdaq 100', fullTitle: 'Nasdaq 100 (NASDAQ:NDX)', symbol: 'NASDAQ:NDX', yahooTicker: '^NDX', newsQuery: 'Nasdaq 100 bolsa', short: 'NDX', quoteCcy: 'USD', fxToEur: null, defaultEntry: 21480.00, decimals: 2, source: 'CFD' },
       { label: 'Indra (BME:IDR)', fullTitle: 'Indra (BME:IDR)', symbol: 'BME:IDR', yahooTicker: 'IDR.MC', newsQuery: 'Indra acciones bolsa', short: 'INDRA', quoteCcy: 'EUR', fxToEur: 1.0, defaultEntry: 18.45, decimals: 2, source: 'CFD' },
-      { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: 0.925, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
+      { label: 'EUR/USD', fullTitle: 'EUR/USD (FX:EURUSD)', symbol: 'FX:EURUSD', yahooTicker: 'EURUSD=X', newsQuery: 'EUR USD BCE', short: 'EURUSD', quoteCcy: 'USD', fxToEur: null, defaultEntry: 1.0850, decimals: 4, source: 'CFD' }
     ];
 
     let tickerTapeItems = [];
@@ -60,6 +60,12 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       autoRotate: true
     };
     const appState = window.appState;
+
+    function formatCleanQty(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return '0';
+      return Number(n.toFixed(4)).toString();
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -324,7 +330,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!listEl) return;
       listEl.innerHTML = tickerTapeItems.map((it, i) => `
         <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
-          <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-cyan-400">(${escapeHtml(it.proName)})</span></span>
+          <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-amber-400">(${escapeHtml(it.proName)})</span></span>
           <button type="button" onclick="removeTickerTapeItem(${i})" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
         </div>
       `).join('');
@@ -408,7 +414,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const box = document.getElementById('candidate-symbols-box');
       box.innerHTML = candidates.map(c => `
         <button type="button" onclick="quickSelectCandidateSymbol('${c}')"
-          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-cyan-500/40 text-[10px] font-mono text-cyan-200 transition">
+          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-amber-500/40 text-[10px] font-mono text-amber-200 transition">
           Probar ${c}
         </button>
       `).join('');
@@ -481,7 +487,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const btn = document.getElementById('header-apikey-btn');
 
       if (key.length > 10) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         label.textContent = 'IA Activa';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
@@ -497,7 +503,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const btn = document.getElementById('header-t212-btn');
 
       if (connected) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         label.textContent = `T212 (${positionsCount})`;
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
@@ -626,7 +632,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pane = document.getElementById(`dossier-pane-${k.toLowerCase()}`);
         if (btn) {
           btn.className = (k === tab)
-            ? 'px-2.5 py-1 rounded font-bold bg-cyan-500 text-slate-950'
+            ? 'px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950'
             : 'px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white';
         }
         if (pane) {
@@ -748,10 +754,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (srcEl) {
         if (pos || preset.source === 'T212') {
           srcEl.textContent = 'Cartera T212';
-          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[11px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
         } else {
           srcEl.textContent = preset.source === 'CUSTOM' ? 'Personalizado' : 'CFD / Mercado';
-          srcEl.className = 'px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border';
+          srcEl.className = 'px-1.5 py-0.5 rounded text-[11px] font-mono bg-term-bg text-slate-300 border border-term-border';
         }
       }
       if (favBtn) {
@@ -918,7 +924,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const safeLabel = escapeHtml(p.label);
         const safeUnitCcy = escapeHtml(m.unitCcy);
         const unitBadge = safeUnitCcy
-          ? `<span class="px-1 rounded text-[9px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>`
+          ? `<span class="px-1 rounded text-[11px] font-mono bg-term-bg text-slate-400 border border-term-border">${safeUnitCcy}</span>`
           : '';
         const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
         const isFav = isSymbolFavorite(p.tvSymbol);
@@ -937,28 +943,28 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
           : '0';
 
+        const qtyClean = formatCleanQty(m.qty);
         return `
-          <div ${onClickAttr} class="p-3 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-1.5">
+          <div ${onClickAttr} class="p-3 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-2 text-xs">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="font-extrabold text-white truncate">${safeShort}</span>
+                <span class="font-bold text-white truncate">${safeShort}</span>
                 ${unitBadge}
-                ${isFav ? '<span class="text-amber-400 text-[10px]"></span>' : ''}
               </div>
-              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
+              <span class="font-bold whitespace-nowrap ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
             </div>
-            <div class="flex items-center justify-between gap-2 text-[11px]">
+            <div class="flex items-center justify-between gap-2 text-xs">
               <span class="text-slate-300 truncate">${safeLabel}</span>
-              <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pctDisplay}</span>
+              <span class="font-bold whitespace-nowrap ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pctDisplay}</span>
             </div>
-            <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400 pt-1 border-t border-term-border/70">
-              <span>${m.qty} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
-              <span class="text-right">Act ${m.cur.toFixed(2)}${unitSuffix} · ${valDisplay}</span>
+            <div class="flex items-center justify-between gap-2 text-xs text-slate-400 pt-1.5 border-t border-term-border/70">
+              <span class="whitespace-nowrap">${qtyClean} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
+              <span class="whitespace-nowrap text-right">Act ${m.cur.toFixed(2)}${unitSuffix} · ${valDisplay}</span>
             </div>
             <div class="space-y-1 pt-0.5">
-              <div class="flex items-center justify-between text-[9px] text-slate-400">
+              <div class="flex items-center justify-between text-xs text-slate-400">
                 <span>Peso cartera</span>
-                <span class="text-cyan-300 font-bold">${weightDisplay}</span>
+                <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
               <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
                 <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
@@ -1049,10 +1055,26 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         strip.classList.remove('hidden');
         document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
         document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const hoyEl = document.getElementById('strip-today');
+        if (hoyEl) {
+          const apiToday = (data.cash && data.cash.todayPpl !== undefined && data.cash.todayPpl !== null && Number.isFinite(Number(data.cash.todayPpl)))
+            ? Number(data.cash.todayPpl)
+            : ((data.todayPpl !== undefined && data.todayPpl !== null && Number.isFinite(Number(data.todayPpl))) ? Number(data.todayPpl) : null);
+          if (apiToday !== null) {
+            const hSign = apiToday >= 0 ? '+' : '';
+            const apiTodayPct = (data.cash && Number.isFinite(Number(data.cash.todayPct))) ? Number(data.cash.todayPct) : null;
+            const pctPart = apiTodayPct !== null ? ` (${hSign}${apiTodayPct.toFixed(2)}%)` : '';
+            hoyEl.textContent = `${hSign}${apiToday.toFixed(2)} ${data.currency}${pctPart}`;
+            hoyEl.className = apiToday >= 0 ? 'text-xs sm:text-sm font-bold text-emerald-400 leading-tight whitespace-nowrap' : 'text-xs sm:text-sm font-bold text-rose-400 leading-tight whitespace-nowrap';
+          } else {
+            hoyEl.textContent = '—';
+            hoyEl.className = 'text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap';
+          }
+        }
         const pplEl = document.getElementById('strip-ppl');
         const sign = data.cash.ppl >= 0 ? '+' : '';
         pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
-        pplEl.className = data.cash.ppl >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+        pplEl.className = data.cash.ppl >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap';
 
         const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
@@ -1062,10 +1084,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const capTag = document.getElementById('capital-source-tag');
           if (data.cash.free <= 0) {
             capTag.textContent = 'Invest 0€';
-            capTag.className = 'text-[9px] font-mono text-amber-300';
+            capTag.className = 'text-[11px] font-mono text-amber-300';
           } else {
             capTag.textContent = 'T212 Libre';
-            capTag.className = 'text-[9px] font-mono text-emerald-400';
+            capTag.className = 'text-[11px] font-mono text-emerald-400';
           }
           calculateT212Risk();
         }
@@ -1195,7 +1217,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const el = document.getElementById(`qtab-${k.toLowerCase()}`);
         if (!el) return;
         el.className = (k === tab)
-          ? 'px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950'
+          ? 'px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950'
           : 'px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white';
       });
       renderQuickAssetsBar();
@@ -1252,8 +1274,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const safeTitle = escapeHtml(a.fullTitle || a.label);
         const favStar = isSymbolFavorite(a.symbol) ? `<span class="${isActive ? 'text-slate-950' : 'text-amber-400'}"></span>` : '';
         const badge = a.source === 'T212'
-          ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
-          : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${safeShort}</span>`;
+          ? ''
+          : `<span class="px-1 rounded text-[10px] font-mono ${isActive ? 'text-amber-200' : 'text-slate-400'}">${safeShort}</span>`;
 
         const removeBtn = a.source === 'CUSTOM'
           ? `<button type="button" onclick="event.stopPropagation(); removeCustomQuickAsset(${realIdx})" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
@@ -1262,7 +1284,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return `
           <div class="inline-flex items-center rounded-lg text-xs font-semibold whitespace-nowrap transition ${
             isActive
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow'
+              ? 'bg-amber-500 text-stone-950 font-bold shadow'
               : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
           }">
             <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${safeTitle}"
@@ -1392,10 +1414,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (preset.defaultEntry) {
-        fxRateInvalid = false;
+        const hasValidPresetFx = Number.isFinite(Number(preset.fxToEur)) && Number(preset.fxToEur) > 0;
+        fxRateInvalid = !hasValidPresetFx;
         updateFxWarningBanner();
         document.getElementById('t212-entry').value = preset.defaultEntry;
-        document.getElementById('t212-fx').value = preset.fxToEur || 1.0;
+        document.getElementById('t212-fx').value = hasValidPresetFx ? preset.fxToEur : '';
         document.getElementById('t212-ccy-label').textContent = preset.quoteCcy || 'USD';
         applyAutoStopLossFromEntry(false);
       }
@@ -1574,8 +1597,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dirBadge = document.getElementById('t212-dir-badge');
       dirBadge.textContent = result.isLong ? 'COMPRA' : 'VENTA';
       dirBadge.className = result.isLong
-        ? 'text-[9px] font-mono font-bold text-emerald-400'
-        : 'text-[9px] font-mono font-bold text-rose-400';
+        ? 'text-[11px] font-mono font-bold text-emerald-400'
+        : 'text-[11px] font-mono font-bold text-rose-400';
 
       const units = result.units;
       const cappedByCash = result.cappedByCash;
@@ -1604,7 +1627,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const tfCfg = getQuoteParamsForTimeframe(tf);
       document.querySelectorAll('.tf-btn').forEach(btn => {
         if (btn.getAttribute('data-tf') === tf) {
-          btn.className = 'tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500 text-slate-950 transition';
+          btn.className = 'tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-stone-950 transition';
         } else {
           btn.className = 'tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
         }
@@ -1970,7 +1993,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const btn = document.getElementById('btn-autorotate');
       if (appState.autoRotate) {
         btn.textContent = 'Auto';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition';
       } else {
         btn.textContent = 'Fijo';
         btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
@@ -2037,7 +2060,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
       } else {
         badge.textContent = 'CONTEXTO';
-        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-term-elevated text-amber-300 border border-amber-500/40';
       }
 
       const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
@@ -2079,7 +2102,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const el = document.createElement('div');
       const styles = {
         success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
-        info: 'bg-term-panel/95 border-cyan-500/50 text-cyan-200'
+        info: 'bg-term-panel/95 border-amber-500/50 text-amber-200'
       };
       el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-2xl backdrop-blur-md transition-all duration-300 pointer-events-auto ${styles[type] || styles.info}`;
       el.textContent = msg;
