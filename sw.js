@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.9.0";
+const CACHE_NAME = "aetherterm-v1.10.0-fase-a";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -6,7 +6,10 @@ const ASSETS_TO_CACHE = [
   "./app.js",
   "./calc.js",
   "./news.js",
-  "./manifest.json"
+  "./manifest.json",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png"
 ];
 
 self.addEventListener("install", (event) => {
