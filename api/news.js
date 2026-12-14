@@ -138,14 +138,32 @@ export default async function handler(req, res) {
     }
 
     const seen = new Set();
-    const items = [];
+    const deduped = [];
     for (const it of merged) {
       const key = it.title.toLowerCase().slice(0, 52);
       if (!it.title || seen.has(key)) continue;
       seen.add(key);
-      items.push(it);
-      if (items.length >= 10) break;
+      deduped.push(it);
     }
+
+    let items = deduped;
+    if (mode !== "mix") {
+      const cleanTicker = ticker.replace(/^[A-Z]+:/i, "").replace(/\.[A-Z]+$/i, "").trim().toLowerCase();
+      const rawTerms = [
+        rawQ.replace(/ (?:acciones|bolsa|cotizaci贸n|cotizacion|mercado|precio del|precio de la) /gi, "").trim().toLowerCase(),
+        cleanTicker
+      ].filter((t) => t && t.length >= 2);
+
+      if (rawTerms.length > 0) {
+        const filtered = deduped.filter((it) => {
+          const hay = `${it.title} ${it.description || ""}`.toLowerCase();
+          return rawTerms.some((term) => hay.includes(term));
+        });
+        items = filtered.length >= 3 ? filtered : (filtered.length > 0 ? filtered : deduped);
+      }
+    }
+
+    items = items.slice(0, 10);
 
     res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
