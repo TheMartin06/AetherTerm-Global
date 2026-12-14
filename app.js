@@ -957,9 +957,15 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               <span class="text-slate-300 truncate">${safeLabel}</span>
               <span class="font-bold whitespace-nowrap ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pctDisplay}</span>
             </div>
-            <div class="flex items-center justify-between gap-2 text-xs text-slate-400 pt-1.5 border-t border-term-border/70">
-              <span class="whitespace-nowrap">${qtyClean} uds · Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
-              <span class="whitespace-nowrap text-right">Act ${m.cur.toFixed(2)}${unitSuffix} · ${valDisplay}</span>
+            <div class="space-y-1 text-xs text-slate-400 pt-1.5 border-t border-term-border/70">
+              <div class="flex items-center justify-between gap-2">
+                <span class="whitespace-nowrap">${qtyClean} uds</span>
+                <span class="whitespace-nowrap">Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span>Act ${m.cur.toFixed(2)}${unitSuffix}</span>
+                <span>${valDisplay}</span>
+              </div>
             </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-xs text-slate-400">
@@ -1055,18 +1061,21 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         strip.classList.remove('hidden');
         document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
         document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const hoyBox = document.getElementById('strip-today-box');
         const hoyEl = document.getElementById('strip-today');
         if (hoyEl) {
           const apiToday = (data.cash && data.cash.todayPpl !== undefined && data.cash.todayPpl !== null && Number.isFinite(Number(data.cash.todayPpl)))
             ? Number(data.cash.todayPpl)
             : ((data.todayPpl !== undefined && data.todayPpl !== null && Number.isFinite(Number(data.todayPpl))) ? Number(data.todayPpl) : null);
           if (apiToday !== null) {
+            if (hoyBox) hoyBox.classList.remove('hidden');
             const hSign = apiToday >= 0 ? '+' : '';
             const apiTodayPct = (data.cash && Number.isFinite(Number(data.cash.todayPct))) ? Number(data.cash.todayPct) : null;
             const pctPart = apiTodayPct !== null ? ` (${hSign}${apiTodayPct.toFixed(2)}%)` : '';
             hoyEl.textContent = `${hSign}${apiToday.toFixed(2)} ${data.currency}${pctPart}`;
             hoyEl.className = apiToday >= 0 ? 'text-xs sm:text-sm font-bold text-emerald-400 leading-tight whitespace-nowrap' : 'text-xs sm:text-sm font-bold text-rose-400 leading-tight whitespace-nowrap';
           } else {
+            if (hoyBox) hoyBox.classList.add('hidden');
             hoyEl.textContent = '—';
             hoyEl.className = 'text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap';
           }
@@ -1651,13 +1660,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           theme: 'dark',
           style: '1',
           locale: 'es',
-          toolbar_bg: '#0c1220',
+          toolbar_bg: '#181715',
           enable_publishing: false,
           hide_top_toolbar: false,
           hide_legend: false,
           save_image: false,
           container_id: 'tradingview_widget_container',
-          backgroundColor: '#060911',
+          backgroundColor: '#121210',
           gridColor: 'rgba(30, 45, 74, 0.35)'
         });
       }
