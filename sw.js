@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.9.0-fase-f";
+const CACHE_NAME = "aetherterm-v1.9.0";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -11,7 +11,9 @@ const ASSETS_TO_CACHE = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)).catch(() => {})
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(ASSETS_TO_CACHE.map((u) => cache.add(u))))
+      .catch(() => {})
   );
   self.skipWaiting();
 });
