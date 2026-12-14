@@ -442,7 +442,7 @@ async function callGeminiDirectBundle(key, prompt) {
 async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
   const key = getGeminiKeySafe();
   const appToken = getSavedAppTokenSafe();
-  const headlinesText = articles.slice(0, 6).map(a => `- ${a.title} (${a.publisher})`).join("\n");
+  const headlinesText = articles.slice(0, 8).map(a => `- ${a.title} (${a.publisher})`).join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
@@ -524,10 +524,16 @@ async function queryLocalApiNews(q, ticker = "", mode = "single") {
   };
 
   try {
-    const items2d = await fetchWithWindow("2d");
-    if (items2d.length >= 5) return items2d;
+    if (mode === "mix") {
+      const items2d = await fetchWithWindow("2d");
+      if (items2d.length >= 5) return items2d;
+      const items7d = await fetchWithWindow("7d");
+      return items7d.length > items2d.length ? items7d : items2d;
+    }
+
     const items7d = await fetchWithWindow("7d");
-    return items7d.length > items2d.length ? items7d : items2d;
+    if (items7d.length < 3) return items7d;
+    return items7d;
   } catch (e) {
     return [];
   }
@@ -559,11 +565,12 @@ async function fetchFreshNews() {
     if (newsMode === "ACTIVE") {
       const symUpper = String(sym || "").toUpperCase();
       const labelLower = activeTopicLabel.toLowerCase();
-      let queryWithFinance = `${activeTopicLabel} acciones bolsa cotización`;
+      const formattedTopic = /\s/.test(activeTopicLabel.trim()) ? `"${activeTopicLabel.trim()}"` : activeTopicLabel.trim();
+      let queryWithFinance = formattedTopic;
       if (symUpper.includes("XAU") || labelLower === "oro" || labelLower.includes("precio del oro")) {
-        queryWithFinance = "precio del oro XAU mercado";
+        queryWithFinance = "precio del oro";
       } else if (symUpper.includes("XAG") || labelLower === "plata" || labelLower.includes("precio de la plata")) {
-        queryWithFinance = "precio de la plata XAG mercado";
+        queryWithFinance = "precio de la plata";
       } else if (symUpper.includes("IBC") || symUpper.includes("NDX")) {
         queryWithFinance = activeTopicLabel;
       }
@@ -613,10 +620,19 @@ async function fetchFreshNews() {
         fewActiveNewsNotice = true;
       }
     }
-    picked = picked.slice(0, 7);
 
+    picked = [...picked].sort((a, b) => {
+      const aHas = typeof a.tsMs === "number" && Number.isFinite(a.tsMs);
+      const bHas = typeof b.tsMs === "number" && Number.isFinite(b.tsMs);
+      if (aHas && bHas) return b.tsMs - a.tsMs;
+      if (aHas && !bHas) return -1;
+      if (!aHas && bHas) return 1;
+      return 0;
+    }).slice(0, 12);
+
+    const geminiArticles = picked.slice(0, 8);
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
-    const cacheKey = computeHeadlinesHash(cacheScope, picked);
+    const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
     const hasClientKey = Boolean(getGeminiKeySafe());
     const hasAppToken = Boolean(getSavedAppTokenSafe());
 
@@ -627,7 +643,7 @@ async function fetchFreshNews() {
         sym,
         priceText,
         dateStr,
-        articles: picked
+        articles: geminiArticles
       });
       if (myReq !== newsReqSeq) return;
       if (bundle && bundle.authorized && (bundle.items?.length || bundle.situation?.situationSummary)) {
