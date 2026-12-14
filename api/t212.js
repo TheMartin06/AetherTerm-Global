@@ -191,16 +191,37 @@ export default async function handler(req, res) {
     const total = Number(cashJson?.total ?? free);
     const ppl = Number(cashJson?.ppl ?? positions.reduce((acc, item) => acc + (Number(item.ppl) || 0), 0));
 
+    let pendingOrders = [];
     let ordersHistory = [];
     let dividendsHistory = [];
     let transactionsHistory = [];
 
     if (includeHistory) {
-      const [ordersRes, divsRes, txRes] = await Promise.all([
+      const [activeOrdersRes, ordersRes, divsRes, txRes] = await Promise.all([
+        fetch(`${baseUrl}/api/v0/equity/orders`, { headers, cache: "no-store" })
+          .then(async (r) => (r.ok ? await r.json() : []))
+          .catch(() => []),
         fetchPaginatedSection(baseUrl, `/api/v0/equity/history/orders?limit=${PAGE_LIMIT}`, headers),
         fetchPaginatedSection(baseUrl, `/api/v0/equity/history/dividends?limit=${PAGE_LIMIT}`, headers),
         fetchPaginatedSection(baseUrl, `/api/v0/equity/history/transactions?limit=${PAGE_LIMIT}`, headers)
       ]);
+
+      const rawPending = Array.isArray(activeOrdersRes) ? activeOrdersRes : [];
+      pendingOrders = rawPending.map((o) => {
+        const ticker = String(o?.ticker || "").trim();
+        return {
+          id: o?.id ?? null,
+          ticker,
+          short: normalizeTickerShort(ticker),
+          type: String(o?.type || "LIMIT"),
+          status: String(o?.status || "NEW"),
+          quantity: Number(o?.quantity ?? 0),
+          filledQuantity: Number(o?.filledQuantity ?? 0),
+          limitPrice: o?.limitPrice !== undefined && o?.limitPrice !== null ? Number(o.limitPrice) : null,
+          stopPrice: o?.stopPrice !== undefined && o?.stopPrice !== null ? Number(o.stopPrice) : null,
+          createdAt: o?.creationTime || o?.createdAt || null
+        };
+      });
 
       ordersHistory = ordersRes.items.map((o) => {
         const fill = o?.fill || {};
@@ -258,6 +279,7 @@ export default async function handler(req, res) {
         result: cashJson?.result !== undefined ? Number(cashJson.result) : null
       },
       positions,
+      pendingOrders,
       history: {
         orders: ordersHistory,
         dividends: dividendsHistory,
