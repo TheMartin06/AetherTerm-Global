@@ -541,7 +541,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       document.getElementById('portfolio-last-sync').textContent = '';
       document.getElementById('portfolio-positions-grid').innerHTML = `
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Cartera desconectada. Conecta tu clave desde <strong>💼 Trading 212</strong> para ver tus posiciones.
+          Cartera desconectada. Conecta tu clave desde <strong>Trading 212</strong> para ver tus posiciones.
         </div>
       `;
       renderQuickAssetsBar();
@@ -942,7 +942,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="font-extrabold text-white truncate">${safeShort}</span>
                 ${unitBadge}
-                ${isFav ? '<span class="text-amber-400 text-[10px]">★</span>' : ''}
+                ${isFav ? '<span class="text-amber-400 text-[10px]"></span>' : ''}
               </div>
               <span class="font-bold ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
             </div>
@@ -1249,7 +1249,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const safeShort = escapeHtml(a.short);
         const safeLabel = escapeHtml(a.label);
         const safeTitle = escapeHtml(a.fullTitle || a.label);
-        const favStar = isSymbolFavorite(a.symbol) ? `<span class="${isActive ? 'text-slate-950' : 'text-amber-400'}">★</span>` : '';
+        const favStar = isSymbolFavorite(a.symbol) ? `<span class="${isActive ? 'text-slate-950' : 'text-amber-400'}"></span>` : '';
         const badge = a.source === 'T212'
           ? `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}">T212</span>`
           : `<span class="px-1 rounded text-[9px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-cyan-500/15 text-cyan-300'}">${safeShort}</span>`;
@@ -1427,7 +1427,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
         if (!res.ok) {
-          statusEl.textContent = 'Precio manual (usa ✎ Símbolo si falta)';
+          statusEl.textContent = 'Precio manual (usa Símbolo si falta)';
           return;
         }
 
