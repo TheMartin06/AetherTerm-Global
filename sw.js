@@ -1,35 +1,17 @@
-const CACHE_NAME = "aetherterm-v1.8.0-beta.1c";
-
-const ASSETS = [
-  "/",
-  "/index.html",
-  "/news.js",
-  "/calc.js",
-  "/manifest.json"
+const CACHE_NAME = "aetherterm-v1.9.0-fase-a";
+const ASSETS_TO_CACHE = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./calc.js",
+  "./news.js",
+  "./manifest.json"
 ];
-
-const CDN_HOSTS = new Set([
-  "cdn.tailwindcss.com",
-  "cdnjs.cloudflare.com",
-  "cdn.jsdelivr.net"
-]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      await Promise.allSettled(
-        ASSETS.map(async (assetUrl) => {
-          try {
-            const resp = await fetch(assetUrl, { cache: "no-store" });
-            if (resp && resp.ok) {
-              await cache.put(assetUrl, resp);
-            }
-          } catch (_) {
-            // Ignorar recursos ausentes sin abortar la instalación del SW
-          }
-        })
-      );
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)).catch(() => {})
   );
   self.skipWaiting();
 });
@@ -37,55 +19,31 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((oldKey) => caches.delete(oldKey))
-      )
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
-function isStaleWhileRevalidateTarget(url) {
-  if (url.origin === self.location.origin) {
-    return (
-      url.pathname === "/" ||
-      url.pathname === "/index.html" ||
-      url.pathname === "/news.js" ||
-      url.pathname === "/calc.js" ||
-      url.pathname === "/manifest.json" ||
-      url.pathname.startsWith("/icons/")
-    );
-  }
-  return CDN_HOSTS.has(url.hostname);
-}
-
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
 
-  const url = new URL(event.request.url);
-
-  // Nunca cachear endpoints de API
-  if (url.origin === self.location.origin && url.pathname.startsWith("/api/")) {
+  // Nunca cachear respuestas de API ni peticiones externas de terceros
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
 
-  if (isStaleWhileRevalidateTarget(url)) {
-    event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cachedResponse = await cache.match(event.request);
-        const networkPromise = fetch(event.request)
-          .then((networkResponse) => {
-            if (networkResponse && (networkResponse.ok || networkResponse.type === "opaque")) {
-              cache.put(event.request, networkResponse.clone());
-            }
-            return networkResponse;
-          })
-          .catch(() => cachedResponse);
-
-        return cachedResponse || networkPromise;
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
       })
-    );
-  }
+      .catch(() => caches.match(req))
+  );
 });
