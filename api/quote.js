@@ -116,6 +116,19 @@ async function getFxToEur(currency) {
   return { rate: null, fxFallback: true };
 }
 
+function extractPenultimateDailyClose(dailyChart) {
+  const hist = Array.isArray(dailyChart?.history) ? dailyChart.history : [];
+  const closes = hist.map((p) => Number(p.c)).filter((v) => Number.isFinite(v) && v > 0);
+  if (closes.length >= 2) {
+    return closes[closes.length - 2];
+  }
+  const metaPrev = Number(dailyChart?.prevClose);
+  if (Number.isFinite(metaPrev) && metaPrev > 0) {
+    return metaPrev;
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   const symbol = (req.query.symbol || "OANDA:XAUUSD").toString();
   const explicitTicker = (req.query.ticker || "").toString().trim();
@@ -130,9 +143,18 @@ export default async function handler(req, res) {
     }
 
     const fxResult = await getFxToEur(quote.currency);
-    const changePct = quote.prevClose > 0
-      ? ((quote.price - quote.prevClose) / quote.prevClose) * 100
-      : 0;
+
+    let dailyPrevClose = null;
+    if (String(range || "").toLowerCase() === "1d") {
+      dailyPrevClose = extractPenultimateDailyClose(quote);
+    } else {
+      const dailyChart = await fetchYahooChart(yahooTicker, "5d", "1d");
+      dailyPrevClose = extractPenultimateDailyClose(dailyChart);
+    }
+
+    const changePct = (dailyPrevClose != null && dailyPrevClose > 0 && quote.price > 0)
+      ? Number((((quote.price - dailyPrevClose) / dailyPrevClose) * 100).toFixed(2))
+      : null;
 
     res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=20");
     return res.status(200).json({
@@ -141,8 +163,8 @@ export default async function handler(req, res) {
       range: quote.range,
       interval: quote.interval,
       price: Number(quote.price.toFixed(4)),
-      prevClose: Number(quote.prevClose.toFixed(4)),
-      changePct: Number(changePct.toFixed(2)),
+      prevClose: dailyPrevClose != null ? Number(dailyPrevClose.toFixed(4)) : null,
+      changePct,
       currency: quote.currency,
       fxToEur: fxResult.rate != null ? Number(fxResult.rate.toFixed(5)) : null,
       fxFallback: fxResult.fxFallback,
