@@ -9,6 +9,7 @@ let noGeminiKeyNotice = false;
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
+let newsReqSeq = 0;
 
 function decodeHtmlEntities(str) {
   let out = String(str ?? "");
@@ -500,6 +501,7 @@ async function queryLocalApiNews(q, ticker = "", mode = "single") {
 }
 
 async function fetchFreshNews() {
+  const myReq = ++newsReqSeq;
   const feedEl = document.getElementById("news-feed-list");
   if (!feedEl) return;
 
@@ -523,13 +525,20 @@ async function fetchFreshNews() {
 
     if (newsMode === "ACTIVE") {
       const symUpper = String(sym || "").toUpperCase();
-      const isCommodityOrIndex = symUpper.includes("XAU") || symUpper.includes("XAG") || symUpper.includes("IBC") || symUpper.includes("NDX");
-      const queryWithFinance = isCommodityOrIndex
-        ? activeTopicLabel
-        : `${activeTopicLabel} acciones bolsa cotización`;
+      const labelLower = activeTopicLabel.toLowerCase();
+      let queryWithFinance = `${activeTopicLabel} acciones bolsa cotización`;
+      if (symUpper.includes("XAU") || labelLower === "oro" || labelLower.includes("precio del oro")) {
+        queryWithFinance = "precio del oro XAU mercado";
+      } else if (symUpper.includes("XAG") || labelLower === "plata" || labelLower.includes("precio de la plata")) {
+        queryWithFinance = "precio de la plata XAG mercado";
+      } else if (symUpper.includes("IBC") || symUpper.includes("NDX")) {
+        queryWithFinance = activeTopicLabel;
+      }
       rawItems = await queryLocalApiNews(queryWithFinance, activeYahoo, "single");
+      if (myReq !== newsReqSeq) return;
     } else {
       rawItems = await queryLocalApiNews("mercados globales", "", "mix");
+      if (myReq !== newsReqSeq) return;
     }
 
     const candidates = [];
@@ -583,6 +592,7 @@ async function fetchFreshNews() {
         dateStr,
         articles: picked
       });
+      if (myReq !== newsReqSeq) return;
       if (bundle && bundle.authorized && (bundle.items?.length || bundle.situation?.situationSummary)) {
         writeGeminiSessionCache(cacheKey, bundle);
       }
@@ -630,10 +640,14 @@ async function fetchFreshNews() {
       };
     });
 
-    if (sit && sit.situationSummary) {
+    const rawBias = decodeHtmlEntities(sit?.bias || "");
+    const hasInsufficientBias = !rawBias || /sin datos suficientes/i.test(rawBias);
+    const hasRelevantHeadlines = currentNewsList.length > 0;
+
+    if (sit && sit.situationSummary && !hasInsufficientBias && hasRelevantHeadlines) {
       noGeminiKeyNotice = false;
       const sumText = decodeHtmlEntities(sit.situationSummary);
-      const biasText = decodeHtmlEntities(sit.bias || "Sin datos suficientes");
+      const biasText = rawBias;
       const drivers = Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym];
       currentGeminiCard = {
         id: `gemini_${Date.now()}`,
@@ -645,7 +659,8 @@ async function fetchFreshNews() {
         impactLevel: ["critical", "high", "medium"].includes(sit.impactLevel) ? sit.impactLevel : "high",
         title: decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`),
         summary: sumText,
-        fullText: `${sumText}\n\nContexto: ${biasText}\nClaves (${dateStr}): ${drivers.join(" · ")}`,
+        contextOnly: `Contexto: ${biasText}`,
+        driversOnly: `Claves (${dateStr}): ${drivers.join(" · ")}`,
         bias: biasText,
         keyDrivers: [biasText, ...drivers].slice(0, 3),
         impacts: [{
@@ -710,22 +725,25 @@ function renderGeminiCardHtml() {
     return "";
   }
   const g = currentGeminiCard;
+  if (!g.bias || /sin datos suficientes/i.test(g.bias)) return "";
   const isSel = g.id === selectedCardId;
   const isExpanded = expandedIds.has(g.id);
   const safeId = escapeHtml(g.id);
   const safeRegion = escapeHtml(g.region);
   const safeTitle = escapeHtml(g.title);
-  const shortSummary = g.summary.length > 155 && !isExpanded ? `${g.summary.slice(0, 152)}...` : g.summary;
+  const shortSummary = g.summary.length > 155 ? `${g.summary.slice(0, 152)}...` : g.summary;
   const safeSummary = escapeHtml(shortSummary);
-  const safeFullText = escapeHtml(g.fullText || g.summary);
+  const safeContext = escapeHtml(g.contextOnly || `Contexto: ${g.bias}`);
+  const safeDrivers = escapeHtml(g.driversOnly || "");
   const driversHtml = (g.keyDrivers || [])
     .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[11px] font-mono text-amber-200">${escapeHtml(d)}</span>`)
     .join("");
 
   const expandedBox = isExpanded
-    ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg border border-amber-500/40 space-y-2 text-xs text-stone-100 leading-relaxed">
-         <div class="text-[11px] font-mono font-bold text-amber-300 uppercase">Análisis completo desplegado</div>
-         <p class="text-xs text-stone-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
+    ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg border border-amber-500/40 space-y-1.5 text-xs text-stone-100 leading-relaxed">
+         <div class="text-[11px] font-mono font-bold text-amber-300 uppercase">Contexto y claves</div>
+         <p class="text-xs text-stone-200 leading-relaxed">${safeContext}</p>
+         <p class="text-xs text-stone-300 leading-relaxed">${safeDrivers}</p>
          <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-stone-400 hover:text-white">
            Cerrar análisis ▲
          </button>
