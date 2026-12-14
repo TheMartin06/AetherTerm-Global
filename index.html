@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060911" />
-  <title>AetherTerm Global v1.9.0.dev — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.9.0 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
 
@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="styles.css" />
 
 </head>
-<body class="min-h-screen flex flex-col antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-500/30 selection:text-amber-100">
 
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -65,7 +65,7 @@
         T212 a tira
       </button>
       <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior"
-        class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[10px] font-mono font-bold text-cyan-300 transition whitespace-nowrap">
+        class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-xs font-mono font-bold text-amber-300 transition whitespace-nowrap">
         Añadir a tira
       </button>
     </div>
@@ -101,8 +101,12 @@
             <div id="strip-total-val" class="text-sm sm:text-base font-extrabold text-white leading-tight">-- €</div>
           </div>
           <div class="portfolio-hero-metric px-3 py-1.5">
-            <div class="text-[10px] uppercase tracking-wider text-slate-400">Variación / P&L</div>
-            <div id="strip-ppl" class="text-sm sm:text-base font-extrabold text-emerald-400 leading-tight">-- €</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Hoy</div>
+            <div id="strip-today" class="text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap">—</div>
+          </div>
+          <div class="portfolio-hero-metric px-3 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Resultado total</div>
+            <div id="strip-ppl" class="text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap">-- €</div>
           </div>
           <div class="hidden xl:flex flex-col justify-center px-2 text-xs">
             <span class="text-[10px] text-slate-400">Disponible</span>
@@ -111,8 +115,8 @@
           <div class="flex items-center gap-1.5">
             <span id="strip-auto-badge" class="text-[10px] font-mono text-slate-400">Auto</span>
             <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212 ahora"
-              class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs text-amber-300 transition">
-              
+              class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-medium text-amber-300 transition whitespace-nowrap">
+              Actualizar
             </button>
           </div>
         </div>
@@ -126,7 +130,7 @@
           </svg>
           <input id="universal-search-input" type="text"
             placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
           <div class="absolute right-1.5 flex items-center gap-1">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
             <button type="submit" class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-amber-300 font-bold text-[11px] transition">
@@ -174,7 +178,7 @@
 
           <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
             <button type="button" id="qtab-all" onclick="setQuickAssetsTab('ALL')"
-              class="px-2 py-0.5 rounded font-bold bg-cyan-500 text-slate-950">Todos</button>
+              class="px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950">Todos</button>
             <button type="button" id="qtab-fav" onclick="setQuickAssetsTab('FAV')"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Favorito activos</button>
             <button type="button" id="qtab-t212" onclick="setQuickAssetsTab('T212')"
@@ -187,7 +191,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <input id="quick-filter-input" type="text" oninput="renderQuickAssetsBar()"
             placeholder="Filtrar entre tus activos (ej. SAN, O, Plata, IBEX)..."
-            class="bg-term-bg border border-term-border focus:border-amber-400 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-mono" />
+            class="bg-term-bg border border-term-border focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-sans" />
 
           <button type="button" onclick="toggleQuickBarExpand()" id="btn-expand-quick"
             class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-amber-300 transition whitespace-nowrap">
@@ -210,7 +214,7 @@
 
   <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
   <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
       <section id="pane-globe-col" class="lg:col-span-4 editorial-panel flex flex-col overflow-hidden relative">
@@ -218,14 +222,14 @@
         <div class="px-4 py-2.5 editorial-panel-head flex items-center justify-between gap-2 z-10">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Mapa mundial</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Mapa mundial</span>
               <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
             <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
-              class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition">
+              class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition">
               Auto
             </button>
             <button onclick="resetGlobeView()"
@@ -235,23 +239,23 @@
           </div>
         </div>
 
-        <div id="globe-container" class="relative w-full bg-[#04070e] overflow-hidden h-[620px]">
+        <div id="globe-container" class="relative w-full flex-1 min-h-[560px] bg-[#121210] overflow-hidden">
           <canvas id="globe-canvas"></canvas>
 
-          <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-cyan-300 flex items-center gap-1.5 pointer-events-none">
-            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
+          <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-amber-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
             <span>Cargando fronteras mundiales...</span>
           </div>
 
-          <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[10px] space-y-1 pointer-events-none">
+          <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
             <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span> Crítico (Mueve precio)</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span> Alto (Catalizador)</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span> Medio / Seguimiento</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
           </div>
 
-          <div id="globe-hover-tooltip" class="hidden absolute z-20 pointer-events-none bg-term-panel/95 border border-cyan-400/60 rounded-xl px-3 py-2 shadow-2xl max-w-[230px]">
-            <div id="tooltip-region" class="text-[10px] font-mono font-bold text-cyan-300"></div>
+          <div id="globe-hover-tooltip" class="hidden absolute z-20 pointer-events-none bg-term-panel/95 border border-amber-400/60 rounded-xl px-3 py-2 shadow-2xl max-w-[230px]">
+            <div id="tooltip-region" class="text-[10px] font-mono font-bold text-amber-300"></div>
             <div id="tooltip-title" class="text-xs font-bold text-white leading-snug mt-0.5"></div>
             <div id="tooltip-assets" class="text-[10px] font-mono text-amber-300 mt-1"></div>
           </div>
@@ -259,8 +263,8 @@
           <div id="globe-focus-card" class="absolute bottom-3 left-3 right-3 bg-term-panel/95 backdrop-blur-md border border-term-border rounded-xl p-3.5 shadow-2xl">
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
-                <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">En vivo</span>
-                <span id="focus-location" class="text-[11px] font-mono text-cyan-300">Radar global</span>
+                <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-term-elevated text-amber-300 border border-amber-500/40">En vivo</span>
+                <span id="focus-location" class="text-[11px] font-mono text-amber-300">Radar global</span>
               </div>
               <span id="focus-hub" class="text-[10px] font-mono text-slate-400">Londres LBMA</span>
             </div>
@@ -276,7 +280,7 @@
                 <a id="focus-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-slate-200 transition">
                   Fuente
                 </a>
-                <button onclick="loadFocusedAssetChart()" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 transition">
+                <button onclick="loadFocusedAssetChart()" class="px-2.5 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200 transition">
                   Ver gráfico
                 </button>
               </div>
@@ -297,7 +301,7 @@
               <span id="active-tv-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-elevated text-slate-300 border border-term-border">
                 OANDA:XAUUSD
               </span>
-              <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-cyan-300 border border-term-border">
+              <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border">
                 Precio: --
               </span>
               <button type="button" onclick="openExchangeFixModal()" title="Ajustar símbolo de TradingView o probar candidatos"
@@ -305,7 +309,7 @@
                 Símbolo
               </button>
               <button type="button" id="btn-toggle-fallback-chart" onclick="toggleChartRendererMode()" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
-                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-cyan-300 border border-term-border transition">
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 Respaldo
               </button>
               <a id="open-tv-external-link" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer" title="Abrir este símbolo directamente en TradingView"
@@ -316,7 +320,7 @@
 
             <div class="flex items-center gap-0.5 bg-term-bg p-1 rounded-lg border border-term-border flex-wrap" id="timeframe-selector">
               <button type="button" data-tf="5" onclick="changeTimeframe('5')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">5m</button>
-              <button type="button" data-tf="15" onclick="changeTimeframe('15')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500 text-slate-950 transition">15m</button>
+              <button type="button" data-tf="15" onclick="changeTimeframe('15')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-stone-950 transition">15m</button>
               <button type="button" data-tf="60" onclick="changeTimeframe('60')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1h</button>
               <button type="button" data-tf="D" onclick="changeTimeframe('D')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1D</button>
               <button type="button" data-tf="1M" onclick="changeTimeframe('1M')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1M</button>
@@ -331,9 +335,9 @@
             <div id="tradingview_widget_container" class="w-full h-full"></div>
             <div id="fallback-chart-panel" class="hidden absolute inset-0 bg-[#060911] p-3 flex flex-col justify-between">
               <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
-                <span id="fallback-chart-subtitle" class="text-cyan-300">Gráfico de respaldo (Cotización real Yahoo Finance)</span>
+                <span id="fallback-chart-subtitle" class="text-amber-300">Gráfico de respaldo (Cotización real Yahoo Finance)</span>
                 <a id="fallback-tv-btn" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer"
-                  class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold hover:bg-cyan-500/30">
+                  class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold hover:bg-amber-500/30">
                   Ver completo en TradingView ↗
                 </a>
               </div>
@@ -350,9 +354,9 @@
         <div id="active-asset-dossier" class="editorial-panel p-4 flex flex-col gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Ficha del activo</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Ficha del activo</span>
               <h3 id="dossier-asset-name" class="text-xs sm:text-sm font-bold text-white truncate">Oro XAU/USD</h3>
-              <span id="dossier-source-badge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border">CFD / Mercado</span>
+              <span id="dossier-source-badge" class="px-1.5 py-0.5 rounded text-[11px] font-mono bg-term-bg text-slate-300 border border-term-border">CFD / Mercado</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" id="btn-toggle-favorite" onclick="toggleFavoriteActiveAsset()" title="Fijar o quitar de favoritos"
@@ -360,11 +364,11 @@
                 Favorito
               </button>
               <button type="button" onclick="addActiveAssetToTickerTape()" title="Añadir activo actual a la tira superior"
-                class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-cyan-300 transition">
+                class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
                 Añadir a tira
               </button>
               <button type="button" id="btn-toggle-dossier-details" onclick="toggleDossierDetails()"
-                class="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[11px] font-mono font-bold text-cyan-200 transition">
+                class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-mono font-bold text-amber-200 transition">
                 Detalle
               </button>
             </div>
@@ -382,7 +386,7 @@
             </div>
             <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Valor Posición</div>
-              <div id="dossier-value" class="font-bold text-cyan-300 mt-0.5">--</div>
+              <div id="dossier-value" class="font-bold text-amber-300 mt-0.5">--</div>
             </div>
             <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Rentabilidad</div>
@@ -399,7 +403,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
                 <button type="button" id="dtab-pos" onclick="setDossierTab('POS')"
-                  class="px-2.5 py-1 rounded font-bold bg-cyan-500 text-slate-950">Posición & Riesgo</button>
+                  class="px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950">Posición & Riesgo</button>
                 <button type="button" id="dtab-notes" onclick="setDossierTab('NOTES')"
                   class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Notas & Vigilancia</button>
                 <button type="button" id="dtab-cat" onclick="setDossierTab('CAT')"
@@ -440,7 +444,7 @@
                     <input id="dossier-note-text" type="text" placeholder="Ej. Vigilar soporte tras resultados o dividendo..."
                       class="flex-1 bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" />
                     <button type="button" onclick="saveActiveAssetNote()"
-                      class="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shrink-0">
+                      class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0">
                       Guardar
                     </button>
                   </div>
@@ -453,7 +457,7 @@
               <span id="dossier-cat-summary" class="text-slate-300">Consulta los titulares y focos geográficos sincronizados con este activo.</span>
               <div class="flex items-center gap-1.5">
                 <button type="button" onclick="if (typeof window.focusRadarOnAsset === 'function') window.focusRadarOnAsset(appState.activeNewsQuery, false)"
-                  class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-mono text-cyan-300 transition">
+                  class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
                   Refrescar Noticias
                 </button>
               </div>
@@ -483,20 +487,20 @@
 
           <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-term-bg/90 border border-term-border text-[11px]">
             <div class="flex items-center gap-2">
-              <span id="quote-sync-dot" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+              <span id="quote-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
               <span id="quote-sync-status" class="font-mono text-slate-300">Sincronizando precio de mercado...</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="text-slate-400">Dist. SL auto:</span>
               <select id="auto-sl-pct" onchange="applyAutoStopLossFromEntry(true)"
-                class="bg-term-card border border-term-border rounded px-1.5 py-0.5 font-mono text-[10px] text-cyan-300 outline-none">
+                class="bg-term-card border border-term-border rounded px-1.5 py-0.5 font-mono text-[10px] text-amber-300 outline-none">
                 <option value="0.003">0,3 % (Scalp)</option>
                 <option value="0.006" selected>0,6 % (Intradía)</option>
                 <option value="0.012">1,2 % (Swing)</option>
                 <option value="0.025">2,5 % (Invest)</option>
               </select>
               <button type="button" onclick="refreshLiveQuoteForActiveAsset(true)" title="Traer precio actual ahora"
-                class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[10px] font-mono font-bold text-cyan-200 transition">
+                class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-200 transition">
                 Precio vivo
               </button>
             </div>
@@ -506,7 +510,7 @@
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
-                <span id="capital-source-tag" class="text-[9px] font-mono text-slate-400">Manual</span>
+                <span id="capital-source-tag" class="text-[11px] font-mono text-slate-400">Manual</span>
               </div>
               <input id="t212-capital" type="number" min="0" step="0.01" value="22" oninput="userEditedCapital = true; calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
@@ -516,17 +520,17 @@
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-entry" class="text-[10px] font-semibold text-slate-300">Entrada (Vivo)</label>
                 <button type="button" onclick="userEditedEntry = false; refreshLiveQuoteForActiveAsset(true)" title="Volver a seguir precio en vivo"
-                  class="text-[9px] font-mono text-cyan-400 hover:underline">Auto</button>
+                  class="text-[11px] font-mono text-amber-400 hover:underline">Auto</button>
               </div>
               <input id="t212-entry" type="number" step="any" value="3728.00"
                 oninput="userEditedEntry = true; if (!userEditedSL) applyAutoStopLossFromEntry(false); calculateT212Risk();"
-                class="w-full bg-transparent font-mono text-sm font-bold text-cyan-300 outline-none" />
+                class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
 
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-sl" class="text-[10px] font-semibold text-slate-300">Stop Loss</label>
-                <span id="t212-dir-badge" class="text-[9px] font-mono font-bold text-emerald-400">COMPRA</span>
+                <span id="t212-dir-badge" class="text-[11px] font-mono font-bold text-emerald-400">COMPRA</span>
               </div>
               <input id="t212-sl" type="number" step="any" value="3705.63"
                 oninput="userEditedSL = true; calculateT212Risk();"
@@ -536,9 +540,9 @@
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa → EUR</label>
-                <span id="t212-ccy-label" class="text-[9px] font-mono text-slate-400">USD</span>
+                <span id="t212-ccy-label" class="text-[11px] font-mono text-slate-400">USD</span>
               </div>
-              <input id="t212-fx" type="number" step="0.0001" min="0.0001" value="0.925" oninput="fxRateInvalid = false; updateFxWarningBanner(); calculateT212Risk()"
+              <input id="t212-fx" type="number" step="0.0001" min="0.0001" placeholder="—" oninput="fxRateInvalid = false; updateFxWarningBanner(); calculateT212Risk()"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
           </div>
@@ -546,23 +550,23 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-term-card p-2.5 rounded-md border border-term-border">
             <div>
               <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones a comprar</div>
-              <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">0.0000</div>
-              <div id="t212-out-notional" class="text-[9px] text-slate-500">Inversión: -- €</div>
+              <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-amber-300">0.0000</div>
+              <div id="t212-out-notional" class="text-[11px] text-slate-500">Inversión: -- €</div>
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Riesgo máx. (1,5%)</div>
               <div id="t212-out-risk" class="text-sm sm:text-base font-mono font-extrabold text-rose-400">-0.33 €</div>
-              <div class="text-[9px] text-slate-500">Si toca Stop Loss</div>
+              <div class="text-[11px] text-slate-500">Si toca Stop Loss</div>
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Meta (TP 2R)</div>
               <div id="t212-out-tp" class="text-sm sm:text-base font-mono font-extrabold text-emerald-400">0.00</div>
-              <div class="text-[9px] text-slate-500">Cierre objetivo</div>
+              <div class="text-[11px] text-slate-500">Cierre objetivo</div>
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Ganancia objetivo</div>
               <div id="t212-out-reward" class="text-sm sm:text-base font-mono font-extrabold text-emerald-300">+0.66 €</div>
-              <div class="text-[9px] text-slate-500">Ratio 1 a 2</div>
+              <div class="text-[11px] text-slate-500">Ratio 1 a 2</div>
             </div>
           </div>
 
@@ -578,7 +582,7 @@
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section id="pane-news-col" class="lg:col-span-3 editorial-panel flex flex-col overflow-hidden h-[740px]">
+      <section id="pane-news-col" class="lg:col-span-3 editorial-panel flex flex-col overflow-hidden">
 
         <div class="px-4 py-2.5 editorial-panel-head shrink-0">
           <div class="flex items-center justify-between gap-2">
@@ -619,7 +623,7 @@
             <option value="PPL_ASC">Orden: Mayor pérdida €</option>
             <option value="PCT_DESC">Orden: Mayor % rentab.</option>
           </select>
-          <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-cyan-300 transition">
+          <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
             Sincronizar ahora
           </button>
           <button type="button" onclick="openT212Modal()" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
@@ -651,7 +655,7 @@
         <input id="new-ticker-label" type="text" placeholder="Nombre (ej. IBEX 35)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none" />
         <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. TVC:IBEX)" required
-          class="bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
+          class="bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
           + Añadir a tira
         </button>
@@ -663,7 +667,7 @@
         <button type="button" onclick="resetDefaultTickerItems()" class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs text-slate-300">
           Restaurar base (+ IBEX)
         </button>
-        <button type="button" onclick="closeModal('ticker-manager-modal')" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold">
+        <button type="button" onclick="closeModal('ticker-manager-modal')" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">
           Listo
         </button>
       </div>
@@ -684,25 +688,25 @@
       <div class="space-y-3 mb-4">
         <div>
           <label for="fix-tv-symbol" class="block text-xs font-semibold text-slate-300 mb-1">Símbolo TradingView</label>
-          <input id="fix-tv-symbol" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-cyan-300 outline-none" />
+          <input id="fix-tv-symbol" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div>
           <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional)</label>
           <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div class="flex flex-wrap gap-1.5 pt-1">
-          <button type="button" onclick="setPrefixOnFix('NYSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">NYSE:</button>
-          <button type="button" onclick="setPrefixOnFix('NASDAQ:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">NASDAQ:</button>
-          <button type="button" onclick="setPrefixOnFix('BME:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">BME:</button>
-          <button type="button" onclick="setPrefixOnFix('LSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">LSE:</button>
-          <button type="button" onclick="setPrefixOnFix('SIX:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">SIX:</button>
-          <button type="button" onclick="setPrefixOnFix('XETR:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">XETR:</button>
-          <button type="button" onclick="setPrefixOnFix('TVC:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-cyan-300">TVC:</button>
+          <button type="button" onclick="setPrefixOnFix('NYSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NYSE:</button>
+          <button type="button" onclick="setPrefixOnFix('NASDAQ:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NASDAQ:</button>
+          <button type="button" onclick="setPrefixOnFix('BME:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">BME:</button>
+          <button type="button" onclick="setPrefixOnFix('LSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">LSE:</button>
+          <button type="button" onclick="setPrefixOnFix('SIX:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">SIX:</button>
+          <button type="button" onclick="setPrefixOnFix('XETR:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">XETR:</button>
+          <button type="button" onclick="setPrefixOnFix('TVC:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">TVC:</button>
         </div>
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal('exchange-fix-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs text-slate-300 border border-term-border">Cancelar</button>
-        <button type="button" onclick="applyExchangeFix()" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold">Aplicar</button>
+        <button type="button" onclick="applyExchangeFix()" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">Aplicar</button>
       </div>
     </div>
   </div>
@@ -712,7 +716,6 @@
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
-          <span class="text-lg"></span>
           <h3 class="text-base sm:text-lg font-bold text-white">Credenciales Trading 212</h3>
         </div>
         <button onclick="closeModal('t212-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
@@ -726,12 +729,12 @@
         <div>
           <label for="t212-api-key-input" class="block text-xs font-semibold text-slate-300 mb-1">API Key de Trading 212</label>
           <input id="t212-api-key-input" type="password" placeholder="Pega tu API Key..."
-            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
         </div>
         <div>
           <label for="t212-api-secret-input" class="block text-xs font-semibold text-slate-300 mb-1">API Secret (opcional)</label>
           <input id="t212-api-secret-input" type="password" placeholder="Solo si T212 te dio Secret..."
-            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
         </div>
       </div>
 
@@ -763,7 +766,7 @@
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
-        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.9.0.dev</h3>
+        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.9.0</h3>
         <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
@@ -788,15 +791,15 @@
       <div class="mb-3">
         <label for="gemini-key-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Tu API Key de Google AI Studio</label>
         <input id="gemini-key-input" type="password" placeholder="AIzaSy..."
-          class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
+          class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
       </div>
       <div class="mb-4">
         <label for="app-token-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Token de acceso servidor (APP_TOKEN, si usas claves del servidor)</label>
         <div class="flex gap-2">
           <input id="app-token-input" type="password" placeholder="Token APP_TOKEN..."
-            class="flex-1 bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl px-3.5 py-2 font-mono text-xs text-white outline-none" />
+            class="flex-1 bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3.5 py-2 font-mono text-xs text-white outline-none" />
           <button type="button" onclick="saveAppTokenFromInput()"
-            class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-cyan-300 transition">
+            class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-amber-300 transition">
             Guardar
           </button>
         </div>
