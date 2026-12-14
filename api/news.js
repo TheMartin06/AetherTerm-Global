@@ -87,6 +87,17 @@ async function fetchYahooFinanceNews(queryOrTicker, limit = 8) {
   }
 }
 
+function escapeRegex(str) {
+  return String(str ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWholeWord(haystack, needle) {
+  const cleanNeedle = String(needle ?? "").trim();
+  if (!cleanNeedle) return false;
+  const re = new RegExp(`(?<![\p{L}\p{N}])${escapeRegex(cleanNeedle)}(?![\p{L}\p{N}])`, "iu");
+  return re.test(String(haystack ?? ""));
+}
+
 export default async function handler(req, res) {
   const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
   const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
@@ -156,8 +167,8 @@ export default async function handler(req, res) {
 
       if (rawTerms.length > 0) {
         const filtered = deduped.filter((it) => {
-          const hay = `${it.title} ${it.description || ""}`.toLowerCase();
-          return rawTerms.some((term) => hay.includes(term));
+          const hay = `${it.title} ${it.description || ""}`;
+          return rawTerms.some((term) => matchesWholeWord(hay, term));
         });
         items = filtered.length >= 3 ? filtered : (filtered.length > 0 ? filtered : deduped);
       }
