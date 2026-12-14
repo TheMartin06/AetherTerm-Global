@@ -58,3 +58,14 @@ input[type="number"],
 #globe-container canvas:active {
   cursor: grabbing;
 }
+
+.editorial-header-bar {
+  background-color: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.portfolio-hero-metric {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
