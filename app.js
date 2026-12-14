@@ -545,6 +545,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         </div>
       `;
       renderQuickAssetsBar();
+      setMobileTab('CHART');
       closeModal('t212-modal');
       showToast('Cartera Trading 212 desconectada.', 'info');
     }
@@ -1671,10 +1672,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       canvas.height = 1024;
       const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#050b18';
+      ctx.fillStyle = '#151412';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.12)';
+      ctx.strokeStyle = 'rgba(239, 234, 224, 0.08)';
       ctx.lineWidth = 1;
       [0.25, 0.5, 0.75].forEach(ratio => {
         ctx.beginPath();
@@ -1683,9 +1684,9 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ctx.stroke();
       });
 
-      // Modo de contorno costero limpio por tramos para evitar artefactos de relleno
-      ctx.strokeStyle = '#14b8a6';
-      ctx.lineWidth = 1.35;
+      // Modo de contorno costero monocromo tenue
+      ctx.strokeStyle = '#6e685f';
+      ctx.lineWidth = 1.25;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
@@ -1766,8 +1767,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-      scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-      const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+      scene.add(new THREE.AmbientLight(0xefeae0, 0.92));
+      const dirLight = new THREE.DirectionalLight(0xd49b42, 0.35);
       dirLight.position.set(5, 3, 5);
       scene.add(dirLight);
 
@@ -1779,19 +1780,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       baseCanvas.width = 64;
       baseCanvas.height = 32;
       const bCtx = baseCanvas.getContext('2d');
-      bCtx.fillStyle = '#050b18';
+      bCtx.fillStyle = '#151412';
       bCtx.fillRect(0, 0, 64, 32);
 
       earthMesh = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 64, 64),
-        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 14, specular: new THREE.Color(0x132f4c) })
+        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 8, specular: new THREE.Color(0x2a2824) })
       );
       globeGroup.add(earthMesh);
-
-      globeGroup.add(new THREE.Mesh(
-        new THREE.SphereGeometry(radius * 1.04, 48, 48),
-        new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.07, side: THREE.BackSide })
-      ));
 
       raycaster = new THREE.Raycaster();
       mouseVector = new THREE.Vector2();
@@ -1846,7 +1842,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const numLat = Number(item.lat);
         const numLng = Number(item.lng);
         if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
-        const colorHex = item.impactLevel === 'critical' ? 0xf43f5e : item.impactLevel === 'high' ? 0xfbbf24 : 0x22d3ee;
+        const colorHex = item.impactLevel === 'critical' ? 0xc95b5b : item.impactLevel === 'high' ? 0xd49b42 : 0xa69f93;
         const pos = latLngToVector3(numLat, numLng, radius);
 
         const pinMesh = new THREE.Mesh(
@@ -2092,6 +2088,38 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 300);
       }, 3200);
+    }
+
+    
+    let activeMobileTab = 'CHART';
+    function setMobileTab(tab) {
+      activeMobileTab = tab;
+      const mapPane = {
+        CHART: 'pane-center-col',
+        NEWS: 'pane-news-col',
+        GLOBE: 'pane-globe-col',
+        PORTFOLIO: 'portfolio-section'
+      };
+      Object.entries(mapPane).forEach(([key, elId]) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.classList.toggle('mobile-hidden-pane', key !== tab);
+      });
+      ['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO'].forEach(key => {
+        const btn = document.getElementById(`mtab-${key.toLowerCase()}`);
+        if (!btn) return;
+        btn.className = (key === tab)
+          ? 'px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap'
+          : 'px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap';
+      });
+      if (tab === 'GLOBE' && typeof renderer !== 'undefined' && renderer && camera) {
+        const gc = document.getElementById('globe-container');
+        if (gc) {
+          camera.aspect = Math.max(1, gc.clientWidth) / Math.max(1, gc.clientHeight);
+          camera.updateProjectionMatrix();
+          renderer.setSize(gc.clientWidth, gc.clientHeight);
+        }
+      }
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
