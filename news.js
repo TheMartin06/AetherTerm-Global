@@ -11,6 +11,20 @@ let selectedCardId = null;
 let expandedIds = new Set();
 let newsReqSeq = 0;
 let fewActiveNewsNotice = false;
+const NOISE_EXCLUSION_TERMS = [
+  "Seasonal Returns Chart",
+  "faustino oro",
+  "campeonato argentino",
+  "long beach poly",
+  "campeonato estatal cif",
+  "fútbol americano"
+];
+
+function isNoiseHeadline(title, description = "") {
+  const hay = `${title} ${description}`;
+  return NOISE_EXCLUSION_TERMS.some((term) => matchesWholeWord(hay, term));
+}
+
 
 function escapeRegex(str) {
   return String(str ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -603,6 +617,8 @@ async function fetchFreshNews() {
       const formattedDate = it.pubDate
         ? (parsedMs === null ? it.pubDate.slice(0, 16) : new Date(parsedMs).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" }))
         : "Reciente";
+
+      if (isNoiseHeadline(title, rawDesc)) continue;
 
       candidates.push({
         title,
