@@ -30,6 +30,26 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let symbolOverrides = {};
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
+    const T212_HISTORY_CACHE_TTL_MS = 120 * 1000;
+    let t212ActivityState = {
+      orders: [],
+      dividends: [],
+      transactions: [],
+      updatedAt: 0
+    };
+
+    function ingestTrading212HistoryPayload(data) {
+      if (!data || !data.history) return;
+      const h = data.history;
+      t212ActivityState = {
+        orders: Array.isArray(h.orders) ? h.orders : [],
+        dividends: Array.isArray(h.dividends) ? h.dividends : [],
+        transactions: Array.isArray(h.transactions) ? h.transactions : [],
+        updatedAt: Date.now()
+      };
+      window.t212ActivityState = t212ActivityState;
+    }
+
     let quickAssetsTab = 'ALL';
     let quickBarExpanded = false;
 
@@ -1220,6 +1240,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
 
         t212AccountState = data;
+        ingestTrading212HistoryPayload(data);
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
 
         // Deduplicar por ticker base (ej. IDRE / IDR -> IDR una sola vez)
