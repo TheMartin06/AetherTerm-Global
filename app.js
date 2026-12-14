@@ -154,7 +154,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       forceFallbackChart = !forceFallbackChart;
       const btn = document.getElementById('btn-toggle-fallback-chart');
       if (btn) {
-        btn.textContent = forceFallbackChart ? '📈 Widget TV' : '📊 Respaldo';
+        btn.textContent = forceFallbackChart ? 'Widget TV' : 'Respaldo';
       }
       if (forceFallbackChart) {
         showFallbackChartPanel();
@@ -486,7 +486,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '⚙️ IA';
+        label.textContent = 'IA';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
@@ -502,7 +502,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = '💼 Trading 212';
+        label.textContent = 'Trading 212';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
@@ -615,7 +615,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const drawer = document.getElementById('dossier-details-drawer');
       const btn = document.getElementById('btn-toggle-dossier-details');
       if (drawer) drawer.classList.toggle('hidden', !dossierExpanded);
-      if (btn) btn.textContent = dossierExpanded ? 'Ocultar ▲' : 'Detalle ▼';
+      if (btn) btn.textContent = dossierExpanded ? 'Ocultar' : 'Detalle';
     }
 
     function setDossierTab(tab) {
@@ -755,7 +755,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       if (favBtn) {
         const isFav = isSymbolFavorite(sym);
-        favBtn.textContent = isFav ? '★ Favorito' : '☆ Favorito';
+        favBtn.textContent = isFav ? 'Favorito activo' : 'Favorito';
         favBtn.className = isFav
           ? 'px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] font-mono font-bold text-amber-300 transition'
           : 'px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition';
@@ -849,11 +849,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const diffPct = ((currentEntry - savedNote.watchPrice) / savedNote.watchPrice) * 100;
           const reached = Math.abs(diffPct) <= 0.5;
           alertPill.textContent = reached
-            ? `⚡ Nivel alcanzado (${savedNote.watchPrice})`
+            ? `Nivel alcanzado (${savedNote.watchPrice})`
             : `Vigilancia: ${savedNote.watchPrice} (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%)`;
           alertPill.classList.remove('hidden');
         } else if (savedNote && savedNote.note) {
-          alertPill.textContent = '📝 Nota activa';
+          alertPill.textContent = 'Nota activa';
           alertPill.classList.remove('hidden');
         } else {
           alertPill.classList.add('hidden');
@@ -1973,10 +1973,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function updateAutoRotateBtnUI() {
       const btn = document.getElementById('btn-autorotate');
       if (appState.autoRotate) {
-        btn.textContent = '↻ Auto';
+        btn.textContent = 'Auto';
         btn.className = 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-mono text-cyan-300 transition';
       } else {
-        btn.textContent = '❚❚ Fijo';
+        btn.textContent = 'Fijo';
         btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
       }
     }
@@ -2046,7 +2046,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
       document.getElementById('focus-location').textContent = hasCoords ? (item.region || 'Sin ubicación en el mapa') : 'Sin ubicación en el mapa';
-      document.getElementById('focus-hub').textContent = `→ ${hub.name}`;
+      document.getElementById('focus-hub').textContent = `${hub.name}`;
       document.getElementById('focus-title').textContent = item.title;
       document.getElementById('focus-summary').textContent = item.summary;
 
