@@ -152,6 +152,14 @@ function getCurrentShortTicker() {
   return getCurrentActiveTopicLabel().toUpperCase().slice(0, 8);
 }
 
+function cleanTopicForSearch(label) {
+  let out = String(label ?? "").trim();
+  out = out.replace(/^(?:precio\s+(?:del|de\s+la))\s+/i, "");
+  out = out.replace(/(?:\s+(?:bolsa|acciones|mercado|cotizaci[óo]n))+\s*$/i, "");
+  return out.replace(/\s+/g, " ").trim();
+}
+
+
 function setNewsViewMode(mode) {
   newsMode = mode;
   renderNewsHeaderBar();
@@ -564,8 +572,9 @@ async function fetchFreshNews() {
 
     if (newsMode === "ACTIVE") {
       const symUpper = String(sym || "").toUpperCase();
-      const labelLower = activeTopicLabel.toLowerCase();
-      const formattedTopic = /\s/.test(activeTopicLabel.trim()) ? `"${activeTopicLabel.trim()}"` : activeTopicLabel.trim();
+      const cleanedTopic = cleanTopicForSearch(activeTopicLabel) || activeTopicLabel.trim();
+      const labelLower = cleanedTopic.toLowerCase();
+      const formattedTopic = /\s/.test(cleanedTopic) ? `"${cleanedTopic}"` : cleanedTopic;
       let queryWithFinance = formattedTopic;
       if (symUpper.includes("XAU") || labelLower === "oro" || labelLower.includes("precio del oro")) {
         queryWithFinance = "precio del oro";
@@ -608,17 +617,7 @@ async function fetchFreshNews() {
     fewActiveNewsNotice = false;
     let picked = candidates;
     if (newsMode === "ACTIVE") {
-      const needles = [activeTopicLabel, getCurrentShortTicker()].filter(w => w && w.length >= 2);
-      const matched = candidates.filter(c => {
-        const hay = `${c.title} ${c.rawDesc}`;
-        return needles.some(nd => matchesWholeWord(hay, nd));
-      });
-      if (matched.length >= 3) {
-        picked = matched;
-      } else {
-        picked = matched;
-        fewActiveNewsNotice = true;
-      }
+      fewActiveNewsNotice = candidates.length < 3;
     }
 
     picked = [...picked].sort((a, b) => {
