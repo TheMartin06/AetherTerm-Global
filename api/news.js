@@ -98,6 +98,20 @@ function matchesWholeWord(haystack, needle) {
   return re.test(String(haystack ?? ""));
 }
 
+const NOISE_EXCLUSION_TERMS = [
+  "Seasonal Returns Chart",
+  "faustino oro",
+  "campeonato argentino",
+  "long beach poly",
+  "campeonato estatal cif",
+  "f煤tbol americano"
+];
+
+function isNoiseHeadline(title, description = "") {
+  const hay = `${title} ${description}`;
+  return NOISE_EXCLUSION_TERMS.some((term) => matchesWholeWord(hay, term));
+}
+
 export default async function handler(req, res) {
   const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
   const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
@@ -153,6 +167,7 @@ export default async function handler(req, res) {
     for (const it of merged) {
       const key = it.title.toLowerCase().slice(0, 52);
       if (!it.title || seen.has(key)) continue;
+      if (isNoiseHeadline(it.title, it.description || "")) continue;
       seen.add(key);
       deduped.push(it);
     }
