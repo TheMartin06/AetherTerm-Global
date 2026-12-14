@@ -1,36 +1,60 @@
+:root {
+  --bg: #121210;
+  --panel: #181715;
+  --card: #1f1e1b;
+  --elevated: #272521;
+  --border: #2f2d28;
+  --text: #efeae0;
+  --muted: #a69f93;
+  --accent: #d49b42;
+  --up: #4da373;
+  --down: #c95b5b;
+}
+
 body {
-      background-color: #060911;
-      color: #f1f5f9;
-      font-family: 'Inter', sans-serif;
-      overflow-x: hidden;
-    }
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', 'Inter', sans-serif;
+  overflow-x: hidden;
+}
 
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #060911;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #1e2d4a;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #334155;
-    }
+.font-mono,
+input[type="number"],
+.tabular-nums {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
 
-    .terminal-glow {
-      box-shadow: 0 0 0 1px rgba(30, 45, 74, 0.8), 0 12px 32px -8px rgba(0, 0, 0, 0.75);
-    }
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
-    #globe-container canvas {
-      display: block;
-      width: 100% !important;
-      height: 100% !important;
-      cursor: grab;
-      touch-action: none;
-    }
-    #globe-container canvas:active {
-      cursor: grabbing;
-    }
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #444038;
+}
+
+.terminal-glow {
+  border: 1px solid var(--border);
+}
+
+#globe-container canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  cursor: grab;
+  touch-action: none;
+}
+
+#globe-container canvas:active {
+  cursor: grabbing;
+}
