@@ -10,6 +10,39 @@ let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
 let newsReqSeq = 0;
+let fewActiveNewsNotice = false;
+
+function escapeRegex(str) {
+  return String(str ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWholeWord(haystack, needle) {
+  const cleanNeedle = String(needle ?? "").trim();
+  if (!cleanNeedle) return false;
+  const re = new RegExp(`(?<![\p{L}\p{N}])${escapeRegex(cleanNeedle)}(?![\p{L}\p{N}])`, "iu");
+  return re.test(String(haystack ?? ""));
+}
+
+function stripPictographics(str) {
+  return String(str ?? "").replace(/\p{Extended_Pictographic}/gu, "").replace(/\s{2,}/g, " ").trim();
+}
+
+function truncateAtWordBoundary(str, maxLen = 22) {
+  const clean = stripPictographics(str);
+  if (!clean) return "";
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen + 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > 4 ? sliced.slice(0, lastSpace) : clean.slice(0, maxLen);
+  return `${cut.trim()}…`;
+}
+
+function parseHeadlineTimestamp(rawDate) {
+  if (!rawDate) return null;
+  const ms = Date.parse(String(rawDate));
+  return Number.isFinite(ms) ? ms : null;
+}
+
 
 function decodeHtmlEntities(str) {
   let out = String(str ?? "");
@@ -550,8 +583,9 @@ async function fetchFreshNews() {
       if (!title || seenNewsKeys.has(dedupeKey)) continue;
       seenNewsKeys.add(dedupeKey);
 
+      const parsedMs = parseHeadlineTimestamp(it.pubDate);
       const formattedDate = it.pubDate
-        ? (Number.isNaN(Date.parse(it.pubDate)) ? it.pubDate.slice(0, 16) : new Date(it.pubDate).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" }))
+        ? (parsedMs === null ? it.pubDate.slice(0, 16) : new Date(parsedMs).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" }))
         : "Reciente";
 
       candidates.push({
@@ -559,21 +593,24 @@ async function fetchFreshNews() {
         publisher,
         rawDesc,
         link: sanitizeUrl(it.link),
-        date: formattedDate
+        date: formattedDate,
+        tsMs: parsedMs
       });
     }
 
+    fewActiveNewsNotice = false;
     let picked = candidates;
     if (newsMode === "ACTIVE") {
-      const needles = [activeTopicLabel.toLowerCase(), getCurrentShortTicker().toLowerCase()].filter(w => w && w.length >= 2);
+      const needles = [activeTopicLabel, getCurrentShortTicker()].filter(w => w && w.length >= 2);
       const matched = candidates.filter(c => {
-        const hay = `${c.title} ${c.rawDesc}`.toLowerCase();
-        return needles.some(nd => hay.includes(nd));
+        const hay = `${c.title} ${c.rawDesc}`;
+        return needles.some(nd => matchesWholeWord(hay, nd));
       });
       if (matched.length >= 3) {
         picked = matched;
       } else {
-        picked = [...matched, ...candidates.filter(c => !matched.includes(c))];
+        picked = matched;
+        fewActiveNewsNotice = true;
       }
     }
     picked = picked.slice(0, 7);
@@ -640,33 +677,44 @@ async function fetchFreshNews() {
       };
     });
 
-    const rawBias = decodeHtmlEntities(sit?.bias || "");
+    const validTimestamps = picked.map(p => p.tsMs).filter(t => typeof t === "number" && Number.isFinite(t));
+    const newestTs = validTimestamps.length ? Math.max(...validTimestamps) : null;
+    const newestDateLabel = newestTs !== null
+      ? new Date(newestTs).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" })
+      : (picked[0]?.date || dateStr);
+    const isWithin48h = newestTs !== null && ((Date.now() - newestTs) <= (48 * 3600 * 1000));
+
+    const rawBias = stripPictographics(decodeHtmlEntities(sit?.bias || ""));
     const hasInsufficientBias = !rawBias || /sin datos suficientes/i.test(rawBias);
     const hasRelevantHeadlines = currentNewsList.length > 0;
 
-    if (sit && sit.situationSummary && !hasInsufficientBias && hasRelevantHeadlines) {
+    if (sit && sit.situationSummary && !hasInsufficientBias && hasRelevantHeadlines && isWithin48h) {
       noGeminiKeyNotice = false;
-      const sumText = decodeHtmlEntities(sit.situationSummary);
+      const sumText = stripPictographics(decodeHtmlEntities(sit.situationSummary));
       const biasText = rawBias;
-      const drivers = Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym];
+      const cleanDrivers = (Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym])
+        .map(d => stripPictographics(decodeHtmlEntities(d)))
+        .filter(Boolean);
+      const sourceMetaLine = `Basado en ${picked.length} titulares · el más reciente: ${newestDateLabel}`;
       currentGeminiCard = {
         id: `gemini_${Date.now()}`,
         isGeminiAnalysis: true,
-        region: decodeHtmlEntities(sit.region || `[GLB] ${sym} · ${dateStr}`),
+        region: stripPictographics(decodeHtmlEntities(sit.region || `[GLB] ${sym} · ${dateStr}`)),
         lat: Number.isFinite(Number(sit.lat)) ? Number(sit.lat) : 40.41,
         lng: Number.isFinite(Number(sit.lng)) ? Number(sit.lng) : -3.70,
         hubKey: sit.hubKey || "FRANKFURT",
         impactLevel: ["critical", "high", "medium"].includes(sit.impactLevel) ? sit.impactLevel : "high",
-        title: decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`),
+        title: stripPictographics(decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`)),
         summary: sumText,
+        sourceMetaLine,
         contextOnly: `Contexto: ${biasText}`,
-        driversOnly: `Claves (${dateStr}): ${drivers.join(" · ")}`,
+        driversOnly: `Claves (${dateStr}): ${cleanDrivers.join(" · ")}`,
         bias: biasText,
-        keyDrivers: [biasText, ...drivers].slice(0, 3),
+        keyDrivers: cleanDrivers.slice(0, 3),
         impacts: [{
-          asset: topicForAnalysis.toUpperCase().slice(0, 10),
+          asset: stripPictographics(topicForAnalysis.toUpperCase()).slice(0, 12),
           direction: "neutral",
-          label: biasText.slice(0, 18),
+          label: truncateAtWordBoundary(biasText, 22),
           tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
         }]
       };
@@ -729,14 +777,17 @@ function renderGeminiCardHtml() {
   const isSel = g.id === selectedCardId;
   const isExpanded = expandedIds.has(g.id);
   const safeId = escapeHtml(g.id);
-  const safeRegion = escapeHtml(g.region);
-  const safeTitle = escapeHtml(g.title);
-  const shortSummary = g.summary.length > 155 ? `${g.summary.slice(0, 152)}...` : g.summary;
-  const safeSummary = escapeHtml(shortSummary);
-  const safeContext = escapeHtml(g.contextOnly || `Contexto: ${g.bias}`);
-  const safeDrivers = escapeHtml(g.driversOnly || "");
+  const safeRegion = escapeHtml(stripPictographics(g.region));
+  const safeTitle = escapeHtml(stripPictographics(g.title));
+  const displaySummary = isExpanded
+    ? stripPictographics(g.summary)
+    : (g.summary.length > 155 ? `${stripPictographics(g.summary).slice(0, 152)}...` : stripPictographics(g.summary));
+  const safeSummary = escapeHtml(displaySummary);
+  const safeMetaLine = escapeHtml(stripPictographics(g.sourceMetaLine || ""));
+  const safeContext = escapeHtml(stripPictographics(g.contextOnly || `Contexto: ${g.bias}`));
+  const safeDrivers = escapeHtml(stripPictographics(g.driversOnly || ""));
   const driversHtml = (g.keyDrivers || [])
-    .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[11px] font-mono text-amber-200">${escapeHtml(d)}</span>`)
+    .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[11px] font-mono text-amber-200">${escapeHtml(stripPictographics(d))}</span>`)
     .join("");
 
   const expandedBox = isExpanded
@@ -748,6 +799,10 @@ function renderGeminiCardHtml() {
            Cerrar análisis ▲
          </button>
        </div>`
+    : "";
+
+  const metaLineHtml = safeMetaLine
+    ? `<p class="text-[11px] font-mono text-stone-400">${safeMetaLine}</p>`
     : "";
 
   return `
@@ -762,6 +817,7 @@ function renderGeminiCardHtml() {
         <span class="text-[11px] font-mono text-amber-300 truncate">${safeRegion}</span>
       </div>
       <h4 class="text-xs font-bold text-white leading-snug">${safeTitle}</h4>
+      ${metaLineHtml}
       <p class="text-xs text-stone-200 leading-relaxed">${safeSummary}</p>
       ${expandedBox}
       <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border">
@@ -779,65 +835,48 @@ function renderFilteredNews() {
 
   const newsHtml = currentNewsList.map((it) => {
     const isSel = it.id === selectedCardId;
-    const isExpanded = expandedIds.has(it.id);
     const safeId = escapeHtml(it.id);
-    const safeRegion = escapeHtml(it.region);
-    const safeDate = escapeHtml(it.date);
-    const safeTitle = escapeHtml(it.title);
-    const shortSummary = it.summary.length > 145 && !isExpanded ? `${it.summary.slice(0, 142)}...` : it.summary;
+    const safeRegion = escapeHtml(stripPictographics(it.region));
+    const safeDate = escapeHtml(stripPictographics(it.date));
+    const safeTitle = escapeHtml(stripPictographics(it.title));
+    const shortSummary = it.summary.length > 145 ? `${stripPictographics(it.summary).slice(0, 142)}...` : stripPictographics(it.summary);
     const safeSummary = escapeHtml(shortSummary);
-    const safeFullText = escapeHtml(it.fullText || it.summary);
     const safeLink = sanitizeUrl(it.link);
 
     const imp = (it.impacts && it.impacts[0]) || { label: "Mercado", direction: "neutral" };
+    const cleanImpLabel = truncateAtWordBoundary(imp.label, 24);
     const tagCls = imp.direction === "up"
       ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
       : imp.direction === "down"
         ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
         : "bg-slate-800 text-slate-300 border-slate-700";
 
-    const expandedPanelHtml = isExpanded
-      ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-amber-500/30 space-y-2 text-xs text-slate-100 leading-relaxed">
-           <div class="text-[10px] font-mono font-bold text-amber-300 uppercase">Contexto y fuente</div>
-           <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
-           <div class="flex items-center justify-between pt-1 border-t border-term-border/70">
-             <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-slate-400 hover:text-white">
-               Cerrar ▲
-             </button>
-             <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
-               class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200">
-               Abrir noticia original ↗
-             </a>
-           </div>
-         </div>`
-      : "";
-
     return `
-      <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
+      <article id="real-news-${safeId}" onclick="if (typeof window.selectRealNewsItem === 'function') window.selectRealNewsItem('${safeId}', true, false)"
         class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
           isSel
-            ? "bg-term-elevated border-amber-400/75 shadow-lg shadow-amber-950/30"
+            ? "bg-term-elevated border-amber-400/75"
             : "bg-term-card hover:bg-term-elevated/60 border-term-border"
         }">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-mono text-amber-300 truncate">${safeRegion}</span>
-          <span class="text-[10px] font-mono text-slate-400 shrink-0">${safeDate}</span>
+          <span class="text-[11px] font-mono text-amber-300 truncate">${safeRegion}</span>
+          <span class="text-[11px] font-mono text-slate-400 shrink-0">${safeDate}</span>
         </div>
         <h4 class="text-xs font-bold text-white leading-snug">${safeTitle}</h4>
-        <p class="text-[11px] text-slate-300 leading-relaxed">${safeSummary}</p>
-        ${expandedPanelHtml}
+        <p class="text-xs text-slate-300 leading-relaxed">${safeSummary}</p>
         <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border/70">
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${tagCls}">${escapeHtml(imp.label)}</span>
-          <div class="flex items-center gap-2.5">
-            <span class="text-[10px] font-mono text-amber-300">${isExpanded ? "▲ Ocultar" : "▼ Leer más"}</span>
-            <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
-              class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline">Enlace ↗</a>
-          </div>
+          <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${tagCls}">${escapeHtml(cleanImpLabel)}</span>
+          <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+            class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline">Enlace ↗</a>
         </div>
       </article>`;
   }).join("");
 
-  feedEl.innerHTML = geminiHtml + newsHtml;
+  const endNoticeHtml = (newsMode === "ACTIVE" && (currentNewsList.length < 3 || fewActiveNewsNotice))
+    ? `<div class="px-3 py-2.5 rounded-lg bg-term-card border border-term-border text-xs text-slate-400 text-center">No hay más noticias de este activo en los últimos 7 días</div>`
+    : "";
+
+  feedEl.innerHTML = geminiHtml + newsHtml + endNoticeHtml;
 }
 
 window.addEventListener("DOMContentLoaded", () => {
