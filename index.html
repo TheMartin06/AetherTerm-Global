@@ -71,81 +71,105 @@
     </div>
   </div>
 
-  <!-- CABECERA DE COMANDO -->
-  <header class="sticky top-0 z-40 bg-term-panel/95 backdrop-blur-md border-b border-term-border">
-    <div class="max-w-[1800px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+  <!-- CABECERA DE COMANDO (FASE C: JERARQUÍA EDITORIAL) -->
+  <header class="sticky top-0 z-40 editorial-header-bar">
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
 
-      <!-- Identidad -->
-      <div class="flex items-center gap-3 shrink-0">
-        <div class="w-9 h-9 rounded-lg bg-term-card flex items-center justify-center border border-term-border">
-          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
-          </svg>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="text-base sm:text-lg font-extrabold tracking-tight text-white">AetherTerm <span class="text-cyan-400">GLOBAL</span></span>
-            <span class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> EN VIVO
-            </span>
+      <!-- Identidad + Jerarquía Principal de Cartera -->
+      <div class="flex flex-wrap items-center gap-4 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-term-card flex items-center justify-center border border-term-border">
+            <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
+            </svg>
           </div>
-          <p class="text-[11px] text-slate-400 hidden sm:block">Cartera T212 · Precios Reales · Globo 3D · Radar</p>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-base sm:text-lg font-extrabold tracking-tight text-white">AetherTerm <span class="text-amber-400">GLOBAL</span></span>
+              <span class="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono text-slate-300 bg-term-card border border-term-border">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> En vivo
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 hidden sm:block">Cartera T212 · Precios reales · Globo 3D · Radar</p>
+          </div>
+        </div>
+
+        <!-- Lectura destacada de cartera y variación/P&L -->
+        <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-3 pl-3 border-l border-term-border font-mono">
+          <div class="portfolio-hero-metric px-3 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Valor cartera</div>
+            <div id="strip-total-val" class="text-sm sm:text-base font-extrabold text-white leading-tight">-- €</div>
+          </div>
+          <div class="portfolio-hero-metric px-3 py-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Variación / P&L</div>
+            <div id="strip-ppl" class="text-sm sm:text-base font-extrabold text-emerald-400 leading-tight">-- €</div>
+          </div>
+          <div class="hidden xl:flex flex-col justify-center px-2 text-xs">
+            <span class="text-[10px] text-slate-400">Disponible</span>
+            <span id="strip-free-cash" class="font-bold text-amber-300">-- €</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="strip-auto-badge" class="text-[10px] font-mono text-slate-400">Auto</span>
+            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212 ahora"
+              class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs text-amber-300 transition">
+              ↻
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Buscador Universal de Activos -->
-      <div class="flex-1 max-w-xl min-w-[230px] relative">
+      <!-- Buscador limpio -->
+      <div class="flex-1 max-w-lg min-w-[220px] relative">
         <form onsubmit="handleUniversalSearch(event)" class="relative flex items-center">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input id="universal-search-input" type="text"
-            placeholder="Buscar o añadir activo (ej. IBEX, Oro, Plata, Indra, NYSE:ADC, BME:SAN)..."
-            class="w-full bg-term-bg border border-term-border focus:border-cyan-400 rounded-xl pl-9 pr-24 py-2 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
-          <div class="absolute right-2 flex items-center gap-1.5">
+            placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-mono" />
+          <div class="absolute right-1.5 flex items-center gap-1">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
-            <button type="submit" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] transition">
+            <button type="submit" class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-amber-300 font-bold text-[11px] transition">
               Enfocar
             </button>
           </div>
         </form>
       </div>
 
-      <!-- Botones: Trading 212, Versión, Clave IA, Reloj -->
+      <!-- Estado, conexión y reloj -->
       <div class="flex items-center gap-2 flex-wrap shrink-0">
         <button onclick="openT212Modal()" id="header-t212-btn"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="t212-btn-label">Trading 212</span>
         </button>
 
-        <button onclick="openChangelogModal()" title="Ver historial de versiones"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-cyan-500/40 text-xs font-mono font-bold text-cyan-300 transition whitespace-nowrap">
-          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-          <span>v1.8.0-beta</span>
-        </button>
-
         <button onclick="openApiKeyModal()" id="header-apikey-btn"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="apikey-btn-label">IA</span>
         </button>
 
-        <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border font-mono whitespace-nowrap">
-          <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <button onclick="openChangelogModal()" title="Ver historial de versiones"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
+          <span>v1.8.0-beta</span>
+        </button>
+
+        <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
+          <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <div class="text-right">
             <div id="madrid-clock" class="text-xs font-bold text-white leading-none">--:--:--</div>
-            <div id="market-session-label" class="text-[9px] text-slate-400 mt-0.5">MAD · ACTIVO</div>
+            <div id="market-session-label" class="text-[10px] text-slate-400 mt-0.5">MAD · ACTIVO</div>
           </div>
         </div>
       </div>
     </div>
 
     <!-- ZONA DE ACTIVOS RÁPIDOS -->
-    <div class="max-w-[1800px] mx-auto px-3 sm:px-6 pb-3 pt-1.5 border-t border-term-border/60 bg-term-panel/70">
+    <div class="max-w-[1800px] mx-auto px-3 sm:px-6 pb-3 pt-2 border-t border-term-border bg-term-panel">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div class="flex flex-wrap items-center gap-2">
-          <span id="quick-bar-title" class="text-[11px] font-bold text-cyan-300">Activos rápidos:</span>
+          <span id="quick-bar-title" class="text-[11px] font-semibold text-slate-300">Activos rápidos:</span>
           <span id="quick-assets-count" class="text-[10px] font-mono text-slate-400"></span>
 
           <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
@@ -163,25 +187,12 @@
         <div class="flex flex-wrap items-center gap-2">
           <input id="quick-filter-input" type="text" oninput="renderQuickAssetsBar()"
             placeholder="Filtrar entre tus activos (ej. SAN, O, Plata, IBEX)..."
-            class="bg-term-bg border border-term-border focus:border-cyan-400 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-mono" />
+            class="bg-term-bg border border-term-border focus:border-amber-400 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-mono" />
 
           <button type="button" onclick="toggleQuickBarExpand()" id="btn-expand-quick"
-            class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-cyan-300 transition whitespace-nowrap">
+            class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-amber-300 transition whitespace-nowrap">
             Expandir lista ▼
           </button>
-
-          <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-2 text-[11px] font-mono bg-term-bg border border-term-border rounded-lg px-2.5 py-1 whitespace-nowrap">
-            <span class="text-slate-400">Invest:</span>
-            <span id="strip-total-val" class="font-bold text-white">-- €</span>
-            <span class="text-slate-600">|</span>
-            <span class="text-slate-400">Libre:</span>
-            <span id="strip-free-cash" class="font-bold text-cyan-300">-- €</span>
-            <span class="text-slate-600">|</span>
-            <span class="text-slate-400">P&L:</span>
-            <span id="strip-ppl" class="font-bold text-emerald-400">-- €</span>
-            <span id="strip-auto-badge" class="text-[9px] text-emerald-400/80">AUTO</span>
-            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212 ahora" class="text-cyan-400 hover:text-cyan-300">↻</button>
-          </div>
         </div>
       </div>
 
