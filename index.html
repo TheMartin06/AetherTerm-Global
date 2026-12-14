@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#060911" />
+  <meta name="theme-color" content="#121210" />
   <title>AetherTerm Global v1.9.0 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
@@ -57,7 +57,7 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
-  <div class="bg-[#04060c] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
+  <div class="bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
       <button type="button" onclick="syncTickerWithPortfolio()" title="Cargar tus posiciones de Trading 212 en la tira superior"
@@ -333,9 +333,9 @@
             </div>
           </div>
 
-          <div id="tv-chart-wrapper" class="flex-1 w-full bg-[#060911] relative">
+          <div id="tv-chart-wrapper" class="flex-1 w-full bg-[#121210] relative">
             <div id="tradingview_widget_container" class="w-full h-full"></div>
-            <div id="fallback-chart-panel" class="hidden absolute inset-0 bg-[#060911] p-3 flex flex-col justify-between">
+            <div id="fallback-chart-panel" class="hidden absolute inset-0 bg-[#121210] p-3 flex flex-col justify-between">
               <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
                 <span id="fallback-chart-subtitle" class="text-amber-300">Gráfico de respaldo (Cotización real Yahoo Finance)</span>
                 <a id="fallback-tv-btn" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer"
