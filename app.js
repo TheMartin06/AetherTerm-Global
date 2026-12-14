@@ -39,9 +39,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     };
 
     function ingestTrading212HistoryPayload(data) {
-      if (!data || !data.history) return;
-      const h = data.history;
+      if (!data) return;
+      const h = data.history || {};
       t212ActivityState = {
+        pendingOrders: Array.isArray(data.pendingOrders) ? data.pendingOrders : [],
         orders: Array.isArray(h.orders) ? h.orders : [],
         dividends: Array.isArray(h.dividends) ? h.dividends : [],
         transactions: Array.isArray(h.transactions) ? h.transactions : [],
@@ -49,6 +50,249 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       };
       window.t212ActivityState = t212ActivityState;
     }
+
+    let activePerformanceTab = 'SUMMARY';
+
+    function setPerformanceTab(tab) {
+      activePerformanceTab = tab;
+      ['SUMMARY', 'DIVIDENDS', 'ALLOCATION', 'ORDERS'].forEach((k) => {
+        const btn = document.getElementById(`ptab-${k.toLowerCase()}`);
+        const pane = document.getElementById(`perf-pane-${k.toLowerCase()}`);
+        if (btn) {
+          btn.className = (k === tab)
+            ? 'px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950'
+            : 'px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white';
+        }
+        if (pane) {
+          pane.classList.toggle('hidden', k !== tab);
+        }
+      });
+    }
+
+    function detectMarketLabelFromTvSymbol(tvSymbol) {
+      const s = String(tvSymbol || '').toUpperCase();
+      if (s.startsWith('BME:')) return 'España (BME)';
+      if (s.startsWith('NASDAQ:')) return 'EE. UU. (NASDAQ)';
+      if (s.startsWith('NYSE:')) return 'EE. UU. (NYSE)';
+      if (s.startsWith('LSE:')) return 'Reino Unido (LSE)';
+      if (s.startsWith('XETR:')) return 'Alemania (XETRA)';
+      if (s.startsWith('EURONEXT:')) return 'Europa (Euronext)';
+      if (s.startsWith('SIX:')) return 'Suiza (SIX)';
+      return 'Otros mercados';
+    }
+
+    function renderDossierPendingOrders() {
+      const box = document.getElementById('dossier-pending-orders');
+      if (!box) return;
+      const list = Array.isArray(t212ActivityState.pendingOrders) ? t212ActivityState.pendingOrders : [];
+      const sym = String(appState.activeSymbol || '').toUpperCase();
+      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === sym) || {};
+      const shortNeedle = String(preset.short || sym.split(':').pop() || '').toUpperCase();
+
+      const matching = list.filter((o) => {
+        const oShort = String(o.short || '').toUpperCase();
+        return shortNeedle && oShort === shortNeedle;
+      });
+
+      if (!matching.length) {
+        box.innerHTML = `<span class="text-slate-400">Sin órdenes pendientes en este activo</span>`;
+        return;
+      }
+
+      box.innerHTML = matching.map((o) => {
+        const side = Number(o.quantity) >= 0 ? 'COMPRA' : 'VENTA';
+        const sideCls = Number(o.quantity) >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const target = o.limitPrice != null ? `Lím ${o.limitPrice}` : (o.stopPrice != null ? `Stop ${o.stopPrice}` : o.type);
+        return `<div class="flex items-center justify-between gap-2 py-1 border-b border-term-border/50 last:border-b-0">
+          <span class="font-bold ${sideCls}">${escapeHtml(side)} ${formatCleanQty(Math.abs(o.quantity))} uds</span>
+          <span class="text-amber-300">${escapeHtml(target)} · ${escapeHtml(o.status)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function renderPerformanceDashboard() {
+      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
+      const safeAcc = escapeHtml(acc);
+      const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
+      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+
+      // 1. Capital aportado neto vs valor actual
+      let depositsSum = 0;
+      let withdrawalsSum = 0;
+      let txMatchedCount = 0;
+      for (const tx of transactions) {
+        const tType = String(tx.type || '').toUpperCase();
+        const amt = Number(tx.amount || 0);
+        if (!Number.isFinite(amt) || amt === 0) continue;
+        if (tType.includes('DEPOSIT')) {
+          depositsSum += Math.abs(amt);
+          txMatchedCount += 1;
+        } else if (tType.includes('WITHDRAW')) {
+          withdrawalsSum += Math.abs(amt);
+          txMatchedCount += 1;
+        }
+      }
+
+      const netDeposits = depositsSum - withdrawalsSum;
+      const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
+      const depEl = document.getElementById('perf-net-deposits');
+      const depDetEl = document.getElementById('perf-deposits-detail');
+      const realRetEl = document.getElementById('perf-real-return');
+      const realRetPctEl = document.getElementById('perf-real-return-pct');
+
+      if (depEl && depDetEl && realRetEl && realRetPctEl) {
+        if (txMatchedCount > 0) {
+          depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
+          if (currentTotal > 0) {
+            const diff = currentTotal - netDeposits;
+            const dSign = diff >= 0 ? '+' : '';
+            realRetEl.textContent = `${dSign}${diff.toFixed(2)} ${safeAcc}`;
+            realRetEl.className = diff >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+            if (netDeposits > 0) {
+              const pct = (diff / netDeposits) * 100;
+              realRetPctEl.textContent = `${dSign}${pct.toFixed(2)}% sobre capital neto`;
+            } else {
+              realRetPctEl.textContent = 'Valor total frente a aportación neta';
+            }
+          }
+        } else {
+          depEl.textContent = '—';
+          depDetEl.textContent = 'Sin depósitos/retiradas en historial';
+          realRetEl.textContent = '—';
+          realRetPctEl.textContent = 'Valor actual vs aportado';
+        }
+      }
+
+      // 2. Dividendos cobrados
+      let totalDivEur = 0;
+      const byTickerMap = new Map();
+      for (const d of dividends) {
+        const amtEur = (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)))
+          ? Number(d.amountInEuro)
+          : (normalizeCurrencyCode(d.currency) === acc ? Number(d.amount || 0) : null);
+        if (amtEur !== null && Number.isFinite(amtEur)) {
+          totalDivEur += amtEur;
+          const k = d.short || d.ticker || 'OTRO';
+          byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtEur);
+        }
+      }
+
+      const divTotEl = document.getElementById('perf-dividends-total');
+      const divCntEl = document.getElementById('perf-dividends-count');
+      if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivEur.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
+      if (divCntEl) divCntEl.textContent = `${dividends.length} cobros registrados`;
+
+      const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
+      if (divByTickerEl) {
+        const sortedTickers = Array.from(byTickerMap.entries()).sort((a, b) => b[1] - a[1]);
+        divByTickerEl.innerHTML = sortedTickers.length
+          ? sortedTickers.map(([tk, val]) => `
+              <div class="bg-term-bg p-2.5 rounded-lg border border-term-border flex items-center justify-between gap-2">
+                <span class="font-bold text-white">${escapeHtml(tk)}</span>
+                <span class="font-bold text-emerald-400">+${val.toFixed(2)} ${safeAcc}</span>
+              </div>
+            `).join('')
+          : `<div class="col-span-full text-slate-400">Sin dividendos registrados en el historial reciente.</div>`;
+      }
+
+      const divListEl = document.getElementById('perf-dividends-list');
+      if (divListEl) {
+        divListEl.innerHTML = dividends.length
+          ? dividends.slice(0, 40).map((d) => {
+              const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+              const valStr = d.amountInEuro != null ? `+${Number(d.amountInEuro).toFixed(2)} ${safeAcc}` : `+${Number(d.amount || 0).toFixed(2)} ${escapeHtml(d.currency)}`;
+              return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-bold text-white">${escapeHtml(d.short || d.ticker)}</span>
+                  <span class="text-slate-400">${escapeHtml(dt)}</span>
+                </div>
+                <span class="font-bold text-emerald-400 whitespace-nowrap">${valStr}</span>
+              </div>`;
+            }).join('')
+          : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
+      }
+
+      // 3. P&L realizado y diario de órdenes
+      const apiRealized = t212AccountState?.cash?.result;
+      const realPnlEl = document.getElementById('perf-realized-pnl');
+      const ordCntEl = document.getElementById('perf-orders-count');
+      if (realPnlEl) {
+        if (apiRealized !== null && apiRealized !== undefined && Number.isFinite(Number(apiRealized))) {
+          const rNum = Number(apiRealized);
+          const rSign = rNum >= 0 ? '+' : '';
+          realPnlEl.textContent = `${rSign}${rNum.toFixed(2)} ${safeAcc}`;
+          realPnlEl.className = rNum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+        } else {
+          realPnlEl.textContent = '—';
+        }
+      }
+      if (ordCntEl) ordCntEl.textContent = `${orders.length} órdenes en historial`;
+
+      const ordersPaneEl = document.getElementById('perf-pane-orders');
+      if (ordersPaneEl) {
+        ordersPaneEl.innerHTML = orders.length
+          ? orders.slice(0, 50).map((o) => {
+              const dt = o.createdAt ? new Date(o.createdAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+              const isBuy = Number(o.quantity) >= 0;
+              const sideLbl = isBuy ? 'COMPRA' : 'VENTA';
+              const sideCls = isBuy ? 'text-emerald-400' : 'text-rose-400';
+              return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold ${sideCls}">${sideLbl}</span>
+                  <span class="font-bold text-white">${escapeHtml(o.short || o.ticker)}</span>
+                  <span class="text-slate-400">${formatCleanQty(Math.abs(o.quantity))} uds @ ${Number(o.fillPrice || 0).toFixed(2)}</span>
+                </div>
+                <div class="flex items-center gap-3 text-slate-300">
+                  <span>${escapeHtml(o.status)}</span>
+                  <span class="text-slate-400">${escapeHtml(dt)}</span>
+                </div>
+              </div>`;
+            }).join('')
+          : `<div class="text-slate-400">No hay órdenes registradas en el historial.</div>`;
+      }
+
+      // 4. Reparto por divisa y por mercado
+      const ccyMap = new Map();
+      const mktMap = new Map();
+      let totalValAll = 0;
+      for (const pos of lastDedupedPositions) {
+        const m = computePositionMetrics(pos, 0, acc);
+        if (!m.hasValidValuation || m.val == null || !(m.val > 0)) continue;
+        totalValAll += m.val;
+        const cKey = m.unitCcy || acc;
+        const mKey = detectMarketLabelFromTvSymbol(pos.tvSymbol);
+        ccyMap.set(cKey, (ccyMap.get(cKey) || 0) + m.val);
+        mktMap.set(mKey, (mktMap.get(mKey) || 0) + m.val);
+      }
+
+      const renderBars = (entriesMap, targetId) => {
+        const el = document.getElementById(targetId);
+        if (!el) return;
+        if (!entriesMap.size || totalValAll <= 0) {
+          el.innerHTML = `<div class="text-slate-400">Sin posiciones valoradas todavía.</div>`;
+          return;
+        }
+        const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
+        el.innerHTML = sorted.map(([name, val]) => {
+          const pct = (val / totalValAll) * 100;
+          return `<div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-200">${escapeHtml(name)}</span>
+              <span class="text-amber-300 font-bold">${pct.toFixed(1)}% (~${val.toFixed(1)} ${safeAcc})</span>
+            </div>
+            <div class="w-full h-1.5 bg-term-card rounded-full overflow-hidden">
+              <div class="h-full bg-amber-400 rounded-full" style="width: ${Math.min(100, pct).toFixed(1)}%"></div>
+            </div>
+          </div>`;
+        }).join('');
+      };
+
+      renderBars(ccyMap, 'perf-alloc-currency');
+      renderBars(mktMap, 'perf-alloc-market');
+    }
+
 
     let quickAssetsTab = 'ALL';
     let quickBarExpanded = false;
@@ -1055,6 +1299,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         noteInput.value = savedNote ? (savedNote.note || '') : '';
       }
 
+      renderDossierPendingOrders();
+
       if (alertPill) {
         if (savedNote && savedNote.watchPrice !== null && currentEntry > 0) {
           const diffPct = ((currentEntry - savedNote.watchPrice) / savedNote.watchPrice) * 100;
@@ -1214,6 +1460,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (updated) {
         rerenderPortfolioFromState();
+        renderPerformanceDashboard();
         updateActiveAssetDossier();
       }
     }
@@ -1309,6 +1556,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         quickAssetsList = merged;
         renderQuickAssetsBar();
         renderPortfolioSectionCards(positions, data.currency);
+        renderPerformanceDashboard();
         updateActiveAssetDossier();
         prefetchPortfolioLiveFxRates(positions, data.currency);
         refreshPortfolioTodayPrevCloses(positions, data.currency, false);
