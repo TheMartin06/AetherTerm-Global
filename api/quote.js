@@ -144,13 +144,8 @@ export default async function handler(req, res) {
 
     const fxResult = await getFxToEur(quote.currency);
 
-    let dailyPrevClose = null;
-    if (String(range || "").toLowerCase() === "1d") {
-      dailyPrevClose = extractPenultimateDailyClose(quote);
-    } else {
-      const dailyChart = await fetchYahooChart(yahooTicker, "5d", "1d");
-      dailyPrevClose = extractPenultimateDailyClose(dailyChart);
-    }
+    const dailyChart = await fetchYahooChart(yahooTicker, "5d", "1d");
+    const dailyPrevClose = extractPenultimateDailyClose(dailyChart);
 
     const changePct = (dailyPrevClose != null && dailyPrevClose > 0 && quote.price > 0)
       ? Number((((quote.price - dailyPrevClose) / dailyPrevClose) * 100).toFixed(2))
