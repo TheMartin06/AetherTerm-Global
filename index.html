@@ -722,6 +722,52 @@
       <!-- Subvista 4: Diario automático de órdenes -->
       <div id="perf-pane-orders" class="hidden space-y-1.5 max-h-72 overflow-y-auto text-xs font-mono"></div>
     </section>
+
+    <!-- PANEL DE VIGILANCIA, FOTO DIARIA Y EVOLUCIÓN (FASE D) -->
+    <section id="vigilance-section" class="editorial-panel p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/40">Vigilancia</span>
+          <h2 class="text-sm sm:text-base font-bold text-white">Alertas de Precio, Foto Diaria y Evolución</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="captureDailyPortfolioSnapshot(true)"
+            class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold transition">
+            Guardar foto diaria
+          </button>
+          <button type="button" onclick="requestBrowserNotificationsPermission()"
+            class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
+            Avisos navegador
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs font-mono">
+        <!-- Columna 1 (5 cols): Alertas de precio activas y disparadas -->
+        <div class="lg:col-span-5 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-amber-300">Alertas de Precio (localStorage)</span>
+            <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
+          </div>
+          <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
+            <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
+          </div>
+        </div>
+
+        <!-- Columna 2 (7 cols): Gráfico de evolución de cartera + historial de fotos diarias -->
+        <div class="lg:col-span-7 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-amber-300">Evolución de Cartera (Fotos Diarias)</span>
+            <span id="vigilance-snapshots-meta" class="text-[11px] text-slate-400">Sin fotos guardadas</span>
+          </div>
+          <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
+            <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
+          </div>
+          <div id="vigilance-snapshots-list" class="space-y-1 max-h-32 overflow-y-auto text-[11px]"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- MODAL TIRA SUPERIOR -->

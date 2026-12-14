@@ -891,6 +891,299 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let activeDossierTab = 'POS';
     let lastDedupedPositions = [];
     let lastAccountCurrency = 'EUR';
+    const DAILY_SNAPSHOTS_STORAGE = 'aetherterm_daily_snapshots_v1';
+    const TRIGGERED_ALERTS_STORAGE = 'aetherterm_triggered_alerts_v1';
+    const MAX_DAILY_SNAPSHOTS = 90;
+
+    let dailySnapshotsList = [];
+    let triggeredAlertKeysSet = new Set();
+    let lastAutoSnapshotDayKey = '';
+
+    function loadVigilanceStateFromStorage() {
+      try {
+        const rawSnaps = JSON.parse(localStorage.getItem(DAILY_SNAPSHOTS_STORAGE) || '[]');
+        dailySnapshotsList = Array.isArray(rawSnaps) ? rawSnaps : [];
+      } catch (e) {
+        dailySnapshotsList = [];
+      }
+      try {
+        const rawTrig = JSON.parse(localStorage.getItem(TRIGGERED_ALERTS_STORAGE) || '[]');
+        triggeredAlertKeysSet = new Set(Array.isArray(rawTrig) ? rawTrig : []);
+      } catch (e) {
+        triggeredAlertKeysSet = new Set();
+      }
+    }
+
+    function saveDailySnapshotsToStorage() {
+      try {
+        localStorage.setItem(DAILY_SNAPSHOTS_STORAGE, JSON.stringify(dailySnapshotsList.slice(-MAX_DAILY_SNAPSHOTS)));
+      } catch (e) {}
+    }
+
+    function saveTriggeredAlertsToStorage() {
+      try {
+        localStorage.setItem(TRIGGERED_ALERTS_STORAGE, JSON.stringify(Array.from(triggeredAlertKeysSet).slice(-200)));
+      } catch (e) {}
+    }
+
+    function getMadridDayKey(dateObj = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(dateObj);
+      const y = parts.find(p => p.type === 'year')?.value || '1970';
+      const m = parts.find(p => p.type === 'month')?.value || '01';
+      const d = parts.find(p => p.type === 'day')?.value || '01';
+      return `${y}-${m}-${d}`;
+    }
+
+    async function requestBrowserNotificationsPermission() {
+      if (typeof Notification === 'undefined') {
+        showToast('Este navegador no soporta notificaciones de escritorio.', 'info');
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        showToast('Avisos del navegador ya activados.', 'success');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        showToast('Avisos del navegador activados para alertas de precio.', 'success');
+      } else {
+        showToast('Permiso de notificaciones no concedido.', 'info');
+      }
+    }
+
+    function notifyPriceAlertTriggered(sym, watchPrice, currentPrice) {
+      const dayKey = getMadridDayKey();
+      const alertKey = `${sym}_${Number(watchPrice).toFixed(4)}_${dayKey}`;
+      if (triggeredAlertKeysSet.has(alertKey)) return;
+
+      triggeredAlertKeysSet.add(alertKey);
+      saveTriggeredAlertsToStorage();
+
+      const msg = `Alerta de precio en ${sym}: actual ${Number(currentPrice).toFixed(2)} vs objetivo ${Number(watchPrice).toFixed(2)}`;
+      showToast(msg, 'success');
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('AetherTerm — Alerta de Precio', { body: msg });
+        } catch (e) {}
+      }
+    }
+
+    function getCurrentPriceForSymbol(sym) {
+      const upper = String(sym || '').toUpperCase();
+      if (upper === String(appState.activeSymbol || '').toUpperCase()) {
+        const entryVal = parseFloat(document.getElementById('t212-entry')?.value);
+        if (Number.isFinite(entryVal) && entryVal > 0) return entryVal;
+      }
+      const pos = lastDedupedPositions.find(p => String(p.tvSymbol || '').toUpperCase() === upper);
+      if (pos && Number(pos.currentPrice) > 0) return Number(pos.currentPrice);
+      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === upper);
+      if (preset && Number(preset.currentPrice || preset.defaultEntry) > 0) {
+        return Number(preset.currentPrice || preset.defaultEntry);
+      }
+      return null;
+    }
+
+    function evaluateAndRenderPriceAlerts() {
+      const listEl = document.getElementById('vigilance-alerts-list');
+      const countEl = document.getElementById('vigilance-alerts-count');
+      if (!listEl) return;
+
+      const entries = Object.entries(assetNotesMap || {})
+        .filter(([, cfg]) => cfg && cfg.watchPrice !== null && cfg.watchPrice !== undefined && Number.isFinite(Number(cfg.watchPrice)) && Number(cfg.watchPrice) > 0);
+
+      if (countEl) countEl.textContent = `${entries.length} configuradas`;
+
+      if (!entries.length) {
+        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = entries.map(([sym, cfg]) => {
+        const target = Number(cfg.watchPrice);
+        const cur = getCurrentPriceForSymbol(sym);
+        let statusText = 'Sin precio ref.';
+        let statusCls = 'text-slate-400';
+
+        if (cur !== null && cur > 0) {
+          const diffPct = ((cur - target) / target) * 100;
+          const reached = Math.abs(diffPct) <= 0.5;
+          if (reached) {
+            statusText = `ALCANZADO (${cur.toFixed(2)})`;
+            statusCls = 'text-emerald-400 font-bold';
+            notifyPriceAlertTriggered(sym, target, cur);
+          } else {
+            const sign = diffPct >= 0 ? '+' : '';
+            statusText = `Act ${cur.toFixed(2)} (${sign}${diffPct.toFixed(1)}%)`;
+            statusCls = 'text-amber-300';
+          }
+        }
+
+        const safeSym = escapeHtml(sym);
+        const noteSnippet = cfg.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cfg.note)}</div>` : '';
+
+        return `<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="selectActiveAsset('${safeSym}', '${safeSym}')" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
+              <span class="text-slate-300">Obj: ${target.toFixed(2)}</span>
+            </div>
+            ${noteSnippet}
+          </div>
+          <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function captureDailyPortfolioSnapshot(notify = false) {
+      if (!t212AccountState || !t212AccountState.cash) {
+        if (notify) showToast('Conecta Trading 212 para guardar una foto diaria.', 'info');
+        return;
+      }
+
+      const dayKey = getMadridDayKey();
+      const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || 'EUR') || 'EUR';
+      const total = Number(t212AccountState.cash.total ?? 0);
+      const free = Number(t212AccountState.cash.free ?? 0);
+      const ppl = Number(t212AccountState.cash.ppl ?? 0);
+      if (!Number.isFinite(total)) return;
+
+      const snap = {
+        dayKey,
+        ts: Date.now(),
+        currency: acc,
+        total: Number(total.toFixed(2)),
+        free: Number(free.toFixed(2)),
+        ppl: Number(ppl.toFixed(2)),
+        positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
+      };
+
+      const existingIdx = dailySnapshotsList.findIndex(s => s.dayKey === dayKey);
+      if (existingIdx >= 0) {
+        dailySnapshotsList[existingIdx] = snap;
+      } else {
+        dailySnapshotsList.push(snap);
+      }
+      dailySnapshotsList.sort((a, b) => String(a.dayKey).localeCompare(String(b.dayKey)));
+      dailySnapshotsList = dailySnapshotsList.slice(-MAX_DAILY_SNAPSHOTS);
+      lastAutoSnapshotDayKey = dayKey;
+      saveDailySnapshotsToStorage();
+      renderSnapshotsAndEvolutionChart();
+
+      if (notify) {
+        showToast(`Foto diaria guardada (${dayKey}: ${snap.total.toFixed(2)} ${acc})`, 'success');
+      }
+    }
+
+    function renderSnapshotsAndEvolutionChart() {
+      const metaEl = document.getElementById('vigilance-snapshots-meta');
+      const listEl = document.getElementById('vigilance-snapshots-list');
+      const canvas = document.getElementById('portfolio-evolution-canvas');
+
+      const sorted = [...dailySnapshotsList].sort((a, b) => String(a.dayKey).localeCompare(String(b.dayKey)));
+
+      if (metaEl) {
+        if (!sorted.length) {
+          metaEl.textContent = 'Sin fotos guardadas';
+        } else {
+          const first = sorted[0];
+          const last = sorted[sorted.length - 1];
+          const delta = Number(last.total) - Number(first.total);
+          const sign = delta >= 0 ? '+' : '';
+          metaEl.textContent = `${sorted.length} días · Cambio ${sign}${delta.toFixed(2)} ${escapeHtml(last.currency || 'EUR')}`;
+        }
+      }
+
+      if (listEl) {
+        listEl.innerHTML = sorted.length
+          ? [...sorted].reverse().slice(0, 10).map((s) => {
+              const pSign = Number(s.ppl) >= 0 ? '+' : '';
+              return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
+                <span class="text-slate-300">${escapeHtml(s.dayKey)}</span>
+                <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'EUR')}</span>
+                <span class="${Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">P&L ${pSign}${Number(s.ppl).toFixed(2)}</span>
+              </div>`;
+            }).join('')
+          : `<div class="text-slate-400">Aún no hay fotos diarias registradas.</div>`;
+      }
+
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(280, Math.floor(rect.width || 520));
+      const h = Math.max(120, Math.floor(rect.height || 160));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#121210';
+      ctx.fillRect(0, 0, w, h);
+
+      if (sorted.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px JetBrains Mono, monospace';
+        const msg = sorted.length === 1
+          ? `1 foto (${sorted[0].dayKey}: ${Number(sorted[0].total).toFixed(2)}). Necesitas al menos 2 días para trazar curva.`
+          : 'Guarda o espera fotos diarias para ver la evolución de tu cartera.';
+        ctx.fillText(msg, 14, h / 2);
+        return;
+      }
+
+      const vals = sorted.map(s => Number(s.total)).filter(Number.isFinite);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const pad = (maxV - minV) * 0.12 || 1;
+      const lo = minV - pad;
+      const hi = maxV + pad;
+
+      const left = 12;
+      const right = 58;
+      const top = 12;
+      const bot = 20;
+      const pw = w - left - right;
+      const ph = h - top - bot;
+
+      ctx.strokeStyle = 'rgba(239, 234, 224, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px JetBrains Mono, monospace';
+      for (let i = 0; i <= 3; i++) {
+        const y = top + (ph * i) / 3;
+        const val = hi - ((hi - lo) * i) / 3;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(w - right, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(0), w - right + 6, y + 3);
+      }
+
+      const isUp = vals[vals.length - 1] >= vals[0];
+      ctx.beginPath();
+      vals.forEach((v, i) => {
+        const x = left + (pw * i) / (vals.length - 1);
+        const y = top + ph - ((v - lo) / (hi - lo)) * ph;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = isUp ? '#10b981' : '#d49b42';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText(sorted[0].dayKey, left, h - 5);
+      ctx.fillText(sorted[sorted.length - 1].dayKey, Math.max(left, w - right - 52), h - 5);
+    }
+
+    function refreshVigilancePanel() {
+      evaluateAndRenderPriceAlerts();
+      renderSnapshotsAndEvolutionChart();
+    }
+
 
     function loadAssetExtrasFromStorage() {
       try {
@@ -984,6 +1277,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       saveAssetNotesToStorage();
       updateActiveAssetDossier();
+      evaluateAndRenderPriceAlerts();
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
@@ -1316,6 +1610,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           alertPill.classList.add('hidden');
         }
       }
+      evaluateAndRenderPriceAlerts();
     }
 
     function detectPositionMetricsSafeVal(pos, accountCcy = 'EUR') {
@@ -1557,6 +1852,12 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderQuickAssetsBar();
         renderPortfolioSectionCards(positions, data.currency);
         renderPerformanceDashboard();
+        if (lastAutoSnapshotDayKey !== getMadridDayKey()) {
+          captureDailyPortfolioSnapshot(false);
+        } else {
+          renderSnapshotsAndEvolutionChart();
+        }
+        evaluateAndRenderPriceAlerts();
         updateActiveAssetDossier();
         prefetchPortfolioLiveFxRates(positions, data.currency);
         refreshPortfolioTodayPrevCloses(positions, data.currency, false);
@@ -2607,6 +2908,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     window.addEventListener('DOMContentLoaded', async () => {
       loadTickerTapeConfig();
       loadAssetExtrasFromStorage();
+      loadVigilanceStateFromStorage();
+      refreshVigilancePanel();
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
       updateMadridClock();
