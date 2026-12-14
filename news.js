@@ -140,7 +140,7 @@ function renderNewsHeaderBar() {
               ? "bg-cyan-500 text-slate-950 shadow"
               : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
           }">
-          🎯 ${currentLabel}
+          ${currentLabel}
         </button>
         <button type="button" onclick="setNewsViewMode('ALL')"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
@@ -198,61 +198,61 @@ function inferGeoAndAssetFallback(title, publisher = "") {
   const reEEUU = /(?<![\p{L}\p{N}])(?:ee\.uu\.|estados unidos|united states|nueva york|new york|wall street|nasdaq|s&p|fed|comex)(?![\p{L}\p{N}])/iu;
 
   if (reMalasia.test(text)) {
-    region = "🇲🇾 Kuala Lumpur, Malasia";
+    region = "[MY] Kuala Lumpur, Malasia";
     lat = 3.139;
     lng = 101.6869;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (reSingapur.test(text)) {
-    region = "🇸🇬 Singapur";
+    region = "[SG] Singapur";
     lat = 1.3521;
     lng = 103.8198;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (reJapon.test(text)) {
-    region = "🇯🇵 Tokio, Japón";
+    region = "[JP] Tokio, Japón";
     lat = 35.6762;
     lng = 139.6503;
     hubKey = "TOKYO";
     if (newsMode === "ALL") asset = "NIKKEI";
   } else if (reCorea.test(text)) {
-    region = "🇰🇷 Seúl, Corea del Sur";
+    region = "[KR] Seúl, Corea del Sur";
     lat = 37.5665;
     lng = 126.978;
     hubKey = "TOKYO";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (reIndia.test(text)) {
-    region = "🇮🇳 Mumbai, India";
+    region = "[IN] Mumbai, India";
     lat = 19.076;
     lng = 72.8777;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "INDIA";
   } else if (reChina.test(text)) {
-    region = "🇨🇳 Shanghái, China";
+    region = "[CN] Shanghái, China";
     lat = 31.23;
     lng = 121.47;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (reAsiaGeneral.test(text)) {
-    region = "🌏 Asia-Pacífico";
+    region = "[APAC] Asia-Pacífico";
     lat = 15.87;
     lng = 108.22;
     hubKey = "SHANGHAI";
     if (newsMode === "ALL") asset = "ASIA";
   } else if (rePortugal.test(text)) {
-    region = "🇵🇹 Lisboa / Europa";
+    region = "[PT] Lisboa / Europa";
     lat = 38.72;
     lng = -9.14;
     hubKey = "FRANKFURT";
     asset = "BANCA EU";
   } else if (reFrancia.test(text)) {
-    region = "🇫🇷 París, Eurozona";
+    region = "[FR] París, Eurozona";
     lat = 48.85;
     lng = 2.35;
     hubKey = "FRANKFURT";
     asset = "BANCA EU";
   } else if (reEspana.test(text)) {
-    region = "🇪🇸 Madrid, España";
+    region = "[ES] Madrid, España";
     lat = 40.41;
     lng = -3.70;
     hubKey = "FRANKFURT";
@@ -270,24 +270,24 @@ function inferGeoAndAssetFallback(title, publisher = "") {
       tvSymbol = "BME:SAN";
     }
   } else if (reEuropa.test(text)) {
-    region = "🇩🇪 Fráncfort, Eurozona";
+    region = "[DE] Fráncfort, Eurozona";
     lat = 50.11;
     lng = 8.68;
     hubKey = "FRANKFURT";
     if (newsMode === "ALL") asset = "EUROPA";
   } else if (reReinoUnido.test(text)) {
-    region = "🇬🇧 Londres, Reino Unido";
+    region = "[GB] Londres, Reino Unido";
     lat = 51.51;
     lng = -0.12;
     hubKey = "LONDON";
     if (newsMode === "ALL") asset = "FTSE / UK";
   } else if (reSuiza.test(text)) {
-    region = "🇨🇭 Zúrich, Suiza";
+    region = "[CH] Zúrich, Suiza";
     lat = 47.37;
     lng = 8.54;
     hubKey = "FRANKFURT";
   } else if (reEEUU.test(text)) {
-    region = "🇺🇸 Nueva York / EE. UU.";
+    region = "[US] Nueva York / EE. UU.";
     lat = 40.71;
     lng = -74.0;
     hubKey = "NEWYORK";
@@ -522,7 +522,12 @@ async function fetchFreshNews() {
     let rawItems = [];
 
     if (newsMode === "ACTIVE") {
-      rawItems = await queryLocalApiNews(activeTopicLabel, activeYahoo, "single");
+      const symUpper = String(sym || "").toUpperCase();
+      const isCommodityOrIndex = symUpper.includes("XAU") || symUpper.includes("XAG") || symUpper.includes("IBC") || symUpper.includes("NDX");
+      const queryWithFinance = isCommodityOrIndex
+        ? activeTopicLabel
+        : `${activeTopicLabel} acciones bolsa cotización`;
+      rawItems = await queryLocalApiNews(queryWithFinance, activeYahoo, "single");
     } else {
       rawItems = await queryLocalApiNews("mercados globales", "", "mix");
     }
@@ -615,7 +620,7 @@ async function fetchFreshNews() {
       currentGeminiCard = {
         id: `gemini_${Date.now()}`,
         isGeminiAnalysis: true,
-        region: decodeHtmlEntities(sit.region || `🌍 ${sym} · ${dateStr}`),
+        region: decodeHtmlEntities(sit.region || `[GLB] ${sym} · ${dateStr}`),
         lat: Number.isFinite(Number(sit.lat)) ? Number(sit.lat) : 40.41,
         lng: Number.isFinite(Number(sit.lng)) ? Number(sit.lng) : -3.70,
         hubKey: sit.hubKey || "FRANKFURT",
