@@ -205,12 +205,12 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
-      <section class="lg:col-span-4 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden relative">
+      <section class="lg:col-span-4 editorial-panel flex flex-col overflow-hidden relative">
 
-        <div class="px-4 py-3 border-b border-term-border flex items-center justify-between gap-2 bg-term-card/60 z-10">
+        <div class="px-4 py-2.5 editorial-panel-head flex items-center justify-between gap-2 z-10">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">MAPA MUNDIAL 3D</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Mapa mundial</span>
               <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
             <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
@@ -251,7 +251,7 @@
           <div id="globe-focus-card" class="absolute bottom-3 left-3 right-3 bg-term-panel/95 backdrop-blur-md border border-term-border rounded-xl p-3.5 shadow-2xl">
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
-                <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">EN VIVO</span>
+                <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">En vivo</span>
                 <span id="focus-location" class="text-[11px] font-mono text-cyan-300">Radar global</span>
               </div>
               <span id="focus-hub" class="text-[10px] font-mono text-slate-400">Londres LBMA</span>
@@ -278,13 +278,13 @@
       </section>
 
       <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA AUTOMÁTICA -->
-      <section class="lg:col-span-5 flex flex-col gap-5">
+      <section class="lg:col-span-5 flex flex-col gap-4">
 
         <!-- Gráfico Real en Vivo TradingView -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[440px]">
-          <div class="px-4 py-2.5 border-b border-term-border bg-term-card/60 flex flex-wrap items-center justify-between gap-2">
+        <div class="editorial-panel flex flex-col overflow-hidden h-[440px]">
+          <div class="px-4 py-2.5 editorial-panel-head flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">VELAS EN VIVO</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Gráfico</span>
               <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD</h2>
               <span id="active-tv-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-elevated text-slate-300 border border-term-border">
                 OANDA:XAUUSD
@@ -339,10 +339,10 @@
         </div>
 
         <!-- Ficha Inteligente del Activo Activo (Fase 4: Capa 1 + Capa 2) -->
-        <div id="active-asset-dossier" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex flex-col gap-3">
+        <div id="active-asset-dossier" class="editorial-panel p-4 flex flex-col gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">FICHA ACTIVO</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Ficha del activo</span>
               <h3 id="dossier-asset-name" class="text-xs sm:text-sm font-bold text-white truncate">Oro XAU/USD</h3>
               <span id="dossier-source-badge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-term-bg text-slate-300 border border-term-border">CFD / Mercado</span>
             </div>
@@ -364,23 +364,23 @@
 
           <!-- Capa 1: Métricas siempre visibles -->
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
-            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+            <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Posición T212</div>
               <div id="dossier-qty" class="font-bold text-white mt-0.5">Sin posición</div>
             </div>
-            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+            <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Precio Medio</div>
               <div id="dossier-avg-price" class="font-bold text-slate-200 mt-0.5">--</div>
             </div>
-            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+            <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Valor Posición</div>
               <div id="dossier-value" class="font-bold text-cyan-300 mt-0.5">--</div>
             </div>
-            <div class="bg-term-bg p-2 rounded-xl border border-term-border">
+            <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Rentabilidad</div>
               <div id="dossier-pnl" class="font-bold text-slate-300 mt-0.5">--</div>
             </div>
-            <div class="bg-term-bg p-2 rounded-xl border border-term-border col-span-2 sm:col-span-1">
+            <div class="editorial-metric-cell p-2 col-span-2 sm:col-span-1">
               <div class="text-[10px] text-slate-400">Peso Cartera</div>
               <div id="dossier-weight" class="font-bold text-amber-300 mt-0.5">--</div>
             </div>
@@ -454,10 +454,10 @@
         </div>
 
         <!-- Calculadora Automática en Tiempo Real -->
-        <div class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-4 flex flex-col justify-between gap-2.5">
+        <div class="editorial-panel p-4 flex flex-col justify-between gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">RIESGO 1,5 %</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Riesgo 1,5 %</span>
               <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora Automática (Trading 212)</h3>
             </div>
 
@@ -535,7 +535,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-term-card p-3 rounded-xl border border-term-border">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-term-card p-2.5 rounded-md border border-term-border">
             <div>
               <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones a comprar</div>
               <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-cyan-300">0.0000</div>
@@ -570,12 +570,12 @@
       </section>
 
       <!-- COLUMNA DERECHA (3 COLS): RADAR DE NOTICIAS REALES + IA -->
-      <section class="lg:col-span-3 bg-term-panel rounded-2xl border border-term-border terminal-glow flex flex-col overflow-hidden h-[740px]">
+      <section class="lg:col-span-3 editorial-panel flex flex-col overflow-hidden h-[740px]">
 
-        <div class="px-4 py-3 border-b border-term-border bg-term-card/60 shrink-0">
+        <div class="px-4 py-2.5 editorial-panel-head shrink-0">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">RADAR IA</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">Noticias</span>
               <h2 class="text-sm font-bold text-white">Noticias Reales</h2>
             </div>
             <button id="btn-ai-refresh" type="button"
@@ -596,10 +596,10 @@
     </div>
 
     <!-- SECCIÓN PROPIA DE CARTERA TRADING 212 (FUERA DEL MODAL, CON ACTUALIZACIÓN AUTOMÁTICA) -->
-    <section id="portfolio-section" class="bg-term-panel rounded-2xl border border-term-border terminal-glow p-5">
+    <section id="portfolio-section" class="editorial-panel p-4">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">CARTERA T212</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cartera</span>
           <h2 class="text-sm sm:text-base font-bold text-white">Posiciones Abiertas (Sincronización Automática)</h2>
           <span id="portfolio-last-sync" class="text-[11px] font-mono text-slate-400"></span>
         </div>
