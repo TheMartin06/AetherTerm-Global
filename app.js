@@ -1182,7 +1182,225 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function refreshVigilancePanel() {
       evaluateAndRenderPriceAlerts();
       renderSnapshotsAndEvolutionChart();
+      renderMarketHoursGrid();
     }
+
+    const MARKET_SESSIONS_MADRID = [
+      { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', startHr: 9.0, endHr: 17.5 },
+      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', startHr: 9.0, endHr: 17.5 },
+      { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', startHr: 9.0, endHr: 17.3 },
+      { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', startHr: 15.5, endHr: 22.0 }
+    ];
+
+    function getMarketSessionStatusNow(session, now = new Date()) {
+      const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
+      const day = madridNow.getDay();
+      const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
+      if (day === 0 || day === 6) {
+        return { open: false, label: 'Cerrado (Fin de semana)' };
+      }
+      if (hr >= session.startHr && hr < session.endHr) {
+        return { open: true, label: 'Abierto' };
+      }
+      return { open: false, label: `Cerrado (${String(Math.floor(session.startHr)).padStart(2, '0')}:${String(Math.round((session.startHr % 1) * 60)).padStart(2, '0')}–${String(Math.floor(session.endHr)).padStart(2, '0')}:${String(Math.round((session.endHr % 1) * 60)).padStart(2, '0')} MAD)` };
+    }
+
+    function getPositionMarketBadgeHtml(tvSymbol) {
+      const s = String(tvSymbol || '').toUpperCase();
+      const matched = MARKET_SESSIONS_MADRID.find(m =>
+        s.startsWith(m.tvPrefix) || (m.tvPrefix === 'NYSE:' && s.startsWith('NASDAQ:'))
+      );
+      if (!matched) return '';
+      const st = getMarketSessionStatusNow(matched);
+      const cls = st.open
+        ? 'text-emerald-400 border-emerald-500/30 bg-emerald-950/30'
+        : 'text-slate-400 border-term-border bg-term-bg';
+      return `<span class="px-1 py-0.2 rounded text-[10px] font-mono border ${cls}">${escapeHtml(matched.key)}: ${escapeHtml(st.open ? 'Abierto' : 'Cerrado')}</span>`;
+    }
+
+    function renderMarketHoursGrid() {
+      const grid = document.getElementById('market-hours-grid');
+      const upd = document.getElementById('markets-schedule-updated');
+      if (!grid) return;
+      const now = new Date();
+      if (upd) {
+        upd.textContent = `MAD ${now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false })}`;
+      }
+      grid.innerHTML = MARKET_SESSIONS_MADRID.map((m) => {
+        const st = getMarketSessionStatusNow(m, now);
+        const dotCls = st.open ? 'bg-emerald-400' : 'bg-slate-500';
+        const txtCls = st.open ? 'text-emerald-300 font-bold' : 'text-slate-400';
+        return `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">
+          <span class="flex items-center gap-1.5 text-slate-200 truncate">
+            <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
+            <span>${escapeHtml(m.name)}</span>
+          </span>
+          <span class="${txtCls} whitespace-nowrap">${escapeHtml(st.label)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function triggerFileDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function escapeCsvCell(val) {
+      const s = String(val ?? '');
+      if (/[";,\n\r]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    }
+
+    function exportBackupJson() {
+      const payload = {
+        app: 'AetherTerm-Global',
+        version: 'v1.10.0',
+        exportedAt: new Date().toISOString(),
+        favorites: Array.from(favoriteSymbolsSet),
+        assetNotes: assetNotesMap,
+        triggeredAlerts: Array.from(triggeredAlertKeysSet),
+        dailySnapshots: dailySnapshotsList,
+        tickerTape: tickerTapeItems,
+        symbolOverrides: symbolOverrides
+      };
+      const dayKey = getMadridDayKey();
+      triggerFileDownload(`aetherterm-backup-${dayKey}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      const sumEl = document.getElementById('backup-status-summary');
+      if (sumEl) sumEl.textContent = `Copia JSON exportada el ${dayKey} (${payload.favorites.length} favoritos · ${Object.keys(payload.assetNotes).length} notas · ${payload.dailySnapshots.length} fotos).`;
+      showToast('Copia de seguridad JSON descargada.', 'success');
+    }
+
+    async function handleImportBackupJson(ev) {
+      const file = ev?.target?.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object') {
+          showToast('Archivo JSON no válido.', 'info');
+          return;
+        }
+
+        if (Array.isArray(parsed.favorites)) {
+          favoriteSymbolsSet = new Set(parsed.favorites.map(s => String(s).toUpperCase()));
+          saveFavoritesToStorage();
+        }
+        if (parsed.assetNotes && typeof parsed.assetNotes === 'object') {
+          assetNotesMap = parsed.assetNotes;
+          saveAssetNotesToStorage();
+        }
+        if (Array.isArray(parsed.triggeredAlerts)) {
+          triggeredAlertKeysSet = new Set(parsed.triggeredAlerts.map(String));
+          saveTriggeredAlertsToStorage();
+        }
+        if (Array.isArray(parsed.dailySnapshots)) {
+          dailySnapshotsList = parsed.dailySnapshots.slice(-MAX_DAILY_SNAPSHOTS);
+          saveDailySnapshotsToStorage();
+        }
+        if (Array.isArray(parsed.tickerTape) && parsed.tickerTape.length) {
+          tickerTapeItems = parsed.tickerTape;
+          saveTickerTapeConfig();
+          renderDynamicTickerTape();
+        }
+        if (parsed.symbolOverrides && typeof parsed.symbolOverrides === 'object') {
+          symbolOverrides = parsed.symbolOverrides;
+          try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
+        }
+
+        renderQuickAssetsBar();
+        updateActiveAssetDossier();
+        refreshVigilancePanel();
+        const sumEl = document.getElementById('backup-status-summary');
+        if (sumEl) sumEl.textContent = `Copia restaurada desde ${file.name}.`;
+        showToast('Copia de seguridad restaurada.', 'success');
+      } catch (e) {
+        showToast('No se pudo leer el archivo JSON.', 'info');
+      } finally {
+        ev.target.value = '';
+      }
+    }
+
+    function exportPositionsCsv() {
+      if (!lastDedupedPositions.length) {
+        showToast('No hay posiciones abiertas para exportar.', 'info');
+        return;
+      }
+      const acc = normalizeCurrencyCode(lastAccountCurrency || 'EUR') || 'EUR';
+      const totalVal = lastDedupedPositions.reduce((sum, p) => {
+        const v = detectPositionMetricsSafeVal(p, acc);
+        return v !== null ? sum + v : sum;
+      }, 0);
+      const header = ['Ticker', 'SimboloTV', 'Cantidad', 'PrecioMedio', 'PrecioActual', 'Divisa', `Valor_${acc}`, 'PesoPct', `Resultado_${acc}`];
+      const rows = lastDedupedPositions.map((p) => {
+        const m = computePositionMetrics(p, totalVal, acc);
+        return [
+          p.short || p.ticker,
+          p.tvSymbol,
+          m.qty,
+          m.avg,
+          m.cur,
+          m.unitCcy || acc,
+          m.val !== null ? m.val.toFixed(2) : '',
+          m.weight !== null ? m.weight.toFixed(2) : '',
+          m.ppl.toFixed(2)
+        ].map(escapeCsvCell).join(';');
+      });
+      const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
+      triggerFileDownload(`t212-posiciones-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('CSV de cartera descargado.', 'success');
+    }
+
+    function exportDividendsCsv() {
+      const divs = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      if (!divs.length) {
+        showToast('No hay dividendos en el historial para exportar.', 'info');
+        return;
+      }
+      const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteEUR'];
+      const rows = divs.map((d) => [
+        d.paidOn || '',
+        d.short || d.ticker || '',
+        d.quantity ?? '',
+        d.amount ?? '',
+        d.currency || '',
+        d.amountInEuro !== null && d.amountInEuro !== undefined ? Number(d.amountInEuro).toFixed(2) : ''
+      ].map(escapeCsvCell).join(';'));
+      const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
+      triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('CSV de dividendos descargado.', 'success');
+    }
+
+    function exportOrdersCsv() {
+      const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
+      if (!orders.length) {
+        showToast('No hay órdenes en el historial para exportar.', 'info');
+        return;
+      }
+      const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
+      const rows = orders.map((o) => [
+        o.createdAt || '',
+        o.short || o.ticker || '',
+        o.type || '',
+        o.status || '',
+        o.quantity ?? '',
+        o.fillPrice ?? '',
+        o.fillCost ?? '',
+        o.currency || ''
+      ].map(escapeCsvCell).join(';'));
+      const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
+      triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('CSV de órdenes descargado.', 'success');
+    }
+
 
 
     function loadAssetExtrasFromStorage() {
@@ -1692,9 +1910,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return `
           <div ${onClickAttr} class="p-3 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border cursor-pointer transition flex flex-col justify-between gap-2 text-xs">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span class="font-bold text-white truncate">${safeShort}</span>
                 ${unitBadge}
+                ${getPositionMarketBadgeHtml(p.tvSymbol)}
               </div>
               <span class="font-bold whitespace-nowrap ${m.hasValidValuation ? pCls : 'text-slate-400'} shrink-0">${pplDisplay}</span>
             </div>
@@ -1941,6 +2160,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         lbl.textContent = 'MAD · ASIA';
       }
+      renderMarketHoursGrid();
     }
 
     // -----------------------------------------------------------------------

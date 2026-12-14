@@ -19,9 +19,19 @@ Se incluyen referencias en la interfaz y el *service worker* a los iconos en `ic
 - `icons/icon-512.png` (`512x512`)
 - `icons/icon-maskable-512.png` (`512x512` con margen de seguridad para recorte adaptativo)
 
-## Estado de versiones (`v1.10.0` — Fase A)
+## Estado de versiones (`v1.10.0` — Fase E / Cierre)
 - **Fase A (Arreglos de base):**
   - Selector de capital `Libre / Total / Manual` en la calculadora de Trading 212.
   - Cálculo de variación diaria (`Hoy`) a partir del cierre previo diario (`prevClose`) y tipo de cambio válido a la divisa de cuenta.
   - Lista de exclusión de ruido (`NOISE_EXCLUSION_TERMS`) en noticias (`news.js` y `api/news.js`).
-  - Referencias a iconos PWA y actualización de caché del *service worker* (`aetherterm-v1.10.0-fase-a`).
+  - Referencias a iconos PWA y actualización de caché del *service worker*.
+- **Fase B (Datos nuevos de T212):**
+  - Extracción paginada por cursor (`nextPagePath`) de historial de órdenes (`/api/v0/equity/history/orders`), dividendos cobrados (`/api/v0/equity/history/dividends`) y transacciones (`/api/v0/equity/history/transactions`) en `/api/t212`, junto con mapeo de símbolos (`resolveT212Instrument`).
+- **Fase C (Panel de rendimiento):**
+  - Panel de rendimiento (`#performance-section`) con capital aportado neto frente a valor actual, P&L realizado, desglose de dividendos cobrados por empresa y cronológico, reparto por divisa y mercado, diario de órdenes y órdenes pendientes activas en la ficha del activo.
+- **Fase D (Vigilancia):**
+  - Panel de vigilancia (`#vigilance-section`) con seguimiento de niveles de precio configurados, aviso en interfaz y notificación opcional del navegador sin duplicados diarios, captura automática/manual de foto diaria de cartera y gráfico de evolución en `localStorage`.
+- **Fase E (Cierre):**
+  - Copia de seguridad y restauración en JSON (`exportBackupJson` / `handleImportBackupJson`) para favoritos, notas, alertas, fotos diarias y configuración de tira/símbolos.
+  - Exportación CSV de cartera (`exportPositionsCsv`), dividendos (`exportDividendsCsv`) y órdenes (`exportOrdersCsv`).
+  - Estado horario de mercados en hora de Madrid (`getMarketSessionStatusNow` / `renderMarketHoursGrid`) y distintivo en las tarjetas de posición.
