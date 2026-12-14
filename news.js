@@ -137,7 +137,7 @@ function renderNewsHeaderBar() {
         <button type="button" onclick="setNewsViewMode('ACTIVE')"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition truncate ${
             isActiveMode
-              ? "bg-cyan-500 text-slate-950 shadow"
+              ? "bg-amber-500 text-stone-950 shadow"
               : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
           }">
           ${currentLabel}
@@ -145,7 +145,7 @@ function renderNewsHeaderBar() {
         <button type="button" onclick="setNewsViewMode('ALL')"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
             !isActiveMode
-              ? "bg-cyan-500 text-slate-950 shadow"
+              ? "bg-amber-500 text-stone-950 shadow"
               : "bg-term-bg text-slate-300 border border-term-border hover:text-white"
           }">
           Global
@@ -516,7 +516,7 @@ async function fetchFreshNews() {
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
 
-  feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-cyan-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
+  feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
 
   try {
     let rawItems = [];
@@ -532,7 +532,7 @@ async function fetchFreshNews() {
       rawItems = await queryLocalApiNews("mercados globales", "", "mix");
     }
 
-    const picked = [];
+    const candidates = [];
     for (const it of rawItems) {
       const title = decodeHtmlEntities(it.title || "");
       const publisher = decodeHtmlEntities(it.publisher || "Fuente financiera");
@@ -541,15 +541,33 @@ async function fetchFreshNews() {
       if (!title || seenNewsKeys.has(dedupeKey)) continue;
       seenNewsKeys.add(dedupeKey);
 
-      picked.push({
+      const formattedDate = it.pubDate
+        ? (Number.isNaN(Date.parse(it.pubDate)) ? it.pubDate.slice(0, 16) : new Date(it.pubDate).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" }))
+        : "Reciente";
+
+      candidates.push({
         title,
         publisher,
         rawDesc,
         link: sanitizeUrl(it.link),
-        date: it.pubDate ? it.pubDate.slice(0, 16) : "Reciente"
+        date: formattedDate
       });
-      if (picked.length >= 7) break;
     }
+
+    let picked = candidates;
+    if (newsMode === "ACTIVE") {
+      const needles = [activeTopicLabel.toLowerCase(), getCurrentShortTicker().toLowerCase()].filter(w => w && w.length >= 2);
+      const matched = candidates.filter(c => {
+        const hay = `${c.title} ${c.rawDesc}`.toLowerCase();
+        return needles.some(nd => hay.includes(nd));
+      });
+      if (matched.length >= 3) {
+        picked = matched;
+      } else {
+        picked = [...matched, ...candidates.filter(c => !matched.includes(c))];
+      }
+    }
+    picked = picked.slice(0, 7);
 
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, picked);
@@ -701,14 +719,14 @@ function renderGeminiCardHtml() {
   const safeSummary = escapeHtml(shortSummary);
   const safeFullText = escapeHtml(g.fullText || g.summary);
   const driversHtml = (g.keyDrivers || [])
-    .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[9px] font-mono text-cyan-200">${escapeHtml(d)}</span>`)
+    .map(d => `<span class="px-1.5 py-0.5 rounded bg-term-bg border border-term-border text-[11px] font-mono text-amber-200">${escapeHtml(d)}</span>`)
     .join("");
 
   const expandedBox = isExpanded
-    ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-indigo-400/40 space-y-2 text-xs text-slate-100 leading-relaxed">
-         <div class="text-[10px] font-mono font-bold text-indigo-300 uppercase">Análisis completo desplegado</div>
-         <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
-         <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-slate-400 hover:text-white">
+    ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg border border-amber-500/40 space-y-2 text-xs text-stone-100 leading-relaxed">
+         <div class="text-[11px] font-mono font-bold text-amber-300 uppercase">Análisis completo desplegado</div>
+         <p class="text-xs text-stone-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
+         <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-stone-400 hover:text-white">
            Cerrar análisis ▲
          </button>
        </div>`
@@ -716,21 +734,21 @@ function renderGeminiCardHtml() {
 
   return `
     <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
-      class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
+      class="p-3.5 rounded-lg border space-y-2 cursor-pointer transition bg-term-card ${
         isSel
-          ? "bg-indigo-950/50 border-indigo-400 shadow-lg shadow-indigo-950/30"
-          : "bg-indigo-950/25 hover:bg-indigo-950/40 border-indigo-500/40"
+          ? "border-amber-400 bg-term-elevated"
+          : "border-amber-500/40 hover:bg-term-elevated/70"
       }">
       <div class="flex items-center justify-between gap-2">
-        <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">ANÁLISIS GEMINI</span>
-        <span class="text-[10px] font-mono text-amber-300 truncate">${safeRegion}</span>
+        <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/40">Análisis IA</span>
+        <span class="text-[11px] font-mono text-amber-300 truncate">${safeRegion}</span>
       </div>
       <h4 class="text-xs font-bold text-white leading-snug">${safeTitle}</h4>
-      <p class="text-[11px] text-slate-200 leading-relaxed">${safeSummary}</p>
+      <p class="text-xs text-stone-200 leading-relaxed">${safeSummary}</p>
       ${expandedBox}
-      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-indigo-500/20">
+      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border">
         <div class="flex flex-wrap gap-1">${driversHtml}</div>
-        <span class="text-[10px] font-mono text-cyan-300 shrink-0">${isExpanded ? "▲ Ocultar" : "▼ Leer todo"}</span>
+        <span class="text-[11px] font-mono text-amber-300 shrink-0">${isExpanded ? "▲ Ocultar" : "▼ Leer todo"}</span>
       </div>
     </article>`;
 }
@@ -761,15 +779,15 @@ function renderFilteredNews() {
         : "bg-slate-800 text-slate-300 border-slate-700";
 
     const expandedPanelHtml = isExpanded
-      ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-cyan-500/30 space-y-2 text-xs text-slate-100 leading-relaxed">
-           <div class="text-[10px] font-mono font-bold text-cyan-300 uppercase">Contexto y fuente</div>
+      ? `<div class="mt-2 p-2.5 rounded-lg bg-term-bg/95 border border-amber-500/30 space-y-2 text-xs text-slate-100 leading-relaxed">
+           <div class="text-[10px] font-mono font-bold text-amber-300 uppercase">Contexto y fuente</div>
            <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${safeFullText}</p>
            <div class="flex items-center justify-between pt-1 border-t border-term-border/70">
              <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-slate-400 hover:text-white">
                Cerrar ▲
              </button>
              <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
-               class="px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200">
+               class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200">
                Abrir noticia original ↗
              </a>
            </div>
@@ -780,11 +798,11 @@ function renderFilteredNews() {
       <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
         class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
           isSel
-            ? "bg-term-elevated border-cyan-400/75 shadow-lg shadow-cyan-950/30"
+            ? "bg-term-elevated border-amber-400/75 shadow-lg shadow-amber-950/30"
             : "bg-term-card hover:bg-term-elevated/60 border-term-border"
         }">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-mono text-cyan-300 truncate">${safeRegion}</span>
+          <span class="text-[10px] font-mono text-amber-300 truncate">${safeRegion}</span>
           <span class="text-[10px] font-mono text-slate-400 shrink-0">${safeDate}</span>
         </div>
         <h4 class="text-xs font-bold text-white leading-snug">${safeTitle}</h4>
@@ -793,9 +811,9 @@ function renderFilteredNews() {
         <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border/70">
           <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${tagCls}">${escapeHtml(imp.label)}</span>
           <div class="flex items-center gap-2.5">
-            <span class="text-[10px] font-mono text-cyan-300">${isExpanded ? "▲ Ocultar" : "▼ Leer más"}</span>
+            <span class="text-[10px] font-mono text-amber-300">${isExpanded ? "▲ Ocultar" : "▼ Leer más"}</span>
             <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
-              class="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 underline">Enlace ↗</a>
+              class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline">Enlace ↗</a>
           </div>
         </div>
       </article>`;
