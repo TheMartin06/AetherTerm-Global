@@ -393,7 +393,7 @@ function mapTransactions(items, accountCurrency) {
       amount: origAmt,
       originalAmount: origAmt,
       originalCurrency: origCcy,
-      convertedAmount,
+      convertedAmount: convertedAmt,
       baseCurrency: accCcy,
       fxRate,
       fxDate: t?.dateTime || null,
@@ -578,7 +578,14 @@ export default async function handler(req, res) {
 
     let extra = { pendingOrders: [], history: { orders: [], dividends: [], transactions: [], truncated: false, transactionsTruncated: false } };
     if (wantHistory) {
-      extra = await loadHistoryBundle(host, headers, fp, currency);
+      try {
+        extra = await loadHistoryBundle(host, headers, fp, currency);
+      } catch (histErr) {
+        // Un fallo en el historial nunca debe tumbar la cartera
+        extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+        extra.history.truncated = true;
+        extra.history.transactionsTruncated = true;
+      }
     }
 
     res.setHeader("Cache-Control", "no-store, max-age=0");
