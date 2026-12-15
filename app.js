@@ -268,6 +268,424 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
     }
 
+        const MANUAL_DIVIDENDS_STORAGE = 'aetherterm_manual_dividends_v1';
+    let manualDividendEvents = [];
+
+    function loadManualDividendEvents() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(MANUAL_DIVIDENDS_STORAGE) || '[]');
+        manualDividendEvents = Array.isArray(raw) ? raw : [];
+      } catch (e) {
+        manualDividendEvents = [];
+      }
+    }
+
+    function saveManualDividendEvents() {
+      try {
+        localStorage.setItem(MANUAL_DIVIDENDS_STORAGE, JSON.stringify(manualDividendEvents.slice(0, 120)));
+      } catch (e) {}
+    }
+
+    function toggleDividendManualForm() {
+      const f = document.getElementById('div-manual-form');
+      if (f) f.classList.toggle('hidden');
+    }
+
+    function handleAddManualDividendEvent(ev) {
+      ev.preventDefault();
+      const company = document.getElementById('div-m-company')?.value.trim() || '';
+      const ticker = (document.getElementById('div-m-ticker')?.value.trim() || '').toUpperCase();
+      const exDate = document.getElementById('div-m-exdate')?.value || '';
+      const payDate = document.getElementById('div-m-paydate')?.value || '';
+      const dps = Number(document.getElementById('div-m-dps')?.value || 0);
+      const rawShares = document.getElementById('div-m-shares')?.value;
+      const pos = lastDedupedPositions.find(p => String(p.short || '').toUpperCase() === ticker);
+      const shares = rawShares !== '' && Number.isFinite(Number(rawShares))
+        ? Number(rawShares)
+        : Number(pos?.quantity || 0);
+      const status = document.getElementById('div-m-status')?.value || 'PROJECTION';
+
+      if (!company || !ticker || !payDate || !(dps > 0)) return;
+
+      manualDividendEvents.push({
+        id: `man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        company,
+        ticker,
+        announceDate: getMadridDayKey(),
+        exDate: exDate || null,
+        recordDate: null,
+        payDate,
+        dps,
+        currency: pos?.currency || lastAccountCurrency || 'EUR',
+        shares,
+        status,
+        origin: 'manual'
+      });
+      saveManualDividendEvents();
+      ev.target.reset();
+      toggleDividendManualForm();
+      renderDividendsAdvancedModule();
+      showToast(`Evento de dividendo añadido para ${ticker}`, 'success');
+    }
+
+    function removeManualDividendEvent(id) {
+      manualDividendEvents = manualDividendEvents.filter(e => e.id !== id);
+      saveManualDividendEvents();
+      renderDividendsAdvancedModule();
+    }
+
+    function buildProjectedDividendCalendar(dividends, positions, acc) {
+      const events = [];
+      const nowMs = Date.now();
+      const posByShort = new Map();
+      for (const p of (positions || [])) {
+        if (Number(p.quantity) > 0) {
+          posByShort.set(String(p.short || '').toUpperCase(), p);
+        }
+      }
+
+      // 1. Eventos introducidos manualmente
+      for (const m of manualDividendEvents) {
+        const pos = posByShort.get(String(m.ticker || '').toUpperCase());
+        const shares = Number(m.shares) > 0 ? Number(m.shares) : Number(pos?.quantity || 0);
+        const estTotal = Number((Number(m.dps) * shares).toFixed(2));
+        events.push({
+          ...m,
+          shares,
+          estimatedTotal: estTotal
+        });
+      }
+
+      // 2. Proyecciones automáticas a partir de cobros históricos recurrentes de posiciones aún abiertas
+      const byShort = new Map();
+      for (const d of (dividends || [])) {
+        const sh = String(d.short || d.ticker || '').toUpperCase();
+        if (!sh || !posByShort.has(sh) || !d.paidOn) continue;
+        const ms = Date.parse(String(d.paidOn));
+        if (!Number.isFinite(ms)) continue;
+        if (!byShort.has(sh)) byShort.set(sh, []);
+        byShort.get(sh).push({ ...d, _ms: ms });
+      }
+
+      for (const [sh, list] of byShort.entries()) {
+        list.sort((a, b) => a._ms - b._ms);
+        const latest = list[list.length - 1];
+        const pos = posByShort.get(sh);
+        const shares = Number(pos?.quantity || 0);
+        if (!(shares > 0)) continue;
+
+        let stepDays = 365;
+        if (list.length >= 2) {
+          const prev = list[list.length - 2];
+          const diffDays = Math.round((latest._ms - prev._ms) / (24 * 3600 * 1000));
+          if (diffDays >= 20 && diffDays <= 45) stepDays = 30;
+          else if (diffDays >= 75 && diffDays <= 110) stepDays = 91;
+          else if (diffDays >= 160 && diffDays <= 200) stepDays = 182;
+        }
+
+        const dps = Number(latest.grossAmountPerShare) > 0
+          ? Number(latest.grossAmountPerShare)
+          : (Number(latest.quantity) > 0 ? Number(latest.netAmount ?? latest.amount ?? 0) / Number(latest.quantity) : 0);
+        if (!(dps > 0)) continue;
+
+        let nextMs = latest._ms + stepDays * 24 * 3600 * 1000;
+        while (nextMs < nowMs - 7 * 24 * 3600 * 1000) {
+          nextMs += stepDays * 24 * 3600 * 1000;
+        }
+
+        const nextIso = new Date(nextMs).toISOString().slice(0, 10);
+        const ccy = normalizeCurrencyCode(latest.currency || acc) || acc;
+        events.push({
+          id: `proj_${sh}_${nextIso}`,
+          company: latest.company || sh,
+          ticker: sh,
+          announceDate: null,
+          exDate: null,
+          recordDate: null,
+          payDate: nextIso,
+          dps: Number(dps.toFixed(4)),
+          currency: ccy,
+          shares,
+          estimatedTotal: Number((dps * shares).toFixed(2)),
+          status: 'ESTIMATED',
+          origin: 'historical_cadence'
+        });
+      }
+
+      return events.sort((a, b) => String(a.payDate || '').localeCompare(String(b.payDate || '')));
+    }
+
+    function computeDividendCompoundSimulation(params) {
+      const initial = Math.max(0, Number(params.initial || 0));
+      const monthly = Math.max(0, Number(params.monthly || 0));
+      const yieldPct = Math.max(0, Number(params.yieldPct || 0)) / 100;
+      const growthPct = Number(params.growthPct || 0) / 100;
+      const freq = Math.max(1, Number(params.freq || 4));
+      const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct || 0) / 100));
+      const years = Math.min(50, Math.max(1, Math.floor(Number(params.years || 10))));
+      const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
+
+      let capReinv = initial;
+      let capNoReinv = initial;
+      let cumDivNet = 0;
+      const yearlyRows = [];
+
+      for (let yr = 1; yr <= years; yr++) {
+        const effectiveYield = yieldPct * Math.pow(1 + growthPct, yr - 1);
+        const periodRate = (effectiveYield * (1 - taxRatio)) / freq;
+        const contribPerPeriod = (monthly * 12) / freq;
+        let yrDivNet = 0;
+
+        for (let p = 0; p < freq; p++) {
+          capReinv += contribPerPeriod;
+          capNoReinv += contribPerPeriod;
+          const divPeriod = capReinv * periodRate;
+          yrDivNet += divPeriod;
+          cumDivNet += divPeriod;
+          capReinv += divPeriod * reinvestRatio;
+        }
+
+        yearlyRows.push({
+          year: yr,
+          capitalReinv: Number(capReinv.toFixed(2)),
+          capitalNoReinv: Number(capNoReinv.toFixed(2)),
+          annualDivNet: Number(yrDivNet.toFixed(2)),
+          cumDivNet: Number(cumDivNet.toFixed(2))
+        });
+      }
+
+      const last = yearlyRows[yearlyRows.length - 1] || {
+        capitalReinv: initial,
+        capitalNoReinv: initial,
+        annualDivNet: 0,
+        cumDivNet: 0
+      };
+      return {
+        finalCapitalReinv: last.capitalReinv,
+        finalCapitalNoReinv: last.capitalNoReinv,
+        extraFromReinvest: Number((last.capitalReinv - last.capitalNoReinv).toFixed(2)),
+        finalAnnualDividend: last.annualDivNet,
+        cumulativeDividends: last.cumDivNet,
+        yearlyRows
+      };
+    }
+
+    function prefillDividendCalculatorFromPortfolio() {
+      const totalVal = Number(t212AccountState?.cash?.total || 0);
+      const inp = document.getElementById('dcalc-initial');
+      if (inp && totalVal > 0) {
+        inp.value = totalVal.toFixed(0);
+      }
+      runDividendReinvestSimulation();
+    }
+
+    function runDividendReinvestSimulation() {
+      const sim = computeDividendCompoundSimulation({
+        initial: document.getElementById('dcalc-initial')?.value,
+        monthly: document.getElementById('dcalc-monthly')?.value,
+        yieldPct: document.getElementById('dcalc-yield')?.value,
+        growthPct: document.getElementById('dcalc-growth')?.value,
+        freq: document.getElementById('dcalc-freq')?.value,
+        reinvestPct: document.getElementById('dcalc-reinvest-pct')?.value,
+        years: document.getElementById('dcalc-years')?.value,
+        taxPct: document.getElementById('dcalc-tax')?.value
+      });
+
+      const acc = normalizeCurrencyCode(lastAccountCurrency || 'EUR') || 'EUR';
+      const capEl = document.getElementById('dcalc-out-capital');
+      const annEl = document.getElementById('dcalc-out-annual-div');
+      const cumEl = document.getElementById('dcalc-out-cum-div');
+      const diffEl = document.getElementById('dcalc-out-diff-noreinv');
+      const tblEl = document.getElementById('dcalc-yearly-table');
+
+      if (capEl) capEl.textContent = `${sim.finalCapitalReinv.toFixed(2)} ${acc}`;
+      if (annEl) annEl.textContent = `${sim.finalAnnualDividend.toFixed(2)} ${acc}/año`;
+      if (cumEl) cumEl.textContent = `${sim.cumulativeDividends.toFixed(2)} ${acc}`;
+      if (diffEl) diffEl.textContent = `+${sim.extraFromReinvest.toFixed(2)} ${acc}`;
+
+      if (tblEl) {
+        tblEl.innerHTML = sim.yearlyRows.map((r) => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/70 border border-term-border/60">
+            <span class="text-slate-300">Año ${r.year}</span>
+            <span class="text-white font-bold">Cap: ${r.capitalReinv.toFixed(0)} ${acc}</span>
+            <span class="text-emerald-400">Div/año: ${r.annualDivNet.toFixed(2)} ${acc}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderDividendsAdvancedModule() {
+      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
+      const safeAcc = escapeHtml(acc);
+      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+
+      const tkSel = document.getElementById('div-filter-ticker');
+      const ccySel = document.getElementById('div-filter-currency');
+      const taxMode = document.getElementById('div-tax-mode')?.value || 'NET';
+
+      if (tkSel) {
+        const prevTk = tkSel.value || 'ALL';
+        const tickers = Array.from(new Set(dividends.map(d => String(d.short || d.ticker || '').toUpperCase()).filter(Boolean))).sort();
+        tkSel.innerHTML = `<option value="ALL">Todas las empresas</option>` +
+          tickers.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+        if (tickers.includes(prevTk)) tkSel.value = prevTk;
+      }
+
+      if (ccySel) {
+        const prevCcy = ccySel.value || 'ALL';
+        const ccys = Array.from(new Set(dividends.map(d => normalizeCurrencyCode(d.currency || acc)).filter(Boolean))).sort();
+        ccySel.innerHTML = `<option value="ALL">Todas las divisas</option>` +
+          ccys.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (ccys.includes(prevCcy)) ccySel.value = prevCcy;
+      }
+
+      const selectedTk = tkSel?.value || 'ALL';
+      const selectedCcy = ccySel?.value || 'ALL';
+
+      // F11.4 Comparativa histórica (año actual vs año anterior, media mensual, resto año)
+      const now = new Date();
+      const curYear = now.getFullYear();
+      const prevYear = curYear - 1;
+      let ytdSum = 0;
+      let prevYearSum = 0;
+      const activeMonthsSet = new Set();
+
+      for (const d of dividends) {
+        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
+        const val = (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)))
+          ? Number(d.amountInEuro)
+          : (ccy === acc ? Number(d.netAmount ?? d.amount ?? 0) : null);
+        if (val === null || !Number.isFinite(val) || !d.paidOn) continue;
+        const dt = new Date(d.paidOn);
+        if (Number.isNaN(dt.getTime())) continue;
+        const y = dt.getFullYear();
+        if (y === curYear) {
+          ytdSum += val;
+          activeMonthsSet.add(`${y}-${dt.getMonth()}`);
+        } else if (y === prevYear) {
+          prevYearSum += val;
+        }
+      }
+
+      const calendarEvents = buildProjectedDividendCalendar(dividends, lastDedupedPositions, acc);
+      const restOfYearEst = calendarEvents
+        .filter((ev) => {
+          const dt = new Date(ev.payDate);
+          return !Number.isNaN(dt.getTime()) && dt.getFullYear() === curYear && dt >= now;
+        })
+        .reduce((sum, ev) => {
+          const ccy = normalizeCurrencyCode(ev.currency || acc) || acc;
+          const fx = ccy === acc ? 1 : (Number(liveFxToEurMap[ccy]) || 0);
+          return fx > 0 ? sum + Number(ev.estimatedTotal || 0) * fx : sum;
+        }, 0);
+
+      const ytdEl = document.getElementById('div-cmp-ytd');
+      const prevEl = document.getElementById('div-cmp-prev-year');
+      const yoyEl = document.getElementById('div-cmp-yoy');
+      const mAvgEl = document.getElementById('div-cmp-monthly-avg');
+      const restEl = document.getElementById('div-cmp-rest-year');
+      const yieldEl = document.getElementById('div-cmp-yield');
+
+      if (ytdEl) ytdEl.textContent = `+${ytdSum.toFixed(2)} ${safeAcc}`;
+      if (prevEl) prevEl.textContent = `+${prevYearSum.toFixed(2)} ${safeAcc}`;
+      if (yoyEl) {
+        if (prevYearSum > 0) {
+          const yoy = ((ytdSum - prevYearSum) / prevYearSum) * 100;
+          const s = yoy >= 0 ? '+' : '';
+          yoyEl.textContent = `YoY ${s}${yoy.toFixed(1)}% vs ${prevYear}`;
+        } else {
+          yoyEl.textContent = `Sin base completa en ${prevYear}`;
+        }
+      }
+      const mAvg = activeMonthsSet.size > 0 ? (ytdSum / activeMonthsSet.size) : 0;
+      if (mAvgEl) mAvgEl.textContent = `${mAvg.toFixed(2)} ${safeAcc}/mes`;
+      if (restEl) restEl.textContent = `~${restOfYearEst.toFixed(2)} ${safeAcc}`;
+
+      // F11.2 Previsión de ingresos filtrada por empresa/divisa y bruto/neto
+      const filteredDivs = dividends.filter((d) => {
+        const sh = String(d.short || d.ticker || '').toUpperCase();
+        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
+        if (selectedTk !== 'ALL' && sh !== selectedTk) return false;
+        if (selectedCcy !== 'ALL' && ccy !== selectedCcy) return false;
+        return true;
+      });
+
+      const cutoff12m = Date.now() - 365 * 24 * 3600 * 1000;
+      let trailing12mBase = 0;
+      for (const d of filteredDivs) {
+        const ms = Date.parse(String(d.paidOn || ''));
+        if (!Number.isFinite(ms) || ms < cutoff12m) continue;
+        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
+        const rawNet = Number(d.netAmount ?? d.amount ?? 0);
+        const rawGross = Number(d.grossAmount ?? rawNet);
+        const chosen = taxMode === 'GROSS' && Number.isFinite(rawGross) ? rawGross : rawNet;
+        if (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)) && rawNet > 0) {
+          trailing12mBase += Number(d.amountInEuro) * (chosen / rawNet);
+        } else if (ccy === acc) {
+          trailing12mBase += chosen;
+        } else if (Number(liveFxToEurMap[ccy]) > 0) {
+          trailing12mBase += chosen * Number(liveFxToEurMap[ccy]);
+        }
+      }
+
+      const annualEst = trailing12mBase > 0 ? trailing12mBase : restOfYearEst;
+      const dEl = document.getElementById('div-est-daily');
+      const mEl = document.getElementById('div-est-monthly');
+      const qEl = document.getElementById('div-est-quarterly');
+      const aEl = document.getElementById('div-est-annual');
+      if (dEl) dEl.textContent = `~${(annualEst / 365).toFixed(2)} ${safeAcc}`;
+      if (mEl) mEl.textContent = `~${(annualEst / 12).toFixed(2)} ${safeAcc}`;
+      if (qEl) qEl.textContent = `~${(annualEst / 4).toFixed(2)} ${safeAcc}`;
+      if (aEl) aEl.textContent = `~${annualEst.toFixed(2)} ${safeAcc}`;
+
+      const portTotal = Number(t212AccountState?.cash?.total || 0);
+      if (yieldEl) {
+        if (portTotal > 0 && annualEst > 0) {
+          yieldEl.textContent = `~${((annualEst / portTotal) * 100).toFixed(2)}%`;
+        } else {
+          yieldEl.textContent = '—';
+        }
+      }
+
+      // F11.1 Render calendario de próximos dividendos
+      const calEl = document.getElementById('div-calendar-list');
+      if (calEl) {
+        const statusLabels = {
+          CONFIRMED: { text: 'Confirmado', cls: 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40' },
+          ANNOUNCED: { text: 'Anunciado', cls: 'text-amber-300 border-amber-500/40 bg-amber-950/40' },
+          ESTIMATED: { text: 'Estimación', cls: 'text-slate-300 border-term-border bg-term-card' },
+          PROJECTION: { text: 'Proyección propia', cls: 'text-amber-200 border-amber-500/30 bg-term-card' }
+        };
+        calEl.innerHTML = calendarEvents.length
+          ? calendarEvents.map((ev) => {
+              const st = statusLabels[ev.status] || statusLabels.ESTIMATED;
+              const delBtn = ev.origin === 'manual'
+                ? `<button type="button" onclick="removeManualDividendEvent('${escapeHtml(ev.id)}')" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
+                : '';
+              const exPart = ev.exDate ? ` · Ex-div: ${escapeHtml(ev.exDate)}` : '';
+              return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-card/70 border border-term-border/70">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-white">${escapeHtml(ev.company)}</span>
+                    <span class="text-amber-300">(${escapeHtml(ev.ticker)})</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] border ${st.cls}">${st.text}</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">
+                    Pago est.: ${escapeHtml(ev.payDate || '—')}${exPart} · ${Number(ev.dps).toFixed(3)} ${escapeHtml(ev.currency)}/acc × ${formatCleanQty(ev.shares)} acc
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 whitespace-nowrap">
+                  <span class="font-bold text-emerald-400">~${Number(ev.estimatedTotal || 0).toFixed(2)} ${escapeHtml(ev.currency)}</span>
+                  ${delBtn}
+                </div>
+              </div>`;
+            }).join('')
+          : `<div class="text-slate-400">No hay eventos futuros estimados todavía. Puedes añadir uno manualmente arriba.</div>`;
+      }
+
+      runDividendReinvestSimulation();
+    }
+
     function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
       const safeAcc = escapeHtml(acc);
@@ -549,6 +967,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       renderBars(ccyMap, 'perf-alloc-currency');
       renderBars(mktMap, 'perf-alloc-market');
+      renderDividendsAdvancedModule();
     }
 
 
@@ -3635,7 +4054,9 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       loadTickerTapeConfig();
       loadAssetExtrasFromStorage();
       loadVigilanceStateFromStorage();
+      loadManualDividendEvents();
       refreshVigilancePanel();
+      runDividendReinvestSimulation();
       fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();

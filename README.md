@@ -42,3 +42,9 @@ CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured
 
 ## Estado de versiones (`v1.11.0` — Fase 2 / F06–F07)
 - Persistencia en Neon con aislamiento por `account_id`, autenticación estricta de escrituras en `/api/snapshots`, protección para que capturas parciales/erróneas no sobrescriban capturas completas del mismo tramo, paginación de consultas (`limit`/`offset`/`hasMore`) y compactación diaria de tramos antiguos.
+
+## Fase 3 (`v1.11.0` — Bloque F11: Dividendos Avanzados)
+- **F11.1 Calendario de dividendos:** muestra próximos pagos estimados a partir de cadencia histórica recurrente de posiciones activas y eventos añadidos manualmente (`localStorage`), diferenciando explícitamente entre *Confirmado*, *Anunciado*, *Estimación* y *Proyección propia*.
+- **F11.2 Previsión de ingresos:** desglose diario, mensual, trimestral y anual con filtro por empresa, divisa y modo bruto/neto.
+- **F11.3 Calculadora de reinversión:** simulación aislada de interés compuesto con aportaciones mensuales, crecimiento del dividendo, frecuencia de pago, porcentaje de reinversión, horizonte temporal y retención fiscal.
+- **F11.4 Comparativa histórica:** cobros YTD vs. año anterior, variación interanual, media mensual, estimación para el resto del año y rentabilidad por dividendo sobre valor de cartera.

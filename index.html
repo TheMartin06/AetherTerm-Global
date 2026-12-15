@@ -720,10 +720,192 @@
         </div>
       </div>
 
-      <!-- Subvista 2: Dividendos cobrados y desglose por empresa -->
-      <div id="perf-pane-dividends" class="hidden space-y-3">
-        <div id="perf-dividends-by-ticker" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 text-xs font-mono"></div>
-        <div id="perf-dividends-list" class="space-y-1.5 max-h-64 overflow-y-auto text-xs font-mono"></div>
+      <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
+      <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
+        <!-- F11.4 Comparativa histórica -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <div class="editorial-metric-cell p-2.5">
+            <div class="text-[10px] text-slate-400">Cobrados este año (YTD)</div>
+            <div id="div-cmp-ytd" class="text-sm font-extrabold text-emerald-400 mt-1">—</div>
+            <div id="div-cmp-ytd-sub" class="text-[10px] text-slate-400 mt-0.5">Cobros reales confirmados</div>
+          </div>
+          <div class="editorial-metric-cell p-2.5">
+            <div class="text-[10px] text-slate-400">Año anterior</div>
+            <div id="div-cmp-prev-year" class="text-sm font-extrabold text-white mt-1">—</div>
+            <div id="div-cmp-yoy" class="text-[10px] text-slate-400 mt-0.5">Variación interanual</div>
+          </div>
+          <div class="editorial-metric-cell p-2.5">
+            <div class="text-[10px] text-slate-400">Media mensual real</div>
+            <div id="div-cmp-monthly-avg" class="text-sm font-extrabold text-amber-300 mt-1">—</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Sobre meses con cobros</div>
+          </div>
+          <div class="editorial-metric-cell p-2.5">
+            <div class="text-[10px] text-slate-400">Estimado resto del año</div>
+            <div id="div-cmp-rest-year" class="text-sm font-extrabold text-amber-300 mt-1">—</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Estimación no garantizada</div>
+          </div>
+          <div class="editorial-metric-cell p-2.5">
+            <div class="text-[10px] text-slate-400">Yield estimado cartera</div>
+            <div id="div-cmp-yield" class="text-sm font-extrabold text-slate-200 mt-1">—</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Sobre valor actual</div>
+          </div>
+        </div>
+
+        <!-- F11.2 Previsión de ingresos (Diaria, Mensual, Trimestral, Anual) + Filtros -->
+        <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-amber-300">Previsión de Ingresos por Dividendos (Estimación)</span>
+              <span class="block text-[10px] text-slate-400">Basada en calendario/cadencia histórica recurrente; no son ingresos garantizados.</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="div-filter-ticker" onchange="renderDividendsAdvancedModule()"
+                class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
+                <option value="ALL">Todas las empresas</option>
+              </select>
+              <select id="div-filter-currency" onchange="renderDividendsAdvancedModule()"
+                class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
+                <option value="ALL">Todas las divisas</option>
+              </select>
+              <select id="div-tax-mode" onchange="renderDividendsAdvancedModule()"
+                class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-amber-300 outline-none">
+                <option value="NET">Importe Neto</option>
+                <option value="GROSS">Importe Bruto</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Diaria est.</span>
+              <span id="div-est-daily" class="font-bold text-emerald-400">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Mensual est.</span>
+              <span id="div-est-monthly" class="font-bold text-emerald-400">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Trimestral est.</span>
+              <span id="div-est-quarterly" class="font-bold text-emerald-400">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Anual est.</span>
+              <span id="div-est-annual" class="font-bold text-emerald-300">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- F11.1 Calendario de dividendos (Anunciados / Confirmados / Proyecciones propias) -->
+        <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-amber-300">Calendario de Dividendos y Eventos</span>
+              <span class="block text-[10px] text-slate-400">Trading 212 solo envía cobros pasados; los próximos eventos se estiman o se añaden manualmente.</span>
+            </div>
+            <button type="button" onclick="toggleDividendManualForm()"
+              class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[11px] transition">
+              + Añadir dividendo previsto
+            </button>
+          </div>
+
+          <form id="div-manual-form" onsubmit="handleAddManualDividendEvent(event)" class="hidden grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 p-2.5 rounded-lg bg-term-card border border-term-border">
+            <input id="div-m-company" type="text" placeholder="Empresa" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
+            <input id="div-m-ticker" type="text" placeholder="Ticker (ej. SAN)" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-amber-300 uppercase outline-none" />
+            <input id="div-m-exdate" type="date" title="Fecha Ex-Dividendo" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-slate-200 outline-none" />
+            <input id="div-m-paydate" type="date" title="Fecha Prevista Pago" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-slate-200 outline-none" />
+            <input id="div-m-dps" type="number" step="any" min="0" placeholder="Div/acción" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
+            <input id="div-m-shares" type="number" step="any" min="0" placeholder="Acciones" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
+            <select id="div-m-status" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-amber-300 outline-none">
+              <option value="CONFIRMED">Confirmado</option>
+              <option value="ANNOUNCED">Anunciado</option>
+              <option value="ESTIMATED">Estimación</option>
+              <option value="PROJECTION">Proyección propia</option>
+            </select>
+            <button type="submit" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]">Guardar</button>
+          </form>
+
+          <div id="div-calendar-list" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+        </div>
+
+        <!-- F11.3 Calculadora de reinversión (Interés compuesto) -->
+        <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-amber-300">Calculadora de Reinversión de Dividendos (Simulación)</span>
+              <span class="block text-[10px] text-slate-400">Simulación aislada: no modifica tus datos reales de cartera. No confunde dividend yield con rentabilidad total.</span>
+            </div>
+            <button type="button" onclick="prefillDividendCalculatorFromPortfolio()"
+              class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] text-amber-300 transition">
+              Usar capital actual
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Capital inicial (€)</label>
+              <input id="dcalc-initial" type="number" min="0" step="100" value="5000" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Aporte mensual (€)</label>
+              <input id="dcalc-monthly" type="number" min="0" step="10" value="150" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Yield div. (%)</label>
+              <input id="dcalc-yield" type="number" min="0" max="50" step="0.1" value="4.5" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-300 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Crec. div/año (%)</label>
+              <input id="dcalc-growth" type="number" min="-20" max="50" step="0.5" value="4.0" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Frecuencia</label>
+              <select id="dcalc-freq" onchange="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none">
+                <option value="12">Mensual (12)</option>
+                <option value="4" selected>Trimestral (4)</option>
+                <option value="2">Semestral (2)</option>
+                <option value="1">Anual (1)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Reinversión (%)</label>
+              <input id="dcalc-reinvest-pct" type="number" min="0" max="100" step="5" value="100" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-emerald-300 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Años</label>
+              <input id="dcalc-years" type="number" min="1" max="50" step="1" value="10" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Retención (%)</label>
+              <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Capital final (reinversión)</span>
+              <span id="dcalc-out-capital" class="font-bold text-white">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Dividendo anual año N</span>
+              <span id="dcalc-out-annual-div" class="font-bold text-emerald-400">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Dividendos acumulados</span>
+              <span id="dcalc-out-cum-div" class="font-bold text-emerald-300">—</span>
+            </div>
+            <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
+              <span class="text-[10px] text-slate-400 block">Extra vs sin reinvertir</span>
+              <span id="dcalc-out-diff-noreinv" class="font-bold text-amber-300">—</span>
+            </div>
+          </div>
+          <div id="dcalc-yearly-table" class="max-h-36 overflow-y-auto space-y-1 text-[11px]"></div>
+        </div>
+
+        <!-- Desglose histórico por empresa y cobros reales -->
+        <div class="space-y-2">
+          <div class="font-bold text-slate-300">Desglose Histórico por Empresa y Cobros Reales</div>
+          <div id="perf-dividends-by-ticker" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2"></div>
+          <div id="perf-dividends-list" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
+        </div>
       </div>
 
       <!-- Subvista 3: Reparto por divisa y por mercado -->
