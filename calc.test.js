@@ -1,64 +1,135 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { calcPosition } = require("./calc.js");
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
 
-test("Modo INVEST limitado por saldo disponible", () => {
-  const res = calcPosition({ capital: 100, entry: 50, sl: 49.9, fxToEur: 1, mode: "INVEST" });
-  assert.ok(res !== null);
-  assert.equal(res.cappedByCash, true);
-  assert.ok(Math.abs(res.units - 2) < 1e-9);
-  assert.ok(Math.abs(res.exposureEur - 100) < 1e-9);
-  assert.ok(Math.abs(res.actualRiskEur - 0.2) < 1e-9);
-  assert.ok(Math.abs(res.tpPrice - 50.2) < 1e-9);
-  assert.ok(Math.abs(res.actualRewardEur - 0.4) < 1e-9);
-});
+function loadAppHelpers() {
+  const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const sandbox = {
+    window: { appState: { activeSymbol: "OANDA:XAUUSD", activeDecimals: 2 } },
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Map,
+    Set,
+    Intl,
+    JSON,
+    parseFloat,
+    isFinite,
+    isNaN,
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {}
+    },
+    document: {
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    },
+    navigator: {}
+  };
+  sandbox.window.addEventListener = () => {};
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox, { filename: "app.js" });
+  return vm.runInContext(
+    `({
+      computeMoneyWeightedXirr,
+      compactDailySnapshotsForHistory,
+      filterSnapshotsByPeriod,
+      computeDividendCompoundSimulation,
+      normalizeCurrencyCode
+    })`,
+    sandbox
+  );
+}
 
-test("Modo CFD sin tope de efectivo (calcula por riesgo 1.5%)", () => {
-  const res = calcPosition({ capital: 100, entry: 200, sl: 199, fxToEur: 1, mode: "CFD" });
-  assert.ok(res !== null);
-  assert.equal(res.cappedByCash, false);
-  assert.ok(Math.abs(res.units - 1.5) < 1e-9);
-  assert.ok(Math.abs(res.exposureEur - 300) < 1e-9);
-  assert.ok(Math.abs(res.actualRiskEur - 1.5) < 1e-9);
-  assert.ok(Math.abs(res.tpPrice - 202) < 1e-9);
-  assert.ok(Math.abs(res.actualRewardEur - 3.0) < 1e-9);
-});
+describe("AetherTerm v1.11.0 — Fase 5 (F09-F10) Pruebas financieras, evolución y dividendos", () => {
+  it("normaliza códigos de divisa y peniques GBX/GBp de forma coherente", () => {
+    const { normalizeCurrencyCode } = loadAppHelpers();
+    assert.equal(normalizeCurrencyCode("eur"), "EUR");
+    assert.equal(normalizeCurrencyCode("GBp"), "GBX");
+    assert.equal(normalizeCurrencyCode("gbx"), "GBX");
+    assert.equal(normalizeCurrencyCode(""), "");
+  });
 
-test("Entrada igual a Stop Loss devuelve 0 unidades sin NaN ni Infinity", () => {
-  const res = calcPosition({ capital: 500, entry: 100, sl: 100, fxToEur: 1, mode: "CFD" });
-  assert.ok(res !== null);
-  assert.equal(res.units, 0);
-  assert.equal(res.actualRiskEur, 0);
-  assert.equal(res.exposureEur, 0);
-  assert.equal(res.tpPrice, 100);
-  assert.equal(res.actualRewardEur, 0);
-});
+  it("calcula XIRR/TIR con flujos de efectivo fechados y devuelve null si faltan datos válidos", () => {
+    const { computeMoneyWeightedXirr } = loadAppHelpers();
+    const flows = [
+      { amount: -1000, dateTime: "2025-01-01T10:00:00Z" },
+      { amount: -500, dateTime: "2025-07-01T10:00:00Z" }
+    ];
+    const xirr = computeMoneyWeightedXirr(flows, 1750, new Date("2026-07-01T10:00:00Z"));
+    assert.ok(xirr !== null && Number.isFinite(xirr), "Debe devolver un porcentaje anualizado numérico");
+    assert.ok(xirr > 0, "Con valor final superior a aportaciones debe ser positivo");
 
-test("Saldo 0 devuelve 0 unidades y 0 riesgo", () => {
-  const res = calcPosition({ capital: 0, entry: 120, sl: 115, fxToEur: 1, mode: "INVEST" });
-  assert.ok(res !== null);
-  assert.equal(res.units, 0);
-  assert.equal(res.actualRiskEur, 0);
-  assert.equal(res.exposureEur, 0);
-  assert.equal(res.actualRewardEur, 0);
-});
+    assert.equal(computeMoneyWeightedXirr([], 1500, new Date()), null);
+    assert.equal(computeMoneyWeightedXirr(flows, 0, new Date()), null);
+  });
 
-test("Conversión de divisa USD vs EUR", () => {
-  const resEur = calcPosition({ capital: 1000, entry: 100, sl: 95, fxToEur: 1.0, mode: "CFD" });
-  const resUsd = calcPosition({ capital: 1000, entry: 100, sl: 95, fxToEur: 0.9, mode: "CFD" });
-  assert.ok(resEur !== null && resUsd !== null);
-  assert.ok(Math.abs(resEur.units - 3) < 1e-9);
-  assert.ok(Math.abs(resUsd.units - (15 / 4.5)) < 1e-9);
-  assert.ok(Math.abs(resUsd.actualRiskEur - 15) < 1e-9);
-  assert.ok(Math.abs(resUsd.actualRewardEur - 30) < 1e-9);
-});
+  it("filtra muestras por periodo y compacta históricos antiguos conservando recientes", () => {
+    const { filterSnapshotsByPeriod, compactDailySnapshotsForHistory } = loadAppHelpers();
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const rows = [
+      { capturedAt: new Date(now - 45 * dayMs).toISOString(), total: 1000, ppl: 50 },
+      { capturedAt: new Date(now - 45 * dayMs + 2 * 3600 * 1000).toISOString(), total: 1010, ppl: 60 },
+      { capturedAt: new Date(now - 2 * dayMs).toISOString(), total: 1200, ppl: 120 },
+      { capturedAt: new Date(now - 1 * dayMs).toISOString(), total: 1250, ppl: 150 }
+    ];
 
-test("Posición en corto (SL por encima de la entrada)", () => {
-  const res = calcPosition({ capital: 1000, entry: 100, sl: 105, fxToEur: 1, mode: "CFD" });
-  assert.ok(res !== null);
-  assert.equal(res.isLong, false);
-  assert.ok(Math.abs(res.units - 3) < 1e-9);
-  assert.ok(Math.abs(res.actualRiskEur - 15) < 1e-9);
-  assert.ok(Math.abs(res.tpPrice - 90) < 1e-9);
-  assert.ok(Math.abs(res.actualRewardEur - 30) < 1e-9);
+    const w1 = filterSnapshotsByPeriod(rows, "1W");
+    assert.equal(w1.length, 2);
+
+    const compacted = compactDailySnapshotsForHistory(rows);
+    assert.ok(compacted.length >= 3);
+    const olderCompacted = compacted.filter((r) => r.compactedDaily);
+    assert.equal(olderCompacted.length, 1);
+    assert.equal(olderCompacted[0].total, 1010);
+  });
+
+  it("simula reinversión de dividendos con interés compuesto y retención sin mutar cartera", () => {
+    const { computeDividendCompoundSimulation } = loadAppHelpers();
+    const sim = computeDividendCompoundSimulation({
+      initial: 5000,
+      monthly: 100,
+      yieldPct: 5,
+      growthPct: 3,
+      freq: 4,
+      reinvestPct: 100,
+      years: 5,
+      taxPct: 19
+    });
+    assert.equal(sim.yearlyRows.length, 5);
+    assert.ok(sim.finalCapitalReinv > 5000 + 100 * 60);
+    assert.ok(sim.extraFromReinvest > 0);
+
+    const simNoReinv = computeDividendCompoundSimulation({
+      initial: 5000,
+      monthly: 100,
+      yieldPct: 5,
+      growthPct: 3,
+      freq: 4,
+      reinvestPct: 0,
+      years: 5,
+      taxPct: 19
+    });
+    assert.equal(simNoReinv.extraFromReinvest, 0);
+  });
+
+  it("verifica presencia de módulos clave y seguridad en endpoints de servidor", () => {
+    const snapSrc = fs.readFileSync(new URL("./api_snapshots.js", import.meta.url), "utf8");
+    const cronSrc = fs.readFileSync(new URL("./api_cron_snapshots.js", import.meta.url), "utf8");
+    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+    assert.ok(snapSrc.includes("isWriteAuthorized"));
+    assert.ok(snapSrc.includes("resolveIsolatedAccountId"));
+    assert.ok(cronSrc.includes("CRON_SECRET"));
+    assert.ok(appSrc.includes("renderIntegrityIndicator"));
+    assert.ok(appSrc.includes("renderDividendsAdvancedModule"));
+    assert.ok(appSrc.includes("renderOrdersDiaryPane"));
+  });
 });

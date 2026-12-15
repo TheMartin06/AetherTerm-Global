@@ -54,3 +54,7 @@ CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured
 - **F08.2 Dividendos:** consolida las pestañas y herramientas de comparativa, previsión, calendario y calculadora de reinversión.
 - **F08.3 Divisa & Mercado:** clarifica la lectura de exposición por divisa y bolsa sobre el valor valorado de cartera sin inferir mercados o países sin base fiable.
 - **F08.4 Diario Órdenes:** incorpora filtros en vivo por ticker, sentido (Compra/Venta) y estado con hora local de Madrid y sin modificar el significado original de los datos de Trading 212.
+
+## Fase 5 (`v1.11.0` — Bloques F09 y F10: Tests y Seguridad/Estabilidad)
+- **F09 Batería de pruebas (`calc.test.js`):** cubre normalización de divisas/GBX, cálculo de XIRR/TIR con flujos fechados, filtrado por periodo y compactación histórica, simulador de reinversión de dividendos y comprobaciones estructurales de seguridad/integridad (`node --test`).
+- **F10 Seguridad y estabilidad:** validación estricta de entrada en `/api/snapshots`, comparación en tiempo constante (`timingSafeEqual`) para secretos de tareas programadas en `/api/cron-snapshots`, aislamiento por `account_id` y ausencia de secretos en respuestas o logs.
