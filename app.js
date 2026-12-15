@@ -1298,26 +1298,165 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
     }
 
+    let activeEvolutionPeriod = '1M';
+    let serverSnapshotsList = [];
+    let neonServerConfigured = false;
+
+    function detectCadenceModeNow(dateObj = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        weekday: 'short'
+      }).formatToParts(dateObj);
+      const wd = parts.find(p => p.type === 'weekday')?.value || 'Mon';
+      const isWeekend = wd === 'Sat' || wd === 'Sun' || wd === 'sáb.' || wd === 'dom.';
+      return isWeekend ? 'weekend_2h' : 'weekday_15m';
+    }
+
+    function formatMadridTimestamp(isoOrMs) {
+      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(String(isoOrMs || ''));
+      if (!Number.isFinite(ms)) return '—';
+      return new Date(ms).toLocaleString('es-ES', {
+        timeZone: 'Europe/Madrid',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function getSnapshotMs(s) {
+      if (s?.capturedAt) {
+        const p = Date.parse(String(s.capturedAt));
+        if (Number.isFinite(p)) return p;
+      }
+      if (Number.isFinite(Number(s?.ts))) return Number(s.ts);
+      if (s?.dayKey) {
+        const p = Date.parse(`${s.dayKey}T12:00:00Z`);
+        if (Number.isFinite(p)) return p;
+      }
+      return NaN;
+    }
+
+    function setEvolutionPeriod(period) {
+      activeEvolutionPeriod = String(period || '1M').toUpperCase();
+      document.querySelectorAll('.evo-p-btn').forEach((btn) => {
+        const p = btn.getAttribute('data-evo-period');
+        btn.className = (p === activeEvolutionPeriod)
+          ? 'evo-p-btn px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950'
+          : 'evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white';
+      });
+      fetchServerSnapshots(activeEvolutionPeriod);
+      renderSnapshotsAndEvolutionChart();
+    }
+
+    async function fetchServerSnapshots(period = activeEvolutionPeriod) {
+      const creds = getSavedT212Creds();
+      const headers = { 'Content-Type': 'application/json' };
+      const appToken = getSavedAppToken();
+      if (appToken) headers['x-app-token'] = appToken;
+      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
+      if (creds?.env) headers['x-t212-env'] = creds.env;
+
+      try {
+        const res = await fetch(`/api/snapshots?period=${encodeURIComponent(period)}`, { headers, cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        neonServerConfigured = Boolean(data?.configured);
+        if (Array.isArray(data?.snapshots)) {
+          serverSnapshotsList = data.snapshots.filter((s) => s.dataStatus !== 'error' && Number(s.total) > 0);
+          renderSnapshotsAndEvolutionChart();
+        }
+      } catch (e) {}
+    }
+
+    async function persistSnapshotToServer(snap) {
+      const creds = getSavedT212Creds();
+      const headers = { 'Content-Type': 'application/json' };
+      const appToken = getSavedAppToken();
+      if (appToken) headers['x-app-token'] = appToken;
+      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
+      if (creds?.env) headers['x-t212-env'] = creds.env;
+
+      try {
+        const res = await fetch('/api/snapshots', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            capturedAt: snap.capturedAt,
+            cadenceMode: snap.cadenceMode,
+            currency: snap.currency,
+            portfolioValue: snap.total,
+            cashBalance: snap.free,
+            investedValue: snap.invested ?? 0,
+            unrealizedPnl: snap.ppl,
+            dataStatus: snap.dataStatus || 'complete',
+            source: snap.source || 'sync'
+          })
+        });
+        if (res.ok) {
+          const j = await res.json();
+          if (j?.ok) {
+            neonServerConfigured = true;
+            await fetchServerSnapshots(activeEvolutionPeriod);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function compactDailySnapshotsForHistory(list) {
+      // Mantiene puntos recientes intactos y resume días anteriores a una muestra diaria de cierre
+      const cutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
+      const recent = [];
+      const byDayOlder = new Map();
+
+      for (const s of list) {
+        const ms = getSnapshotMs(s);
+        if (!Number.isFinite(ms)) continue;
+        if (ms >= cutoffMs) {
+          recent.push(s);
+        } else {
+          const dk = getMadridDayKey(new Date(ms));
+          const prev = byDayOlder.get(dk);
+          if (!prev || ms >= getSnapshotMs(prev)) {
+            byDayOlder.set(dk, { ...s, compactedDaily: true });
+          }
+        }
+      }
+
+      return [...byDayOlder.values(), ...recent].sort((a, b) => getSnapshotMs(a) - getSnapshotMs(b));
+    }
+
     function captureDailyPortfolioSnapshot(notify = false) {
       if (!t212AccountState || !t212AccountState.cash) {
-        if (notify) showToast('Conecta Trading 212 para guardar una foto diaria.', 'info');
+        if (notify) showToast('Conecta Trading 212 para guardar una fotografía.', 'info');
         return;
       }
 
-      const dayKey = getMadridDayKey();
+      const now = new Date();
+      const dayKey = getMadridDayKey(now);
+      const cadenceMode = detectCadenceModeNow(now);
       const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || 'EUR') || 'EUR';
       const total = Number(t212AccountState.cash.total ?? 0);
       const free = Number(t212AccountState.cash.free ?? 0);
+      const invested = Number(t212AccountState.cash.invested ?? 0);
       const ppl = Number(t212AccountState.cash.ppl ?? 0);
-      if (!Number.isFinite(total)) return;
+      if (!Number.isFinite(total) || total <= 0) {
+        if (notify) showToast('Valoración no disponible; no se guarda punto vacío.', 'info');
+        return;
+      }
 
       const snap = {
         dayKey,
-        ts: Date.now(),
+        capturedAt: now.toISOString(),
+        ts: now.getTime(),
+        cadenceMode,
         currency: acc,
         total: Number(total.toFixed(2)),
         free: Number(free.toFixed(2)),
+        invested: Number(invested.toFixed(2)),
         ppl: Number(ppl.toFixed(2)),
+        dataStatus: 'complete',
+        source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
       };
 
@@ -1327,47 +1466,120 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } else {
         dailySnapshotsList.push(snap);
       }
-      dailySnapshotsList.sort((a, b) => String(a.dayKey).localeCompare(String(b.dayKey)));
-      dailySnapshotsList = dailySnapshotsList.slice(-MAX_DAILY_SNAPSHOTS);
+      dailySnapshotsList = compactDailySnapshotsForHistory(dailySnapshotsList).slice(-MAX_DAILY_SNAPSHOTS);
       lastAutoSnapshotDayKey = dayKey;
       saveDailySnapshotsToStorage();
+      persistSnapshotToServer(snap);
       renderSnapshotsAndEvolutionChart();
 
       if (notify) {
-        showToast(`Foto diaria guardada (${dayKey}: ${snap.total.toFixed(2)} ${acc})`, 'success');
+        showToast(`Fotografía registrada (${dayKey}: ${snap.total.toFixed(2)} ${acc})`, 'success');
       }
+    }
+
+    function filterSnapshotsByPeriod(list, period) {
+      const sorted = [...list]
+        .map(s => ({ ...s, _ms: getSnapshotMs(s) }))
+        .filter(s => Number.isFinite(s._ms) && Number.isFinite(Number(s.total)))
+        .sort((a, b) => a._ms - b._ms);
+
+      const nowMs = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const p = String(period || '1M').toUpperCase();
+      let minMs = -Infinity;
+      if (p === '1D') minMs = nowMs - 1 * dayMs;
+      else if (p === '1W') minMs = nowMs - 7 * dayMs;
+      else if (p === '1M') minMs = nowMs - 30 * dayMs;
+      else if (p === '3M') minMs = nowMs - 90 * dayMs;
+      else if (p === '6M') minMs = nowMs - 180 * dayMs;
+      else if (p === '1Y') minMs = nowMs - 365 * dayMs;
+
+      return sorted.filter(s => s._ms >= minMs);
     }
 
     function renderSnapshotsAndEvolutionChart() {
       const metaEl = document.getElementById('vigilance-snapshots-meta');
+      const modeEl = document.getElementById('evo-storage-mode');
+      const deltaEl = document.getElementById('evo-period-delta');
+      const prevCloseEl = document.getElementById('evo-prev-close-delta');
+      const minMaxEl = document.getElementById('evo-min-max');
+      const lastUpdEl = document.getElementById('evo-last-updated');
       const listEl = document.getElementById('vigilance-snapshots-list');
       const canvas = document.getElementById('portfolio-evolution-canvas');
 
-      const sorted = [...dailySnapshotsList].sort((a, b) => String(a.dayKey).localeCompare(String(b.dayKey)));
+      const mergedMap = new Map();
+      for (const s of dailySnapshotsList) {
+        const key = s.bucketAt || s.capturedAt || s.dayKey || String(s.ts);
+        mergedMap.set(key, s);
+      }
+      for (const s of serverSnapshotsList) {
+        const key = s.bucketAt || s.capturedAt || getMadridDayKey(new Date(s.capturedAt));
+        mergedMap.set(key, { ...s, dayKey: getMadridDayKey(new Date(s.capturedAt)) });
+      }
 
-      if (metaEl) {
-        if (!sorted.length) {
-          metaEl.textContent = 'Sin fotos guardadas';
-        } else {
-          const first = sorted[0];
-          const last = sorted[sorted.length - 1];
-          const delta = Number(last.total) - Number(first.total);
-          const sign = delta >= 0 ? '+' : '';
-          metaEl.textContent = `${sorted.length} días · Cambio ${sign}${delta.toFixed(2)} ${escapeHtml(last.currency || 'EUR')}`;
+      const periodRows = filterSnapshotsByPeriod(Array.from(mergedMap.values()), activeEvolutionPeriod);
+      const ccy = escapeHtml(periodRows[periodRows.length - 1]?.currency || lastAccountCurrency || 'EUR');
+
+      if (modeEl) {
+        modeEl.textContent = neonServerConfigured
+          ? `Neon activo · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`
+          : `Caché local · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`;
+      }
+
+      if (!periodRows.length) {
+        if (metaEl) metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod}`;
+        if (deltaEl) { deltaEl.textContent = '—'; deltaEl.className = 'font-bold text-slate-300'; }
+        if (prevCloseEl) { prevCloseEl.textContent = '—'; prevCloseEl.className = 'font-bold text-slate-300'; }
+        if (minMaxEl) minMaxEl.textContent = '—';
+        if (lastUpdEl) lastUpdEl.textContent = '—';
+      } else {
+        const first = periodRows[0];
+        const last = periodRows[periodRows.length - 1];
+        const vals = periodRows.map(r => Number(r.total));
+        const minV = Math.min(...vals);
+        const maxV = Math.max(...vals);
+        const absDelta = Number(last.total) - Number(first.total);
+        const pctDelta = Number(first.total) > 0 ? (absDelta / Number(first.total)) * 100 : null;
+        const dSign = absDelta >= 0 ? '+' : '';
+        const pctStr = pctDelta !== null ? ` (${dSign}${pctDelta.toFixed(2)}%)` : '';
+
+        if (metaEl) metaEl.textContent = `${periodRows.length} muestra(s) · Periodo ${activeEvolutionPeriod}`;
+        if (deltaEl) {
+          deltaEl.textContent = `${dSign}${absDelta.toFixed(2)} ${ccy}${pctStr}`;
+          deltaEl.className = absDelta >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+        }
+        if (minMaxEl) minMaxEl.textContent = `${maxV.toFixed(0)} / ${minV.toFixed(0)} ${ccy}`;
+        if (lastUpdEl) lastUpdEl.textContent = formatMadridTimestamp(last._ms);
+
+        // Comparación frente al último punto del día anterior disponible
+        const lastDayKey = getMadridDayKey(new Date(last._ms));
+        const priorDayRows = periodRows.filter(r => getMadridDayKey(new Date(r._ms)) < lastDayKey);
+        if (prevCloseEl) {
+          if (priorDayRows.length) {
+            const prevDayClose = Number(priorDayRows[priorDayRows.length - 1].total);
+            const dayDiff = Number(last.total) - prevDayClose;
+            const daySign = dayDiff >= 0 ? '+' : '';
+            prevCloseEl.textContent = `${daySign}${dayDiff.toFixed(2)} ${ccy}`;
+            prevCloseEl.className = dayDiff >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+          } else {
+            prevCloseEl.textContent = 'Sin día previo';
+            prevCloseEl.className = 'font-bold text-slate-400';
+          }
         }
       }
 
       if (listEl) {
-        listEl.innerHTML = sorted.length
-          ? [...sorted].reverse().slice(0, 10).map((s) => {
+        listEl.innerHTML = periodRows.length
+          ? [...periodRows].reverse().slice(0, 10).map((s) => {
               const pSign = Number(s.ppl) >= 0 ? '+' : '';
+              const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
-                <span class="text-slate-300">${escapeHtml(s.dayKey)}</span>
+                <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
                 <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'EUR')}</span>
                 <span class="${Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">P&L ${pSign}${Number(s.ppl).toFixed(2)}</span>
               </div>`;
             }).join('')
-          : `<div class="text-slate-400">Aún no hay fotos diarias registradas.</div>`;
+          : `<div class="text-slate-400">Aún no hay fotografías registradas en este periodo.</div>`;
       }
 
       if (!canvas) return;
@@ -1381,17 +1593,17 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ctx.fillStyle = '#121210';
       ctx.fillRect(0, 0, w, h);
 
-      if (sorted.length < 2) {
+      if (periodRows.length < 2) {
         ctx.fillStyle = '#94a3b8';
         ctx.font = '11px JetBrains Mono, monospace';
-        const msg = sorted.length === 1
-          ? `1 foto (${sorted[0].dayKey}: ${Number(sorted[0].total).toFixed(2)}). Necesitas al menos 2 días para trazar curva.`
-          : 'Guarda o espera fotos diarias para ver la evolución de tu cartera.';
+        const msg = periodRows.length === 1
+          ? `1 muestra (${formatMadridTimestamp(periodRows[0]._ms)}: ${Number(periodRows[0].total).toFixed(2)}). Hacen falta al menos 2 muestras.`
+          : 'Sin muestras suficientes en este periodo para trazar curva.';
         ctx.fillText(msg, 14, h / 2);
         return;
       }
 
-      const vals = sorted.map(s => Number(s.total)).filter(Number.isFinite);
+      const vals = periodRows.map(s => Number(s.total)).filter(Number.isFinite);
       const minV = Math.min(...vals);
       const maxV = Math.max(...vals);
       const pad = (maxV - minV) * 0.12 || 1;
@@ -1419,22 +1631,41 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ctx.fillText(val.toFixed(0), w - right + 6, y + 3);
       }
 
+      // Dibuja segmentos respetando huecos temporales (> 3.5 horas)
+      const gapThresholdMs = 3.5 * 60 * 60 * 1000;
       const isUp = vals[vals.length - 1] >= vals[0];
-      ctx.beginPath();
-      vals.forEach((v, i) => {
-        const x = left + (pw * i) / (vals.length - 1);
-        const y = top + ph - ((v - lo) / (hi - lo)) * ph;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
       ctx.strokeStyle = isUp ? '#10b981' : '#d49b42';
       ctx.lineWidth = 2;
-      ctx.stroke();
+
+      for (let i = 1; i < periodRows.length; i++) {
+        const dtGap = periodRows[i]._ms - periodRows[i - 1]._ms;
+        const x0 = left + (pw * (i - 1)) / (periodRows.length - 1);
+        const y0 = top + ph - ((Number(periodRows[i - 1].total) - lo) / (hi - lo)) * ph;
+        const x1 = left + (pw * i) / (periodRows.length - 1);
+        const y1 = top + ph - ((Number(periodRows[i].total) - lo) / (hi - lo)) * ph;
+
+        if (dtGap > gapThresholdMs) {
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+      }
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '9px JetBrains Mono, monospace';
-      ctx.fillText(sorted[0].dayKey, left, h - 5);
-      ctx.fillText(sorted[sorted.length - 1].dayKey, Math.max(left, w - right - 52), h - 5);
+      ctx.fillText(formatMadridTimestamp(periodRows[0]._ms), left, h - 5);
+      const endLbl = formatMadridTimestamp(periodRows[periodRows.length - 1]._ms);
+      ctx.fillText(endLbl, Math.max(left, w - right - 68), h - 5);
     }
 
     function refreshVigilancePanel() {
@@ -3394,6 +3625,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       loadAssetExtrasFromStorage();
       loadVigilanceStateFromStorage();
       refreshVigilancePanel();
+      fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
       updateMadridClock();

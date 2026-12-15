@@ -774,11 +774,41 @@
           </div>
         </div>
 
-        <!-- Columna 2 (7 cols): Gráfico de evolución de cartera + historial de fotos diarias -->
+        <!-- Columna 2 (7 cols): Gráfico de evolución de cartera (F06-F07) -->
         <div class="lg:col-span-7 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-amber-300">Evolución de Cartera (Fotos Diarias)</span>
-            <span id="vigilance-snapshots-meta" class="text-[11px] text-slate-400">Sin fotos guardadas</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-amber-300">Evolución de Cartera (Neon + Local)</span>
+            <div class="flex items-center gap-1 bg-term-card p-0.5 rounded-lg border border-term-border text-[10px]" id="evolution-period-bar">
+              <button type="button" data-evo-period="1D" onclick="setEvolutionPeriod('1D')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1D</button>
+              <button type="button" data-evo-period="1W" onclick="setEvolutionPeriod('1W')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1W</button>
+              <button type="button" data-evo-period="1M" onclick="setEvolutionPeriod('1M')" class="evo-p-btn px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950">1M</button>
+              <button type="button" data-evo-period="3M" onclick="setEvolutionPeriod('3M')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">3M</button>
+              <button type="button" data-evo-period="6M" onclick="setEvolutionPeriod('6M')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">6M</button>
+              <button type="button" data-evo-period="1Y" onclick="setEvolutionPeriod('1Y')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1Y</button>
+              <button type="button" data-evo-period="TODO" onclick="setEvolutionPeriod('TODO')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">TODO</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+            <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
+              <span class="text-slate-400 block text-[10px]">Var. periodo</span>
+              <span id="evo-period-delta" class="font-bold text-slate-300">—</span>
+            </div>
+            <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
+              <span class="text-slate-400 block text-[10px]">Vs cierre anterior</span>
+              <span id="evo-prev-close-delta" class="font-bold text-slate-300">—</span>
+            </div>
+            <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
+              <span class="text-slate-400 block text-[10px]">Máx / Mín periodo</span>
+              <span id="evo-min-max" class="font-bold text-amber-300">—</span>
+            </div>
+            <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
+              <span class="text-slate-400 block text-[10px]">Última captura</span>
+              <span id="evo-last-updated" class="font-bold text-slate-200">—</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
+            <span id="evo-storage-mode" class="text-slate-400">Cadencia: 15m L-V · 2h fin de semana</span>
           </div>
           <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
             <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
