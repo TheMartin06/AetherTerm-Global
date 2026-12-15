@@ -1349,33 +1349,44 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderSnapshotsAndEvolutionChart();
     }
 
-    async function fetchServerSnapshots(period = activeEvolutionPeriod) {
+    function buildSnapshotClientHeaders() {
       const creds = getSavedT212Creds();
       const headers = { 'Content-Type': 'application/json' };
       const appToken = getSavedAppToken();
       if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
+      if (creds?.apiKey) {
+        const scopeHash = `${creds.env || 'live'}:${creds.apiKey.slice(0, 8)}:${creds.apiKey.length}`;
+        headers['x-account-scope'] = scopeHash;
+      }
+      return headers;
+    }
+
+    async function fetchServerSnapshots(period = activeEvolutionPeriod) {
+      const headers = buildSnapshotClientHeaders();
+      const allRows = [];
+      let offset = 0;
+      const pageLimit = 1000;
 
       try {
-        const res = await fetch(`/api/snapshots?period=${encodeURIComponent(period)}`, { headers, cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        neonServerConfigured = Boolean(data?.configured);
-        if (Array.isArray(data?.snapshots)) {
-          serverSnapshotsList = data.snapshots.filter((s) => s.dataStatus !== 'error' && Number(s.total) > 0);
-          renderSnapshotsAndEvolutionChart();
+        for (let page = 0; page < 5; page++) {
+          const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
+          const res = await fetch(url, { headers, cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          neonServerConfigured = Boolean(data?.configured);
+          const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
+          allRows.push(...batch);
+          if (!data?.hasMore || batch.length < pageLimit) break;
+          offset += batch.length;
         }
+        serverSnapshotsList = allRows.filter((s) => s.dataStatus !== 'error' && Number(s.total) > 0);
+        renderSnapshotsAndEvolutionChart();
       } catch (e) {}
     }
 
     async function persistSnapshotToServer(snap) {
-      const creds = getSavedT212Creds();
-      const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
+      if (!snap || snap.dataStatus !== 'complete' || !(Number(snap.total) > 0)) return;
+      const headers = buildSnapshotClientHeaders();
 
       try {
         const res = await fetch('/api/snapshots', {
