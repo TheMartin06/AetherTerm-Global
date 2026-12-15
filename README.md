@@ -66,3 +66,9 @@ CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured
   2. Comprobar en Vercel que `DATABASE_URL`, `APP_TOKEN`, `CRON_SECRET`, `T212_API_KEY` y `T212_ENV` están configuradas únicamente en servidor y sin secretos expuestos en el cliente.
   3. Confirmar en Vercel Schedules las ejecuciones periódicas (cada 15 minutos entre semana en ventana activa y cada 2 horas en fin de semana) hacia `/api/cron-snapshots`.
   4. Ejecutar `node --test calc.test.js` y revisar escritorio y móvil tras recarga sin caché antes de solicitar autorización para producción.
+
+## Cierre Integral y Auditoría Final (`v1.11.0`)
+- **Integración y versión:** versión visible `v1.11.0` en interfaz y modal de versiones; caché del Service Worker en `aetherterm-v1.11.0-final`.
+- **Calculadora de reinversión:** soporta horizontes de 1 a 100 años (verificado en 1, 10, 20, 30, 40, 50, 60 y 70 años), separando capital aportado, cartera con/sin reinversión, efectivo acumulado y diferenciando crecimiento de dividendo y revalorización.
+- **Dividendos y conversiones:** control de escala/tipo de cambio en divisas extranjeras para evitar importes desproporcionados, separación de bruto/retención/neto y distinción explícita entre *Confirmado*, *Anunciado*, *Estimación* y *Proyección propia*.
+- **Persistencia y seguridad en Neon/Vercel:** autenticación estricta en escrituras de `/api/snapshots` y tareas programadas `/api/cron-snapshots` (`timingSafeEqual`), aislamiento opaco por cuenta en servidor, protección para que snapshots parciales o con error no sobrescriban capturas completas y paginación con `limit`/`offset`/`hasMore`.

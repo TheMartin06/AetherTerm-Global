@@ -418,51 +418,73 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function computeDividendCompoundSimulation(params) {
       const initial = Math.max(0, Number(params.initial || 0));
       const monthly = Math.max(0, Number(params.monthly || 0));
-      const yieldPct = Math.max(0, Number(params.yieldPct || 0)) / 100;
-      const growthPct = Number(params.growthPct || 0) / 100;
-      const freq = Math.max(1, Number(params.freq || 4));
+      const yieldPct = Math.min(1, Math.max(0, Number(params.yieldPct || 0) / 100));
+      const growthPct = Math.max(-0.9, Math.min(0.5, Number(params.growthPct || 0) / 100));
+      const appreciationPct = Math.max(-0.9, Math.min(0.5, Number(params.appreciationPct ?? 0) / 100));
+      const freq = Math.max(1, Math.min(12, Math.floor(Number(params.freq || 4))));
       const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct || 0) / 100));
-      const years = Math.min(50, Math.max(1, Math.floor(Number(params.years || 10))));
+      const years = Math.min(100, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
-      let capReinv = initial;
-      let capNoReinv = initial;
+      let contributedCapital = initial;
+      let portfolioReinv = initial;
+      let portfolioNoReinv = initial;
+      let cashAccumulatedNoReinv = 0;
       let cumDivNet = 0;
       const yearlyRows = [];
 
       for (let yr = 1; yr <= years; yr++) {
-        const effectiveYield = yieldPct * Math.pow(1 + growthPct, yr - 1);
-        const periodRate = (effectiveYield * (1 - taxRatio)) / freq;
+        const divGrowthFactor = Math.pow(1 + growthPct, yr - 1);
+        const priceAppreciationPeriod = Math.pow(1 + appreciationPct, 1 / freq) - 1;
+        const effectiveYield = yieldPct * divGrowthFactor;
+        const periodDivRate = (effectiveYield * (1 - taxRatio)) / freq;
         const contribPerPeriod = (monthly * 12) / freq;
         let yrDivNet = 0;
 
         for (let p = 0; p < freq; p++) {
-          capReinv += contribPerPeriod;
-          capNoReinv += contribPerPeriod;
-          const divPeriod = capReinv * periodRate;
+          contributedCapital += contribPerPeriod;
+          portfolioReinv = portfolioReinv * (1 + priceAppreciationPeriod) + contribPerPeriod;
+          portfolioNoReinv = portfolioNoReinv * (1 + priceAppreciationPeriod) + contribPerPeriod;
+
+          const divPeriod = portfolioReinv * periodDivRate;
+          const divNoReinvPeriod = portfolioNoReinv * periodDivRate;
           yrDivNet += divPeriod;
           cumDivNet += divPeriod;
-          capReinv += divPeriod * reinvestRatio;
+
+          const reinvestPart = divPeriod * reinvestRatio;
+          portfolioReinv += reinvestPart;
+          cashAccumulatedNoReinv += divNoReinvPeriod * (1 - reinvestRatio);
         }
+
+        const safeCapReinv = Number.isFinite(portfolioReinv) ? Number(portfolioReinv.toFixed(2)) : 0;
+        const safeCapNoReinv = Number.isFinite(portfolioNoReinv) ? Number(portfolioNoReinv.toFixed(2)) : 0;
+        const safeAnnDiv = Number.isFinite(yrDivNet) ? Number(yrDivNet.toFixed(2)) : 0;
+        const safeCumDiv = Number.isFinite(cumDivNet) ? Number(cumDivNet.toFixed(2)) : 0;
 
         yearlyRows.push({
           year: yr,
-          capitalReinv: Number(capReinv.toFixed(2)),
-          capitalNoReinv: Number(capNoReinv.toFixed(2)),
-          annualDivNet: Number(yrDivNet.toFixed(2)),
-          cumDivNet: Number(cumDivNet.toFixed(2))
+          contributedCapital: Number(contributedCapital.toFixed(2)),
+          capitalReinv: safeCapReinv,
+          capitalNoReinv: safeCapNoReinv,
+          cashAccumulated: Number(cashAccumulatedNoReinv.toFixed(2)),
+          annualDivNet: safeAnnDiv,
+          cumDivNet: safeCumDiv
         });
       }
 
       const last = yearlyRows[yearlyRows.length - 1] || {
+        contributedCapital: initial,
         capitalReinv: initial,
         capitalNoReinv: initial,
+        cashAccumulated: 0,
         annualDivNet: 0,
         cumDivNet: 0
       };
       return {
+        contributedCapital: last.contributedCapital,
         finalCapitalReinv: last.capitalReinv,
         finalCapitalNoReinv: last.capitalNoReinv,
+        cashAccumulated: last.cashAccumulated,
         extraFromReinvest: Number((last.capitalReinv - last.capitalNoReinv).toFixed(2)),
         finalAnnualDividend: last.annualDivNet,
         cumulativeDividends: last.cumDivNet,
@@ -793,15 +815,28 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
         const netAmt = Number(d.netAmount ?? d.amount ?? 0);
+        const mappedFx = Number(liveFxToEurMap[ccy] || 0);
+        const explicitConv = (d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro)))
+          ? Number(d.amountInEuro)
+          : ((d.convertedAmount !== null && d.convertedAmount !== undefined && Number.isFinite(Number(d.convertedAmount)))
+            ? Number(d.convertedAmount)
+            : null);
+
         let amtBase = null;
-        if (d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro))) {
-          amtBase = Number(d.amountInEuro);
-        } else if (d.convertedAmount !== null && d.convertedAmount !== undefined && Number.isFinite(Number(d.convertedAmount))) {
-          amtBase = Number(d.convertedAmount);
-        } else if (ccy === acc && Number.isFinite(netAmt)) {
+        if (ccy === acc && Number.isFinite(netAmt)) {
           amtBase = netAmt;
-        } else if (Number(liveFxToEurMap[ccy]) > 0 && Number.isFinite(netAmt)) {
-          amtBase = netAmt * Number(liveFxToEurMap[ccy]);
+        } else if (explicitConv !== null && Number.isFinite(explicitConv)) {
+          // Si existe tipo de cambio en vivo y el importe convertido se desvía > 4x del cálculo directo,
+          // priorizar el cálculo directo para evitar picos por escala/divisa.
+          if (mappedFx > 0 && Number.isFinite(netAmt) && Math.abs(netAmt) > 0) {
+            const direct = netAmt * mappedFx;
+            const ratio = Math.abs(explicitConv) / Math.abs(direct * 1 || 1);
+            amtBase = (ratio > 4 || ratio < 0.25) ? direct : explicitConv;
+          } else {
+            amtBase = explicitConv;
+          }
+        } else if (mappedFx > 0 && Number.isFinite(netAmt)) {
+          amtBase = netAmt * mappedFx;
         }
 
         const k = d.short || d.ticker || 'OTRO';
