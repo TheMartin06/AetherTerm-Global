@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
-// SQL de referencia para crear/migrar la tabla en Neon:
-// CREATE TABLE IF NOT EXISTS portfolio_snapshots (...)
-// Ver documentación en README.md.
+// Migración / esquema SQL de referencia para Neon PostgreSQL:
+// Ver sección "Migraciones y variables de entorno (Neon + Vercel)" en README.md.
 
 function getDatabaseUrl() {
   return (
@@ -13,17 +12,52 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-function deriveAccountId(req) {
-  const explicit = String(req.headers["x-account-id"] || req.query?.accountId || "").trim();
-  if (explicit) {
-    return createHash("sha256").update(explicit).digest("hex").slice(0, 20);
+function safeTokenEquals(a, b) {
+  if (!a || !b) return false;
+  const ba = Buffer.from(String(a), "utf8");
+  const bb = Buffer.from(String(b), "utf8");
+  if (ba.length !== bb.length) return false;
+  return timingSafeEqual(ba, bb);
+}
+
+function isWriteAuthorized(req) {
+  const expectedAppToken = (process.env.APP_TOKEN || "").trim();
+  const expectedWriteToken = (process.env.SNAPSHOTS_WRITE_TOKEN || "").trim();
+  const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
+
+  const sentAppToken = String(req.headers["x-app-token"] || "").trim();
+  const sentWriteToken = String(req.headers["x-snapshots-token"] || "").trim();
+  const authHeader = String(req.headers["authorization"] || "").trim();
+  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  // La mera presencia de x-t212-key NUNCA autoriza escrituras.
+  if (expectedWriteToken && (safeTokenEquals(sentWriteToken, expectedWriteToken) || safeTokenEquals(bearerToken, expectedWriteToken))) {
+    return true;
   }
-  const t212Key = String(req.headers["x-t212-key"] || process.env.T212_API_KEY || "").trim();
-  const envMode = String(req.headers["x-t212-env"] || req.query?.env || process.env.T212_ENV || "live").toLowerCase();
-  if (t212Key) {
-    return createHash("sha256").update(`${envMode}:${t212Key}`).digest("hex").slice(0, 20);
+  if (expectedAppToken && (safeTokenEquals(sentAppToken, expectedAppToken) || safeTokenEquals(bearerToken, expectedAppToken))) {
+    return true;
   }
-  return "default_local_account";
+  if (cronSecret && (safeTokenEquals(bearerToken, cronSecret) || safeTokenEquals(sentWriteToken, cronSecret))) {
+    return true;
+  }
+  return false;
+}
+
+function resolveIsolatedAccountId(req) {
+  // Deriva un identificador aislado por cuenta/sesión sin devolver nunca datos de otras cuentas.
+  const rawScope = String(
+    req.headers["x-account-scope"] ||
+    req.query?.accountScope ||
+    req.headers["x-t212-key"] ||
+    req.headers["x-app-token"] ||
+    ""
+  ).trim();
+
+  const salt = (process.env.SNAPSHOTS_ACCOUNT_SALT || process.env.APP_TOKEN || "aetherterm_neon_scope").trim();
+  if (!rawScope) {
+    return createHash("sha256").update(`${salt}:default_account`).digest("hex").slice(0, 24);
+  }
+  return createHash("sha256").update(`${salt}:${rawScope}`).digest("hex").slice(0, 24);
 }
 
 function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {
@@ -54,7 +88,6 @@ function getPeriodStartIso(period) {
 }
 
 async function queryNeonHttp(dbUrl, queryText, params = []) {
-  // Soporta endpoint HTTP SQL de Neon si DATABASE_URL apunta a host neon.tech
   const parsed = new URL(dbUrl);
   const endpoint = `https://${parsed.hostname}/sql`;
   const res = await fetch(endpoint, {
@@ -107,14 +140,33 @@ export default async function handler(req, res) {
     });
   }
 
-  const accountId = deriveAccountId(req);
+  const accountId = resolveIsolatedAccountId(req);
 
   try {
     await ensureSnapshotsTable(dbUrl);
 
     if (req.method === "GET") {
+      // GET exige token de acceso si APP_TOKEN o SNAPSHOTS_READ_TOKEN está configurado
+      const readToken = (process.env.SNAPSHOTS_READ_TOKEN || process.env.APP_TOKEN || "").trim();
+      if (readToken) {
+        const sentApp = String(req.headers["x-app-token"] || "").trim();
+        const sentRead = String(req.headers["x-snapshots-token"] || "").trim();
+        const authH = String(req.headers["authorization"] || "").trim();
+        const bearer = authH.startsWith("Bearer ") ? authH.slice(7).trim() : "";
+        if (!safeTokenEquals(sentApp, readToken) && !safeTokenEquals(sentRead, readToken) && !safeTokenEquals(bearer, readToken)) {
+          return res.status(401).json({ error: "No autorizado para consultar el histórico." });
+        }
+      }
+
       const period = String(req.query?.period || "1M").toUpperCase();
       const sinceIso = getPeriodStartIso(period);
+      const requestedLimit = Number(req.query?.limit || 2500);
+      const safeLimit = Number.isFinite(requestedLimit) && requestedLimit > 0
+        ? Math.min(5000, Math.floor(requestedLimit))
+        : 2500;
+      const offsetRaw = Number(req.query?.offset || 0);
+      const safeOffset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.floor(offsetRaw) : 0;
+
       const rows = sinceIso
         ? await queryNeonHttp(
             dbUrl,
@@ -122,8 +174,8 @@ export default async function handler(req, res) {
              FROM portfolio_snapshots
              WHERE account_id = $1 AND captured_at >= $2
              ORDER BY captured_at ASC
-             LIMIT 2500`,
-            [accountId, sinceIso]
+             LIMIT $3 OFFSET $4`,
+            [accountId, sinceIso, safeLimit, safeOffset]
           )
         : await queryNeonHttp(
             dbUrl,
@@ -131,13 +183,16 @@ export default async function handler(req, res) {
              FROM portfolio_snapshots
              WHERE account_id = $1
              ORDER BY captured_at ASC
-             LIMIT 2500`,
-            [accountId]
+             LIMIT $2 OFFSET $3`,
+            [accountId, safeLimit, safeOffset]
           );
 
       return res.status(200).json({
         configured: true,
         period,
+        limit: safeLimit,
+        offset: safeOffset,
+        hasMore: rows.length === safeLimit,
         snapshots: rows.map((r) => ({
           id: r.id,
           capturedAt: r.captured_at,
@@ -156,19 +211,14 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "POST") {
-      const expectedToken = (process.env.APP_TOKEN || "").trim();
-      const hasClientKey = Boolean(String(req.headers["x-t212-key"] || "").trim());
-      if (!hasClientKey && expectedToken) {
-        const sentToken = String(req.headers["x-app-token"] || "").trim();
-        if (sentToken !== expectedToken) {
-          return res.status(401).json({ error: "No autorizado para escribir fotografías." });
-        }
+      if (!isWriteAuthorized(req)) {
+        return res.status(401).json({ error: "No autorizado para escribir fotografías en Neon." });
       }
 
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
       const totalVal = Number(body.portfolioValue ?? body.total);
-      if (!Number.isFinite(totalVal) || totalVal < 0) {
-        return res.status(400).json({ error: "Valor de cartera inválido." });
+      if (!Number.isFinite(totalVal) || totalVal <= 0) {
+        return res.status(400).json({ error: "Valor de cartera inválido o no positivo." });
       }
 
       const nowDate = body.capturedAt ? new Date(body.capturedAt) : new Date();
@@ -188,37 +238,63 @@ export default async function handler(req, res) {
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
       const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : null;
 
-      await queryNeonHttp(
-        dbUrl,
-        `INSERT INTO portfolio_snapshots (
-          account_id, captured_at, bucket_at, cadence_mode, base_currency,
-          portfolio_value, cash_balance, invested_value, unrealized_pnl,
-          data_status, source, error_message
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        ON CONFLICT (account_id, bucket_at) DO UPDATE SET
-          captured_at = EXCLUDED.captured_at,
-          portfolio_value = EXCLUDED.portfolio_value,
-          cash_balance = EXCLUDED.cash_balance,
-          invested_value = EXCLUDED.invested_value,
-          unrealized_pnl = EXCLUDED.unrealized_pnl,
-          data_status = EXCLUDED.data_status,
-          source = EXCLUDED.source,
-          error_message = EXCLUDED.error_message`,
-        [
-          accountId,
-          nowDate.toISOString(),
-          bucketAt,
-          cadenceMode,
-          currency,
-          totalVal,
-          cashBalance,
-          investedValue,
-          unrealizedPnl,
-          dataStatus,
-          source,
-          errorMessage
-        ]
-      );
+      // Regla de integridad: una fotografía parcial o errónea NUNCA sobrescribe una completa del mismo tramo.
+      if (dataStatus === "complete") {
+        await queryNeonHttp(
+          dbUrl,
+          `INSERT INTO portfolio_snapshots (
+            account_id, captured_at, bucket_at, cadence_mode, base_currency,
+            portfolio_value, cash_balance, invested_value, unrealized_pnl,
+            data_status, source, error_message
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'complete', $10, $11)
+          ON CONFLICT (account_id, bucket_at) DO UPDATE SET
+            captured_at = EXCLUDED.captured_at,
+            portfolio_value = EXCLUDED.portfolio_value,
+            cash_balance = EXCLUDED.cash_balance,
+            invested_value = EXCLUDED.invested_value,
+            unrealized_pnl = EXCLUDED.unrealized_pnl,
+            data_status = 'complete',
+            source = EXCLUDED.source,
+            error_message = EXCLUDED.error_message`,
+          [
+            accountId,
+            nowDate.toISOString(),
+            bucketAt,
+            cadenceMode,
+            currency,
+            totalVal,
+            cashBalance,
+            investedValue,
+            unrealizedPnl,
+            source,
+            errorMessage
+          ]
+        );
+      } else {
+        await queryNeonHttp(
+          dbUrl,
+          `INSERT INTO portfolio_snapshots (
+            account_id, captured_at, bucket_at, cadence_mode, base_currency,
+            portfolio_value, cash_balance, invested_value, unrealized_pnl,
+            data_status, source, error_message
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          ON CONFLICT (account_id, bucket_at) DO NOTHING`,
+          [
+            accountId,
+            nowDate.toISOString(),
+            bucketAt,
+            cadenceMode,
+            currency,
+            totalVal,
+            cashBalance,
+            investedValue,
+            unrealizedPnl,
+            dataStatus,
+            source,
+            errorMessage
+          ]
+        );
+      }
 
       return res.status(200).json({
         ok: true,
