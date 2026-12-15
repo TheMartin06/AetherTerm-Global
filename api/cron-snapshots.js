@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { createHash } from "node:crypto";
 
 function getDatabaseUrl() {
@@ -76,16 +77,20 @@ function buildAuthHeader(apiKey, apiSecret) {
 }
 
 export default async function handler(req, res) {
-  // Protección obligatoria para tareas programadas
+  // Protección obligatoria para tareas programadas (comparación en tiempo constante)
   const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
   const authHeader = String(req.headers["authorization"] || "").trim();
-  const customSecret = String(req.headers["x-schedule-secret"] || req.query?.secret || "").trim();
-  if (cronSecret) {
-    const validBearer = authHeader === `Bearer ${cronSecret}`;
-    const validCustom = customSecret === cronSecret;
-    if (!validBearer && !validCustom) {
-      return res.status(401).json({ error: "No autorizado para tarea programada." });
-    }
+  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const customSecret = String(req.headers["x-schedule-secret"] || "").trim();
+  const eqSafe = (a, b) => {
+    if (!a || !b) return false;
+    const ba = Buffer.from(String(a), "utf8");
+    const bb = Buffer.from(String(b), "utf8");
+    if (ba.length !== bb.length) return false;
+    return timingSafeEqual(ba, bb);
+  };
+  if (!cronSecret || (!eqSafe(bearerToken, cronSecret) && !eqSafe(customSecret, cronSecret))) {
+    return res.status(401).json({ error: "No autorizado para tarea programada." });
   }
 
   const dbUrl = getDatabaseUrl();

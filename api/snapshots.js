@@ -215,11 +215,20 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: "No autorizado para escribir fotografías en Neon." });
       }
 
-      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
-      const totalVal = Number(body.portfolioValue ?? body.total);
-      if (!Number.isFinite(totalVal) || totalVal <= 0) {
-        return res.status(400).json({ error: "Valor de cartera inválido o no positivo." });
+      let body = {};
+      try {
+        body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      } catch (e) {
+        return res.status(400).json({ error: "Cuerpo JSON inválido." });
       }
+
+      const totalVal = Number(body.portfolioValue ?? body.total);
+      if (!Number.isFinite(totalVal) || totalVal <= 0 || totalVal > 1e12) {
+        return res.status(400).json({ error: "Valor de cartera inválido o fuera de rango." });
+      }
+
+      const rawCcy = String(body.currency || "EUR").toUpperCase().replace(/[^A-Z]/g, "");
+      const currency = /^[A-Z]{3,5}$/.test(rawCcy) ? rawCcy : "EUR";
 
       const nowDate = body.capturedAt ? new Date(body.capturedAt) : new Date();
       if (Number.isNaN(nowDate.getTime())) {
@@ -230,7 +239,7 @@ export default async function handler(req, res) {
         ? String(body.cadenceMode)
         : "weekday_15m";
       const bucketAt = computeBucketIso(nowDate, cadenceMode);
-      const currency = String(body.currency || "EUR").toUpperCase().slice(0, 6);
+
       const cashBalance = Number.isFinite(Number(body.cashBalance ?? body.free)) ? Number(body.cashBalance ?? body.free) : 0;
       const investedValue = Number.isFinite(Number(body.investedValue)) ? Number(body.investedValue) : 0;
       const unrealizedPnl = Number.isFinite(Number(body.unrealizedPnl ?? body.ppl)) ? Number(body.unrealizedPnl ?? body.ppl) : 0;
