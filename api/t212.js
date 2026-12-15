@@ -184,16 +184,55 @@ function accountFingerprint(authHeader, envMode) {
   return createHash("sha256").update(`${envMode}|${authHeader}`).digest("hex").slice(0, 16);
 }
 
+function buildRecordDedupKey(item, idx) {
+  if (!item || typeof item !== "object") return `idx:${idx}`;
+  const id = item.id ?? item.reference ?? item.order?.id ?? null;
+  const ts = item.dateTime ?? item.paidOn ?? item.createdAt ?? item.order?.createdAt ?? item.fill?.timestamp ?? "";
+  const tkr = item.ticker ?? item.order?.ticker ?? item.fill?.ticker ?? "";
+  const amt = item.amount ?? item.fill?.walletImpact?.netValue ?? item.fill?.price ?? "";
+  if (id !== null && id !== undefined && String(id).trim() !== "") {
+    return `id:${String(id).trim()}|${String(ts)}|${String(tkr)}|${String(amt)}`;
+  }
+  return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
+}
+
+function extractOldestTimestamp(items) {
+  let oldestMs = null;
+  let oldestIso = null;
+  for (const it of items) {
+    const rawTs = it?.dateTime ?? it?.paidOn ?? it?.createdAt ?? it?.order?.createdAt ?? it?.fill?.timestamp ?? null;
+    if (!rawTs) continue;
+    const ms = Date.parse(String(rawTs));
+    if (Number.isFinite(ms) && (oldestMs === null || ms < oldestMs)) {
+      oldestMs = ms;
+      oldestIso = new Date(ms).toISOString();
+    }
+  }
+  return oldestIso;
+}
+
 async function fetchPaginatedSection(host, path, headers, maxPages) {
-  const items = [];
+  const rawItems = [];
   let nextPath = `${path}?limit=${PAGE_LIMIT}`;
   let pages = 0;
   let truncated = false;
   let error = null;
+  const seenCursors = new Set();
 
   while (nextPath) {
-    if (pages >= maxPages) { truncated = true; break; }
+    if (seenCursors.has(nextPath)) {
+      error = "Cursor repetido detectado";
+      truncated = true;
+      break;
+    }
+    seenCursors.add(nextPath);
+
+    if (pages >= maxPages) {
+      truncated = true;
+      break;
+    }
     pages += 1;
+
     const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
     let res;
     try {
@@ -204,16 +243,46 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
       break;
     }
     if (!res.ok) {
-      error = `HTTP ${res.status}`;
-      truncated = true; // 429 u otro fallo: lo recibido es parcial
+      error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
+      truncated = true;
       break;
     }
-    const json = await res.json();
+
+    let json;
+    try {
+      json = await res.json();
+    } catch (e) {
+      error = "Respuesta JSON inválida";
+      truncated = true;
+      break;
+    }
+
     const pageItems = Array.isArray(json?.items) ? json.items : (Array.isArray(json) ? json : []);
-    items.push(...pageItems);
+    rawItems.push(...pageItems);
     nextPath = typeof json?.nextPagePath === "string" && json.nextPagePath ? json.nextPagePath : null;
   }
-  return { items, truncated, error };
+
+  const deduped = [];
+  const seenKeys = new Set();
+  let duplicatesRemoved = 0;
+  rawItems.forEach((it, idx) => {
+    const key = buildRecordDedupKey(it, idx);
+    if (seenKeys.has(key)) {
+      duplicatesRemoved += 1;
+      return;
+    }
+    seenKeys.add(key);
+    deduped.push(it);
+  });
+
+  return {
+    items: deduped,
+    pagesFetched: pages,
+    duplicatesRemoved,
+    oldestRecordAt: extractOldestTimestamp(deduped),
+    truncated,
+    error
+  };
 }
 
 async function getCachedSection(fp, name, ttl, loader) {
@@ -259,17 +328,46 @@ function mapOrdersHistory(items, accountCurrency) {
 }
 
 function mapDividends(items, accountCurrency) {
+  const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
+    const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
+    const ccy = String(d?.currency || accCcy).toUpperCase();
+    const netAmt = Number(d?.amount ?? 0);
+    const grossAmt = d?.grossAmount !== undefined && d?.grossAmount !== null
+      ? Number(d.grossAmount)
+      : (d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null && Number(d?.quantity || 0) > 0
+        ? Number((Number(d.grossAmountPerShare) * Number(d.quantity)).toFixed(4))
+        : null);
+    const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
+      ? Number(d.withholdingTax)
+      : (grossAmt !== null && Number.isFinite(grossAmt) && Number.isFinite(netAmt) && grossAmt >= netAmt
+        ? Number((grossAmt - netAmt).toFixed(4))
+        : null);
+    const convAmt = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro))
+      ? Number(d.amountInEuro)
+      : (ccy === accCcy && Number.isFinite(netAmt) ? netAmt : null);
+    const fxUsed = convAmt !== null && Number.isFinite(netAmt) && netAmt !== 0
+      ? Number((convAmt / netAmt).toFixed(6))
+      : (ccy === accCcy ? 1 : null);
+
     return {
       id: d?.reference || d?.id || null,
+      company: String(d?.companyName || d?.name || mapped.newsQuery || mapped.base || ticker),
       ticker,
       short: normalizeShort(ticker),
-      amount: Number(d?.amount ?? 0),
-      amountInEuro: d?.amountInEuro !== undefined && d?.amountInEuro !== null ? Number(d.amountInEuro) : null,
+      amount: netAmt,
+      netAmount: netAmt,
+      grossAmount: grossAmt,
+      withholding: taxAmt,
+      amountInEuro: convAmt,
+      convertedAmount: convAmt,
+      baseCurrency: accCcy,
+      fxRate: fxUsed,
+      pendingConversion: convAmt === null,
       grossAmountPerShare: d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null ? Number(d.grossAmountPerShare) : null,
       quantity: Number(d?.quantity ?? 0),
-      currency: String(d?.currency || accountCurrency).toUpperCase(),
+      currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
       type: String(d?.type || "DIVIDEND")
     };
@@ -277,13 +375,34 @@ function mapDividends(items, accountCurrency) {
 }
 
 function mapTransactions(items, accountCurrency) {
-  return items.map((t) => ({
-    id: t?.reference || t?.id || null,
-    type: String(t?.type || "TRANSACTION").toUpperCase(),
-    amount: Number(t?.amount ?? 0),
-    currency: String(t?.currency || accountCurrency).toUpperCase(),
-    dateTime: t?.dateTime || null
-  }));
+  const accCcy = String(accountCurrency || "EUR").toUpperCase();
+  return items.map((t) => {
+    const origCcy = String(t?.currency || accCcy).toUpperCase();
+    const origAmt = Number(t?.amount ?? 0);
+    const hasExplicitConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
+    const convertedAmt = hasExplicitConv
+      ? Number(t.amountInEuro)
+      : (origCcy === accCcy && Number.isFinite(origAmt) ? origAmt : null);
+    const fxRate = convertedAmt !== null && Number.isFinite(origAmt) && origAmt !== 0
+      ? Number((convertedAmt / origAmt).toFixed(6))
+      : (origCcy === accCcy ? 1 : null);
+
+    return {
+      id: t?.reference || t?.id || null,
+      type: String(t?.type || "TRANSACTION").toUpperCase(),
+      amount: origAmt,
+      originalAmount: origAmt,
+      originalCurrency: origCcy,
+      convertedAmount,
+      baseCurrency: accCcy,
+      fxRate,
+      fxDate: t?.dateTime || null,
+      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy ? "account_base" : "missing_fx"),
+      pendingConversion: convertedAmt === null,
+      currency: origCcy,
+      dateTime: t?.dateTime || null
+    };
+  });
 }
 
 function mapPendingOrders(raw) {
@@ -323,20 +442,40 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
     )
   ]);
 
+  const mappedOrders = mapOrdersHistory(ordersSec.items, accountCurrency);
+  const mappedDividends = mapDividends(divsSec.items, accountCurrency);
+  const mappedTransactions = mapTransactions(txSec.items, accountCurrency);
+  const pendingConvCount =
+    mappedDividends.filter(d => d.pendingConversion).length +
+    mappedTransactions.filter(t => t.pendingConversion).length;
+  const oldestCandidates = [
+    ordersSec.oldestRecordAt,
+    divsSec.oldestRecordAt,
+    txSec.oldestRecordAt
+  ].filter(Boolean).map(d => Date.parse(d)).filter(Number.isFinite);
+  const oldestRecordAt = oldestCandidates.length ? new Date(Math.min(...oldestCandidates)).toISOString() : null;
+
   return {
     pendingOrders: mapPendingOrders(pendingSec.items),
     history: {
-      orders: mapOrdersHistory(ordersSec.items, accountCurrency),
-      dividends: mapDividends(divsSec.items, accountCurrency),
-      transactions: mapTransactions(txSec.items, accountCurrency),
+      orders: mappedOrders,
+      dividends: mappedDividends,
+      transactions: mappedTransactions,
       truncatedSections: {
         orders: Boolean(ordersSec.truncated),
         dividends: Boolean(divsSec.truncated),
         transactions: Boolean(txSec.truncated)
       },
-      // true si cualquier sección está incompleta (los totales de capital no serían fiables)
       truncated: Boolean(ordersSec.truncated || divsSec.truncated || txSec.truncated),
-      transactionsTruncated: Boolean(txSec.truncated)
+      transactionsTruncated: Boolean(txSec.truncated),
+      duplicatesRemoved: Number(
+        (ordersSec.duplicatesRemoved || 0) +
+        (divsSec.duplicatesRemoved || 0) +
+        (txSec.duplicatesRemoved || 0)
+      ),
+      pendingConversionCount: pendingConvCount,
+      oldestRecordAt,
+      errors: [ordersSec.error, divsSec.error, txSec.error].filter(Boolean)
     }
   };
 }
