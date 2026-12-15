@@ -677,8 +677,17 @@
         </div>
       </div>
 
-      <!-- Subvista 1: Capital aportado vs Valor actual y P&L realizado -->
-      <div id="perf-pane-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
+      <!-- Indicador de integridad financiera (F05) -->
+      <div id="perf-integrity-banner" class="p-3 rounded-xl bg-term-bg border border-term-border text-xs font-mono flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span id="perf-integrity-badge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border">Pendiente de sincronización</span>
+          <span id="perf-integrity-summary" class="text-slate-300">Abre o sincroniza el panel para evaluar la integridad del historial.</span>
+        </div>
+        <div id="perf-integrity-meta" class="text-[11px] text-slate-400">Sin datos históricos cargados</div>
+      </div>
+
+      <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX -->
+      <div id="perf-pane-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs font-mono">
         <div class="editorial-metric-cell p-3">
           <div class="text-[11px] text-slate-400">Capital aportado neto</div>
           <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
@@ -698,6 +707,16 @@
           <div class="text-[11px] text-slate-400">P&L realizado (T212)</div>
           <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
           <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">0 órdenes ejecutadas</div>
+        </div>
+        <div class="editorial-metric-cell p-3">
+          <div class="text-[11px] text-slate-400">P&L no realizado</div>
+          <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+          <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
+        </div>
+        <div class="editorial-metric-cell p-3">
+          <div class="text-[11px] text-slate-400">Efecto divisa (FX)</div>
+          <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+          <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
         </div>
       </div>
 

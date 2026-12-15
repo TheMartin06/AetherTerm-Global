@@ -30,31 +30,189 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let symbolOverrides = {};
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
-    const T212_HISTORY_CACHE_TTL_MS = 120 * 1000;
+    const T212_HISTORY_CACHE_TTL_MS = 10 * 60 * 1000;
     let t212ActivityState = {
+      pendingOrders: [],
       orders: [],
       dividends: [],
       transactions: [],
+      truncated: false,
       updatedAt: 0
     };
+    let historyFetchInFlight = null;
+
+    function computeMoneyWeightedXirr(cashFlows, terminalValue, terminalDate = new Date()) {
+      const flows = [];
+      for (const cf of (cashFlows || [])) {
+        const amt = Number(cf?.amount);
+        const ms = Date.parse(String(cf?.dateTime || ''));
+        if (Number.isFinite(amt) && amt !== 0 && Number.isFinite(ms)) {
+          flows.push({ amount: amt, ms });
+        }
+      }
+      const endMs = Date.parse(String(terminalDate instanceof Date ? terminalDate.toISOString() : terminalDate));
+      if (!flows.length || !(Number(terminalValue) > 0) || !Number.isFinite(endMs)) return null;
+
+      const hasNeg = flows.some(f => f.amount < 0);
+      const hasPos = flows.some(f => f.amount > 0);
+      const allFlows = [...flows, { amount: Number(terminalValue), ms: endMs }];
+      const t0 = Math.min(...allFlows.map(f => f.ms));
+      const dated = allFlows.map(f => ({
+        amount: f.amount,
+        years: Math.max(0, (f.ms - t0) / (365.25 * 24 * 3600 * 1000))
+      }));
+      if (!(hasNeg || hasPos) || dated[dated.length - 1].years <= 0.002) return null;
+
+      const npv = (rate) => {
+        if (rate <= -0.95) return Infinity;
+        return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
+      };
+
+      let low = -0.8;
+      let high = 2.0;
+      let fLow = npv(low);
+      let fHigh = npv(high);
+      if (!Number.isFinite(fLow) || !Number.isFinite(fHigh) || fLow * fHigh > 0) return null;
+
+      for (let i = 0; i < 60; i++) {
+        const mid = (low + high) / 2;
+        const fMid = npv(mid);
+        if (!Number.isFinite(fMid)) return null;
+        if (Math.abs(fMid) < 1e-6 || (high - low) < 1e-6) return mid * 100;
+        if (fLow * fMid <= 0) {
+          high = mid;
+          fHigh = fMid;
+        } else {
+          low = mid;
+          fLow = fMid;
+        }
+      }
+      return ((low + high) / 2) * 100;
+    }
+
+    function renderIntegrityIndicator(acc, totalsMeta) {
+      const badgeEl = document.getElementById('perf-integrity-badge');
+      const sumEl = document.getElementById('perf-integrity-summary');
+      const metaEl = document.getElementById('perf-integrity-meta');
+      if (!badgeEl || !sumEl || !metaEl) return;
+
+      const hasSyncedHistory = Number(t212ActivityState.updatedAt || 0) > 0;
+      const hasError = Boolean(t212ActivityState.lastError) || (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
+      const isPartial = Boolean(t212ActivityState.truncated) ||
+        Boolean(t212ActivityState.transactionsTruncated) ||
+        Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
+        Number(totalsMeta.unconvertedDivCount || 0) > 0;
+
+      let statusLabel = 'Pendiente de sincronización';
+      let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
+      let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
+
+      if (hasError && !hasSyncedHistory) {
+        statusLabel = 'Error de sincronización';
+        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40';
+        summaryText = `Fallo al obtener historial: ${escapeHtml(t212ActivityState.lastError || t212ActivityState.errors[0] || 'error de red')}.`;
+      } else if (!hasSyncedHistory) {
+        statusLabel = 'Pendiente de sincronización';
+        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
+        summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
+      } else if (isPartial) {
+        statusLabel = 'Parcial';
+        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
+        const reasons = [];
+        if (t212ActivityState.truncated || t212ActivityState.transactionsTruncated) reasons.push('páginas/límite pendientes en historial');
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
+        if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
+        if (hasError) reasons.push('aviso en última petición');
+        summaryText = `Historial incompleto (${reasons.join(' · ')}). Capital neto y rentabilidad porcentual bloqueados.`;
+      } else {
+        statusLabel = 'Completo';
+        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
+        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión.';
+      }
+
+      badgeEl.textContent = statusLabel;
+      badgeEl.className = badgeCls;
+      sumEl.textContent = summaryText;
+
+      const countTotal = (t212ActivityState.orders?.length || 0) +
+        (t212ActivityState.dividends?.length || 0) +
+        (t212ActivityState.transactions?.length || 0);
+      const syncTime = hasSyncedHistory
+        ? new Date(t212ActivityState.updatedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+        : '—';
+      const oldestStr = t212ActivityState.oldestRecordAt
+        ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '—';
+      const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
+      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos: ${dupes} · Sync: ${syncTime}`;
+    }
 
     function ingestTrading212HistoryPayload(data) {
       if (!data) return;
       const h = data.history || {};
+      const hasHistoryObj = Boolean(data.history && typeof data.history === 'object');
       t212ActivityState = {
-        pendingOrders: Array.isArray(data.pendingOrders) ? data.pendingOrders : [],
-        orders: Array.isArray(h.orders) ? h.orders : [],
-        dividends: Array.isArray(h.dividends) ? h.dividends : [],
-        transactions: Array.isArray(h.transactions) ? h.transactions : [],
-        updatedAt: Date.now()
+        pendingOrders: Array.isArray(data.pendingOrders) ? data.pendingOrders : (t212ActivityState.pendingOrders || []),
+        orders: hasHistoryObj && Array.isArray(h.orders) ? h.orders : (t212ActivityState.orders || []),
+        dividends: hasHistoryObj && Array.isArray(h.dividends) ? h.dividends : (t212ActivityState.dividends || []),
+        transactions: hasHistoryObj && Array.isArray(h.transactions) ? h.transactions : (t212ActivityState.transactions || []),
+        truncated: hasHistoryObj ? Boolean(h.truncated) : Boolean(t212ActivityState.truncated),
+        transactionsTruncated: hasHistoryObj ? Boolean(h.transactionsTruncated ?? h.truncatedSections?.transactions) : Boolean(t212ActivityState.transactionsTruncated),
+        truncatedSections: hasHistoryObj && h.truncatedSections ? h.truncatedSections : (t212ActivityState.truncatedSections || {}),
+        duplicatesRemoved: hasHistoryObj ? Number(h.duplicatesRemoved || 0) : Number(t212ActivityState.duplicatesRemoved || 0),
+        pendingConversionCount: hasHistoryObj ? Number(h.pendingConversionCount || 0) : Number(t212ActivityState.pendingConversionCount || 0),
+        oldestRecordAt: hasHistoryObj ? (h.oldestRecordAt || null) : (t212ActivityState.oldestRecordAt || null),
+        errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
+        lastError: null,
+        updatedAt: hasHistoryObj ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       window.t212ActivityState = t212ActivityState;
+    }
+
+    async function fetchTrading212HistoryIfNeeded(force = false) {
+      const now = Date.now();
+      if (!force && t212ActivityState.updatedAt > 0 && (now - t212ActivityState.updatedAt) < T212_HISTORY_CACHE_TTL_MS) {
+        renderPerformanceDashboard();
+        renderDossierPendingOrders();
+        return true;
+      }
+      if (historyFetchInFlight) {
+        return historyFetchInFlight;
+      }
+
+      const creds = getSavedT212Creds();
+      const headers = { 'Content-Type': 'application/json' };
+      const appToken = getSavedAppToken();
+      if (appToken) headers['x-app-token'] = appToken;
+      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
+      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
+      if (creds?.env) headers['x-t212-env'] = creds.env;
+
+      historyFetchInFlight = (async () => {
+        try {
+          const res = await fetch('/api/t212?section=history', { headers, cache: 'no-store' });
+          if (!res.ok) return false;
+          const data = await res.json();
+          if (!data || data.connected === false) return false;
+          ingestTrading212HistoryPayload(data);
+          renderPerformanceDashboard();
+          renderDossierPendingOrders();
+          return true;
+        } catch (e) {
+          return false;
+        } finally {
+          historyFetchInFlight = null;
+        }
+      })();
+
+      return historyFetchInFlight;
     }
 
     let activePerformanceTab = 'SUMMARY';
 
     function setPerformanceTab(tab) {
       activePerformanceTab = tab;
+      fetchTrading212HistoryIfNeeded(false);
       ['SUMMARY', 'DIVIDENDS', 'ALLOCATION', 'ORDERS'].forEach((k) => {
         const btn = document.getElementById(`ptab-${k.toLowerCase()}`);
         const pane = document.getElementById(`perf-pane-${k.toLowerCase()}`);
@@ -117,24 +275,89 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
 
-      // 1. Capital aportado neto vs valor actual
+      // 1. Movimientos externos de efectivo (ingresos y retiradas) con divisa base normalizada
       let depositsSum = 0;
       let withdrawalsSum = 0;
       let txMatchedCount = 0;
+      let unconvertedTxCount = 0;
+      const cashFlowSeries = [];
+
       for (const tx of transactions) {
         const tType = String(tx.type || '').toUpperCase();
-        const amt = Number(tx.amount || 0);
-        if (!Number.isFinite(amt) || amt === 0) continue;
-        if (tType.includes('DEPOSIT')) {
-          depositsSum += Math.abs(amt);
-          txMatchedCount += 1;
-        } else if (tType.includes('WITHDRAW')) {
-          withdrawalsSum += Math.abs(amt);
-          txMatchedCount += 1;
+        const isDeposit = tType.includes('DEPOSIT');
+        const isWithdraw = tType.includes('WITHDRAW');
+        if (!isDeposit && !isWithdraw) continue;
+
+        const origAmt = Number(tx.originalAmount ?? tx.amount ?? 0);
+        const origCcy = normalizeCurrencyCode(tx.originalCurrency ?? tx.currency ?? acc) || acc;
+        if (!Number.isFinite(origAmt) || origAmt === 0) continue;
+
+        txMatchedCount += 1;
+        let convAmt = null;
+        if (tx.convertedAmount !== null && tx.convertedAmount !== undefined && Number.isFinite(Number(tx.convertedAmount))) {
+          convAmt = Number(tx.convertedAmount);
+        } else if (origCcy === acc) {
+          convAmt = origAmt;
+        } else if (Number(liveFxToEurMap[origCcy]) > 0) {
+          convAmt = origAmt * Number(liveFxToEurMap[origCcy]);
+        }
+
+        if (convAmt === null || !Number.isFinite(convAmt)) {
+          unconvertedTxCount += 1;
+          continue;
+        }
+
+        const absConv = Math.abs(convAmt);
+        if (isDeposit) {
+          depositsSum += absConv;
+          if (tx.dateTime) cashFlowSeries.push({ amount: -absConv, dateTime: tx.dateTime });
+        } else if (isWithdraw) {
+          withdrawalsSum += absConv;
+          if (tx.dateTime) cashFlowSeries.push({ amount: absConv, dateTime: tx.dateTime });
         }
       }
 
+      // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
+      let totalDivBase = 0;
+      let unconvertedDivCount = 0;
+      const foreignDivByCcy = new Map();
+      const byTickerMap = new Map();
+      const seenDivIds = new Set();
+
+      for (const d of dividends) {
+        const dedupId = d.id ? `${d.id}|${d.paidOn || ''}|${d.ticker || ''}` : null;
+        if (dedupId && seenDivIds.has(dedupId)) continue;
+        if (dedupId) seenDivIds.add(dedupId);
+
+        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
+        const netAmt = Number(d.netAmount ?? d.amount ?? 0);
+        let amtBase = null;
+        if (d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro))) {
+          amtBase = Number(d.amountInEuro);
+        } else if (d.convertedAmount !== null && d.convertedAmount !== undefined && Number.isFinite(Number(d.convertedAmount))) {
+          amtBase = Number(d.convertedAmount);
+        } else if (ccy === acc && Number.isFinite(netAmt)) {
+          amtBase = netAmt;
+        } else if (Number(liveFxToEurMap[ccy]) > 0 && Number.isFinite(netAmt)) {
+          amtBase = netAmt * Number(liveFxToEurMap[ccy]);
+        }
+
+        const k = d.short || d.ticker || 'OTRO';
+        if (amtBase !== null && Number.isFinite(amtBase)) {
+          totalDivBase += amtBase;
+          byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtBase);
+        } else if (Number.isFinite(netAmt) && netAmt !== 0) {
+          unconvertedDivCount += 1;
+          foreignDivByCcy.set(ccy, (foreignDivByCcy.get(ccy) || 0) + netAmt);
+        }
+      }
+
+      renderIntegrityIndicator(acc, { unconvertedTxCount, unconvertedDivCount });
+
       const netDeposits = depositsSum - withdrawalsSum;
+      const isHistoryIncomplete = Boolean(t212ActivityState.truncated) ||
+        Boolean(t212ActivityState.transactionsTruncated) ||
+        unconvertedTxCount > 0;
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
@@ -142,47 +365,53 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const realRetPctEl = document.getElementById('perf-real-return-pct');
 
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
-        if (txMatchedCount > 0) {
+        if (isHistoryIncomplete || (txMatchedCount > 0 && netDeposits <= 0)) {
+          depEl.textContent = '—';
+          depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+          depDetEl.textContent = 'Historial incompleto';
+          realRetEl.textContent = '—';
+          realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+          realRetPctEl.textContent = 'Historial incompleto';
+        } else if (txMatchedCount > 0 && netDeposits > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
+          depEl.className = 'text-base font-extrabold text-white mt-1';
           depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
           if (currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
             realRetEl.textContent = `${dSign}${diff.toFixed(2)} ${safeAcc}`;
             realRetEl.className = diff >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-            if (netDeposits > 0) {
-              const pct = (diff / netDeposits) * 100;
-              realRetPctEl.textContent = `${dSign}${pct.toFixed(2)}% sobre capital neto`;
+            const xirrPct = computeMoneyWeightedXirr(cashFlowSeries, currentTotal, new Date());
+            if (xirrPct !== null && Number.isFinite(xirrPct)) {
+              const xSign = xirrPct >= 0 ? '+' : '';
+              realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
             } else {
-              realRetPctEl.textContent = 'Valor total frente a aportación neta';
+              realRetPctEl.textContent = 'Rentabilidad % no computable con precisión (faltan fechas/flujos)';
             }
+          } else {
+            realRetEl.textContent = '—';
+            realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+            realRetPctEl.textContent = 'Valor actual vs aportado';
           }
         } else {
           depEl.textContent = '—';
+          depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           depDetEl.textContent = 'Sin depósitos/retiradas en historial';
           realRetEl.textContent = '—';
+          realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Valor actual vs aportado';
-        }
-      }
-
-      // 2. Dividendos cobrados
-      let totalDivEur = 0;
-      const byTickerMap = new Map();
-      for (const d of dividends) {
-        const amtEur = (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)))
-          ? Number(d.amountInEuro)
-          : (normalizeCurrencyCode(d.currency) === acc ? Number(d.amount || 0) : null);
-        if (amtEur !== null && Number.isFinite(amtEur)) {
-          totalDivEur += amtEur;
-          const k = d.short || d.ticker || 'OTRO';
-          byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtEur);
         }
       }
 
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
-      if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivEur.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
-      if (divCntEl) divCntEl.textContent = `${dividends.length} cobros registrados`;
+      if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
+      if (divCntEl) {
+        const extraForeign = unconvertedDivCount > 0
+          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v.toFixed(2)} ${c}`).join(', ')})`
+          : '';
+        divCntEl.textContent = `${dividends.length} cobros registrados${extraForeign}`;
+      }
 
       const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
       if (divByTickerEl) {
@@ -194,7 +423,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold text-emerald-400">+${val.toFixed(2)} ${safeAcc}</span>
               </div>
             `).join('')
-          : `<div class="col-span-full text-slate-400">Sin dividendos registrados en el historial reciente.</div>`;
+          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
       }
 
       const divListEl = document.getElementById('perf-dividends-list');
@@ -202,33 +431,62 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         divListEl.innerHTML = dividends.length
           ? dividends.slice(0, 40).map((d) => {
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-              const valStr = d.amountInEuro != null ? `+${Number(d.amountInEuro).toFixed(2)} ${safeAcc}` : `+${Number(d.amount || 0).toFixed(2)} ${escapeHtml(d.currency)}`;
+              const origCcy = normalizeCurrencyCode(d.currency || acc) || acc;
+              const origAmt = Number(d.netAmount ?? d.amount ?? 0);
+              const hasConv = d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro));
+              const convStr = hasConv ? ` (~${Number(d.amountInEuro).toFixed(2)} ${safeAcc})` : (origCcy !== acc ? ' · No sumado al total' : '');
+              const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="font-bold text-white">${escapeHtml(d.short || d.ticker)}</span>
-                  <span class="text-slate-400">${escapeHtml(dt)}</span>
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                  <span class="font-bold text-white">${escapeHtml(d.company || d.short || d.ticker)}</span>
+                  <span class="text-amber-300 text-[11px]">${escapeHtml(d.short || d.ticker)}</span>
+                  <span class="text-slate-400">${escapeHtml(dt)}${escapeHtml(taxStr)}</span>
                 </div>
-                <span class="font-bold text-emerald-400 whitespace-nowrap">${valStr}</span>
+                <span class="font-bold text-emerald-400 whitespace-nowrap">+${origAmt.toFixed(2)} ${escapeHtml(origCcy)}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
       }
 
-      // 3. P&L realizado y diario de órdenes
+      // 3. P&L realizado, P&L no realizado y Efecto divisa (separados)
       const apiRealized = t212AccountState?.cash?.result;
+      const apiUnrealized = t212AccountState?.cash?.ppl;
       const realPnlEl = document.getElementById('perf-realized-pnl');
       const ordCntEl = document.getElementById('perf-orders-count');
-      if (realPnlEl) {
-        if (apiRealized !== null && apiRealized !== undefined && Number.isFinite(Number(apiRealized))) {
-          const rNum = Number(apiRealized);
-          const rSign = rNum >= 0 ? '+' : '';
-          realPnlEl.textContent = `${rSign}${rNum.toFixed(2)} ${safeAcc}`;
-          realPnlEl.className = rNum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+      const unrealEl = document.getElementById('perf-unrealized-pnl');
+      const fxEffEl = document.getElementById('perf-fx-effect');
+      const fxDetEl = document.getElementById('perf-fx-detail');
+      if (unrealEl) {
+        if (apiUnrealized !== null && apiUnrealized !== undefined && Number.isFinite(Number(apiUnrealized))) {
+          const uNum = Number(apiUnrealized);
+          const uSign = uNum >= 0 ? '+' : '';
+          unrealEl.textContent = `${uSign}${uNum.toFixed(2)} ${safeAcc}`;
+          unrealEl.className = uNum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
         } else {
-          realPnlEl.textContent = '—';
+          unrealEl.textContent = '—';
         }
       }
-      if (ordCntEl) ordCntEl.textContent = `${orders.length} órdenes en historial`;
+
+      if (fxEffEl && fxDetEl) {
+        let fxSum = 0;
+        let fxCount = 0;
+        for (const p of lastDedupedPositions) {
+          if (p.fxPpl !== undefined && p.fxPpl !== null && Number.isFinite(Number(p.fxPpl))) {
+            fxSum += Number(p.fxPpl);
+            fxCount += 1;
+          }
+        }
+        if (fxCount > 0) {
+          const fSign = fxSum >= 0 ? '+' : '';
+          fxEffEl.textContent = `${fSign}${fxSum.toFixed(2)} ${safeAcc}`;
+          fxEffEl.className = fxSum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+          fxDetEl.textContent = `Calculado en ${fxCount} posición(es) con dato FX`;
+        } else {
+          fxEffEl.textContent = '—';
+          fxEffEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+          fxDetEl.textContent = 'Sin desglose FX por posición en API';
+        }
+      }
 
       const ordersPaneEl = document.getElementById('perf-pane-orders');
       if (ordersPaneEl) {
@@ -1989,7 +2247,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (creds?.env) headers['x-t212-env'] = creds.env;
 
       try {
-        const res = await fetch('/api/t212', { headers, cache: 'no-store' });
+        const res = await fetch('/api/t212?section=portfolio', { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
@@ -3126,6 +3384,12 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      const perfSec = document.getElementById('performance-section');
+      if (perfSec) {
+        perfSec.addEventListener('click', () => {
+          fetchTrading212HistoryIfNeeded(false);
+        });
+      }
       loadTickerTapeConfig();
       loadAssetExtrasFromStorage();
       loadVigilanceStateFromStorage();
