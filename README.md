@@ -48,3 +48,9 @@ CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured
 - **F11.2 Previsión de ingresos:** desglose diario, mensual, trimestral y anual con filtro por empresa, divisa y modo bruto/neto.
 - **F11.3 Calculadora de reinversión:** simulación aislada de interés compuesto con aportaciones mensuales, crecimiento del dividendo, frecuencia de pago, porcentaje de reinversión, horizonte temporal y retención fiscal.
 - **F11.4 Comparativa histórica:** cobros YTD vs. año anterior, variación interanual, media mensual, estimación para el resto del año y rentabilidad por dividendo sobre valor de cartera.
+
+## Fase 4 (`v1.11.0` — Bloque F08: Rediseño Progresivo de Rendimiento)
+- **F08.1 Capital & Realizado:** añade explicaciones breves de cada métrica y etiquetas de estado (*Completo*, *Parcial*, *Sin datos*) sin alterar los cálculos de integridad de la Fase 1.
+- **F08.2 Dividendos:** consolida las pestañas y herramientas de comparativa, previsión, calendario y calculadora de reinversión.
+- **F08.3 Divisa & Mercado:** clarifica la lectura de exposición por divisa y bolsa sobre el valor valorado de cartera sin inferir mercados o países sin base fiable.
+- **F08.4 Diario Órdenes:** incorpora filtros en vivo por ticker, sentido (Compra/Venta) y estado con hora local de Madrid y sin modificar el significado original de los datos de Trading 212.

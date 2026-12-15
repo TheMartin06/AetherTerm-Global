@@ -686,37 +686,63 @@
         <div id="perf-integrity-meta" class="text-[11px] text-slate-400">Sin datos históricos cargados</div>
       </div>
 
-      <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX -->
-      <div id="perf-pane-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs font-mono">
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">Capital aportado neto</div>
-          <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
-          <div id="perf-deposits-detail" class="text-[11px] text-slate-400 mt-0.5">Sin historial de transacciones</div>
-        </div>
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">Rentabilidad real total</div>
-          <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">—</div>
-          <div id="perf-real-return-pct" class="text-[11px] text-slate-400 mt-0.5">Valor actual vs aportado</div>
-        </div>
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">Dividendos cobrados</div>
-          <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
-          <div id="perf-dividends-count" class="text-[11px] text-slate-400 mt-0.5">0 cobros registrados</div>
-        </div>
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">P&L realizado (T212)</div>
-          <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
-          <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">0 órdenes ejecutadas</div>
-        </div>
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">P&L no realizado</div>
-          <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
-          <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
-        </div>
-        <div class="editorial-metric-cell p-3">
-          <div class="text-[11px] text-slate-400">Efecto divisa (FX)</div>
-          <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
-          <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
+      <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
+      <div id="perf-pane-summary" class="space-y-3 text-xs font-mono">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">Capital aportado neto</span>
+              <span id="perf-net-deposits-badge" class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-400 border border-term-border">Real</span>
+            </div>
+            <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
+            <div id="perf-deposits-detail" class="text-[11px] text-slate-400 mt-0.5">Sin historial de transacciones</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ingresos externos menos retiradas externas (no incluye compras/ventas ni dividendos).</div>
+          </div>
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">Rentabilidad real total</span>
+              <span id="perf-real-return-badge" class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-400 border border-term-border">Completo / Parcial</span>
+            </div>
+            <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-real-return-pct" class="text-[11px] text-slate-400 mt-0.5">Valor actual vs aportado</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: diferencia entre valor actual de cuenta y capital neto aportado; % vía XIRR si hay flujos fechados.</div>
+          </div>
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">Dividendos cobrados</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-emerald-300 border border-emerald-500/30">Cobrado</span>
+            </div>
+            <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
+            <div id="perf-dividends-count" class="text-[11px] text-slate-400 mt-0.5">0 cobros registrados</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: dividendos ya liquidados en cuenta; no se suman por duplicado a la rentabilidad total.</div>
+          </div>
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">P&L realizado (T212)</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-300 border border-term-border">Cerrado</span>
+            </div>
+            <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">0 órdenes ejecutadas</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: resultado de operaciones ya cerradas; separado del resultado latente de posiciones abiertas.</div>
+          </div>
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">P&L no realizado</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-300 border border-term-border">Abierto</span>
+            </div>
+            <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ganancia o pérdida latente de las posiciones que mantienes abiertas hoy.</div>
+          </div>
+          <div class="editorial-metric-cell p-3">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-300 font-bold">Efecto divisa (FX)</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-amber-300 border border-amber-500/30">Tipo cambio</span>
+            </div>
+            <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
+            <div class="text-[10px] text-slate-500 mt-1">Qué mide: impacto del tipo de cambio reportado por la API sobre las posiciones en otra divisa.</div>
+          </div>
         </div>
       </div>
 
@@ -908,20 +934,47 @@
         </div>
       </div>
 
-      <!-- Subvista 3: Reparto por divisa y por mercado -->
-      <div id="perf-pane-allocation" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-        <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-          <div class="font-bold text-amber-300">Exposición por Divisa de Cotización</div>
-          <div id="perf-alloc-currency" class="space-y-2"></div>
+      <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
+      <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
+          <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
+          <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
         </div>
-        <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-          <div class="font-bold text-amber-300">Exposición por Mercado / Bolsa</div>
-          <div id="perf-alloc-market" class="space-y-2"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
+            <div class="font-bold text-amber-300">Exposición por Divisa de Cotización</div>
+            <div id="perf-alloc-currency" class="space-y-2"></div>
+          </div>
+          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
+            <div class="font-bold text-amber-300">Exposición por Mercado / Bolsa</div>
+            <div id="perf-alloc-market" class="space-y-2"></div>
+          </div>
         </div>
       </div>
 
-      <!-- Subvista 4: Diario automático de órdenes -->
-      <div id="perf-pane-orders" class="hidden space-y-1.5 max-h-72 overflow-y-auto text-xs font-mono"></div>
+      <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
+      <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
+          <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input id="orders-filter-ticker" type="text" oninput="renderOrdersDiaryPane()" placeholder="Filtrar ticker..."
+              class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-white outline-none w-28" />
+            <select id="orders-filter-side" onchange="renderOrdersDiaryPane()"
+              class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
+              <option value="ALL">Compra y Venta</option>
+              <option value="BUY">Solo Compras</option>
+              <option value="SELL">Solo Ventas</option>
+            </select>
+            <select id="orders-filter-status" onchange="renderOrdersDiaryPane()"
+              class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-amber-300 outline-none">
+              <option value="ALL">Todos los estados</option>
+              <option value="FILLED">Ejecutadas (FILLED)</option>
+              <option value="CANCELLED">Canceladas</option>
+            </select>
+          </div>
+        </div>
+        <div id="perf-orders-list" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
+      </div>
     </section>
 
     <!-- PANEL DE VIGILANCIA, FOTO DIARIA Y EVOLUCIÓN (FASE D) -->

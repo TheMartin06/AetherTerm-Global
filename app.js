@@ -686,6 +686,50 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       runDividendReinvestSimulation();
     }
 
+        function renderOrdersDiaryPane() {
+      const ordersPaneEl = document.getElementById('perf-orders-list');
+      if (!ordersPaneEl) return;
+      const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
+      const tkFilter = String(document.getElementById('orders-filter-ticker')?.value || '').trim().toUpperCase();
+      const sideFilter = document.getElementById('orders-filter-side')?.value || 'ALL';
+      const statusFilter = document.getElementById('orders-filter-status')?.value || 'ALL';
+
+      const filtered = orders.filter((o) => {
+        const isBuy = Number(o.quantity) >= 0;
+        const sh = String(o.short || o.ticker || '').toUpperCase();
+        const st = String(o.status || '').toUpperCase();
+        if (tkFilter && !sh.includes(tkFilter)) return false;
+        if (sideFilter === 'BUY' && !isBuy) return false;
+        if (sideFilter === 'SELL' && isBuy) return false;
+        if (statusFilter !== 'ALL' && !st.includes(statusFilter)) return false;
+        return true;
+      });
+
+      ordersPaneEl.innerHTML = filtered.length
+        ? filtered.slice(0, 60).map((o) => {
+            const dt = o.createdAt ? new Date(o.createdAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+            const isBuy = Number(o.quantity) >= 0;
+            const sideLbl = isBuy ? 'COMPRA' : 'VENTA';
+            const sideCls = isBuy ? 'text-emerald-400' : 'text-rose-400';
+            const ccy = escapeHtml(o.currency || lastAccountCurrency || 'EUR');
+            const costStr = Number.isFinite(Number(o.fillCost)) && Number(o.fillCost) !== 0
+              ? ` · Neto ${Number(o.fillCost).toFixed(2)} ${ccy}`
+              : '';
+            return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold ${sideCls}">${sideLbl}</span>
+                <span class="font-bold text-white">${escapeHtml(o.short || o.ticker)}</span>
+                <span class="text-slate-400">${formatCleanQty(Math.abs(o.quantity))} uds @ ${Number(o.fillPrice || 0).toFixed(2)} ${ccy}${escapeHtml(costStr)}</span>
+              </div>
+              <div class="flex items-center gap-3 text-slate-300">
+                <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-card border border-term-border">${escapeHtml(o.status || '—')}</span>
+                <span class="text-slate-400 text-[11px]">${escapeHtml(dt)}</span>
+              </div>
+            </div>`;
+          }).join('')
+        : `<div class="text-slate-400">No hay órdenes que coincidan con los filtros seleccionados.</div>`;
+    }
+
     function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
       const safeAcc = escapeHtml(acc);
@@ -782,6 +826,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const realRetEl = document.getElementById('perf-real-return');
       const realRetPctEl = document.getElementById('perf-real-return-pct');
 
+      const depBadgeEl = document.getElementById('perf-net-deposits-badge');
+      const retBadgeEl = document.getElementById('perf-real-return-badge');
+      if (depBadgeEl) {
+        depBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 ? 'Completo' : 'Sin datos');
+      }
+      if (retBadgeEl) {
+        retBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+      }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete || (txMatchedCount > 0 && netDeposits <= 0)) {
           depEl.textContent = '—';
@@ -906,28 +958,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      const ordersPaneEl = document.getElementById('perf-pane-orders');
-      if (ordersPaneEl) {
-        ordersPaneEl.innerHTML = orders.length
-          ? orders.slice(0, 50).map((o) => {
-              const dt = o.createdAt ? new Date(o.createdAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-              const isBuy = Number(o.quantity) >= 0;
-              const sideLbl = isBuy ? 'COMPRA' : 'VENTA';
-              const sideCls = isBuy ? 'text-emerald-400' : 'text-rose-400';
-              return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
-                <div class="flex items-center gap-2">
-                  <span class="font-bold ${sideCls}">${sideLbl}</span>
-                  <span class="font-bold text-white">${escapeHtml(o.short || o.ticker)}</span>
-                  <span class="text-slate-400">${formatCleanQty(Math.abs(o.quantity))} uds @ ${Number(o.fillPrice || 0).toFixed(2)}</span>
-                </div>
-                <div class="flex items-center gap-3 text-slate-300">
-                  <span>${escapeHtml(o.status)}</span>
-                  <span class="text-slate-400">${escapeHtml(dt)}</span>
-                </div>
-              </div>`;
-            }).join('')
-          : `<div class="text-slate-400">No hay órdenes registradas en el historial.</div>`;
-      }
+      renderOrdersDiaryPane();
 
       // 4. Reparto por divisa y por mercado
       const ccyMap = new Map();
