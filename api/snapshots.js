@@ -44,20 +44,21 @@ function isWriteAuthorized(req) {
 }
 
 function resolveIsolatedAccountId(req) {
-  // Deriva un identificador aislado por cuenta/sesión sin devolver nunca datos de otras cuentas.
+  // Deriva un identificador opaco y aislado por cuenta/sesión en el servidor.
+  // Nunca devuelve datos de otras cuentas ni expone identificadores internos al cliente.
   const rawScope = String(
     req.headers["x-account-scope"] ||
-    req.query?.accountScope ||
     req.headers["x-t212-key"] ||
     req.headers["x-app-token"] ||
     ""
   ).trim();
 
-  const salt = (process.env.SNAPSHOTS_ACCOUNT_SALT || process.env.APP_TOKEN || "aetherterm_neon_scope").trim();
-  if (!rawScope) {
-    return createHash("sha256").update(`${salt}:default_account`).digest("hex").slice(0, 24);
-  }
-  return createHash("sha256").update(`${salt}:${rawScope}`).digest("hex").slice(0, 24);
+  const serverSecret = (process.env.SNAPSHOTS_ACCOUNT_SALT || process.env.APP_TOKEN || process.env.CRON_SECRET || "").trim();
+  const effectiveSeed = rawScope || (process.env.T212_API_KEY || "").trim() || "isolated_default";
+  return createHash("sha256")
+    .update(`${serverSecret || "neon_v111"}::${effectiveSeed}`)
+    .digest("hex")
+    .slice(0, 32);
 }
 
 function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {
