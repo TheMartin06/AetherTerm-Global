@@ -58,3 +58,11 @@ CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured
 ## Fase 5 (`v1.11.0` — Bloques F09 y F10: Tests y Seguridad/Estabilidad)
 - **F09 Batería de pruebas (`calc.test.js`):** cubre normalización de divisas/GBX, cálculo de XIRR/TIR con flujos fechados, filtrado por periodo y compactación histórica, simulador de reinversión de dividendos y comprobaciones estructurales de seguridad/integridad (`node --test`).
 - **F10 Seguridad y estabilidad:** validación estricta de entrada en `/api/snapshots`, comparación en tiempo constante (`timingSafeEqual`) para secretos de tareas programadas en `/api/cron-snapshots`, aislamiento por `account_id` y ausencia de secretos en respuestas o logs.
+
+## Fase 6 (`v1.11.0` — Preparación y Validación de Lanzamiento)
+- **Versión y caché:** cabecera y modal de versiones actualizados a `v1.11.0`, y caché del Service Worker actualizada a `aetherterm-v1.11.0-fase6-release`.
+- **Checklist antes de pasar a producción (tras validar en Preview):**
+  1. Verificar en Neon que la tabla `portfolio_snapshots` y su índice `(account_id, captured_at DESC)` existen y reciben capturas sin duplicados.
+  2. Comprobar en Vercel que `DATABASE_URL`, `APP_TOKEN`, `CRON_SECRET`, `T212_API_KEY` y `T212_ENV` están configuradas únicamente en servidor y sin secretos expuestos en el cliente.
+  3. Confirmar en Vercel Schedules las ejecuciones periódicas (cada 15 minutos entre semana en ventana activa y cada 2 horas en fin de semana) hacia `/api/cron-snapshots`.
+  4. Ejecutar `node --test calc.test.js` y revisar escritorio y móvil tras recarga sin caché antes de solicitar autorización para producción.

@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.11.0-fase5-f09-f10";
+const CACHE_NAME = "aetherterm-v1.11.0-fase6-release";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
