@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import authRouteHandler from "./api/auth/[action].js";
 import {
   AUTH_TTLS,
   SESSION_COOKIE,
@@ -179,5 +180,46 @@ describe("Auth0 — protección de rutas y caché", () => {
     assert.doesNotMatch(sw, /"\.\/index\.html"/);
     assert.doesNotMatch(sw, /"\.\/",/);
     assert.match(sw, /aetherterm-v1\.11\.0-auth-session/);
+  });
+});
+
+
+describe("Auth0 — enrutado compacto para Vercel Hobby", () => {
+  it("mantiene las cuatro rutas Auth0 bajo un único endpoint dinámico", () => {
+    const keys = [
+      "AUTH0_DOMAIN",
+      "AUTH0_CLIENT_ID",
+      "AUTH0_CLIENT_SECRET",
+      "AUTH0_BASE_URL",
+      "AUTH0_ALLOWED_EMAIL",
+      "AUTH_SESSION_SECRET"
+    ];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    for (const key of keys) delete process.env[key];
+
+    const makeResponse = () => ({
+      statusCode: 0,
+      body: null,
+      headers: {},
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+      setHeader(name, value) { this.headers[name] = value; }
+    });
+
+    try {
+      const sessionResponse = makeResponse();
+      authRouteHandler({ method: "GET", query: { action: "session" }, headers: {} }, sessionResponse);
+      assert.equal(sessionResponse.statusCode, 503);
+      assert.equal(sessionResponse.body.authenticated, false);
+
+      const unknownResponse = makeResponse();
+      authRouteHandler({ method: "GET", query: { action: "unknown" }, headers: {} }, unknownResponse);
+      assert.equal(unknownResponse.statusCode, 404);
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });
