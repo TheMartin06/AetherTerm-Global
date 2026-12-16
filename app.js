@@ -1,5 +1,14 @@
-const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
-    const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
+    const LEGACY_T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+    try {
+      localStorage.removeItem(LEGACY_API_KEY_STORAGE);
+      localStorage.removeItem(LEGACY_T212_CREDS_STORAGE);
+      localStorage.removeItem('aetherterm_app_token_v1');
+    } catch (e) {}
+    let serverIntegrationStatus = {
+      gemini: { configured: false },
+      trading212: { configured: false, environment: null }
+    };
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
     // APP_TOKEN no se guarda en localStorage del navegador para evitar exponer secretos en cliente.
@@ -278,13 +287,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
 
-      const creds = getSavedT212Creds();
       const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
 
       historyFetchInFlight = (async () => {
         t212ActivityState.loadingInProgress = true;
@@ -1744,20 +1747,39 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
     // -----------------------------------------------------------------------
     function getSavedApiKey() {
-      try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+      return '';
     }
 
     function getSavedT212Creds() {
-      try { return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null'); } catch (e) { return null; }
+      return null;
+    }
+
+    async function refreshServerIntegrationStatus() {
+      try {
+        const response = await fetch('/api/integrations/status', { cache: 'no-store' });
+        if (!response.ok) return false;
+        const data = await response.json();
+        serverIntegrationStatus = {
+          gemini: data.gemini || { configured: false },
+          trading212: data.trading212 || { configured: false, environment: null }
+        };
+        updateApiKeyStatusUI();
+        if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
+          await syncTrading212Account(false);
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     function updateApiKeyStatusUI() {
-      const key = getSavedApiKey();
+      const keyConfigured = Boolean(serverIntegrationStatus.gemini?.configured);
       const dot = document.getElementById('apikey-status-dot');
       const label = document.getElementById('apikey-btn-label');
       const btn = document.getElementById('header-apikey-btn');
 
-      if (key.length > 10) {
+      if (keyConfigured) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         label.textContent = 'IA Activa';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
@@ -1779,38 +1801,28 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = 'Trading 212';
+        label.textContent = serverIntegrationStatus.trading212?.configured ? 'T212 listo' : 'T212 sin configurar';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
 
     function openT212Modal() {
-      const creds = getSavedT212Creds() || {};
-      document.getElementById('t212-api-key-input').value = creds.apiKey || '';
-      document.getElementById('t212-api-secret-input').value = creds.apiSecret || '';
-      document.getElementById('t212-env-select').value = creds.env || 'live';
+      refreshServerIntegrationStatus();
       const m = document.getElementById('t212-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
 
     async function saveAndSyncTrading212() {
-      const apiKey = document.getElementById('t212-api-key-input').value.trim();
-      const apiSecret = document.getElementById('t212-api-secret-input').value.trim();
-      const env = document.getElementById('t212-env-select').value;
-
-      if (!apiKey) {
-        showToast('Introduce tu API Key de Trading 212.', 'info');
+      if (!serverIntegrationStatus.trading212?.configured) {
+        showToast('Trading 212 aún no está configurado en el servidor. No introduzcas aquí tus claves.', 'info');
         return;
       }
-
-      try { localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env })); } catch (e) {}
       const ok = await syncTrading212Account(true);
       if (ok) closeModal('t212-modal');
     }
 
     function disconnectTrading212() {
-      try { localStorage.removeItem(T212_CREDS_STORAGE); } catch (e) {}
       t212AccountState = null;
       quickAssetsList = [...DEFAULT_QUICK_ASSETS];
       updateT212StatusUI(false);
@@ -1818,13 +1830,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       document.getElementById('portfolio-last-sync').textContent = '';
       document.getElementById('portfolio-positions-grid').innerHTML = `
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Cartera desconectada. Conecta tu clave desde <strong>Trading 212</strong> para ver tus posiciones.
+          Cartera oculta en esta sesión. Las credenciales permanecen protegidas en el servidor.
         </div>
       `;
       renderQuickAssetsBar();
       setMobileTab('CHART');
       closeModal('t212-modal');
-      showToast('Cartera Trading 212 desconectada.', 'info');
+      showToast('Cartera oculta en esta sesión; las credenciales del servidor no se han modificado.', 'info');
     }
 
     let favoriteSymbolsSet = new Set();
@@ -2034,15 +2046,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function buildSnapshotClientHeaders() {
-      const creds = getSavedT212Creds();
-      const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) {
-        headers['x-t212-key'] = creds.apiKey;
-        headers['x-t212-env'] = creds.env || 'live';
-      }
-      return headers;
+      return { 'Content-Type': 'application/json' };
     }
 
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
@@ -3145,13 +3149,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     async function syncTrading212Account(notify = false) {
-      const creds = getSavedT212Creds();
       const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
 
       try {
         const res = await fetch('/api/t212?section=portfolio', { headers, cache: 'no-store' });
@@ -3261,30 +3259,18 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function openApiKeyModal() {
-      document.getElementById('gemini-key-input').value = getSavedApiKey();
-      const tokInp = document.getElementById('app-token-input');
-      if (tokInp) tokInp.value = getSavedAppToken();
+      refreshServerIntegrationStatus();
       const m = document.getElementById('apikey-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
 
     function saveApiKeyFromModal() {
-      const val = document.getElementById('gemini-key-input').value.trim();
-      if (!val) return;
-      try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
-      updateApiKeyStatusUI();
-      closeModal('apikey-modal');
-      showToast('Clave IA guardada.', 'success');
-      if (typeof fetchFreshNews === 'function') fetchFreshNews();
+      showToast('La clave Gemini se gestiona exclusivamente en las variables privadas de Vercel.', 'info');
     }
 
     function removeSavedApiKey() {
-      try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
-      document.getElementById('gemini-key-input').value = '';
-      updateApiKeyStatusUI();
-      closeModal('apikey-modal');
-      showToast('Clave IA eliminada.', 'info');
+      showToast('Para retirar Gemini, elimina GEMINI_API_KEY de las variables de entorno de Vercel.', 'info');
     }
 
     function openChangelogModal() {
@@ -4306,6 +4292,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
+      refreshServerIntegrationStatus();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
 
@@ -4331,7 +4318,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         if (!t212IntervalId) {
           t212IntervalId = setInterval(() => {
-            if (!document.hidden && (getSavedT212Creds()?.apiKey || t212AccountState)) {
+            if (!document.hidden && (serverIntegrationStatus.trading212?.configured || t212AccountState)) {
               syncTrading212Account(false);
             }
           }, 60000);
@@ -4354,7 +4341,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           stopPollingIntervals();
         } else {
           refreshLiveQuoteForActiveAsset(false);
-          if (getSavedT212Creds()?.apiKey || t212AccountState) {
+          if (serverIntegrationStatus.trading212?.configured || t212AccountState) {
             syncTrading212Account(false);
           }
           startPollingIntervals();
