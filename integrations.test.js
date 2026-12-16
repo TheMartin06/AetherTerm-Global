@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 import analyzeHandler from "./api/analyze.js";
-import t212Handler, { mapTransactions } from "./api/t212.js";
+import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler from "./api/snapshots.js";
 
@@ -205,5 +205,16 @@ describe("Trading 212 — mapeo de transacciones históricas", () => {
     assert.equal(mapped.convertedAmount, null);
     assert.equal(mapped.pendingConversion, true);
     assert.equal(mapped.baseCurrency, "USD");
+  });
+});
+
+describe("Trading 212 — métricas opcionales de cuenta", () => {
+  it("no convierte un P&L no disponible en cero", () => {
+    assert.equal(toOptionalFiniteNumber(undefined), null);
+    assert.equal(toOptionalFiniteNumber(null), null);
+    assert.equal(toOptionalFiniteNumber(""), null);
+    assert.equal(toOptionalFiniteNumber(0), 0);
+    assert.equal(toOptionalFiniteNumber("12.34"), 12.34);
+    assert.equal(toOptionalFiniteNumber("not-a-number"), null);
   });
 });
