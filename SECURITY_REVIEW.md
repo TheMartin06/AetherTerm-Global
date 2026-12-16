@@ -111,7 +111,7 @@ No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusion
 - Comprobación de que el histórico privado no se cachea.
 - Comprobación de que el proxy de Trading 212 rechaza métodos distintos de GET.
 - Comprobación de que el historial progresivo transmite la divisa de cuenta.
-- GitHub Actions: 12 pruebas, 12 correctas, 0 fallidas en la última ejecución verificada (commit 68455dd).
+- GitHub Actions: las pruebas iniciales de la revisión pasaron en su momento; las validaciones actuales están registradas en la sección de migración de credenciales.
 
 ### Riesgos que siguen abiertos
 
@@ -262,3 +262,5 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - Se verifica que el proxy T212 rechaza credenciales recibidas desde cabeceras del navegador.
 - Se verifica que el endpoint de estado no revela los valores secretos.
 - Se comprueba que la interfaz/noticias ya no leen ni transmiten claves locales y que snapshots ya no dependen de claves/tokens del cliente.
+- GitHub Actions en el commit b0b7fcdc2f5623fe17ad874968278ff2323788f3: todos los archivos JavaScript pasan node --check; 25 pruebas, 25 correctas y 0 fallidas.
+- El despliegue Vercel Preview del commit b0b7fcdc2f5623fe17ad874968278ff2323788f3 ha fallado. No se dispone aún del log de Vercel para diagnosticarlo; el Preview no se considera validado.
