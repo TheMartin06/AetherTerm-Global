@@ -59,6 +59,44 @@ function loadAppHelpers(customFxMap = {}) {
   );
 }
 
+describe("Rentabilidad — cálculo XIRR", () => {
+  it("calcula una rentabilidad anualizada simple con fechas reales", () => {
+    const { computeMoneyWeightedXirr } = loadAppHelpers();
+    const result = computeMoneyWeightedXirr(
+      [{ amount: -100, dateTime: "2025-01-01T00:00:00.000Z" }],
+      110,
+      "2026-01-01T00:00:00.000Z"
+    );
+    const expectedPct = (Math.pow(1.1, 365.25 / 365) - 1) * 100;
+    assert.ok(Number.isFinite(result));
+    assert.ok(Math.abs(result - expectedPct) < 0.01);
+  });
+
+  it("no devuelve una XIRR cuando los flujos no tienen una raíz en el intervalo admitido", () => {
+    const { computeMoneyWeightedXirr } = loadAppHelpers();
+    const result = computeMoneyWeightedXirr(
+      [{ amount: 100, dateTime: "2025-01-01T00:00:00.000Z" }],
+      110,
+      "2026-01-01T00:00:00.000Z"
+    );
+    assert.equal(result, null);
+  });
+
+  it("no fuerza una única XIRR cuando el flujo presenta dos raíces dentro del intervalo", () => {
+    const { computeMoneyWeightedXirr } = loadAppHelpers();
+    const result = computeMoneyWeightedXirr(
+      [
+        { amount: -100, dateTime: "2025-01-01T00:00:00.000Z" },
+        { amount: 230, dateTime: "2026-01-01T00:00:00.000Z" },
+        { amount: -132, dateTime: "2027-01-01T00:00:00.000Z" }
+      ],
+      1,
+      "2027-01-01T00:00:00.000Z"
+    );
+    assert.equal(result, null);
+  });
+});
+
 describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
   it("calcula el mismo account_id en snapshots y cron-snapshots y aísla cuentas distintas", () => {
     const idCron = deriveCanonicalAccountId({
