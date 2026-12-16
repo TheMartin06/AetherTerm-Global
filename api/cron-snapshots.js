@@ -86,13 +86,21 @@ export function toOptionalFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function firstOptionalFiniteNumber(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
 export function mapSummaryToSnapshot(summary = {}) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
-  const freeCash = toOptionalFiniteNumber(cash.availableToTrade ?? cash.free);
-  const investedValue = toOptionalFiniteNumber(investments.currentValue ?? cash.invested);
-  const unrealizedPnl = toOptionalFiniteNumber(investments.unrealizedProfitLoss ?? cash.ppl);
-  const explicitTotal = toOptionalFiniteNumber(summary?.totalValue ?? cash.total);
+  const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
+  const investedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
+  const explicitTotal = firstOptionalFiniteNumber(summary?.totalValue, cash.total);
   const totalValue = explicitTotal !== null
     ? explicitTotal
     : (freeCash !== null && investedValue !== null ? freeCash + investedValue : null);
