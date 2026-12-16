@@ -10,19 +10,34 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-export function getMadridParts(dateObj = new Date()) {
+function getMadridDateTimeParts(dateObj = new Date()) {
   const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Madrid",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     hourCycle: "h23"
   });
   const parts = formatter.formatToParts(dateObj);
-  const wd = parts.find((p) => p.type === "weekday")?.value || "Mon";
-  const hr = Number(parts.find((p) => p.type === "hour")?.value || 0);
-  const min = Number(parts.find((p) => p.type === "minute")?.value || 0);
-  const isWeekend = wd === "Sat" || wd === "Sun" || wd === "sáb." || wd === "dom.";
+  const read = (type) => parts.find((p) => p.type === type)?.value;
+  const wd = read("weekday") || "Mon";
+  return {
+    year: Number(read("year")),
+    month: Number(read("month")),
+    day: Number(read("day")),
+    isWeekend: wd === "Sat" || wd === "Sun" || wd === "sáb." || wd === "dom.",
+    hr: Number(read("hour") || 0),
+    min: Number(read("minute") || 0),
+    sec: Number(read("second") || 0)
+  };
+}
+
+export function getMadridParts(dateObj = new Date()) {
+  const { isWeekend, hr, min } = getMadridDateTimeParts(dateObj);
   return { isWeekend, hr, min };
 }
 
@@ -34,7 +49,7 @@ export function shouldRunNow(nowDate, forceMode = "") {
   const { isWeekend, hr, min } = getMadridParts(nowDate);
   if (isWeekend) {
     const inWindow = hr >= 8 && hr <= 22;
-    const isEvenTwoHourSlot = (hr % 2 === 0) && min < 15;
+    const isEvenTwoHourSlot = (hr % 2 === 0) && min <= 15;
     return { allowed: inWindow && isEvenTwoHourSlot, cadenceMode: "weekend_2h" };
   }
   const inWeekdayWindow = hr >= 8 && hr <= 23;
@@ -46,13 +61,23 @@ export function shouldRunNow(nowDate, forceMode = "") {
 }
 
 export function computeBucketIso(capturedAtDate, cadenceMode) {
-  const stepMs = cadenceMode === "weekend_2h"
-    ? 2 * 60 * 60 * 1000
-    : cadenceMode === "intraday_30m"
-      ? 30 * 60 * 1000
-      : 15 * 60 * 1000;
-  const bucketMs = Math.floor(capturedAtDate.getTime() / stepMs) * stepMs;
-  return new Date(bucketMs).toISOString();
+  const local = getMadridDateTimeParts(capturedAtDate);
+  const bucketHour = cadenceMode === "weekend_2h"
+    ? Math.floor(local.hr / 2) * 2
+    : local.hr;
+  const bucketMinute = cadenceMode === "intraday_30m"
+    ? Math.floor(local.min / 30) * 30
+    : cadenceMode === "weekend_2h"
+      ? 0
+      : Math.floor(local.min / 15) * 15;
+
+  // Conserva el offset real de este instante: también distingue las dos 02:00
+  // que existen durante el cambio otoñal de hora en Europe/Madrid.
+  const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hr, local.min, local.sec);
+  const capturedAtSecond = Math.floor(capturedAtDate.getTime() / 1000) * 1000;
+  const offsetMs = localAsUtc - capturedAtSecond;
+  const bucketAsUtc = Date.UTC(local.year, local.month - 1, local.day, bucketHour, bucketMinute, 0);
+  return new Date(bucketAsUtc - offsetMs).toISOString();
 }
 
 export function toOptionalFiniteNumber(value) {
