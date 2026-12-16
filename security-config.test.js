@@ -71,9 +71,9 @@ test("El HTML est√°tico no contiene manejadores inline y todas sus acciones est√
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
   assert.doesNotMatch(indexHtml, /\bon(?:click|input|change|submit|keydown|keyup|focus|blur)\s*=/i);
-  const scriptTags = [...indexHtml.matchAll(/<script\\b([^>]*)>/gi)].map((match) => match[1]);
-  assert.ok(scriptTags.every((attributes) => /\\bsrc\\s*=/.test(attributes)), "Todos los scripts del HTML deben cargarse desde archivos externos");
-  assert.doesNotMatch(indexHtml, /\\bstyle\\s*=/i, "El HTML no debe introducir estilos inline");
+  const scriptTags = [...indexHtml.matchAll(/<script\b([^>]*)>/gi)].map((match) => match[1]);
+  assert.ok(scriptTags.every((attributes) => /\bsrc\s*=/.test(attributes)), "Todos los scripts del HTML deben cargarse desde archivos externos");
+  assert.doesNotMatch(indexHtml, /\bstyle\s*=/i, "El HTML no debe introducir estilos inline");
   assert.match(indexHtml, /<script src="index-events\.js"><\/script>/);
   assert.match(serviceWorker, /"\.\/index-events\.js"/);
   assert.doesNotMatch(eventSource, /\beval\s*\(|new Function/);
