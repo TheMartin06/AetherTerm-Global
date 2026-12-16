@@ -154,7 +154,7 @@ export default async function handler(req, res) {
       const offsetRaw = Number(req.query?.offset || 0);
       const safeOffset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.floor(offsetRaw) : 0;
 
-      const accountIdPlaceholders = accountIds.map((_, index) => `${index + 1}`).join(", ");
+      const accountIdPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
       const rows = sinceIso
         ? await queryNeonHttp(
             dbUrl,
@@ -164,14 +164,14 @@ export default async function handler(req, res) {
                  id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value,
                  cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
                FROM portfolio_snapshots
-               WHERE account_id IN (${accountIdPlaceholders}) AND captured_at >= ${accountIds.length + 1}
+               WHERE account_id IN (${accountIdPlaceholders}) AND captured_at >= $${accountIds.length + 1}
                ORDER BY bucket_at,
                  CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-                 (account_id = ${accountIds.length + 2}) DESC,
+                 (account_id = $${accountIds.length + 2}) DESC,
                  captured_at DESC
              ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT ${accountIds.length + 3} OFFSET ${accountIds.length + 4}`,
+             LIMIT $${accountIds.length + 3} OFFSET $${accountIds.length + 4}`,
             [...accountIds, sinceIso, accountId, safeLimit, safeOffset]
           )
         : await queryNeonHttp(
@@ -185,11 +185,11 @@ export default async function handler(req, res) {
                WHERE account_id IN (${accountIdPlaceholders})
                ORDER BY bucket_at,
                  CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-                 (account_id = ${accountIds.length + 1}) DESC,
+                 (account_id = $${accountIds.length + 1}) DESC,
                  captured_at DESC
              ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT ${accountIds.length + 2} OFFSET ${accountIds.length + 3}`,
+             LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
             [...accountIds, accountId, safeLimit, safeOffset]
           );
 
