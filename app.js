@@ -1560,7 +1560,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function isAllowedInTickerTapeWidget(sym) {
-      const s = String(sym || '').toUpperCase();
+      const s = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9._!^:-]/g, '').slice(0, 40);
       if (!s || s.endsWith('D') && s.includes('EXV1D')) return false;
       if (s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX') return false;
       return true;
