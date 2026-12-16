@@ -114,6 +114,7 @@ function isNoiseHeadline(title, description = "") {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Método no permitido.", items: [] });
@@ -202,7 +203,6 @@ export default async function handler(req, res) {
 
     items = items.slice(0, 20);
 
-    res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
   } catch (err) {
     return res.status(500).json({ error: err.message || "Error obteniendo noticias", items: [] });
