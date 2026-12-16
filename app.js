@@ -1304,7 +1304,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const divVal = dividends.length ? totalDivBase : 0;
         const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
           unconvertedDividends: unconvertedDivCount,
-          dividendsTruncated: Boolean(t212ActivityState.truncatedSections?.dividends)
+          dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends)
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
