@@ -442,3 +442,34 @@ La tarjeta de resultado conocido ya bloquea la suma cuando falta el P&L no reali
 
 - GitHub Actions en el commit `6a4b29d2a1a994940b32157a2494dcd37e2e4bcf`: comprobación sintáctica correcta y **48 pruebas correctas, 0 fallidas** (run 226).
 - Se han validado las siete pruebas de resultado conocido/historial y la nueva prueba de métrica P&L opcional.
+
+
+## Revisión de persistencia y programación de snapshots — 16 de diciembre de 2026
+
+### Correcciones aplicadas en la rama
+
+- El cron ya no convierte automáticamente en cero los campos ausentes del resumen de Trading 212. Se normalizan por separado el efectivo disponible, el valor invertido, el P&L no realizado, la valoración total y la divisa.
+- Si falta la valoración total fiable o la divisa de cuenta, no se escribe una nueva fotografía: se conserva el último dato válido.
+- Si existe valoración total y divisa, pero falta alguno de los componentes, la captura se guarda como `partial`, indicando qué campos faltan. Una captura parcial no sobrescribe una captura completa del mismo tramo; una captura completa sí puede sustituir una parcial o errónea.
+- La columna histórica `unrealized_pnl` continúa siendo `NOT NULL` en el esquema existente. Para evitar una migración de Neon, el cron almacena cero solo como marcador técnico cuando el P&L no está disponible; el endpoint de lectura transforma ese valor en `null` cuando el estado es parcial y la interfaz muestra `P&L —`, nunca `P&L 0,00`. No se ha ejecutado ni propuesto una migración automática.
+- Las escrituras manuales tampoco pueden declararse completas si faltan efectivo, inversión o P&L. Las capturas locales con P&L no disponible se etiquetan como parciales.
+- Se ha corregido el control de cadencia del fin de semana para admitir el margen de ejecución de 15 minutos de Vercel Schedules sin abrir un segundo tramo de captura.
+- Los buckets se calculan ahora en hora local `Europe/Madrid`, conservando el offset real de cada instante. Esto evita desplazar los tramos de dos horas en invierno y distingue las dos horas locales repetidas durante el cambio otoñal.
+
+### Automatización: diseño preparado, todavía no activado
+
+- La configuración antigua de Vercel Cron Jobs no sirve para la cadencia deseada en Hobby; la documentación actual de Vercel presenta Schedules como la vía nueva y admite zona horaria IANA y destinos HTTP por ruta.
+- Diseño pendiente de activar: días laborables cada 15 minutos entre las 08:00 y las 23:45; fines de semana cada dos horas entre las 08:00 y las 22:00, en `Europe/Madrid`. El control interno mantiene el modo opcional de 30 minutos.
+- Los destinos HTTP de Schedules deben usar GET para esta ruta y Vercel envía `Authorization: Bearer <CRON_SECRET>`; la ruta sigue comprobando el secreto en servidor.
+- No se ha añadido todavía `vercel.json` ni otra configuración de programación. No se ha activado ningún Schedule, no se ha cambiado el proyecto de Vercel y no se ha desplegado nada. La activación queda pendiente de confirmar primero las variables reales de Neon/Trading 212/cron, preparar el Preview y recibir autorización para los pasos operativos.
+- El endpoint requiere `CRON_SECRET`, `DATABASE_URL`, `T212_API_KEY` y un `T212_ENV` válido. No se ha confirmado que estén configuradas todas estas variables.
+
+### Regresión automatizada
+
+- Pruebas de hora local de Madrid en invierno y verano.
+- Límites de la ventana entre semana y fines de semana.
+- Cadencia configurable de 30 minutos.
+- Alineación de buckets de dos horas con el horario local en invierno/verano y distinción de la hora repetida en otoño.
+- Resúmenes completos, incompletos, campos vacíos con fallback válido, P&L igual a cero (dato válido) y ausencia de total/divisa.
+- Comprobación de que la interfaz no presenta un P&L ausente como cero.
+- GitHub Actions en el commit `a04bfa4ed960f9d171d4c38624962fc5bf51df26`: comprobación sintáctica correcta y **60 pruebas correctas, 0 fallidas**. Se añadieron posteriormente más casos de fallback; su CI queda pendiente de completar.
