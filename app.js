@@ -1814,7 +1814,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast('Trading 212 aún no está configurado en el servidor. No introduzcas aquí tus claves.', 'info');
         return;
       }
-      const ok = await syncTrading212Account(true);
+      const ok = Boolean(t212AccountState) || await syncTrading212Account(true);
       if (ok) closeModal('t212-modal');
     }
 
