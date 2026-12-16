@@ -1,7 +1,5 @@
-const CACHE_NAME = "aetherterm-v1.11.0-release-verified";
+const CACHE_NAME = "aetherterm-v1.11.0-auth-session";
 const ASSETS_TO_CACHE = [
-  "./",
-  "./index.html",
   "./styles.css",
   "./app.js",
   "./calc.js",
