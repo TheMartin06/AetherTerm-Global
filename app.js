@@ -2126,6 +2126,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
     let neonServerConfigured = false;
+    let neonStableIdentityConfigured = false;
 
     function detectCadenceModeNow(dateObj = new Date()) {
       const parts = new Intl.DateTimeFormat('en-CA', {
@@ -2188,9 +2189,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         for (let page = 0; page < 5; page++) {
           const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
           const res = await fetch(url, { headers, cache: 'no-store' });
-          if (!res.ok) return;
+          if (!res.ok) {
+            neonServerConfigured = false;
+            neonStableIdentityConfigured = false;
+            return;
+          }
           const data = await res.json();
           neonServerConfigured = Boolean(data?.configured);
+          neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
           const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
           allRows.push(...batch);
           if (!data?.hasMore || batch.length < pageLimit) break;
@@ -2326,9 +2332,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const ccy = escapeHtml(periodRows[periodRows.length - 1]?.currency || lastAccountCurrency || 'EUR');
 
       if (modeEl) {
+        const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
         modeEl.textContent = neonServerConfigured
-          ? `Neon activo · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`
-          : `Caché local · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`;
+          ? `Neon activo · ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} · Cadencia: ${cadenceLabel}`
+          : `Caché local · Cadencia: ${cadenceLabel}`;
       }
 
       if (!periodRows.length) {
