@@ -602,6 +602,7 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ connected: false, error: "Método no permitido." });
