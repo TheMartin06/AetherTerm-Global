@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { deriveCanonicalAccountId } from "./api/snapshots.js";
-import { mapDividends, mapTransactions, resolveT212PageUrl } from "./api/t212.js";
+import { mapDividends, mapTransactions, resolveT212PageUrl, fetchPaginatedBatch } from "./api/t212.js";
 
 function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -237,6 +237,30 @@ describe("F01 — Carga progresiva del historial y Resultado total conocido", ()
 });
 
 describe("Trading 212 — protección de la paginación autenticada", () => {
+  it("no realiza ninguna petición autenticada cuando el cursor apunta fuera de T212", async () => {
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = async () => {
+      fetchCalls += 1;
+      throw new Error("No debería realizarse ninguna petición externa.");
+    };
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/dividends",
+        { Authorization: "Basic test-secret" },
+        "https://attacker.example/collect",
+        3
+      );
+      assert.equal(fetchCalls, 0);
+      assert.equal(result.error, "Ruta de paginación de Trading 212 no válida");
+      assert.equal(result.nextCursor, null);
+      assert.equal(result.truncated, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("rechaza cursores externos y solo permite rutas del API de T212", () => {
     const host = "https://live.trading212.com";
     assert.equal(
