@@ -4,7 +4,8 @@ import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 import analyzeHandler from "./api/analyze.js";
 import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
-import snapshotsHandler from "./api/snapshots.js";
+import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "./lib/snapshot-identity.js";
 import cronSnapshotsHandler from "./api/cron-snapshots.js";
 
 const env = {
@@ -280,5 +281,91 @@ describe("Snapshots programados — superficie del endpoint", () => {
         assert.match(validSecretRes.body.error, /DATABASE_URL o T212_API_KEY/);
       });
     });
+  });
+});
+
+
+describe("Snapshots — identidad estable independiente de Trading 212", () => {
+  const stableEnv = {
+    T212_API_KEY: "trading212-key-original",
+    T212_ENV: "live",
+    SNAPSHOTS_ACCOUNT_ID: "aetherterm-owner-account-identity-2026",
+    SNAPSHOTS_ACCOUNT_SALT: "stable-snapshot-salt-with-at-least-32-characters"
+  };
+
+  it("mantiene la identidad canónica aunque rote la clave de Trading 212", () => {
+    const first = resolveSnapshotIdentity(stableEnv);
+    const rotated = resolveSnapshotIdentity({
+      ...stableEnv,
+      T212_API_KEY: "trading212-key-rotated"
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.mode, "stable");
+    assert.equal(first.canonicalAccountId, rotated.canonicalAccountId);
+    assert.notEqual(first.legacyAccountIds[0], rotated.legacyAccountIds[0]);
+  });
+
+  it("separa Live y Demo y rechaza una configuración estable incompleta", () => {
+    const live = resolveSnapshotIdentity(stableEnv);
+    const demo = resolveSnapshotIdentity({ ...stableEnv, T212_ENV: "demo" });
+    assert.notEqual(live.canonicalAccountId, demo.canonicalAccountId);
+    assert.equal(resolveSnapshotIdentity({
+      ...stableEnv,
+      SNAPSHOTS_ACCOUNT_SALT: ""
+    }).reason, "invalid_stable_identity_config");
+  });
+
+  it("mantiene compatibilidad exacta con el identificador anterior si no se activa la identidad estable", () => {
+    const legacyEnv = {
+      T212_API_KEY: "legacy-key",
+      T212_ENV: "demo",
+      APP_TOKEN: "legacy-app-token",
+      CRON_SECRET: "different-cron-secret"
+    };
+    const identity = resolveSnapshotIdentity(legacyEnv);
+    const expected = deriveCanonicalAccountId({
+      apiKey: legacyEnv.T212_API_KEY,
+      envMode: legacyEnv.T212_ENV,
+      serverSecret: legacyEnv.APP_TOKEN
+    });
+    assert.equal(identity.mode, "legacy_credential");
+    assert.equal(identity.canonicalAccountId, expected);
+  });
+
+  it("registra alias históricos sin mover ni borrar las filas antiguas", async () => {
+    const identity = resolveSnapshotIdentity(stableEnv);
+    const queries = [];
+    const query = async (_dbUrl, sql, params = []) => {
+      queries.push({ sql, params });
+      if (sql.includes("SELECT legacy_account_id")) {
+        return identity.legacyAccountIds.map((legacyId) => ({
+          legacy_account_id: legacyId,
+          canonical_account_id: identity.canonicalAccountId
+        }));
+      }
+      return [];
+    };
+    const accountIds = await ensureSnapshotAccountAliases(query, "postgres://test", identity);
+    assert.deepEqual(accountIds, [identity.canonicalAccountId, ...identity.legacyAccountIds]);
+    assert.ok(queries.some((item) => item.sql.includes("CREATE TABLE IF NOT EXISTS portfolio_snapshot_account_aliases")));
+    assert.ok(queries.some((item) => item.sql.includes("ON CONFLICT (legacy_account_id) DO NOTHING")));
+    assert.equal(queries.some((item) => /DELETE FROM portfolio_snapshots|UPDATE portfolio_snapshots/i.test(item.sql)), false);
+  });
+
+  it("bloquea la operación si un alias antiguo ya pertenece a otra identidad", async () => {
+    const identity = resolveSnapshotIdentity(stableEnv);
+    const query = async (_dbUrl, sql) => {
+      if (sql.includes("SELECT legacy_account_id")) {
+        return identity.legacyAccountIds.map((legacyId) => ({
+          legacy_account_id: legacyId,
+          canonical_account_id: "another-account-id"
+        }));
+      }
+      return [];
+    };
+    await assert.rejects(
+      ensureSnapshotAccountAliases(query, "postgres://test", identity),
+      /Se bloqueó la lectura\/escritura para evitar mezclar carteras/
+    );
   });
 });
