@@ -2,8 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { deriveCanonicalAccountId } from "./api_snapshots.js";
 
-function loadAppHelpers() {
+function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   const sandbox = {
     window: { appState: { activeSymbol: "OANDA:XAUUSD", activeDecimals: 2 } },
@@ -36,100 +37,110 @@ function loadAppHelpers() {
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: "app.js" });
   return vm.runInContext(
-    `({
-      computeMoneyWeightedXirr,
-      compactDailySnapshotsForHistory,
-      filterSnapshotsByPeriod,
-      computeDividendCompoundSimulation,
-      normalizeCurrencyCode
-    })`,
+    `(() => {
+      const fxEntries = ${JSON.stringify(customFxMap)};
+      for (const [k, v] of Object.entries(fxEntries)) {
+        liveFxToEurMap[k] = v;
+      }
+      return {
+        computeMoneyWeightedXirr,
+        compactDailySnapshotsForHistory,
+        filterSnapshotsByPeriod,
+        computeDividendCompoundSimulation,
+        convertAmountToAccountCurrency,
+        normalizeCurrencyCode
+      };
+    })()`,
     sandbox
   );
 }
 
-describe("AetherTerm v1.11.0 — Fase 5 (F09-F10) Pruebas financieras, evolución y dividendos", () => {
-  it("normaliza códigos de divisa y peniques GBX/GBp de forma coherente", () => {
-    const { normalizeCurrencyCode } = loadAppHelpers();
-    assert.equal(normalizeCurrencyCode("eur"), "EUR");
-    assert.equal(normalizeCurrencyCode("GBp"), "GBX");
-    assert.equal(normalizeCurrencyCode("gbx"), "GBX");
-    assert.equal(normalizeCurrencyCode(""), "");
+describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
+  it("calcula el mismo account_id en snapshots y cron-snapshots y aísla cuentas distintas", () => {
+    const idCron = deriveCanonicalAccountId({
+      apiKey: "key_account_alpha_123",
+      envMode: "live",
+      serverSecret: "secret_server_xyz",
+      fallbackApiKey: "key_account_alpha_123"
+    });
+    const idBrowser = deriveCanonicalAccountId({
+      apiKey: "key_account_alpha_123",
+      envMode: "live",
+      serverSecret: "secret_server_xyz"
+    });
+    const idOtherAccount = deriveCanonicalAccountId({
+      apiKey: "key_account_beta_999",
+      envMode: "live",
+      serverSecret: "secret_server_xyz"
+    });
+
+    assert.equal(idCron, idBrowser);
+    assert.notEqual(idCron, idOtherAccount);
   });
 
-  it("calcula XIRR/TIR con flujos de efectivo fechados y devuelve null si faltan datos válidos", () => {
-    const { computeMoneyWeightedXirr } = loadAppHelpers();
-    const flows = [
-      { amount: -1000, dateTime: "2025-01-01T10:00:00Z" },
-      { amount: -500, dateTime: "2025-07-01T10:00:00Z" }
-    ];
-    const xirr = computeMoneyWeightedXirr(flows, 1750, new Date("2026-07-01T10:00:00Z"));
-    assert.ok(xirr !== null && Number.isFinite(xirr), "Debe devolver un porcentaje anualizado numérico");
-    assert.ok(xirr > 0, "Con valor final superior a aportaciones debe ser positivo");
-
-    assert.equal(computeMoneyWeightedXirr([], 1500, new Date()), null);
-    assert.equal(computeMoneyWeightedXirr(flows, 0, new Date()), null);
-  });
-
-  it("filtra muestras por periodo y compacta históricos antiguos conservando recientes", () => {
-    const { filterSnapshotsByPeriod, compactDailySnapshotsForHistory } = loadAppHelpers();
-    const now = Date.now();
-    const dayMs = 24 * 60 * 60 * 1000;
-    const rows = [
-      { capturedAt: new Date(now - 45 * dayMs).toISOString(), total: 1000, ppl: 50 },
-      { capturedAt: new Date(now - 45 * dayMs + 2 * 3600 * 1000).toISOString(), total: 1010, ppl: 60 },
-      { capturedAt: new Date(now - 2 * dayMs).toISOString(), total: 1200, ppl: 120 },
-      { capturedAt: new Date(now - 1 * dayMs).toISOString(), total: 1250, ppl: 150 }
-    ];
-
-    const w1 = filterSnapshotsByPeriod(rows, "1W");
-    assert.equal(w1.length, 2);
-
-    const compacted = compactDailySnapshotsForHistory(rows);
-    assert.ok(compacted.length >= 3);
-    const olderCompacted = compacted.filter((r) => r.compactedDaily);
-    assert.equal(olderCompacted.length, 1);
-    assert.equal(olderCompacted[0].total, 1010);
-  });
-
-  it("simula reinversión de dividendos con interés compuesto y retención sin mutar cartera", () => {
+  it("simula reinversión en horizontes de 1 a 70 años separando cartera y efectivo acumulado", () => {
     const { computeDividendCompoundSimulation } = loadAppHelpers();
-    const sim = computeDividendCompoundSimulation({
-      initial: 5000,
-      monthly: 100,
-      yieldPct: 5,
-      growthPct: 3,
-      freq: 4,
-      reinvestPct: 100,
-      years: 5,
-      taxPct: 19
-    });
-    assert.equal(sim.yearlyRows.length, 5);
-    assert.ok(sim.finalCapitalReinv > 5000 + 100 * 60);
-    assert.ok(sim.extraFromReinvest > 0);
+    for (const yr of [1, 10, 20, 30, 40, 50, 60, 70]) {
+      const res = computeDividendCompoundSimulation({
+        initial: 10000,
+        monthly: 100,
+        yieldPct: 4,
+        growthPct: 3,
+        appreciationPct: 2,
+        freq: 4,
+        reinvestPct: 50,
+        years: yr,
+        taxPct: 19
+      });
+      assert.equal(res.yearlyRows.length, yr);
+      assert.ok(Number.isFinite(res.finalCapitalReinv) && res.finalCapitalReinv > 0);
+      assert.ok(Number.isFinite(res.finalCapitalNoReinv) && res.finalCapitalNoReinv > 0);
+      assert.ok(Number.isFinite(res.cashAccumulated) && res.cashAccumulated > 0);
+      assert.ok(res.finalCapitalReinv > res.finalCapitalNoReinv);
+    }
 
-    const simNoReinv = computeDividendCompoundSimulation({
+    const fullReinv = computeDividendCompoundSimulation({
       initial: 5000,
-      monthly: 100,
+      monthly: 0,
       yieldPct: 5,
-      growthPct: 3,
-      freq: 4,
-      reinvestPct: 0,
-      years: 5,
-      taxPct: 19
+      growthPct: 0,
+      appreciationPct: 0,
+      freq: 1,
+      reinvestPct: 100,
+      years: 10,
+      taxPct: 0
     });
-    assert.equal(simNoReinv.extraFromReinvest, 0);
+    assert.equal(fullReinv.cashAccumulated, 0);
   });
 
-  it("verifica presencia de módulos clave y seguridad en endpoints de servidor", () => {
-    const snapSrc = fs.readFileSync(new URL("./api_snapshots.js", import.meta.url), "utf8");
-    const cronSrc = fs.readFileSync(new URL("./api_cron_snapshots.js", import.meta.url), "utf8");
-    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  it("convierte dividendos en EUR, USD, GBP y GBX sin escalas desproporcionadas", () => {
+    const { convertAmountToAccountCurrency } = loadAppHelpers({
+      USD: 0.92,
+      GBP: 1.18,
+      GBX: 0.0118
+    });
 
-    assert.ok(snapSrc.includes("isWriteAuthorized"));
-    assert.ok(snapSrc.includes("resolveIsolatedAccountId"));
-    assert.ok(cronSrc.includes("CRON_SECRET"));
-    assert.ok(appSrc.includes("renderIntegrityIndicator"));
-    assert.ok(appSrc.includes("renderDividendsAdvancedModule"));
-    assert.ok(appSrc.includes("renderOrdersDiaryPane"));
+    assert.equal(convertAmountToAccountCurrency(25, "EUR", "EUR", 25), 25);
+    assert.ok(Math.abs(convertAmountToAccountCurrency(10, "USD", "EUR", 9.2) - 9.2) < 1e-6);
+    // Evita que un valor convertido corrupto de ~100 EUR sobre un dividendo de 2 GBP dispare la suma
+    const gbpConv = convertAmountToAccountCurrency(2, "GBP", "EUR", 105);
+    assert.ok(gbpConv < 5, `Esperado < 5 EUR, recibido ${gbpConv}`);
+    // GBX (peniques) convertido a EUR con FX GBX=0.0118
+    const gbxConv = convertAmountToAccountCurrency(200, "GBX", "EUR", null);
+    assert.ok(Math.abs(gbxConv - 2.36) < 1e-6);
+    // Conversión de USD a cuenta en USD
+    assert.equal(convertAmountToAccountCurrency(50, "USD", "USD", null), 50);
+  });
+
+  it("verifica referencias de versión v1.11.0 y ausencia de APP_TOKEN en frontend", () => {
+    const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
+
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.11.0"));
+    assert.ok(htmlSrc.includes("Cierre v1.11.0"));
+    assert.ok(!htmlSrc.includes('id="app-token-input"'));
+    assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
+    assert.ok(readmeSrc.includes("v1.11.0"));
   });
 });

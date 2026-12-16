@@ -2,7 +2,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
-    const APP_TOKEN_STORAGE = 'aetherterm_app_token_v1';
+    // APP_TOKEN no se guarda en localStorage del navegador para evitar exponer secretos en cliente.
     const FAVORITES_STORAGE = 'aetherterm_favorites_v1';
     const ASSET_NOTES_STORAGE = 'aetherterm_asset_notes_v1';
 
@@ -422,14 +422,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const growthPct = Math.max(-0.9, Math.min(0.5, Number(params.growthPct || 0) / 100));
       const appreciationPct = Math.max(-0.9, Math.min(0.5, Number(params.appreciationPct ?? 0) / 100));
       const freq = Math.max(1, Math.min(12, Math.floor(Number(params.freq || 4))));
-      const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct || 0) / 100));
+      const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct ?? 100) / 100));
       const years = Math.min(100, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
       let contributedCapital = initial;
       let portfolioReinv = initial;
       let portfolioNoReinv = initial;
-      let cashAccumulatedNoReinv = 0;
+      let cashAccumulated = 0;
       let cumDivNet = 0;
       const yearlyRows = [];
 
@@ -451,13 +451,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           yrDivNet += divPeriod;
           cumDivNet += divPeriod;
 
-          const reinvestPart = divPeriod * reinvestRatio;
-          portfolioReinv += reinvestPart;
-          cashAccumulatedNoReinv += divNoReinvPeriod * (1 - reinvestRatio);
+          portfolioReinv += divPeriod * reinvestRatio;
+          cashAccumulated += divNoReinvPeriod * (1 - reinvestRatio);
         }
 
         const safeCapReinv = Number.isFinite(portfolioReinv) ? Number(portfolioReinv.toFixed(2)) : 0;
         const safeCapNoReinv = Number.isFinite(portfolioNoReinv) ? Number(portfolioNoReinv.toFixed(2)) : 0;
+        const safeCashAcc = Number.isFinite(cashAccumulated) ? Number(cashAccumulated.toFixed(2)) : 0;
         const safeAnnDiv = Number.isFinite(yrDivNet) ? Number(yrDivNet.toFixed(2)) : 0;
         const safeCumDiv = Number.isFinite(cumDivNet) ? Number(cumDivNet.toFixed(2)) : 0;
 
@@ -466,7 +466,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           contributedCapital: Number(contributedCapital.toFixed(2)),
           capitalReinv: safeCapReinv,
           capitalNoReinv: safeCapNoReinv,
-          cashAccumulated: Number(cashAccumulatedNoReinv.toFixed(2)),
+          cashAccumulated: safeCashAcc,
           annualDivNet: safeAnnDiv,
           cumDivNet: safeCumDiv
         });
@@ -507,6 +507,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         monthly: document.getElementById('dcalc-monthly')?.value,
         yieldPct: document.getElementById('dcalc-yield')?.value,
         growthPct: document.getElementById('dcalc-growth')?.value,
+        appreciationPct: document.getElementById('dcalc-appreciation')?.value,
         freq: document.getElementById('dcalc-freq')?.value,
         reinvestPct: document.getElementById('dcalc-reinvest-pct')?.value,
         years: document.getElementById('dcalc-years')?.value,
@@ -518,12 +519,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const annEl = document.getElementById('dcalc-out-annual-div');
       const cumEl = document.getElementById('dcalc-out-cum-div');
       const diffEl = document.getElementById('dcalc-out-diff-noreinv');
+      const cashEl = document.getElementById('dcalc-out-cash');
       const tblEl = document.getElementById('dcalc-yearly-table');
 
       if (capEl) capEl.textContent = `${sim.finalCapitalReinv.toFixed(2)} ${acc}`;
       if (annEl) annEl.textContent = `${sim.finalAnnualDividend.toFixed(2)} ${acc}/año`;
       if (cumEl) cumEl.textContent = `${sim.cumulativeDividends.toFixed(2)} ${acc}`;
       if (diffEl) diffEl.textContent = `+${sim.extraFromReinvest.toFixed(2)} ${acc}`;
+      if (cashEl) cashEl.textContent = `${sim.cashAccumulated.toFixed(2)} ${acc}`;
 
       if (tblEl) {
         tblEl.innerHTML = sim.yearlyRows.map((r) => `
@@ -534,6 +537,48 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `).join('');
       }
+    }
+
+        function convertAmountToAccountCurrency(amount, origCurrency, accountCurrency, explicitConvertedBase = null) {
+      const amt = Number(amount);
+      if (!Number.isFinite(amt)) return null;
+      const fromCcy = normalizeCurrencyCode(origCurrency || accountCurrency) || 'EUR';
+      const toCcy = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
+      if (fromCcy === toCcy) return amt;
+
+      // Si el backend ya entrega conversión explícita a EUR y la cuenta es EUR, comprobar escala contra FX vivo
+      const getRateToEur = (code) => {
+        if (code === 'EUR') return 1.0;
+        const r = Number(liveFxToEurMap[code] || 0);
+        if (r > 0) return r;
+        if (code === 'GBX' && Number(liveFxToEurMap.GBP) > 0) return Number(liveFxToEurMap.GBP) / 100;
+        if (code === 'GBP' && Number(liveFxToEurMap.GBX) > 0) return Number(liveFxToEurMap.GBX) * 100;
+        return null;
+      };
+
+      const fromEurRate = getRateToEur(fromCcy);
+      const toEurRate = getRateToEur(toCcy);
+
+      if (explicitConvertedBase !== null && explicitConvertedBase !== undefined && Number.isFinite(Number(explicitConvertedBase))) {
+        const expVal = Number(explicitConvertedBase);
+        if (toCcy === 'EUR') {
+          if (fromEurRate !== null && Math.abs(amt) > 0) {
+            const directEur = amt * fromEurRate;
+            const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directEur));
+            return (ratio > 4 || ratio < 0.25) ? directEur : expVal;
+          }
+          return expVal;
+        }
+        if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
+          return (amt * fromEurRate) / toEurRate;
+        }
+        return null;
+      }
+
+      if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
+        return (amt * fromEurRate) / toEurRate;
+      }
+      return null;
     }
 
     function renderDividendsAdvancedModule() {
@@ -1149,22 +1194,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function getSavedAppToken() {
-      try {
-        return (localStorage.getItem(APP_TOKEN_STORAGE) || '').trim();
-      } catch (e) {
-        return '';
-      }
+      return '';
     }
 
     function saveAppTokenFromInput() {
-      const inp = document.getElementById('app-token-input');
-      if (!inp) return;
-      const val = inp.value.trim();
-      try {
-        if (val) localStorage.setItem(APP_TOKEN_STORAGE, val);
-        else localStorage.removeItem(APP_TOKEN_STORAGE);
-      } catch (e) {}
-      showToast(val ? 'Token de acceso guardado.' : 'Token de acceso borrado.', 'info');
+      showToast('Configura APP_TOKEN en las variables de entorno de Vercel.', 'info');
     }
 
     // -----------------------------------------------------------------------
@@ -1840,8 +1874,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const appToken = getSavedAppToken();
       if (appToken) headers['x-app-token'] = appToken;
       if (creds?.apiKey) {
-        const scopeHash = `${creds.env || 'live'}:${creds.apiKey.slice(0, 8)}:${creds.apiKey.length}`;
-        headers['x-account-scope'] = scopeHash;
+        headers['x-t212-key'] = creds.apiKey;
+        headers['x-t212-env'] = creds.env || 'live';
       }
       return headers;
     }
