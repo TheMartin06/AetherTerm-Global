@@ -48,6 +48,7 @@ function loadAppHelpers(customFxMap = {}) {
         filterSnapshotsByPeriod,
         computeDividendCompoundSimulation,
         convertAmountToAccountCurrency,
+        convertDividendAmountToAccountCurrency,
         normalizeCurrencyCode
       };
     })()`,
@@ -149,6 +150,31 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.ok(Math.abs(gbxConv - 2.36) < 1e-6);
     // Conversión de USD a cuenta en USD
     assert.equal(convertAmountToAccountCurrency(50, "USD", "USD", null), 50);
+
+    const { convertDividendAmountToAccountCurrency } = loadAppHelpers({
+      GBP: 1.18,
+      GBX: 0.0118,
+      USD: 0.92
+    });
+    // El importe explícito absurdo de Trading 212 no debe contaminar ninguna métrica.
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"),
+      2.36
+    );
+    // Cuando amountInEuro es coherente, se conserva la conversión oficial.
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"),
+      2.36
+    );
+    // El bruto se convierte con la misma escala que el neto, sin mezclar retención.
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 2, grossAmount: 2.5, currency: "GBP", amountInEuro: 2.36 }, "EUR", "GROSS"),
+      2.95
+    );
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 10, currency: "USD", amountInEuro: 9.2 }, "EUR"),
+      9.2
+    );
   });
 
   it("verifica referencias de versión v1.11.0 y ausencia de APP_TOKEN en frontend", () => {
