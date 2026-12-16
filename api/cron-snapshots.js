@@ -100,10 +100,9 @@ export function mapSummaryToSnapshot(summary = {}) {
   const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
   const investedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
   const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
-  const explicitTotal = firstOptionalFiniteNumber(summary?.totalValue, cash.total);
-  const totalValue = explicitTotal !== null
-    ? explicitTotal
-    : (freeCash !== null && investedValue !== null ? freeCash + investedValue : null);
+  // No sumar efectivo disponible e inversión para reconstruir el total:
+  // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
+  const totalValue = firstOptionalFiniteNumber(summary?.totalValue, cash.total);
   const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
   const currency = /^[A-Z]{3,5}$/.test(rawCurrency) ? rawCurrency : null;
   const missingFields = [];
