@@ -150,3 +150,34 @@ describe("Auth0 — validación criptográfica de ID token", () => {
     }
   });
 });
+
+
+describe("Auth0 — protección de rutas y caché", () => {
+  it("exige sesión en todas las API privadas y mantiene el cron con su secreto independiente", async () => {
+    const fs = await import("node:fs");
+    for (const path of [
+      "api/analyze.js",
+      "api/t212.js",
+      "api/snapshots.js",
+      "api/quote.js",
+      "api/resolve.js",
+      "api/news.js"
+    ]) {
+      assert.match(fs.readFileSync(new URL("./" + path, import.meta.url), "utf8"), /requireOwnerSession\(req, res\)/);
+    }
+    const cron = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
+    assert.match(cron, /CRON_SECRET/);
+    const middleware = fs.readFileSync(new URL("./middleware.js", import.meta.url), "utf8");
+    assert.match(middleware, /getSessionFromCookie/);
+    assert.match(middleware, /status: 503/);
+    assert.match(middleware, /\/api\/cron-snapshots/);
+  });
+
+  it("no incluye el HTML principal en la caché offline del service worker", async () => {
+    const fs = await import("node:fs");
+    const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+    assert.doesNotMatch(sw, /"\.\/index\.html"/);
+    assert.doesNotMatch(sw, /"\.\/",/);
+    assert.match(sw, /aetherterm-v1\.11\.0-auth-session/);
+  });
+});
