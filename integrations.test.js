@@ -427,7 +427,7 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     const queries = [];
     const query = async (_dbUrl, sql, params = []) => {
       queries.push({ sql, params });
-      if (sql.includes("SELECT legacy_account_id")) {
+      if (sql.includes("RETURNING legacy_account_id")) {
         return identity.legacyAccountIds.map((legacyId) => ({
           legacy_account_id: legacyId,
           canonical_account_id: identity.canonicalAccountId
@@ -440,11 +440,11 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     assert.ok(queries.some((item) => item.sql.includes("CREATE TABLE IF NOT EXISTS portfolio_snapshot_account_aliases")));
     assert.ok(queries.some((item) => item.sql.includes("ON CONFLICT (legacy_account_id) DO NOTHING")));
     const insertAliases = queries.find((item) => item.sql.includes("INSERT INTO portfolio_snapshot_account_aliases"));
-    const selectAliases = queries.find((item) => item.sql.includes("SELECT legacy_account_id, canonical_account_id"));
     assert.match(insertAliases.sql, /SELECT \$1::text AS legacy_account_id/);
+    assert.match(insertAliases.sql, /WHERE portfolio_snapshot_account_aliases\.canonical_account_id = EXCLUDED\.canonical_account_id/);
+    assert.match(insertAliases.sql, /RETURNING legacy_account_id/);
     assert.equal(insertAliases.params.length, identity.legacyAccountIds.length + 1);
-    assert.match(selectAliases.sql, /legacy_account_id IN \(\$1/);
-    assert.equal(selectAliases.params.length, identity.legacyAccountIds.length);
+    assert.equal(queries.filter((item) => item.sql.includes("INSERT INTO portfolio_snapshot_account_aliases")).length, 1);
     assert.equal(queries.some((item) => /DELETE FROM portfolio_snapshots|UPDATE portfolio_snapshots/i.test(item.sql)), false);
   });
 
@@ -464,12 +464,7 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
   it("bloquea la operación si un alias antiguo ya pertenece a otra identidad", async () => {
     const identity = resolveSnapshotIdentity(stableEnv);
     const query = async (_dbUrl, sql) => {
-      if (sql.includes("SELECT legacy_account_id")) {
-        return identity.legacyAccountIds.map((legacyId) => ({
-          legacy_account_id: legacyId,
-          canonical_account_id: "another-account-id"
-        }));
-      }
+      if (sql.includes("RETURNING legacy_account_id")) return [];
       return [];
     };
     await assert.rejects(
