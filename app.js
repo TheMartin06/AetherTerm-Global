@@ -1052,7 +1052,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? calendarEvents.map((ev) => {
               const st = statusLabels[ev.status] || statusLabels.ESTIMATED;
               const delBtn = ev.origin === 'manual'
-                ? `<button type="button" onclick="removeManualDividendEvent('${escapeHtml(ev.id)}')" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
+                ? `<button type="button" data-remove-manual-dividend="${escapeHtml(ev.id)}" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
                 : '';
               const exPart = ev.exDate ? ` · Ex-div: ${escapeHtml(ev.exDate)}` : '';
               return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-card/70 border border-term-border/70">
@@ -1073,6 +1073,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay eventos futuros estimados todavía. Puedes añadir uno manualmente arriba.</div>`;
+        calEl.querySelectorAll('[data-remove-manual-dividend]').forEach((button) => {
+          button.addEventListener('click', () => removeManualDividendEvent(button.getAttribute('data-remove-manual-dividend') || ''));
+        });
       }
 
       runDividendReinvestSimulation();
@@ -1551,7 +1554,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let lastQuoteHistory = [];
 
     function isRestrictedInFreeTvEmbed(sym) {
-      const s = String(sym || '').toUpperCase();
+      const s = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9._!^:-]/g, '').slice(0, 40);
       // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
       return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
     }
@@ -1828,12 +1831,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const candidates = getSymbolCandidates(appState.activeSymbol, appState.activeTitle);
       const box = document.getElementById('candidate-symbols-box');
-      box.innerHTML = candidates.map(c => `
-        <button type="button" onclick="quickSelectCandidateSymbol('${c}')"
-          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-amber-500/40 text-[10px] font-mono text-amber-200 transition">
-          Probar ${c}
-        </button>
-      `).join('');
+      if (!box) return;
+      box.innerHTML = candidates.map(c => {
+        const safeCandidate = escapeHtml(c);
+        return `
+          <button type="button" data-candidate-symbol="${safeCandidate}"
+            class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-amber-500/40 text-[10px] font-mono text-amber-200 transition">
+            Probar ${safeCandidate}
+          </button>
+        `;
+      }).join('');
+      box.querySelectorAll('[data-candidate-symbol]').forEach((button) => {
+        button.addEventListener('click', () => {
+          quickSelectCandidateSymbol(button.getAttribute('data-candidate-symbol') || '');
+        });
+      });
 
       const m = document.getElementById('exchange-fix-modal');
       m.classList.remove('hidden');
@@ -2113,7 +2125,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return `<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <button type="button" onclick="selectActiveAsset('${safeSym}', '${safeSym}')" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
+              <button type="button" data-vigilance-symbol="${safeSym}" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
               <span class="text-slate-300">Obj: ${target.toFixed(2)}</span>
             </div>
             ${noteSnippet}
@@ -2121,6 +2133,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
         </div>`;
       }).join('');
+      listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const symbol = button.getAttribute('data-vigilance-symbol') || '';
+          selectActiveAsset(symbol, symbol);
+        });
+      });
     }
 
     let activeEvolutionPeriod = '1M';
