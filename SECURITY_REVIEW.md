@@ -272,3 +272,29 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - Tanto snapshots como cron-snapshots validan que T212_ENV sea exactamente live o demo; un valor incorrecto no cae silenciosamente al entorno Live.
 - El endpoint de estado informa si Neon y Trading 212 están configurados, sin revelar DATABASE_URL ni credenciales.
 - Se han añadido pruebas para ausencia de T212_API_KEY, entorno inválido y validación del secreto independiente del cron.
+
+
+## Compatibilidad de despliegue Vercel Hobby — 16 de diciembre de 2026
+
+### Bloqueo confirmado mediante los detalles del despliegue
+
+- Vercel identifica el error `exceeded_serverless_functions_per_deployment`.
+- El mensaje exacto indica que el plan Hobby no permite añadir más de 12 funciones Serverless a un despliegue.
+- El comando de compilación sí termina correctamente; el rechazo ocurre en el paso de publicación de las funciones (`patchBuild`).
+- El error aparece tanto en el despliegue del commit `6f5513f4740d24353ca0e1c15900d753a0d179b4` como en el commit documental posterior `437cf4970e36a27bbd99f2b7dc22da4e121f5212`.
+- No es un fallo de Neon, Auth0 ni de una variable de entorno. No se han modificado los ajustes del proyecto ni sus secretos.
+
+### Reducción de funciones en esta rama
+
+- Las cuatro rutas Auth0 independientes se han consolidado en `api/auth/[action].js`, conservando las URL públicas `/api/auth/login`, `/api/auth/callback`, `/api/auth/logout` y `/api/auth/session`.
+- La lógica de las cuatro rutas se mantiene en `lib/auth-routes.js`, fuera del directorio de funciones API.
+- Se han retirado los cuatro archivos de ruta individuales y añadido una prueba para verificar el enrutado dinámico y el rechazo de acciones desconocidas.
+- El número de rutas API del proyecto pasa de 12 a 9. Esto deja margen respecto al límite Hobby sin eliminar las comprobaciones de autenticación ni cambiar las rutas que consume el frontend.
+- La corrección todavía necesita superar GitHub Actions y un nuevo despliegue Preview antes de considerarse validada.
+
+### Estado operativo
+
+- No se ha actualizado la configuración de Vercel ni Neon.
+- No se ha añadido ni modificado ninguna variable de entorno.
+- No se ha fusionado el PR ni se ha desplegado a producción.
+- El Preview se mantiene como validación pendiente; si el límite queda resuelto, todavía habrá que configurar Auth0 y las credenciales privadas de Trading 212 antes de probar el flujo real.
