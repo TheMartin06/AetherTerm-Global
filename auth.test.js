@@ -1,0 +1,152 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  AUTH_TTLS,
+  SESSION_COOKIE,
+  createPkcePair,
+  createSessionToken,
+  getAuthConfig,
+  getSessionFromCookie,
+  makeCookie,
+  parseCookies,
+  requireOwnerSession,
+  signPayload,
+  verifyAuth0IdToken,
+  verifySignedPayload
+} from "./lib/auth.js";
+import {
+  createHash,
+  generateKeyPairSync,
+  sign as signJwt
+} from "node:crypto";
+
+const env = {
+  AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
+  AUTH0_CLIENT_ID: "test-client-id",
+  AUTH0_CLIENT_SECRET: "test-client-secret",
+  AUTH0_BASE_URL: "https://aetherterm-preview.example",
+  AUTH0_ALLOWED_EMAIL: "owner@example.com",
+  AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
+};
+
+describe("Auth0 — configuración y sesión privada", () => {
+  it("solo considera válida una configuración HTTPS completa", () => {
+    assert.equal(getAuthConfig(env).callbackUrl, "https://aetherterm-preview.example/api/auth/callback");
+    assert.equal(getAuthConfig({ ...env, AUTH0_BASE_URL: "http://aetherterm-preview.example" }), null);
+    assert.equal(getAuthConfig({ ...env, AUTH_SESSION_SECRET: "short" }), null);
+    assert.equal(getAuthConfig({ ...env, AUTH0_ALLOWED_EMAIL: "" }), null);
+  });
+
+  it("firma cookies de sesión, valida caducidad y restringe al correo propietario", () => {
+    const now = 1_800_000_000;
+    const token = signPayload({
+      sub: "auth0|owner",
+      email: "owner@example.com",
+      emailVerified: true,
+      iat: now,
+      exp: now + AUTH_TTLS.sessionSeconds
+    }, env.AUTH_SESSION_SECRET);
+    const valid = verifySignedPayload(token, env.AUTH_SESSION_SECRET, now);
+    assert.equal(valid.sub, "auth0|owner");
+    assert.equal(verifySignedPayload(token + "tampered", env.AUTH_SESSION_SECRET, now), null);
+    assert.equal(verifySignedPayload(token, env.AUTH_SESSION_SECRET, now + AUTH_TTLS.sessionSeconds), null);
+
+    const cookie = makeCookie(SESSION_COOKIE, createSessionToken({
+      sub: "auth0|owner",
+      email: "owner@example.com"
+    }, env.AUTH_SESSION_SECRET, now), AUTH_TTLS.sessionSeconds);
+    assert.match(cookie, /HttpOnly; Secure; SameSite=Lax/);
+    assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + cookie.split(";")[0].split("=").slice(1).join("="), {
+      ...env
+    }).email, "owner@example.com");
+
+    const otherOwnerToken = createSessionToken({
+      sub: "auth0|intruder",
+      email: "intruder@example.com"
+    }, env.AUTH_SESSION_SECRET, now);
+    assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + otherOwnerToken, env), null);
+  });
+
+  it("lee cookies sin confundir nombres ni valores con signos igual", () => {
+    assert.deepEqual(parseCookies("a=1; __Host-aetherterm_session=abc==; b=two"), {
+      a: "1",
+      "__Host-aetherterm_session": "abc==",
+      b: "two"
+    });
+  });
+
+  it("exige sesión y mismo origen para peticiones que cambian estado", () => {
+    const token = createSessionToken({ sub: "auth0|owner", email: "owner@example.com" }, env.AUTH_SESSION_SECRET);
+    const response = {
+      statusCode: 0,
+      body: null,
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    const validReq = {
+      method: "POST",
+      headers: { cookie: SESSION_COOKIE + "=" + token, origin: env.AUTH0_BASE_URL }
+    };
+    assert.equal(requireOwnerSession(validReq, response, env).email, "owner@example.com");
+    assert.equal(validReq.authUser.sub, "auth0|owner");
+
+    const blockedResponse = { ...response, statusCode: 0, body: null };
+    const blockedReq = { method: "POST", headers: { cookie: SESSION_COOKIE + "=" + token, origin: "https://attacker.example" } };
+    assert.equal(requireOwnerSession(blockedReq, blockedResponse, env), null);
+    assert.equal(blockedResponse.statusCode, 403);
+  });
+
+  it("genera un par PKCE S256 válido", () => {
+    const pair = createPkcePair();
+    assert.ok(pair.verifier.length >= 43 && pair.verifier.length <= 128);
+    assert.equal(pair.challenge, createHash("sha256").update(pair.verifier).digest("base64url"));
+  });
+});
+
+describe("Auth0 — validación criptográfica de ID token", () => {
+  it("valida firma RS256, issuer, audience, nonce y correo verificado del propietario", async () => {
+    const domain = "auth0-jwks-test.example";
+    const config = {
+      domain,
+      issuer: "https://" + domain + "/",
+      clientId: "test-client",
+      allowedEmail: "owner@example.com"
+    };
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const jwk = publicKey.export({ format: "jwk" });
+    Object.assign(jwk, { kid: "test-key", use: "sig", alg: "RS256" });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const nonce = "expected-nonce";
+      const head = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "test-key" })).toString("base64url");
+      const body = Buffer.from(JSON.stringify({
+        iss: config.issuer,
+        aud: config.clientId,
+        sub: "auth0|owner",
+        email: "owner@example.com",
+        email_verified: true,
+        nonce,
+        iat: now,
+        exp: now + 300
+      })).toString("base64url");
+      const input = head + "." + body;
+      const signature = signJwt("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+      const token = input + "." + signature;
+
+      assert.deepEqual(await verifyAuth0IdToken(token, config, nonce), {
+        sub: "auth0|owner",
+        email: "owner@example.com"
+      });
+      await assert.rejects(() => verifyAuth0IdToken(token, config, "wrong-nonce"));
+      await assert.rejects(() => verifyAuth0IdToken(token.slice(0, -2) + "xx", config, nonce));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
