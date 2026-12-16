@@ -172,10 +172,12 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
+const PROGRESSIVE_PAGES_PER_CALL = 3; // Hasta 3 páginas por llamada progresiva
+const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
-  orders:       { path: "/equity/history/orders",       maxPages: 4 },
-  dividends:    { path: "/equity/history/dividends",    maxPages: 6 },
-  transactions: { path: "/equity/history/transactions", maxPages: 8 }
+  orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
+  dividends:    { path: "/equity/history/dividends",    maxPages: SAFETY_MAX_PAGES_PER_SECTION },
+  transactions: { path: "/equity/history/transactions", maxPages: SAFETY_MAX_PAGES_PER_SECTION }
 };
 
 const sectionCache = new Map(); // `${huella}:${sección}` -> { ts, data }
@@ -209,6 +211,86 @@ function extractOldestTimestamp(items) {
     }
   }
   return oldestIso;
+}
+
+function deduplicateHistoryRecords(rawItems) {
+  const deduped = [];
+  const seenKeys = new Set();
+  let duplicatesRemoved = 0;
+  rawItems.forEach((it, idx) => {
+    const key = buildRecordDedupKey(it, idx);
+    if (seenKeys.has(key)) {
+      duplicatesRemoved += 1;
+      return;
+    }
+    seenKeys.add(key);
+    deduped.push(it);
+  });
+  return { deduped, duplicatesRemoved };
+}
+
+export async function fetchPaginatedBatch(host, path, headers, startCursor = null, maxPagesPerCall = PROGRESSIVE_PAGES_PER_CALL) {
+  const rawItems = [];
+  const rawCursor = typeof startCursor === "string" && startCursor.trim() ? startCursor.trim() : null;
+  let nextPath = rawCursor || `${path}?limit=${PAGE_LIMIT}`;
+  let pages = 0;
+  let error = null;
+  let statusCode = null;
+  const seenCursors = new Set();
+
+  while (nextPath) {
+    if (seenCursors.has(nextPath)) {
+      error = "Cursor repetido detectado";
+      break;
+    }
+    seenCursors.add(nextPath);
+
+    if (pages >= maxPagesPerCall) {
+      break;
+    }
+    pages += 1;
+
+    const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
+    let res;
+    try {
+      res = await fetch(fullUrl, { headers, cache: "no-store" });
+    } catch (e) {
+      error = e?.message || "red";
+      break;
+    }
+    statusCode = res.status;
+    if (!res.ok) {
+      error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
+      break;
+    }
+
+    let json;
+    try {
+      json = await res.json();
+    } catch (e) {
+      error = "Respuesta JSON inválida";
+      break;
+    }
+
+    const pageItems = Array.isArray(json?.items) ? json.items : (Array.isArray(json) ? json : []);
+    rawItems.push(...pageItems);
+    nextPath = typeof json?.nextPagePath === "string" && json.nextPagePath ? json.nextPagePath : null;
+  }
+
+  const { deduped, duplicatesRemoved } = deduplicateHistoryRecords(rawItems);
+  const done = !error && nextPath === null;
+
+  return {
+    items: deduped,
+    nextCursor: error ? nextPath : nextPath,
+    done,
+    pagesFetched: pages,
+    duplicatesRemoved,
+    oldestRecordAt: extractOldestTimestamp(deduped),
+    truncated: Boolean(error) || (!done && pages >= maxPagesPerCall),
+    statusCode,
+    error
+  };
 }
 
 async function fetchPaginatedSection(host, path, headers, maxPages) {
@@ -262,18 +344,7 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     nextPath = typeof json?.nextPagePath === "string" && json.nextPagePath ? json.nextPagePath : null;
   }
 
-  const deduped = [];
-  const seenKeys = new Set();
-  let duplicatesRemoved = 0;
-  rawItems.forEach((it, idx) => {
-    const key = buildRecordDedupKey(it, idx);
-    if (seenKeys.has(key)) {
-      duplicatesRemoved += 1;
-      return;
-    }
-    seenKeys.add(key);
-    deduped.push(it);
-  });
+  const { deduped, duplicatesRemoved } = deduplicateHistoryRecords(rawItems);
 
   return {
     items: deduped,
@@ -513,6 +584,32 @@ export default async function handler(req, res) {
   try {
     // Solo historial (llamada aparte, sin tocar cartera ni efectivo)
     if (section === "history") {
+      const histName = String(req.query?.name || "").toLowerCase();
+      if (histName && Object.prototype.hasOwnProperty.call(HISTORY_SECTIONS, histName)) {
+        const cfg = HISTORY_SECTIONS[histName];
+        const cursor = req.query?.cursor ? String(req.query.cursor) : null;
+        const batch = await fetchPaginatedBatch(host, `/api/v0${cfg.path}`, headers, cursor, PROGRESSIVE_PAGES_PER_CALL);
+        const mappedItems = histName === "orders"
+          ? mapOrdersHistory(batch.items, "EUR")
+          : histName === "dividends"
+            ? mapDividends(batch.items, "EUR")
+            : mapTransactions(batch.items, "EUR");
+        res.setHeader("Cache-Control", "no-store, max-age=0");
+        return res.status(200).json({
+          connected: true,
+          env: envMode,
+          name: histName,
+          items: mappedItems,
+          nextCursor: batch.nextCursor,
+          done: batch.done,
+          pagesFetched: batch.pagesFetched,
+          duplicatesRemoved: batch.duplicatesRemoved,
+          oldestRecordAt: batch.oldestRecordAt,
+          truncated: batch.truncated,
+          error: batch.error,
+          syncedAt: new Date().toISOString()
+        });
+      }
       const bundle = await loadHistoryBundle(host, headers, fp, "EUR");
       res.setHeader("Cache-Control", "no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
