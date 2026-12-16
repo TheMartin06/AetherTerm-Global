@@ -174,3 +174,17 @@ Referencias oficiales: [precios Clerk](https://clerk.com/pricing), [modelo de co
 - La sesión y autorización deben seguir validándose también dentro de las API privadas; no basta con ocultar la interfaz.
 
 Referencias oficiales: [Routing Middleware](https://vercel.com/docs/routing-middleware), [Deployment Protection](https://vercel.com/docs/deployment-protection).
+
+
+### Hallazgo crítico corregido: cursor de paginación Trading 212
+
+La revisión detectó que el parámetro `cursor` de `/api/t212?section=history` podía llegar a la función que construye la URL de la siguiente página. La implementación anterior aceptaba URLs absolutas y enviaba las cabeceras autenticadas de Trading 212 a esa URL. Un cursor manipulado podía, por tanto, intentar desviar una petición autenticada a un servidor externo.
+
+**Corrección aplicada en esta rama:**
+- Se valida cada URL de paginación contra el origen HTTPS exacto del entorno Trading 212 seleccionado.
+- Solo se aceptan rutas bajo `/api/v0/equity/`.
+- Se rechazan credenciales incrustadas en la URL y destinos externos.
+- Las peticiones de paginación usan `redirect: "error"` para no seguir redirecciones.
+- La validación se aplica tanto a la paginación progresiva como a la carga por lotes.
+
+Se han añadido pruebas para URL válida, URL externa, URL con host parecido, ruta fuera del API, esquema no HTTPS y credenciales incrustadas. Esta corrección está en la rama del PR; no está en producción mientras el PR no se fusione.
