@@ -123,6 +123,31 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+
+  it("rechaza un entorno T212 inválido antes de leer o escribir snapshots", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_ENV: "production",
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null
+    }, async () => {
+      const req = makeOwnerRequest("GET");
+      const res = makeResponse();
+      await snapshotsHandler(req, res);
+      assert.equal(res.statusCode, 503);
+      assert.match(res.body.error, /T212_ENV debe ser live o demo/);
+    });
+  });
+
+  it("el cron valida el entorno T212 en servidor y mantiene secreto independiente", async () => {
+    const fs = await import("node:fs");
+    const cron = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
+    assert.match(cron, /CRON_SECRET/);
+    assert.match(cron, /!\["live", "demo"\]\.includes\(t212Env\)/);
+  });
+
   it("el frontend y las rutas de noticias ya no leen ni envían claves Gemini", async () => {
     const fs = await import("node:fs");
     const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
