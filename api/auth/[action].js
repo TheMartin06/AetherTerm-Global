@@ -1,7 +1,9 @@
-import loginHandler from "./login.js";
-import callbackHandler from "./callback.js";
-import logoutHandler from "./logout.js";
-import sessionHandler from "./session.js";
+import {
+  loginHandler,
+  callbackHandler,
+  logoutHandler,
+  sessionHandler
+} from "../../lib/auth-routes.js";
 
 const AUTH_HANDLERS = Object.freeze({
   login: loginHandler,
