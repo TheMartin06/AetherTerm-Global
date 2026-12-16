@@ -131,6 +131,7 @@ function extractPenultimateDailyClose(dailyChart) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Método no permitido." });
@@ -162,7 +163,6 @@ export default async function handler(req, res) {
       ? Number((((quote.price - dailyPrevClose) / dailyPrevClose) * 100).toFixed(2))
       : null;
 
-    res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=20");
     return res.status(200).json({
       symbol,
       yahooTicker,
