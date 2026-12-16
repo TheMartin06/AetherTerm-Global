@@ -472,4 +472,4 @@ La tarjeta de resultado conocido ya bloquea la suma cuando falta el P&L no reali
 - Alineación de buckets de dos horas con el horario local en invierno/verano y distinción de la hora repetida en otoño.
 - Resúmenes completos, incompletos, campos vacíos con fallback válido, P&L igual a cero (dato válido) y ausencia de total/divisa.
 - Comprobación de que la interfaz no presenta un P&L ausente como cero.
-- GitHub Actions en el commit `a04bfa4ed960f9d171d4c38624962fc5bf51df26`: comprobación sintáctica correcta y **60 pruebas correctas, 0 fallidas**. Se añadieron posteriormente más casos de fallback; su CI queda pendiente de completar.
+- GitHub Actions en el commit `981c894cc545f8d54401c4f4bf6976572266c20c`: comprobación sintáctica correcta y **61 pruebas correctas, 0 fallidas** (run 245; también correcto en el evento del PR, run 246).
