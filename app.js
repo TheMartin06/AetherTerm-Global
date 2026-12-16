@@ -1818,23 +1818,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (ok) closeModal('t212-modal');
     }
 
-    function disconnectTrading212() {
-      t212AccountState = null;
-      quickAssetsList = [...DEFAULT_QUICK_ASSETS];
-      updateT212StatusUI(false);
-      document.getElementById('t212-portfolio-strip').classList.add('hidden');
-      document.getElementById('portfolio-last-sync').textContent = '';
-      document.getElementById('portfolio-positions-grid').innerHTML = `
-        <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Cartera oculta en esta sesión. Las credenciales permanecen protegidas en el servidor.
-        </div>
-      `;
-      renderQuickAssetsBar();
-      setMobileTab('CHART');
-      closeModal('t212-modal');
-      showToast('Cartera oculta en esta sesión; las credenciales del servidor no se han modificado.', 'info');
-    }
-
     let favoriteSymbolsSet = new Set();
     let assetNotesMap = {};
     let dossierExpanded = false;
