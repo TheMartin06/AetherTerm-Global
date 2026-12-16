@@ -1764,6 +1764,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           trading212: data.trading212 || { configured: false, environment: null }
         };
         updateApiKeyStatusUI();
+        updateT212StatusUI(Boolean(t212AccountState), t212AccountState?.positions?.length || 0);
         if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
           await syncTrading212Account(false);
         }
@@ -1824,6 +1825,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     async function saveAndSyncTrading212() {
+      await refreshServerIntegrationStatus();
       if (!serverIntegrationStatus.trading212?.configured) {
         showToast('Trading 212 aún no está configurado en el servidor. No introduzcas aquí tus claves.', 'info');
         return;
