@@ -258,6 +258,27 @@ describe("Snapshots programados — superficie del endpoint", () => {
       const getRes = makeResponse();
       await cronSnapshotsHandler({ method: "GET", headers: {}, query: {} }, getRes);
       assert.equal(getRes.statusCode, 401);
+
+      await withEnv({ CRON_SECRET: "short" }, async () => {
+        const shortSecretRes = makeResponse();
+        await cronSnapshotsHandler({
+          method: "GET",
+          headers: { authorization: "Bearer short" },
+          query: {}
+        }, shortSecretRes);
+        assert.equal(shortSecretRes.statusCode, 401);
+      });
+
+      await withEnv({ CRON_SECRET: "a-long-random-schedule-secret-12345" }, async () => {
+        const validSecretRes = makeResponse();
+        await cronSnapshotsHandler({
+          method: "GET",
+          headers: { authorization: "Bearer a-long-random-schedule-secret-12345" },
+          query: {}
+        }, validSecretRes);
+        assert.equal(validSecretRes.statusCode, 503);
+        assert.match(validSecretRes.body.error, /DATABASE_URL o T212_API_KEY/);
+      });
     });
   });
 });
