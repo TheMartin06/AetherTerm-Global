@@ -645,7 +645,7 @@ async function fetchFreshNews() {
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
     const hasClientKey = Boolean(getGeminiKeySafe());
-    const hasAppToken = Boolean(getSavedAppTokenSafe());
+
 
     let bundle = readGeminiSessionCache(cacheKey);
     if (!bundle) {
@@ -745,7 +745,7 @@ async function fetchFreshNews() {
           tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
         }]
       };
-    } else if (!hasClientKey && !hasAppToken) {
+    } else if (!hasClientKey) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
     } else {
