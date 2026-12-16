@@ -116,3 +116,45 @@ No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusion
 - La identidad de snapshots sigue derivándose de credenciales/valores recibidos, no de una sesión autenticada. No habilitar multiusuario ni considerar terminado el aislamiento.
 - No se ha probado la integración real con cuentas Trading 212 ni con una base Neon desplegada.
 - No se ha activado ni probado la programación automática de snapshots en Vercel.
+
+
+## Evaluación del proveedor de identidad — propuesta pendiente de aprobación
+
+Se han comparado las opciones teniendo en cuenta que el frontend actual es HTML/JavaScript sin framework, las API son funciones Node.js de Vercel y la base de datos existente es Neon.
+
+### Auth0 — opción recomendada para esta arquitectura
+
+- El plan gratuito publicado incluye hasta 25.000 usuarios activos mensuales. El dominio propio de Auth0 requiere verificación de tarjeta, pero no es necesario contratar un dominio de autenticación personalizado: se puede usar el dominio estándar del tenant.
+- Permite implementar un flujo OIDC Authorization Code en el servidor y mantener una sesión propia cifrada en cookie `HttpOnly; Secure; SameSite=Lax`, sin guardar tokens de identidad en `localStorage`.
+- Encaja con las funciones Node.js ya usadas por el proyecto. La aplicación puede validar la identidad en servidor y permitir solo el identificador/correo del propietario.
+- No requiere trasladar Neon ni los datos financieros a Auth0.
+
+Referencias oficiales: [precios Auth0](https://auth0.com/pricing), [guía Auth0 para Node/Express](https://developer.auth0.com/resources/get-started/web-app/express), [validación OIDC de issuer, audience, firma, expiración y nonce](https://auth0.com/intro-to-iam/what-is-openid-connect-oidc).
+
+### Supabase Auth — viable, pero no mi primera elección aquí
+
+- El plan gratuito publica 50.000 usuarios activos mensuales.
+- El flujo SSR usa cookies y PKCE, pero el paquete `@supabase/ssr` figura como beta y está orientado a integraciones SSR; el proyecto actual es una web estática con funciones serverless.
+- Los proyectos gratuitos pueden pausarse tras una semana de inactividad. Añadiría otro proveedor/plataforma aunque Neon seguiría siendo la base de datos principal.
+
+Referencias oficiales: [precios Supabase](https://supabase.com/pricing), [sesiones SSR en cookies](https://supabase.com/docs/guides/auth/server-side), [pausa de proyectos gratuitos](https://supabase.com/docs/guides/platform/billing-on-supabase).
+
+### Clerk — descartado como primera opción por el requisito de cookie HttpOnly
+
+- Su plan Hobby publica 50.000 usuarios retenidos mensuales.
+- Sin embargo, la documentación de Clerk explica que la cookie `__session` no es HttpOnly porque su SDK cliente necesita leerla. Esto no encaja con el objetivo de reducir la exposición de la sesión a JavaScript/XSS.
+
+Referencias oficiales: [precios Clerk](https://clerk.com/pricing), [modelo de cookie de sesión](https://clerk.com/docs/guides/how-clerk-works/overview).
+
+### Diseño recomendado si se aprueba Auth0
+
+1. Crear una aplicación Auth0 de tipo Web Application, usando el dominio estándar del tenant.
+2. Implementar Authorization Code + PKCE, `state` y `nonce`, validación de firma/JWKS, issuer, audience y expiración.
+3. Tras el callback, emitir una sesión propia cifrada y breve en cookie HttpOnly/Secure/SameSite; nunca persistir tokens de Auth0 en almacenamiento web.
+4. Restringir el acceso al propietario mediante identidad verificada y correo verificado; denegar por defecto el resto.
+5. Proteger tanto la página estática como las API privadas; mantener `/api/cron-snapshots` protegido exclusivamente por su secreto de tarea programada.
+6. Aplicar protección CSRF/validación de Origin a operaciones que cambien datos.
+7. Migrar Gemini y Trading 212 al servidor y retirar las claves del navegador solo después de comprobar el flujo completo en Preview.
+8. Mantener Neon y migrar snapshots únicamente cuando se haya demostrado que la identidad autenticada coincide con la cuenta histórica correcta.
+
+**Estado:** propuesta técnica, no implantada. No se han creado cuentas, añadido variables ni modificado Vercel/Neon. La implementación requiere aprobación del propietario y posterior configuración guiada de Auth0.
