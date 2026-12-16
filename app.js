@@ -800,6 +800,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return fromRate !== null ? amt * fromRate : null;
     }
 
+    function convertTransactionAmountToAccountCurrency(transaction, accountCurrency) {
+      const targetCurrency = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
+      const originalCurrency = normalizeCurrencyCode(
+        transaction?.originalCurrency ?? transaction?.currency ?? targetCurrency
+      ) || targetCurrency;
+      const originalAmount = Number(transaction?.originalAmount ?? transaction?.amount);
+      if (!Number.isFinite(originalAmount)) return null;
+
+      const explicitConverted = transaction?.convertedAmount;
+      const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || targetCurrency) || targetCurrency;
+      if (explicitConverted !== null && explicitConverted !== undefined &&
+        Number.isFinite(Number(explicitConverted)) && declaredBase === targetCurrency) {
+        return Number(explicitConverted);
+      }
+
+      // No usar el FX actual para revalorar un depósito/retirada histórico.
+      return originalCurrency === targetCurrency ? originalAmount : null;
+    }
+
     function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
       const netAmount = Number(dividend?.netAmount ?? dividend?.amount ?? 0);
       const rawGrossAmount = dividend?.grossAmount;
@@ -1070,14 +1089,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!Number.isFinite(origAmt) || origAmt === 0) continue;
 
         txMatchedCount += 1;
-        let convAmt = null;
-        if (tx.convertedAmount !== null && tx.convertedAmount !== undefined && Number.isFinite(Number(tx.convertedAmount))) {
-          convAmt = Number(tx.convertedAmount);
-        } else if (origCcy === acc) {
-          convAmt = origAmt;
-        } else if (Number(liveFxToAccountMap[origCcy]) > 0) {
-          convAmt = origAmt * Number(liveFxToAccountMap[origCcy]);
-        }
+        const convAmt = convertTransactionAmountToAccountCurrency(tx, acc);
 
         if (convAmt === null || !Number.isFinite(convAmt)) {
           unconvertedTxCount += 1;
