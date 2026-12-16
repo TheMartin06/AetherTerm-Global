@@ -809,7 +809,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!Number.isFinite(originalAmount)) return null;
 
       const explicitConverted = transaction?.convertedAmount;
-      const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || targetCurrency) || targetCurrency;
+      const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || '') || '';
       if (explicitConverted !== null && explicitConverted !== undefined &&
         Number.isFinite(Number(explicitConverted)) && declaredBase === targetCurrency) {
         return Number(explicitConverted);
