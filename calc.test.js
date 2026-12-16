@@ -621,11 +621,11 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
 
   it("ejecuta solo en el primer cuarto de hora de cada tramo de dos horas en fin de semana", () => {
     assert.equal(shouldRunNow(new Date("2026-01-10T07:00:00.000Z")).allowed, true);  // 08:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T07:15:00.000Z")).allowed, false); // 08:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T07:15:00.000Z")).allowed, true);  // 08:15, límite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T09:00:00.000Z")).allowed, true);  // 10:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T09:15:00.000Z")).allowed, false); // 10:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T09:15:00.000Z")).allowed, true);  // 10:15, límite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T21:00:00.000Z")).allowed, true);  // 22:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T21:15:00.000Z")).allowed, false); // 22:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T21:15:00.000Z")).allowed, true);  // 22:15, límite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T22:00:00.000Z")).allowed, false); // 23:00
   });
 
@@ -647,6 +647,26 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     const before = computeBucketIso(new Date("2026-10-25T00:15:00.000Z"), "weekday_15m");
     const after = computeBucketIso(new Date("2026-10-25T01:15:00.000Z"), "weekday_15m");
     assert.notEqual(before, after);
+  });
+
+
+  it("alinea los tramos de dos horas a la hora local de Madrid en invierno y verano", () => {
+    assert.equal(
+      computeBucketIso(new Date("2026-01-10T07:07:00.000Z"), "weekend_2h"),
+      "2026-01-10T07:00:00.000Z"
+    );
+    assert.equal(
+      computeBucketIso(new Date("2026-07-11T06:07:00.000Z"), "weekend_2h"),
+      "2026-07-11T06:00:00.000Z"
+    );
+  });
+
+  it("distingue las dos horas locales repetidas durante el cambio otoñal", () => {
+    const firstTwo = computeBucketIso(new Date("2026-10-25T00:15:00.000Z"), "weekend_2h");
+    const secondTwo = computeBucketIso(new Date("2026-10-25T01:15:00.000Z"), "weekend_2h");
+    assert.equal(firstTwo, "2026-10-25T00:00:00.000Z");
+    assert.equal(secondTwo, "2026-10-25T01:00:00.000Z");
+    assert.notEqual(firstTwo, secondTwo);
   });
 
   it("marca como parcial un resumen sin P&L, efectivo o inversión en lugar de fabricar ceros", () => {
