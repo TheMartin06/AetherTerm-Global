@@ -1,4 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 // Migración / esquema SQL de referencia para Neon PostgreSQL:
@@ -30,23 +31,6 @@ export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accoun
     .slice(0, 32);
 }
 
-function resolveIsolatedAccountId() {
-  const serverSecret = (
-    process.env.SNAPSHOTS_ACCOUNT_SALT ||
-    process.env.APP_TOKEN ||
-    process.env.CRON_SECRET ||
-    ""
-  ).trim();
-
-  const serverKey = (process.env.T212_API_KEY || "").trim();
-  const serverEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
-  return deriveCanonicalAccountId({
-    apiKey: serverKey,
-    envMode: serverEnv,
-    serverSecret,
-    fallbackApiKey: serverKey
-  });
-}
 
 function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {
   const ms = capturedAtDate.getTime();
@@ -145,10 +129,20 @@ export default async function handler(req, res) {
     });
   }
 
-  const accountId = resolveIsolatedAccountId();
+  const identity = resolveSnapshotIdentity();
+  if (!identity.ok) {
+    return res.status(503).json({
+      configured: false,
+      error: identity.reason === "invalid_stable_identity_config"
+        ? "La identidad estable de snapshots requiere SNAPSHOTS_ACCOUNT_ID (16-128 caracteres alfanuméricos) y SNAPSHOTS_ACCOUNT_SALT (al menos 32 caracteres)."
+        : "No se pudo resolver una identidad de snapshots válida."
+    });
+  }
+  const accountId = identity.canonicalAccountId;
 
   try {
     await ensureSnapshotsTable(dbUrl);
+    const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
     if (req.method === "GET") {
       const period = String(req.query?.period || "1M").toUpperCase();
@@ -164,20 +158,38 @@ export default async function handler(req, res) {
         ? await queryNeonHttp(
             dbUrl,
             `SELECT id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value, cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
-             FROM portfolio_snapshots
-             WHERE account_id = $1 AND captured_at >= $2
+             FROM (
+               SELECT DISTINCT ON (bucket_at)
+                 id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value,
+                 cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
+               FROM portfolio_snapshots
+               WHERE account_id = ANY($1::text[]) AND captured_at >= $2
+               ORDER BY bucket_at,
+                 CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                 (account_id = $3) DESC,
+                 captured_at DESC
+             ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT $3 OFFSET $4`,
-            [accountId, sinceIso, safeLimit, safeOffset]
+             LIMIT $4 OFFSET $5`,
+            [accountIds, sinceIso, accountId, safeLimit, safeOffset]
           )
         : await queryNeonHttp(
             dbUrl,
             `SELECT id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value, cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
-             FROM portfolio_snapshots
-             WHERE account_id = $1
+             FROM (
+               SELECT DISTINCT ON (bucket_at)
+                 id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value,
+                 cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
+               FROM portfolio_snapshots
+               WHERE account_id = ANY($1::text[])
+               ORDER BY bucket_at,
+                 CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                 (account_id = $2) DESC,
+                 captured_at DESC
+             ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT $2 OFFSET $3`,
-            [accountId, safeLimit, safeOffset]
+             LIMIT $3 OFFSET $4`,
+            [accountIds, accountId, safeLimit, safeOffset]
           );
 
       return res.status(200).json({
