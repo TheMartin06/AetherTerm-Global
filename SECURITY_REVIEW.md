@@ -564,4 +564,4 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 ### Pruebas
 
 - Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
-- GitHub Actions en el commit `b004dfca62bebdc99c0a86fa4b93da05ffaec25d`: sintaxis correcta y **72 pruebas correctas, 0 fallidas** (PR run 326).
+- GitHub Actions en el commit `b004dfca62bebdc99c0a86fa4b93da05ffaec25d`: sintaxis correcta y **72 pruebas correctas, 0 fallidas** (push run 325 y PR run 326).
