@@ -30,7 +30,7 @@ export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accoun
     .slice(0, 32);
 }
 
-function resolveIsolatedAccountId(req) {
+function resolveIsolatedAccountId() {
   const serverSecret = (
     process.env.SNAPSHOTS_ACCOUNT_SALT ||
     process.env.APP_TOKEN ||
@@ -126,6 +126,13 @@ export default async function handler(req, res) {
 
   if (!requireOwnerSession(req, res)) return;
 
+  if (!String(process.env.T212_API_KEY || "").trim()) {
+    return res.status(503).json({
+      configured: false,
+      error: "Snapshots requiere T212_API_KEY en el servidor para identificar de forma estable la cuenta."
+    });
+  }
+
   const dbUrl = getDatabaseUrl();
   if (!dbUrl) {
     return res.status(503).json({
@@ -134,7 +141,7 @@ export default async function handler(req, res) {
     });
   }
 
-  const accountId = resolveIsolatedAccountId(req);
+  const accountId = resolveIsolatedAccountId();
 
   try {
     await ensureSnapshotsTable(dbUrl);
