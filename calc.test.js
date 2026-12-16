@@ -167,9 +167,12 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       2.36
     );
     // El bruto se convierte con la misma escala que el neto, sin mezclar retención.
-    assert.equal(
-      convertDividendAmountToAccountCurrency({ netAmount: 2, grossAmount: 2.5, currency: "GBP", amountInEuro: 2.36 }, "EUR", "GROSS"),
-      2.95
+    assert.ok(
+      Math.abs(convertDividendAmountToAccountCurrency(
+        { netAmount: 2, grossAmount: 2.5, currency: "GBP", amountInEuro: 2.36 },
+        "EUR",
+        "GROSS"
+      ) - 2.95) < 1e-9
     );
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 10, currency: "USD", amountInEuro: 9.2 }, "EUR"),
