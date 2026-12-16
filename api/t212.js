@@ -435,18 +435,25 @@ export function mapDividends(items, accountCurrency) {
     const ticker = String(d?.ticker || "").trim();
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
     const ccy = String(d?.currency || accCcy).toUpperCase();
+    const tickerCcy = String(d?.tickerCurrency || d?.instrument?.currency || ccy).toUpperCase();
     const netAmt = Number(d?.amount ?? 0);
-    const grossAmt = d?.grossAmount !== undefined && d?.grossAmount !== null
+    const hasExplicitGrossAmount = d?.grossAmount !== undefined && d?.grossAmount !== null && Number.isFinite(Number(d.grossAmount));
+    const hasGrossAmountPerShare = d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null &&
+      Number.isFinite(Number(d.grossAmountPerShare)) && Number(d.grossAmountPerShare) > 0;
+    const grossCurrency = String(
+      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy))
+    ).toUpperCase();
+    const grossAmt = hasExplicitGrossAmount
       ? Number(d.grossAmount)
-      : (d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null && Number(d?.quantity || 0) > 0
+      : (hasGrossAmountPerShare && Number(d?.quantity || 0) > 0
         ? Number((Number(d.grossAmountPerShare) * Number(d.quantity)).toFixed(4))
         : null);
     const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
       ? Number(d.withholdingTax)
-      : (grossAmt !== null && Number.isFinite(grossAmt) && Number.isFinite(netAmt) && grossAmt >= netAmt
+      : (grossAmt !== null && grossCurrency === ccy && Number.isFinite(netAmt) && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
-    // Trading 212 expresa amountInEuro en EUR, no necesariamente en la divisa base de la cuenta.
+    // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
     const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
     const convAmt = accCcy === "EUR" && hasEuroConversion
       ? Number(d.amountInEuro)
@@ -463,13 +470,15 @@ export function mapDividends(items, accountCurrency) {
       amount: netAmt,
       netAmount: netAmt,
       grossAmount: grossAmt,
+      grossCurrency,
+      tickerCurrency: tickerCcy,
       withholding: taxAmt,
       amountInEuro: convAmt,
       convertedAmount: convAmt,
       baseCurrency: accCcy,
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
-      grossAmountPerShare: d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null ? Number(d.grossAmountPerShare) : null,
+      grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
       quantity: Number(d?.quantity ?? 0),
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
