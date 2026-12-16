@@ -1750,9 +1750,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       listEl.innerHTML = tickerTapeItems.map((it, i) => `
         <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
           <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-amber-400">(${escapeHtml(it.proName)})</span></span>
-          <button type="button" onclick="removeTickerTapeItem(${i})" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
+          <button type="button" data-remove-ticker-index="${i}" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
         </div>
       `).join('');
+      listEl.querySelectorAll('[data-remove-ticker-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          removeTickerTapeItem(Number(button.getAttribute('data-remove-ticker-index')));
+        });
+      });
     }
 
     function handleAddTickerItem(e) {
@@ -3219,7 +3224,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pSign = m.ppl >= 0 ? '+' : '';
         const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
         const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
-        const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
+        const onClickAttr = idx >= 0 ? `data-select-quick-asset-index="${idx}"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
         const safeUnitCcy = escapeHtml(m.unitCcy);
@@ -3280,6 +3285,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `;
       }).join('');
+      grid.querySelectorAll('[data-select-quick-asset-index]').forEach((card) => {
+        card.addEventListener('click', () => {
+          selectQuickAssetByIndex(Number(card.getAttribute('data-select-quick-asset-index')));
+        });
+      });
     }
 
         async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
@@ -3553,7 +3563,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : `<span class="px-1 rounded text-[10px] font-mono ${isActive ? 'text-amber-200' : 'text-slate-400'}">${safeShort}</span>`;
 
         const removeBtn = a.source === 'CUSTOM'
-          ? `<button type="button" onclick="event.stopPropagation(); removeCustomQuickAsset(${realIdx})" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
+          ? `<button type="button" data-remove-quick-asset-index="${realIdx}" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
           : '';
 
         return `
@@ -3562,7 +3572,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               ? 'bg-amber-500 text-stone-950 font-bold shadow'
               : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
           }">
-            <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${safeTitle}"
+            <button type="button" data-select-quick-asset-index="${realIdx}" title="${safeTitle}"
               class="inline-flex items-center gap-1 px-2.5 py-1">
               ${favStar}${badge}
               <span>${safeLabel}</span>
@@ -3571,6 +3581,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `;
       }).join('');
+      container.querySelectorAll('[data-select-quick-asset-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          selectQuickAssetByIndex(Number(button.getAttribute('data-select-quick-asset-index')));
+        });
+      });
+      container.querySelectorAll('[data-remove-quick-asset-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          removeCustomQuickAsset(Number(button.getAttribute('data-remove-quick-asset-index')));
+        });
+      });
     }
 
     function selectQuickAssetByIndex(idx) {
