@@ -233,11 +233,11 @@ describe("Snapshots programados — integridad por tramo", () => {
     const cronSrc = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
     assert.match(
       cronSrc,
-      /ON CONFLICT \\(account_id, bucket_at\\) DO UPDATE SET[\\s\\S]*?WHERE portfolio_snapshots\\.data_status <> 'complete'/
+      /ON CONFLICT \(account_id, bucket_at\) DO UPDATE SET[\s\S]*?WHERE portfolio_snapshots\\.data_status <> 'complete'/
     );
     assert.match(
       cronSrc,
-      /data_status, source, error_message[\\s\\S]*?ON CONFLICT \\(account_id, bucket_at\\) DO NOTHING/
+      /data_status, source, error_message[\s\S]*?ON CONFLICT \(account_id, bucket_at\) DO NOTHING/
     );
   });
 });
