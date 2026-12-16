@@ -731,6 +731,29 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return null;
     }
 
+    function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
+      const netAmount = Number(dividend?.netAmount ?? dividend?.amount ?? 0);
+      const grossAmount = Number(dividend?.grossAmount ?? netAmount);
+      const useGross = String(amountType).toUpperCase() === 'GROSS' && Number.isFinite(grossAmount);
+      const sourceAmount = useGross ? grossAmount : netAmount;
+      const explicitRaw = dividend?.amountInEuro ?? dividend?.convertedAmount;
+      let explicitBase = explicitRaw !== null && explicitRaw !== undefined && Number.isFinite(Number(explicitRaw))
+        ? Number(explicitRaw)
+        : null;
+
+      // amountInEuro representa el neto convertido; escala el importe explícito si se solicita el bruto.
+      if (explicitBase !== null && useGross && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12) {
+        explicitBase *= grossAmount / netAmount;
+      }
+
+      return convertAmountToAccountCurrency(
+        sourceAmount,
+        dividend?.currency || accountCurrency,
+        accountCurrency,
+        explicitBase
+      );
+    }
+
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
       const safeAcc = escapeHtml(acc);
@@ -768,10 +791,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const activeMonthsSet = new Set();
 
       for (const d of dividends) {
-        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
-        const val = (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)))
-          ? Number(d.amountInEuro)
-          : (ccy === acc ? Number(d.netAmount ?? d.amount ?? 0) : null);
+        const val = convertDividendAmountToAccountCurrency(d, acc, 'NET');
         if (val === null || !Number.isFinite(val) || !d.paidOn) continue;
         const dt = new Date(d.paidOn);
         if (Number.isNaN(dt.getTime())) continue;
@@ -832,16 +852,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       for (const d of filteredDivs) {
         const ms = Date.parse(String(d.paidOn || ''));
         if (!Number.isFinite(ms) || ms < cutoff12m) continue;
-        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
-        const rawNet = Number(d.netAmount ?? d.amount ?? 0);
-        const rawGross = Number(d.grossAmount ?? rawNet);
-        const chosen = taxMode === 'GROSS' && Number.isFinite(rawGross) ? rawGross : rawNet;
-        if (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)) && rawNet > 0) {
-          trailing12mBase += Number(d.amountInEuro) * (chosen / rawNet);
-        } else if (ccy === acc) {
-          trailing12mBase += chosen;
-        } else if (Number(liveFxToEurMap[ccy]) > 0) {
-          trailing12mBase += chosen * Number(liveFxToEurMap[ccy]);
+        const convertedAmount = convertDividendAmountToAccountCurrency(
+          d,
+          acc,
+          taxMode === 'GROSS' ? 'GROSS' : 'NET'
+        );
+        if (convertedAmount !== null && Number.isFinite(convertedAmount)) {
+          trailing12mBase += convertedAmount;
         }
       }
 
@@ -1010,29 +1027,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
         const netAmt = Number(d.netAmount ?? d.amount ?? 0);
-        const mappedFx = Number(liveFxToEurMap[ccy] || 0);
-        const explicitConv = (d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro)))
-          ? Number(d.amountInEuro)
-          : ((d.convertedAmount !== null && d.convertedAmount !== undefined && Number.isFinite(Number(d.convertedAmount)))
-            ? Number(d.convertedAmount)
-            : null);
-
-        let amtBase = null;
-        if (ccy === acc && Number.isFinite(netAmt)) {
-          amtBase = netAmt;
-        } else if (explicitConv !== null && Number.isFinite(explicitConv)) {
-          // Si existe tipo de cambio en vivo y el importe convertido se desvía > 4x del cálculo directo,
-          // priorizar el cálculo directo para evitar picos por escala/divisa.
-          if (mappedFx > 0 && Number.isFinite(netAmt) && Math.abs(netAmt) > 0) {
-            const direct = netAmt * mappedFx;
-            const ratio = Math.abs(explicitConv) / Math.abs(direct * 1 || 1);
-            amtBase = (ratio > 4 || ratio < 0.25) ? direct : explicitConv;
-          } else {
-            amtBase = explicitConv;
-          }
-        } else if (mappedFx > 0 && Number.isFinite(netAmt)) {
-          amtBase = netAmt * mappedFx;
-        }
+        const amtBase = convertDividendAmountToAccountCurrency(d, acc, 'NET');
 
         const k = d.short || d.ticker || 'OTRO';
         if (amtBase !== null && Number.isFinite(amtBase)) {
@@ -1133,8 +1128,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
               const origCcy = normalizeCurrencyCode(d.currency || acc) || acc;
               const origAmt = Number(d.netAmount ?? d.amount ?? 0);
-              const hasConv = d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro));
-              const convStr = hasConv ? ` (~${Number(d.amountInEuro).toFixed(2)} ${safeAcc})` : (origCcy !== acc ? ' · No sumado al total' : '');
+              const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
+              const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
+                ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
+                : (origCcy !== acc ? ' · No sumado al total' : '');
               const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
@@ -2527,15 +2524,20 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast('No hay dividendos en el historial para exportar.', 'info');
         return;
       }
-      const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteEUR'];
-      const rows = divs.map((d) => [
-        d.paidOn || '',
-        d.short || d.ticker || '',
-        d.quantity ?? '',
-        d.amount ?? '',
-        d.currency || '',
-        d.amountInEuro !== null && d.amountInEuro !== undefined ? Number(d.amountInEuro).toFixed(2) : ''
-      ].map(escapeCsvCell).join(';'));
+      const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
+      const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteDivisaCuenta', 'DivisaCuenta'];
+      const rows = divs.map((d) => {
+        const converted = convertDividendAmountToAccountCurrency(d, accountCcy, 'NET');
+        return [
+          d.paidOn || '',
+          d.short || d.ticker || '',
+          d.quantity ?? '',
+          d.amount ?? '',
+          d.currency || '',
+          converted !== null && Number.isFinite(converted) ? converted.toFixed(2) : '',
+          accountCcy
+        ].map(escapeCsvCell).join(';');
+      });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
       showToast('CSV de dividendos descargado.', 'success');
