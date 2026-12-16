@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { generateKeyPairSync, sign as signJwt } from "node:crypto";
 import assert from "node:assert/strict";
-import { createSessionToken, SESSION_COOKIE, verifyAuth0IdToken } from "./lib/auth.js";
+import { createSessionToken, signPayload, getSessionFromCookie, requireOwnerSession, SESSION_COOKIE, verifyAuth0IdToken } from "./lib/auth.js";
 import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
 import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
@@ -599,5 +599,57 @@ describe("Auth0 — validación criptográfica de ID tokens", () => {
         /La identidad no corresponde al propietario autorizado/
       );
     });
+  });
+});
+
+
+describe("Sesión del propietario — expiración, integridad y CSRF", () => {
+  it("rechaza cookies caducadas y firmas manipuladas", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const expired = signPayload({
+      sub: "auth0|owner",
+      email: "owner@example.com",
+      emailVerified: true,
+      iat: now - 900,
+      exp: now - 1
+    }, env.AUTH_SESSION_SECRET);
+    assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + expired, env), null);
+
+    const valid = createSessionToken({ sub: "auth0|owner", email: "owner@example.com" }, env.AUTH_SESSION_SECRET);
+    const tampered = valid.slice(0, -1) + (valid.endsWith("a") ? "b" : "a");
+    assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + tampered, env), null);
+  });
+
+  it("rechaza sesiones con correo distinto al propietario autorizado", () => {
+    const token = createSessionToken({ sub: "auth0|other", email: "other@example.com" }, env.AUTH_SESSION_SECRET);
+    assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + token, env), null);
+  });
+
+  it("bloquea POST sin Origin o con Origin externo y permite el origen propio", () => {
+    const missingOrigin = makeOwnerRequest("POST");
+    delete missingOrigin.headers.origin;
+    const missingRes = makeResponse();
+    assert.equal(requireOwnerSession(missingOrigin, missingRes, env), null);
+    assert.equal(missingRes.statusCode, 403);
+
+    const externalOrigin = makeOwnerRequest("POST", { origin: "https://attacker.example" });
+    const externalRes = makeResponse();
+    assert.equal(requireOwnerSession(externalOrigin, externalRes, env), null);
+    assert.equal(externalRes.statusCode, 403);
+
+    const sameOrigin = makeOwnerRequest("POST");
+    const sameRes = makeResponse();
+    const session = requireOwnerSession(sameOrigin, sameRes, env);
+    assert.equal(session.email, "owner@example.com");
+    assert.equal(sameRes.statusCode, 0);
+  });
+
+  it("permite GET autenticado sin Origin porque no modifica estado", () => {
+    const request = makeOwnerRequest("GET");
+    delete request.headers.origin;
+    const response = makeResponse();
+    const session = requireOwnerSession(request, response, env);
+    assert.equal(session.email, "owner@example.com");
+    assert.equal(response.statusCode, 0);
   });
 });
