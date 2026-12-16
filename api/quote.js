@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 const DIRECT_MAP = {
   "OANDA:XAUUSD": { ticker: "GC=F", currency: "USD" },
   "OANDA:XAGUSD": { ticker: "SI=F", currency: "USD" },
@@ -134,6 +135,8 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Método no permitido." });
   }
+
+  if (!requireOwnerSession(req, res)) return;
 
   const symbol = (req.query.symbol || "OANDA:XAUUSD").toString().trim();
   const explicitTicker = (req.query.ticker || "").toString().trim();
