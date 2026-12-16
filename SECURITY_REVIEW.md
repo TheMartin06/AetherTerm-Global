@@ -417,3 +417,9 @@ Corrección:
 - Al restaurar el almacenamiento local se reconstruyen los indicadores de truncado antes de presentar el historial.
 
 Se han añadido pruebas para totales completos/parciales, campos ausentes, secciones recortadas y restauración de indicadores. La ejecución automatizada de estos últimos cambios está pendiente; no se declararán validados hasta que GitHub Actions finalice correctamente.
+
+
+### Validación automatizada del bloque de integridad — 16 de diciembre de 2026
+
+- GitHub Actions en el commit `74047e3bde55d2750712611d62bd30f5119d37e4`: comprobación sintáctica correcta y **47 pruebas correctas, 0 fallidas** (run 217).
+- Las siete pruebas añadidas cubren resultado conocido completo/parcial, ausencia de métricas, recorte del historial local y restauración de indicadores de truncado.
