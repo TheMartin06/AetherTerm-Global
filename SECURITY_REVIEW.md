@@ -369,6 +369,6 @@ Se añadió una prueba con tres raíces matemáticas posibles, además de las pr
 
 - Último CI completado y satisfactorio anterior a estos cambios: commit `e35ecb5c3806bf55fdde3e87e374c734b24667ec`, 33 pruebas correctas.
 - En esta revisión se han añadido cuatro pruebas (tres de mapeo de transacciones y una de XIRR con tres raíces) y se ha actualizado la lógica XIRR.
-- Los commits más recientes todavía no tienen una ejecución de GitHub Actions visible. Por tanto, las pruebas nuevas están pendientes de ejecución automatizada y no se declaran superadas.
-- La comprobación aislada de la lógica XIRR confirmó el caso de una raíz y el rechazo de los casos de dos y tres raíces; no sustituye la ejecución completa del proyecto.
+- GitHub Actions en el commit `cca933385bc839646db7436cb081578b27b3abf6`: comprobación sintáctica correcta y **37 pruebas correctas, 0 fallidas** (run 188).
+- La comprobación aislada de la lógica XIRR confirmó el caso de una raíz y el rechazo de los casos de dos y tres raíces; la ejecución completa de Actions también ha terminado correctamente.
 - El estado de Vercel sigue limitado por el bloqueo de creación de despliegues Hobby; no se ha intentado desplegar a producción.
