@@ -93,7 +93,9 @@ describe("Integraciones — credenciales solo en servidor", () => {
       T212_ENV: "demo",
       DATABASE_URL: null,
       POSTGRES_URL: null,
-      NEON_DATABASE_URL: null
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
     }, async () => {
       const req = makeOwnerRequest("GET");
       const res = makeResponse();
@@ -103,6 +105,8 @@ describe("Integraciones — credenciales solo en servidor", () => {
       assert.equal(res.body.trading212.configured, true);
       assert.equal(res.body.trading212.environment, "demo");
       assert.equal(res.body.snapshots.configured, false);
+      assert.equal(res.body.snapshots.stableIdentityConfigured, false);
+      assert.equal(res.body.snapshots.identityMode, "legacy_credential");
       assert.doesNotMatch(JSON.stringify(res.body), /PRIVATE-SECRET|PRIVATE-KEY/);
     });
   });
