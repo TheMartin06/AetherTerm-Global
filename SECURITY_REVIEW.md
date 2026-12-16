@@ -324,3 +324,18 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - Vercel Preview del commit de código `3364e38b89f612234e296acc51e5f6de81bbddee`: estado READY. La confirmación del despliegue no sustituye una prueba con datos reales de Trading 212.
 
 Referencias de esquema consultadas: [documentación de dividendos de Trading 212](https://docs.trading212.com/api/historical-events/dividends) y [modelo SDK que identifica grossAmountPerShare en la divisa del instrumento](https://pkg.go.dev/gitlab.com/tradekit/go-trading212).
+
+
+### Ajuste adicional: cambio de divisa base de la cuenta
+
+- Se detectó que el mapa de tipos de cambio a divisa de cuenta podía conservar tasas de una cuenta anterior si cambiaba la divisa base durante la misma sesión.
+- Se añadió `ensureAccountFxMap`: al cambiar la divisa base, el mapa se reinicia y solo conserva la tasa identidad de la nueva divisa hasta que se obtengan cotizaciones coherentes para esa cuenta.
+- Prueba de regresión: después de pasar de una cuenta EUR a una cuenta USD, no se reutiliza el tipo GBP→EUR como si fuera GBP→USD.
+- GitHub Actions en el commit `7e24d603bcd712e4dc7b37f947e9e720f37b6a48`: comprobación sintáctica correcta y **30 pruebas correctas, 0 fallidas**.
+
+### Estado de despliegue tras estos últimos cambios
+
+- El Preview READY disponible corresponde al commit `3364e38b89f612234e296acc51e5f6de81bbddee`; no contiene aún los últimos cambios de FX incorporados en `2f33492c5ce7393f67ce30e5bdd4fe1d321279a6` y `7e24d603bcd712e4dc7b37f947e9e720f37b6a48`.
+- Se intentó solicitar un nuevo Preview con el commit actual, pero Vercel respondió HTTP 402: se ha alcanzado el límite gratuito diario de más de 100 creaciones de despliegue por API. El bloqueo indica que se puede volver a intentar en 24 horas.
+- No se ha intentado cambiar de plan ni modificar la facturación. No se ha cambiado configuración del proyecto ni desplegado a producción.
+- La validación de los cambios más recientes queda pendiente de un nuevo Preview cuando el límite se restablezca.
