@@ -43,22 +43,38 @@ function isWriteAuthorized(req) {
   return false;
 }
 
+export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accountScope = "", serverSecret = "", fallbackApiKey = "" } = {}) {
+  const cleanKey = String(apiKey || "").trim();
+  const cleanEnv = String(envMode || "live").trim().toLowerCase() || "live";
+  const cleanScope = String(accountScope || "").trim();
+  const cleanFallback = String(fallbackApiKey || "").trim();
+  const secret = String(serverSecret || "").trim();
+
+  const identityMaterial = cleanKey
+    ? `${cleanEnv}:${cleanKey}`
+    : (cleanScope || (cleanFallback ? `${cleanEnv}:${cleanFallback}` : "isolated_default"));
+
+  return createHash("sha256")
+    .update(`${secret || "aetherterm_canonical_v111"}::${identityMaterial}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
 function resolveIsolatedAccountId(req) {
-  // Deriva un identificador opaco y aislado por cuenta/sesión en el servidor.
-  // Nunca devuelve datos de otras cuentas ni expone identificadores internos al cliente.
-  const rawScope = String(
-    req.headers["x-account-scope"] ||
-    req.headers["x-t212-key"] ||
-    req.headers["x-app-token"] ||
+  const serverSecret = (
+    process.env.SNAPSHOTS_ACCOUNT_SALT ||
+    process.env.APP_TOKEN ||
+    process.env.CRON_SECRET ||
     ""
   ).trim();
 
-  const serverSecret = (process.env.SNAPSHOTS_ACCOUNT_SALT || process.env.APP_TOKEN || process.env.CRON_SECRET || "").trim();
-  const effectiveSeed = rawScope || (process.env.T212_API_KEY || "").trim() || "isolated_default";
-  return createHash("sha256")
-    .update(`${serverSecret || "neon_v111"}::${effectiveSeed}`)
-    .digest("hex")
-    .slice(0, 32);
+  return deriveCanonicalAccountId({
+    apiKey: req.headers["x-t212-key"] || "",
+    envMode: req.headers["x-t212-env"] || req.query?.env || process.env.T212_ENV || "live",
+    accountScope: req.headers["x-account-scope"] || "",
+    serverSecret,
+    fallbackApiKey: process.env.T212_API_KEY || ""
+  });
 }
 
 function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {

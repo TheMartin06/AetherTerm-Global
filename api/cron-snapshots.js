@@ -1,3 +1,4 @@
+import { deriveCanonicalAccountId } from "./api_snapshots.js";
 import { timingSafeEqual } from "node:crypto";
 import { createHash } from "node:crypto";
 
@@ -27,23 +28,30 @@ function getMadridParts(dateObj = new Date()) {
 }
 
 function shouldRunNow(nowDate, forceMode = "") {
-  if (forceMode === "weekday_15m" || forceMode === "weekend_2h") {
+  if (forceMode === "weekday_15m" || forceMode === "intraday_30m" || forceMode === "weekend_2h") {
     return { allowed: true, cadenceMode: forceMode };
   }
+  const configuredMode = String(process.env.SNAPSHOT_CADENCE_MODE || "").trim();
   const { isWeekend, hr, min } = getMadridParts(nowDate);
   if (isWeekend) {
-    // Fin de semana: cada 2 horas en horas pares en punto (00:00, 02:00... en ventana 08:00-22:00 MAD)
     const inWindow = hr >= 8 && hr <= 22;
     const isEvenTwoHourSlot = (hr % 2 === 0) && min < 20;
     return { allowed: inWindow && isEvenTwoHourSlot, cadenceMode: "weekend_2h" };
   }
-  // Entre semana: cada 15 min en franja activa de mercados (08:00-23:00 MAD)
   const inWeekdayWindow = hr >= 8 && hr <= 23;
+  if (configuredMode === "intraday_30m") {
+    const isHalfHourSlot = (min < 15) || (min >= 30 && min < 45);
+    return { allowed: inWeekdayWindow && isHalfHourSlot, cadenceMode: "intraday_30m" };
+  }
   return { allowed: inWeekdayWindow, cadenceMode: "weekday_15m" };
 }
 
 function computeBucketIso(capturedAtDate, cadenceMode) {
-  const stepMs = cadenceMode === "weekend_2h" ? 2 * 60 * 60 * 1000 : 15 * 60 * 1000;
+  const stepMs = cadenceMode === "weekend_2h"
+    ? 2 * 60 * 60 * 1000
+    : cadenceMode === "intraday_30m"
+      ? 30 * 60 * 1000
+      : 15 * 60 * 1000;
   const bucketMs = Math.floor(capturedAtDate.getTime() / stepMs) * stepMs;
   return new Date(bucketMs).toISOString();
 }
@@ -118,7 +126,18 @@ export default async function handler(req, res) {
     });
   }
 
-  const accountId = createHash("sha256").update(`${t212Env}:${t212Key}`).digest("hex").slice(0, 20);
+  const serverSecret = (
+    process.env.SNAPSHOTS_ACCOUNT_SALT ||
+    process.env.APP_TOKEN ||
+    process.env.CRON_SECRET ||
+    ""
+  ).trim();
+  const accountId = deriveCanonicalAccountId({
+    apiKey: t212Key,
+    envMode: t212Env,
+    serverSecret,
+    fallbackApiKey: t212Key
+  });
   const bucketAt = computeBucketIso(nowDate, gate.cadenceMode);
   const t212Headers = { Authorization: buildAuthHeader(t212Key, t212Secret), Accept: "application/json" };
   const host = t212Env === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
