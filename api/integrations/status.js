@@ -12,6 +12,12 @@ export default function handler(req, res) {
   const t212SecretConfigured = Boolean(String(process.env.T212_API_SECRET || "").trim());
   const rawEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
   const t212EnvValid = ["live", "demo"].includes(rawEnv);
+  const stableSnapshotIdentityConfigured =
+    String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim().length >= 16 &&
+    String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim().length <= 128 &&
+    /^[A-Za-z0-9_-]+$/.test(String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim()) &&
+    String(process.env.SNAPSHOTS_ACCOUNT_SALT || "").trim().length >= 32;
+  const snapshotIdentityMode = stableSnapshotIdentityConfigured ? "stable" : "legacy_credential";
   const databaseConfigured = Boolean(String(
     process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || ""
   ).trim());
@@ -21,7 +27,9 @@ export default function handler(req, res) {
     gemini: { configured: geminiConfigured },
     snapshots: {
       databaseConfigured,
-      configured: databaseConfigured && t212KeyConfigured && t212EnvValid
+      configured: databaseConfigured && t212KeyConfigured && t212EnvValid,
+      stableIdentityConfigured: stableSnapshotIdentityConfigured,
+      identityMode: snapshotIdentityMode
     },
     trading212: {
       configured: t212KeyConfigured && t212EnvValid,
