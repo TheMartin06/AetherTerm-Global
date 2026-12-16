@@ -107,7 +107,7 @@ No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusion
 - Comprobación de que el histórico privado no se cachea.
 - Comprobación de que el proxy de Trading 212 rechaza métodos distintos de GET.
 - Comprobación de que el historial progresivo transmite la divisa de cuenta.
-- GitHub Actions: 10 pruebas, 10 correctas, 0 fallidas en la última ejecución verificada (commit f875e61).
+- GitHub Actions: 12 pruebas, 12 correctas, 0 fallidas en la última ejecución verificada (commit 68455dd).
 
 ### Riesgos que siguen abiertos
 
