@@ -112,6 +112,12 @@ export default async function handler(req, res) {
       error: "Falta DATABASE_URL o T212_API_KEY en el entorno del servidor."
     });
   }
+  if (!["live", "demo"].includes(t212Env)) {
+    return res.status(503).json({
+      ok: false,
+      error: "T212_ENV debe ser live o demo."
+    });
+  }
 
   const nowDate = new Date();
   const forceMode = String(req.query?.mode || "").trim();
