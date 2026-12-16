@@ -392,3 +392,28 @@ Esta decisión prioriza no mostrar una cifra de rentabilidad falsa. Para recuper
 
 - GitHub Actions en el commit `eb9f6427e0fc7e0bd663c6f8f5fd314eb1aff423`: comprobación sintáctica correcta y **40 pruebas correctas, 0 fallidas** (run 198).
 - La suite cubre ahora el rechazo del FX actual para aportaciones históricas extranjeras, el uso de importes en moneda base, la validación de moneda base explícita y los escenarios XIRR con una, dos y tres raíces.
+
+
+## Integridad del resultado conocido e historial persistido — 16 de diciembre de 2026
+
+### Resultado total conocido
+
+La tarjeta de resultado conocido suma el P&L realizado de Trading 212, el P&L no realizado y los dividendos netos convertidos a la moneda de cuenta. La documentación oficial de Trading 212 define `investments.realizedProfitLoss` como resultado histórico de todas las operaciones ejecutadas y `investments.unrealizedProfitLoss` como resultado potencial de las posiciones abiertas; los dividendos se obtienen mediante un endpoint histórico independiente.
+
+Hallazgo: la tarjeta sustituía por cero un dato de P&L ausente y podía mostrar el total como completo aunque hubiese dividendos extranjeros sin convertir o el historial de dividendos aún no se hubiese terminado de sincronizar.
+
+Corrección:
+- Si falta el P&L realizado o no realizado, la tarjeta muestra «—» en vez de asumir cero.
+- Si hay dividendos sin convertir o el historial de dividendos no está completo, muestra el subtotal conocido como «Parcial» y explica el motivo.
+- Un historial todavía no sincronizado ya no se interpreta como una lista completa de cero dividendos.
+
+### Límite del almacenamiento local de historial
+
+Hallazgo: el navegador conserva como máximo 1.000 órdenes, 1.000 dividendos y 1.500 transacciones. Antes podía guardar esos arrays recortados manteniendo `doneSections=true` y los cursores finales. Tras recargar, la aplicación podía considerar completo un historial del que ya había descartado registros.
+
+Corrección:
+- Se genera un payload de persistencia que detecta si una sección excede su límite local.
+- Si se han descartado registros, esa sección se guarda como incompleta y su cursor se reinicia para que pueda volver a recuperarse desde el principio.
+- Al restaurar el almacenamiento local se reconstruyen los indicadores de truncado antes de presentar el historial.
+
+Se han añadido pruebas para totales completos/parciales, campos ausentes, secciones recortadas y restauración de indicadores. La ejecución automatizada de estos últimos cambios está pendiente; no se declararán validados hasta que GitHub Actions finalice correctamente.
