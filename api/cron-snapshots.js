@@ -1,6 +1,5 @@
 import { deriveCanonicalAccountId } from "./snapshots.js";
 import { timingSafeEqual } from "node:crypto";
-import { createHash } from "node:crypto";
 
 function getDatabaseUrl() {
   return (
@@ -11,13 +10,13 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-function getMadridParts(dateObj = new Date()) {
+export function getMadridParts(dateObj = new Date()) {
   const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Madrid",
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false
+    hourCycle: "h23"
   });
   const parts = formatter.formatToParts(dateObj);
   const wd = parts.find((p) => p.type === "weekday")?.value || "Mon";
@@ -27,7 +26,7 @@ function getMadridParts(dateObj = new Date()) {
   return { isWeekend, hr, min };
 }
 
-function shouldRunNow(nowDate, forceMode = "") {
+export function shouldRunNow(nowDate, forceMode = "") {
   if (forceMode === "weekday_15m" || forceMode === "intraday_30m" || forceMode === "weekend_2h") {
     return { allowed: true, cadenceMode: forceMode };
   }
@@ -35,7 +34,7 @@ function shouldRunNow(nowDate, forceMode = "") {
   const { isWeekend, hr, min } = getMadridParts(nowDate);
   if (isWeekend) {
     const inWindow = hr >= 8 && hr <= 22;
-    const isEvenTwoHourSlot = (hr % 2 === 0) && min < 20;
+    const isEvenTwoHourSlot = (hr % 2 === 0) && min < 15;
     return { allowed: inWindow && isEvenTwoHourSlot, cadenceMode: "weekend_2h" };
   }
   const inWeekdayWindow = hr >= 8 && hr <= 23;
@@ -46,7 +45,7 @@ function shouldRunNow(nowDate, forceMode = "") {
   return { allowed: inWeekdayWindow, cadenceMode: "weekday_15m" };
 }
 
-function computeBucketIso(capturedAtDate, cadenceMode) {
+export function computeBucketIso(capturedAtDate, cadenceMode) {
   const stepMs = cadenceMode === "weekend_2h"
     ? 2 * 60 * 60 * 1000
     : cadenceMode === "intraday_30m"
@@ -54,6 +53,40 @@ function computeBucketIso(capturedAtDate, cadenceMode) {
       : 15 * 60 * 1000;
   const bucketMs = Math.floor(capturedAtDate.getTime() / stepMs) * stepMs;
   return new Date(bucketMs).toISOString();
+}
+
+export function toOptionalFiniteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function mapSummaryToSnapshot(summary = {}) {
+  const cash = summary?.cash || {};
+  const investments = summary?.investments || {};
+  const freeCash = toOptionalFiniteNumber(cash.availableToTrade ?? cash.free);
+  const investedValue = toOptionalFiniteNumber(investments.currentValue ?? cash.invested);
+  const unrealizedPnl = toOptionalFiniteNumber(investments.unrealizedProfitLoss ?? cash.ppl);
+  const explicitTotal = toOptionalFiniteNumber(summary?.totalValue ?? cash.total);
+  const totalValue = explicitTotal !== null
+    ? explicitTotal
+    : (freeCash !== null && investedValue !== null ? freeCash + investedValue : null);
+  const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
+  const currency = /^[A-Z]{3,5}$/.test(rawCurrency) ? rawCurrency : null;
+  const missingFields = [];
+  if (freeCash === null) missingFields.push("efectivo disponible");
+  if (investedValue === null) missingFields.push("valor invertido");
+  if (unrealizedPnl === null) missingFields.push("P&L no realizado");
+  if (!currency) missingFields.push("divisa de cuenta");
+  return {
+    totalValue: Number.isFinite(totalValue) && totalValue > 0 ? totalValue : null,
+    cashBalance: freeCash,
+    investedValue,
+    unrealizedPnl,
+    currency,
+    missingFields,
+    dataStatus: missingFields.length ? "partial" : "complete"
+  };
 }
 
 async function queryNeonHttp(dbUrl, queryText, params = []) {
@@ -191,22 +224,23 @@ export default async function handler(req, res) {
     }
 
     const summary = await sumRes.json();
-    const cash = summary?.cash || {};
-    const inv = summary?.investments || {};
-    const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
-    const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
-    const totalVal = Number(summary?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const pplVal = Number(inv.unrealizedProfitLoss ?? cash.ppl ?? 0);
-    const currency = String(summary?.currency || cash.currency || "EUR").toUpperCase();
-
-    if (!Number.isFinite(totalVal) || totalVal <= 0) {
+    const snapshot = mapSummaryToSnapshot(summary);
+    if (snapshot.totalValue === null || !snapshot.currency) {
       return res.status(200).json({
         ok: false,
         dataStatus: "partial",
-        reason: "Valoración no válida o cero; se conserva la última fotografía válida.",
+        reason: "Valoración o divisa de cuenta no disponibles; se conserva la última fotografía válida.",
+        missingFields: snapshot.missingFields,
         bucketAt
       });
     }
+    const totalVal = snapshot.totalValue;
+    // La columna histórica es NOT NULL; el cero almacenado es solo un marcador técnico.
+    // La API de lectura devuelve null cuando data_status=partial, para no presentarlo como un P&L real.
+    const freeCash = snapshot.cashBalance ?? 0;
+    const investedCash = snapshot.investedValue ?? 0;
+    const pplVal = snapshot.unrealizedPnl ?? 0;
+    const currency = snapshot.currency;
 
     await queryNeonHttp(
       dbUrl,
@@ -214,7 +248,7 @@ export default async function handler(req, res) {
         account_id, captured_at, bucket_at, cadence_mode, base_currency,
         portfolio_value, cash_balance, invested_value, unrealized_pnl,
         data_status, source, error_message
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'complete', 'schedule', NULL)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'schedule', $11)
       ON CONFLICT (account_id, bucket_at) DO UPDATE SET
         captured_at = EXCLUDED.captured_at,
         cadence_mode = EXCLUDED.cadence_mode,
@@ -223,9 +257,9 @@ export default async function handler(req, res) {
         cash_balance = EXCLUDED.cash_balance,
         invested_value = EXCLUDED.invested_value,
         unrealized_pnl = EXCLUDED.unrealized_pnl,
-        data_status = 'complete',
+        data_status = EXCLUDED.data_status,
         source = 'schedule',
-        error_message = NULL
+        error_message = EXCLUDED.error_message
       WHERE portfolio_snapshots.data_status <> 'complete'`,
       [
         accountId,
@@ -236,13 +270,16 @@ export default async function handler(req, res) {
         Number(totalVal.toFixed(2)),
         Number(freeCash.toFixed(2)),
         Number(investedCash.toFixed(2)),
-        Number(pplVal.toFixed(2))
+        Number(pplVal.toFixed(2)),
+        snapshot.dataStatus,
+        snapshot.missingFields.length ? `Datos incompletos: ${snapshot.missingFields.join(", ")}` : null
       ]
     );
 
     return res.status(200).json({
       ok: true,
-      dataStatus: "complete",
+      dataStatus: snapshot.dataStatus,
+      missingFields: snapshot.missingFields,
       cadenceMode: gate.cadenceMode,
       bucketAt,
       portfolioValue: Number(totalVal.toFixed(2)),
