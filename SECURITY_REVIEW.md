@@ -594,3 +594,12 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 - El workflow usa ahora `npm ci` en lugar de recalcular el árbol con `npm install`, para reproducir la instalación descrita por el lockfile.
 - Se añade `npm audit --omit=dev --audit-level=high` al CI. Resultado en el commit `67d84f76c256383de795ec70e40c26eac63acb25`: **0 vulnerabilidades**.
 - GitHub Actions en ese mismo commit: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 364 y PR run 365).
+
+
+## Validación de Auth0 y endurecimiento de sesión — 16 de diciembre de 2026
+
+- Se añade validación del claim opcional `nbf` en los ID tokens: se rechaza si no es numérico o si la identidad todavía no es válida, admitiendo únicamente el margen de reloj configurado.
+- Se incorporan pruebas criptográficas reales de unidad: se genera una clave RSA de prueba, se firma un JWT RS256 y se simula el JWKS de Auth0. Se comprueban firma, issuer, audience, `azp` cuando hay varias audiencias, nonce, email verificado y `nbf`.
+- Login, callback, logout, sesión y el router Auth0 consolidado establecen `private, no-store` desde el principio, incluidos los resultados de error.
+- GitHub Actions en el commit `f049e10f82d490ac0fb9fc684a7aa355adb22a4f`: **79 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 376 y PR run 377).
+- Estas pruebas validan el código criptográfico con claves simuladas; el flujo real sigue pendiente de configurar Auth0 y probarlo en Preview.
