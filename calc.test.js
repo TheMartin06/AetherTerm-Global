@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { deriveCanonicalAccountId } from "./api/snapshots.js";
-import { mapDividends, mapTransactions } from "./api/t212.js";
+import { mapDividends, mapTransactions, resolveT212PageUrl } from "./api/t212.js";
 
 function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -233,6 +233,25 @@ describe("F01 — Carga progresiva del historial y Resultado total conocido", ()
     const res = mergeHistoryItemsUnique(p1, p2);
     assert.equal(res.merged.length, 2);
     assert.equal(res.dupes, 1);
+  });
+});
+
+describe("Trading 212 — protección de la paginación autenticada", () => {
+  it("rechaza cursores externos y solo permite rutas del API de T212", () => {
+    const host = "https://live.trading212.com";
+    assert.equal(
+      resolveT212PageUrl(host, "/api/v0/equity/history/dividends?limit=50"),
+      "https://live.trading212.com/api/v0/equity/history/dividends?limit=50"
+    );
+    assert.equal(
+      resolveT212PageUrl(host, "https://live.trading212.com/api/v0/equity/history/dividends?cursor=abc"),
+      "https://live.trading212.com/api/v0/equity/history/dividends?cursor=abc"
+    );
+    assert.equal(resolveT212PageUrl(host, "https://attacker.example/collect"), null);
+    assert.equal(resolveT212PageUrl(host, "//attacker.example/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "https://live.trading212.com.evil.example/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "/api/v0/../account/summary"), null);
+    assert.equal(resolveT212PageUrl(host, "javascript:alert(1)"), null);
   });
 });
 
