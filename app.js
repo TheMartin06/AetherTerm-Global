@@ -2243,7 +2243,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const total = Number(t212AccountState.cash.total ?? 0);
       const free = Number(t212AccountState.cash.free ?? 0);
       const invested = Number(t212AccountState.cash.invested ?? 0);
-      const ppl = Number(t212AccountState.cash.ppl ?? 0);
+      const rawPpl = t212AccountState.cash.ppl;
+      const ppl = rawPpl !== null && rawPpl !== undefined && Number.isFinite(Number(rawPpl)) ? Number(rawPpl) : null;
       if (!Number.isFinite(total) || total <= 0) {
         if (notify) showToast('Valoración no disponible; no se guarda punto vacío.', 'info');
         return;
@@ -2258,7 +2259,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         total: Number(total.toFixed(2)),
         free: Number(free.toFixed(2)),
         invested: Number(invested.toFixed(2)),
-        ppl: Number(ppl.toFixed(2)),
+        ppl: ppl !== null ? Number(ppl.toFixed(2)) : null,
         dataStatus: 'complete',
         source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
@@ -3330,9 +3331,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
         recomputeAndRenderTodayPortfolioPnl(positions, data.currency);
         const pplEl = document.getElementById('strip-ppl');
-        const sign = data.cash.ppl >= 0 ? '+' : '';
-        pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
-        pplEl.className = data.cash.ppl >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap';
+        const hasPpl = data.cash.ppl !== null && data.cash.ppl !== undefined && Number.isFinite(Number(data.cash.ppl));
+        const pplValue = hasPpl ? Number(data.cash.ppl) : null;
+        const sign = hasPpl && pplValue >= 0 ? '+' : '';
+        pplEl.textContent = hasPpl ? `${sign}${pplValue.toFixed(2)} ${data.currency}` : '—';
+        pplEl.className = !hasPpl ? 'text-sm sm:text-base font-extrabold text-slate-400 leading-tight whitespace-nowrap' : (pplValue >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap');
 
         const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
