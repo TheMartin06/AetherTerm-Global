@@ -4,6 +4,7 @@ import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 import analyzeHandler from "./api/analyze.js";
 import t212Handler from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
+import snapshotsHandler from "./api/snapshots.js";
 
 const env = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -96,7 +97,26 @@ describe("Integraciones — credenciales solo en servidor", () => {
       assert.equal(res.body.gemini.configured, true);
       assert.equal(res.body.trading212.configured, true);
       assert.equal(res.body.trading212.environment, "demo");
+      assert.equal(res.body.snapshots.configured, false);
       assert.doesNotMatch(JSON.stringify(res.body), /PRIVATE-SECRET|PRIVATE-KEY/);
+    });
+  });
+
+
+  it("no permite crear una identidad de snapshots aislada si falta la clave privada de Trading 212", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: null,
+      T212_API_SECRET: null,
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null
+    }, async () => {
+      const req = makeOwnerRequest("GET");
+      const res = makeResponse();
+      await snapshotsHandler(req, res);
+      assert.equal(res.statusCode, 503);
+      assert.match(res.body.error, /T212_API_KEY/);
     });
   });
 
