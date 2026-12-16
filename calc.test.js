@@ -685,7 +685,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
   });
 
   it("no inventa la valoración total ni la divisa si faltan en la respuesta", () => {
-    const missingTotal = mapSummaryToSnapshot({ currency: "EUR", cash: { availableToTrade: 100 } });
+    const missingTotal = mapSummaryToSnapshot({ currency: "EUR", cash: { availableToTrade: 100 }, investments: { currentValue: 200, unrealizedProfitLoss: 10 } });
     assert.equal(missingTotal.totalValue, null);
     const missingCurrency = mapSummaryToSnapshot({
       totalValue: 100,
@@ -712,6 +712,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
 
   it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
     const complete = mapSummaryToSnapshot({
+      totalValue: 500,
       currency: "USD",
       cash: { availableToTrade: 100, invested: 400 },
       investments: { currentValue: 400, unrealizedProfitLoss: 12.5 }
