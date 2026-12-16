@@ -353,6 +353,12 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     assert.deepEqual(accountIds, [identity.canonicalAccountId, ...identity.legacyAccountIds]);
     assert.ok(queries.some((item) => item.sql.includes("CREATE TABLE IF NOT EXISTS portfolio_snapshot_account_aliases")));
     assert.ok(queries.some((item) => item.sql.includes("ON CONFLICT (legacy_account_id) DO NOTHING")));
+    const insertAliases = queries.find((item) => item.sql.includes("INSERT INTO portfolio_snapshot_account_aliases"));
+    const selectAliases = queries.find((item) => item.sql.includes("SELECT legacy_account_id, canonical_account_id"));
+    assert.match(insertAliases.sql, /SELECT \$1::text AS legacy_account_id/);
+    assert.equal(insertAliases.params.length, identity.legacyAccountIds.length + 1);
+    assert.match(selectAliases.sql, /legacy_account_id IN \(\$1/);
+    assert.equal(selectAliases.params.length, identity.legacyAccountIds.length);
     assert.equal(queries.some((item) => /DELETE FROM portfolio_snapshots|UPDATE portfolio_snapshots/i.test(item.sql)), false);
   });
 
