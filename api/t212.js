@@ -229,6 +229,19 @@ function deduplicateHistoryRecords(rawItems) {
   return { deduped, duplicatesRemoved };
 }
 
+export function resolveT212PageUrl(host, nextPath) {
+  try {
+    const base = new URL(host);
+    const target = new URL(String(nextPath || ""), base);
+    if (target.origin !== base.origin) return null;
+    // Solo se permiten rutas del API de Trading 212; nunca dominios o rutas arbitrarias.
+    if (!target.pathname.startsWith("/api/v0/equity/")) return null;
+    return target.toString();
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function fetchPaginatedBatch(host, path, headers, startCursor = null, maxPagesPerCall = PROGRESSIVE_PAGES_PER_CALL) {
   const rawItems = [];
   const rawCursor = typeof startCursor === "string" && startCursor.trim() ? startCursor.trim() : null;
@@ -250,7 +263,11 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     pages += 1;
 
-    const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
+    const fullUrl = resolveT212PageUrl(host, nextPath);
+    if (!fullUrl) {
+      error = "Ruta de paginación de Trading 212 no válida";
+      break;
+    }
     let res;
     try {
       res = await fetch(fullUrl, { headers, cache: "no-store" });
@@ -315,7 +332,12 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     pages += 1;
 
-    const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
+    const fullUrl = resolveT212PageUrl(host, nextPath);
+    if (!fullUrl) {
+      error = "Ruta de paginación de Trading 212 no válida";
+      truncated = true;
+      break;
+    }
     let res;
     try {
       res = await fetch(fullUrl, { headers, cache: "no-store" });
