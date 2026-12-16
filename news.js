@@ -185,7 +185,7 @@ function renderNewsHeaderBar() {
   bar.innerHTML = `
     <div class="flex items-center justify-between gap-1.5">
       <div class="flex items-center gap-1.5 min-w-0">
-        <button type="button" onclick="setNewsViewMode('ACTIVE')"
+        <button type="button" data-news-view-mode="ACTIVE"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition truncate ${
             isActiveMode
               ? "bg-amber-500 text-stone-950 shadow"
@@ -193,7 +193,7 @@ function renderNewsHeaderBar() {
           }">
           ${currentLabel}
         </button>
-        <button type="button" onclick="setNewsViewMode('ALL')"
+        <button type="button" data-news-view-mode="ALL"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
             !isActiveMode
               ? "bg-amber-500 text-stone-950 shadow"
@@ -204,6 +204,11 @@ function renderNewsHeaderBar() {
       </div>
       <span class="text-[10px] font-mono text-slate-400 shrink-0">${isActiveMode ? "Sincronizado" : "Global"}</span>
     </div>`;
+  bar.querySelectorAll("[data-news-view-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      setNewsViewMode(button.getAttribute("data-news-view-mode") || "ACTIVE");
+    });
+  });
 }
 
 window.focusRadarOnAsset = function(_topicTerm, _addToTabs = false) {
@@ -753,7 +758,7 @@ function renderGeminiCardHtml() {
          <div class="text-[11px] font-mono font-bold text-amber-300 uppercase">Contexto y claves</div>
          <p class="text-xs text-stone-200 leading-relaxed">${safeContext}</p>
          <p class="text-xs text-stone-300 leading-relaxed">${safeDrivers}</p>
-         <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-stone-400 hover:text-white">
+         <button type="button" data-toggle-expand-news="${safeId}" class="text-[11px] text-stone-400 hover:text-white">
            Cerrar análisis ▲
          </button>
        </div>`
@@ -764,7 +769,7 @@ function renderGeminiCardHtml() {
     : "";
 
   return `
-    <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
+    <article id="real-news-${safeId}" data-gemini-news-id="${safeId}"
       class="p-3.5 rounded-lg border space-y-2 cursor-pointer transition bg-term-card ${
         isSel
           ? "border-amber-400 bg-term-elevated"
@@ -810,7 +815,7 @@ function renderFilteredNews() {
         : "bg-slate-800 text-slate-300 border-slate-700";
 
     return `
-      <article id="real-news-${safeId}" onclick="if (typeof window.selectRealNewsItem === 'function') window.selectRealNewsItem('${safeId}', true, false)"
+      <article id="real-news-${safeId}" data-real-news-id="${safeId}"
         class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
           isSel
             ? "bg-term-elevated border-amber-400/75"
@@ -824,7 +829,7 @@ function renderFilteredNews() {
         <p class="text-xs text-slate-300 leading-relaxed">${safeSummary}</p>
         <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border/70">
           <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${tagCls}">${escapeHtml(cleanImpLabel)}</span>
-          <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+          <a href="${safeLink}" target="_blank" rel="noopener noreferrer"
             class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline">Enlace ↗</a>
         </div>
       </article>`;
@@ -835,6 +840,27 @@ function renderFilteredNews() {
     : "";
 
   feedEl.innerHTML = geminiHtml + newsHtml + endNoticeHtml;
+
+  feedEl.querySelectorAll("[data-gemini-news-id]").forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("[data-toggle-expand-news]")) return;
+      toggleExpandNews(card.getAttribute("data-gemini-news-id") || "");
+    });
+  });
+  feedEl.querySelectorAll("[data-toggle-expand-news]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleExpandNews(button.getAttribute("data-toggle-expand-news") || "");
+    });
+  });
+  feedEl.querySelectorAll("[data-real-news-id]").forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("a")) return;
+      if (typeof window.selectRealNewsItem === "function") {
+        window.selectRealNewsItem(card.getAttribute("data-real-news-id") || "", true, false);
+      }
+    });
+  });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -844,10 +870,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const aiBtn = document.getElementById("btn-ai-refresh");
   if (aiBtn) {
-    aiBtn.onclick = (ev) => {
+    aiBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       fetchFreshNews();
-    };
+    });
   }
 });
