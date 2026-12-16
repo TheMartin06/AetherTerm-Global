@@ -38,7 +38,7 @@ describe("Auth0 — configuración y sesión privada", () => {
   });
 
   it("firma cookies de sesión, valida caducidad y restringe al correo propietario", () => {
-    const now = 1_800_000_000;
+    const now = Math.floor(Date.now() / 1000);
     const token = signPayload({
       sub: "auth0|owner",
       email: "owner@example.com",
