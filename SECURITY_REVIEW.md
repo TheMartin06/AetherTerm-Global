@@ -519,3 +519,29 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - Las pruebas incluyen rotación de clave, separación Live/Demo, compatibilidad del hash histórico, aliases idempotentes, placeholders SQL parametrizados, bloqueo de colisiones, uso del mismo resolver en la API web y en el cron, y exposición del estado de identidad sin revelar secretos.
 - GitHub Actions en el commit `7f199bfda0f50a93da551db959b1542b86aabcb5`: sintaxis correcta y **70 pruebas correctas, 0 fallidas** (push run 313 y PR run 314).
 - Validación limitada a pruebas automatizadas y revisión de código. No se ha conectado a Neon ni se ha probado una migración real con datos de la cuenta.
+
+
+## Revisión de CSP y dependencias de terceros — 16 de diciembre de 2026
+
+### Inventario comprobado
+
+- `index.html` carga scripts externos de `cdn.tailwindcss.com`, `cdnjs.cloudflare.com` (Three.js r128), `cdn.jsdelivr.net` (TopoJSON client 3) y `s3.tradingview.com` (TradingView).
+- La aplicación carga fuentes de Google Fonts desde `fonts.googleapis.com` y `fonts.gstatic.com`.
+- `app.js` carga dinámicamente el widget ticker de TradingView y descarga el mapa `world-atlas` desde jsDelivr.
+- Se han contado **110 atributos de eventos inline** en `index.html` (por ejemplo `onclick`, `oninput` y `onsubmit`) y un bloque de script inline para configuración.
+- No existe actualmente `vercel.json` en la rama, por lo que no se ha configurado una política de cabeceras CSP en Vercel.
+- El service worker excluye todas las rutas `/api/` y las peticiones a orígenes externos de su caché. Mantener esa regla.
+
+### Decisión de seguridad
+
+No se ha aplicado una CSP restrictiva todavía. Añadirla directamente con 110 manejadores inline y Tailwind cargado desde CDN podría bloquear controles y estilos esenciales. Una política que permita `unsafe-inline` para resolverlo reduciría de forma importante el valor de protección frente a XSS.
+
+### Secuencia recomendada antes de activar CSP
+
+1. Sustituir gradualmente los atributos de eventos inline por listeners registrados desde `app.js`, empezando por formularios y acciones sensibles.
+2. Compilar Tailwind y servir el CSS generado desde el propio proyecto; evitar depender del compilador CDN en producción.
+3. Revisar la necesidad de cada script externo, fijar versiones exactas de bibliotecas estáticas y servir localmente las que sea viable. Aplicar SRI donde el recurso y su actualización lo permitan; TradingView seguirá necesitando una integración externa dinámica.
+4. Definir una CSP inicial en modo Report-Only y probar el Preview, incluidos gráficos, globo, noticias, fuentes, autenticación y PWA.
+5. Corregir los bloqueos observados y solo entonces pasar a una política aplicada, evitando `unsafe-eval` y `unsafe-inline` cuando la arquitectura lo permita.
+
+No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni producción en esta revisión.
