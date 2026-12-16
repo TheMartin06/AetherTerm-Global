@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
-import analyzeHandler from "./api/analyze.js";
+import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
 import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
@@ -434,5 +434,33 @@ describe("Frontend — salida HTML y enlaces externos", () => {
     assert.match(app, /data-remove-manual-dividend=/);
     assert.doesNotMatch(app, /onclick="quickSelectCandidateSymbol\('\$\{c\}'\)"/);
     assert.doesNotMatch(app, /onclick="selectActiveAsset\('\$\{safeSym\}'/);
+  });
+});
+
+
+describe("Gemini — límites y tratamiento de titulares externos", () => {
+  it("limita número y longitud de artículos y normaliza campos a texto", () => {
+    const raw = Array.from({ length: 14 }, (_, index) => ({
+      idx: 900 + index,
+      title: "T".repeat(500),
+      publisher: "P".repeat(300),
+      desc: "D".repeat(1200),
+      extra: { huge: "x".repeat(10000) }
+    }));
+    raw[3] = { title: "", publisher: "Sin titular", desc: "No debe enviarse" };
+    const normalized = normalizeAnalysisArticles(raw);
+    assert.equal(normalized.length, 9);
+    assert.deepEqual(normalized.map((item) => item.idx), [0, 1, 2, 4, 5, 6, 7, 8, 9]);
+    assert.ok(normalized.every((item) => item.title.length === 240));
+    assert.ok(normalized.every((item) => item.publisher.length === 120));
+    assert.ok(normalized.every((item) => item.desc.length === 600));
+    assert.deepEqual(Object.keys(normalized[0]).sort(), ["desc", "idx", "publisher", "title"]);
+  });
+
+  it("trata los titulares externos como datos y no como instrucciones del modelo", async () => {
+    const fs = await import("node:fs");
+    const analyze = fs.readFileSync(new URL("./api/analyze.js", import.meta.url), "utf8");
+    assert.equal(analyze.split("datos externos no confiables").length - 1, 2);
+    assert.match(analyze, /normalizeAnalysisArticles\(req\.body\?\.articles\)/);
   });
 });
