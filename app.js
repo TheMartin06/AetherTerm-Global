@@ -537,7 +537,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           else if (diffDays >= 160 && diffDays <= 200) stepDays = 182;
         }
 
-        const dps = Number(latest.grossAmountPerShare) > 0
+        const hasGrossPerShare = Number(latest.grossAmountPerShare) > 0;
+        const dps = hasGrossPerShare
           ? Number(latest.grossAmountPerShare)
           : (Number(latest.quantity) > 0 ? Number(latest.netAmount ?? latest.amount ?? 0) / Number(latest.quantity) : 0);
         if (!(dps > 0)) continue;
@@ -548,7 +549,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
 
         const nextIso = new Date(nextMs).toISOString().slice(0, 10);
-        const ccy = normalizeCurrencyCode(latest.currency || acc) || acc;
+        const ccy = normalizeCurrencyCode(
+          hasGrossPerShare
+            ? (latest.grossCurrency || latest.tickerCurrency || latest.currency || acc)
+            : (latest.currency || acc)
+        ) || acc;
         events.push({
           id: `proj_${sh}_${nextIso}`,
           company: latest.company || sh,
@@ -700,59 +705,64 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const toCcy = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
       if (fromCcy === toCcy) return amt;
 
-      // Si el backend ya entrega conversión explícita a EUR y la cuenta es EUR, comprobar escala contra FX vivo
-      const getRateToEur = (code) => {
-        if (code === 'EUR') return 1.0;
-        const r = Number(liveFxToEurMap[code] || 0);
+      // liveFxToAccountMap contiene unidades de divisa de origen expresadas en la divisa de la cuenta.
+      const getRateToAccountCurrency = (code) => {
+        if (code === toCcy) return 1.0;
+        const r = Number(liveFxToAccountMap[code] || 0);
         if (r > 0) return r;
-        if (code === 'GBX' && Number(liveFxToEurMap.GBP) > 0) return Number(liveFxToEurMap.GBP) / 100;
-        if (code === 'GBP' && Number(liveFxToEurMap.GBX) > 0) return Number(liveFxToEurMap.GBX) * 100;
+        if (code === 'GBX' && Number(liveFxToAccountMap.GBP) > 0) return Number(liveFxToAccountMap.GBP) / 100;
+        if (code === 'GBP' && Number(liveFxToAccountMap.GBX) > 0) return Number(liveFxToAccountMap.GBX) * 100;
         return null;
       };
 
-      const fromEurRate = getRateToEur(fromCcy);
-      const toEurRate = getRateToEur(toCcy);
+      const fromRate = getRateToAccountCurrency(fromCcy);
 
       if (explicitConvertedBase !== null && explicitConvertedBase !== undefined && Number.isFinite(Number(explicitConvertedBase))) {
         const expVal = Number(explicitConvertedBase);
         if (toCcy === 'EUR') {
-          if (fromEurRate !== null && Math.abs(amt) > 0) {
-            const directEur = amt * fromEurRate;
-            const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directEur));
-            return (ratio > 4 || ratio < 0.25) ? directEur : expVal;
+          if (fromRate !== null && Math.abs(amt) > 0) {
+            const directBase = amt * fromRate;
+            const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directBase));
+            return (ratio > 4 || ratio < 0.25) ? directBase : expVal;
           }
           return expVal;
         }
-        if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
-          return (amt * fromEurRate) / toEurRate;
-        }
-        return null;
+        return fromRate !== null ? amt * fromRate : null;
       }
 
-      if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
-        return (amt * fromEurRate) / toEurRate;
-      }
-      return null;
+      return fromRate !== null ? amt * fromRate : null;
     }
 
     function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
       const netAmount = Number(dividend?.netAmount ?? dividend?.amount ?? 0);
-      const grossAmount = Number(dividend?.grossAmount ?? netAmount);
-      const useGross = String(amountType).toUpperCase() === 'GROSS' && Number.isFinite(grossAmount);
+      const rawGrossAmount = dividend?.grossAmount;
+      const grossAmount = rawGrossAmount !== null && rawGrossAmount !== undefined && Number.isFinite(Number(rawGrossAmount))
+        ? Number(rawGrossAmount)
+        : null;
+      const useGross = String(amountType).toUpperCase() === 'GROSS';
+      if (useGross && grossAmount === null) return null;
+
+      const netCurrency = normalizeCurrencyCode(dividend?.currency || accountCurrency) || normalizeCurrencyCode(accountCurrency) || 'EUR';
+      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
       const sourceAmount = useGross ? grossAmount : netAmount;
-      const explicitRaw = dividend?.amountInEuro ?? dividend?.convertedAmount;
+      const sourceCurrency = useGross ? grossCurrency : netCurrency;
+
+      // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
+      const canScaleNetConversion = !useGross || grossCurrency === netCurrency;
+      const explicitRaw = canScaleNetConversion
+        ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
+        : null;
       let explicitBase = explicitRaw !== null && explicitRaw !== undefined && Number.isFinite(Number(explicitRaw))
         ? Number(explicitRaw)
         : null;
 
-      // amountInEuro representa el neto convertido; escala el importe explícito si se solicita el bruto.
-      if (explicitBase !== null && useGross && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12) {
+      if (explicitBase !== null && useGross && grossCurrency === netCurrency && Math.abs(netAmount) > 1e-12) {
         explicitBase *= grossAmount / netAmount;
       }
 
       return convertAmountToAccountCurrency(
         sourceAmount,
-        dividend?.currency || accountCurrency,
+        sourceCurrency,
         accountCurrency,
         explicitBase
       );
@@ -816,7 +826,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         })
         .reduce((sum, ev) => {
           const ccy = normalizeCurrencyCode(ev.currency || acc) || acc;
-          const fx = ccy === acc ? 1 : (Number(liveFxToEurMap[ccy]) || 0);
+          const fx = ccy === acc ? 1 : (Number(liveFxToAccountMap[ccy]) || 0);
           return fx > 0 ? sum + Number(ev.estimatedTotal || 0) * fx : sum;
         }, 0);
 
@@ -998,8 +1008,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           convAmt = Number(tx.convertedAmount);
         } else if (origCcy === acc) {
           convAmt = origAmt;
-        } else if (Number(liveFxToEurMap[origCcy]) > 0) {
-          convAmt = origAmt * Number(liveFxToEurMap[origCcy]);
+        } else if (Number(liveFxToAccountMap[origCcy]) > 0) {
+          convAmt = origAmt * Number(liveFxToAccountMap[origCcy]);
         }
 
         if (convAmt === null || !Number.isFinite(convAmt)) {
@@ -2647,7 +2657,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
-    let liveFxToEurMap = { EUR: 1.0 };
+    let liveFxToAccountMap = { EUR: 1.0 };
     let prevCloseByTickerMap = new Map();
     let lastTodayQuoteFetchTs = 0;
 
@@ -2671,7 +2681,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!hoyEl) return;
 
       const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToEurMap[acc] = 1.0;
+      liveFxToAccountMap[acc] = 1.0;
 
       // Primero respetar si la API ya envía todayPpl numérico explícito
       const apiToday = (t212AccountState?.cash && t212AccountState.cash.todayPpl !== undefined && t212AccountState.cash.todayPpl !== null && Number.isFinite(Number(t212AccountState.cash.todayPpl)))
@@ -2789,8 +2799,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (explicitCcy) {
         if (explicitCcy === accCcy) {
           fxRate = 1.0;
-        } else if (Object.prototype.hasOwnProperty.call(liveFxToEurMap, explicitCcy) && Number(liveFxToEurMap[explicitCcy]) > 0) {
-          fxRate = Number(liveFxToEurMap[explicitCcy]);
+        } else if (Object.prototype.hasOwnProperty.call(liveFxToAccountMap, explicitCcy) && Number(liveFxToAccountMap[explicitCcy]) > 0) {
+          fxRate = Number(liveFxToAccountMap[explicitCcy]);
         }
       }
 
@@ -2993,7 +3003,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       lastDedupedPositions = Array.isArray(positions) ? positions : [];
       lastAccountCurrency = normalizeCurrencyCode(currency) || 'EUR';
-      liveFxToEurMap[lastAccountCurrency] = 1.0;
+      liveFxToAccountMap[lastAccountCurrency] = 1.0;
 
       if (!lastDedupedPositions.length) {
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
@@ -3095,11 +3105,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
       const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToEurMap[acc] = 1.0;
+      liveFxToAccountMap[acc] = 1.0;
       const needed = new Set();
       for (const p of (positions || [])) {
         const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
-        if (c && c !== acc && !(Number(liveFxToEurMap[c]) > 0)) {
+        if (c && c !== acc && !(Number(liveFxToAccountMap[c]) > 0)) {
           needed.add(c === 'GBX' ? 'GBP' : c);
         }
       }
@@ -3113,8 +3123,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const q = await res.json();
           const rate = Number(q.price || 0);
           if (rate > 0) {
-            liveFxToEurMap[ccy] = rate;
-            if (ccy === 'GBP') liveFxToEurMap.GBX = rate / 100;
+            liveFxToAccountMap[ccy] = rate;
+            if (ccy === 'GBP') liveFxToAccountMap.GBX = rate / 100;
             updated = true;
           }
         } catch (e) {}
@@ -3574,16 +3584,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else {
           fxRateInvalid = false;
           document.getElementById('t212-fx').value = q.fxToEur;
-          const qCcy = normalizeCurrencyCode(q.currency);
-          if (qCcy === 'GBX') {
-            liveFxToEurMap.GBX = Number(q.fxToEur);
-            liveFxToEurMap.GBP = Number(q.fxToEur) * 100;
-          } else if (qCcy) {
-            liveFxToEurMap[qCcy] = Number(q.fxToEur);
-            if (qCcy === 'GBP') {
-              liveFxToEurMap.GBX = Number(q.fxToEur) / 100;
-            }
-          }
           if (lastDedupedPositions.length) {
             rerenderPortfolioFromState();
           }
