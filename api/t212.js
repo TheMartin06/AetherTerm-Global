@@ -398,7 +398,7 @@ function mapOrdersHistory(items, accountCurrency) {
   });
 }
 
-function mapDividends(items, accountCurrency) {
+export function mapDividends(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
@@ -415,7 +415,9 @@ function mapDividends(items, accountCurrency) {
       : (grossAmt !== null && Number.isFinite(grossAmt) && Number.isFinite(netAmt) && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
-    const convAmt = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro))
+    // Trading 212 expresa amountInEuro en EUR, no necesariamente en la divisa base de la cuenta.
+    const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
+    const convAmt = accCcy === "EUR" && hasEuroConversion
       ? Number(d.amountInEuro)
       : (ccy === accCcy && Number.isFinite(netAmt) ? netAmt : null);
     const fxUsed = convAmt !== null && Number.isFinite(netAmt) && netAmt !== 0
@@ -445,15 +447,17 @@ function mapDividends(items, accountCurrency) {
   });
 }
 
-function mapTransactions(items, accountCurrency) {
+export function mapTransactions(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((t) => {
     const origCcy = String(t?.currency || accCcy).toUpperCase();
     const origAmt = Number(t?.amount ?? 0);
-    const hasExplicitConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
-    const convertedAmt = hasExplicitConv
+    // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
+    const hasExplicitEuroConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
+    const convertedAmt = accCcy === "EUR" && hasExplicitEuroConv
       ? Number(t.amountInEuro)
       : (origCcy === accCcy && Number.isFinite(origAmt) ? origAmt : null);
+    const hasExplicitConv = accCcy === "EUR" && hasExplicitEuroConv;
     const fxRate = convertedAmt !== null && Number.isFinite(origAmt) && origAmt !== 0
       ? Number((convertedAmt / origAmt).toFixed(6))
       : (origCcy === accCcy ? 1 : null);
@@ -589,11 +593,13 @@ export default async function handler(req, res) {
         const cfg = HISTORY_SECTIONS[histName];
         const cursor = req.query?.cursor ? String(req.query.cursor) : null;
         const batch = await fetchPaginatedBatch(host, `/api/v0${cfg.path}`, headers, cursor, PROGRESSIVE_PAGES_PER_CALL);
+        const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
+        const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
         const mappedItems = histName === "orders"
-          ? mapOrdersHistory(batch.items, "EUR")
+          ? mapOrdersHistory(batch.items, historyCurrency)
           : histName === "dividends"
-            ? mapDividends(batch.items, "EUR")
-            : mapTransactions(batch.items, "EUR");
+            ? mapDividends(batch.items, historyCurrency)
+            : mapTransactions(batch.items, historyCurrency);
         res.setHeader("Cache-Control", "no-store, max-age=0");
         return res.status(200).json({
           connected: true,
@@ -610,7 +616,9 @@ export default async function handler(req, res) {
           syncedAt: new Date().toISOString()
         });
       }
-      const bundle = await loadHistoryBundle(host, headers, fp, "EUR");
+      const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
+      const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+      const bundle = await loadHistoryBundle(host, headers, fp, historyCurrency);
       res.setHeader("Cache-Control", "no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
     }
