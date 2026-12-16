@@ -545,3 +545,23 @@ No se ha aplicado una CSP restrictiva todavía. Añadirla directamente con 110 m
 5. Corregir los bloqueos observados y solo entonces pasar a una política aplicada, evitando `unsafe-eval` y `unsafe-inline` cuando la arquitectura lo permita.
 
 No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni producción en esta revisión.
+
+
+## Revisión de XSS en renderizado de noticias y componentes dinámicos — 16 de diciembre de 2026
+
+### Hallazgos corregidos
+
+- Los enlaces de noticias RSS se validaban solo comprobando el prefijo `http(s)://` y se insertaban sin escape en un atributo `href`. Ahora se parsean con `URL`, solo se permiten protocolos HTTP/HTTPS, se rechazan credenciales embebidas en la URL y el valor se escapa para el contexto HTML antes de renderizarlo.
+- Los símbolos candidatos de TradingView se interpolaban en manejadores `onclick` como código JavaScript. Ahora se limitan a un conjunto de caracteres de símbolo permitido, se insertan como atributos `data-*` escapados y se conectan mediante `addEventListener`.
+- Los símbolos de alertas de precio y los identificadores de eventos manuales de dividendos también se han retirado de los manejadores inline dinámicos y se procesan mediante atributos de datos y listeners.
+- Los campos de texto de noticias, dividendos, órdenes y posiciones revisados se insertan como texto escapado; los valores de clases CSS se seleccionan desde conjuntos internos fijos.
+
+### Alcance pendiente
+
+- La aplicación todavía conserva manejadores inline estáticos en HTML y en algunas tarjetas de noticias cuyos IDs se generan internamente con timestamp/índice. Esto forma parte del trabajo más amplio necesario para poder endurecer CSP.
+- No se ha migrado todo el frontend a listeners externos ni se ha aplicado CSP. La revisión ha corregido los puntos dinámicos con datos de feeds, símbolos y almacenamiento local identificados en este bloque.
+
+### Pruebas
+
+- Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
+- GitHub Actions en el commit `b004dfca62bebdc99c0a86fa4b93da05ffaec25d`: sintaxis correcta y **72 pruebas correctas, 0 fallidas** (PR run 326).
