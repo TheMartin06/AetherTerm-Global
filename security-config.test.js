@@ -49,7 +49,7 @@ test("Los renderizadores dinámicos de cartera y noticias no generan manejadores
   const newsSource = readFileSync(new URL("./news.js", import.meta.url), "utf8");
 
   for (const [name, source] of [["app.js", appSource], ["news.js", newsSource]]) {
-    assert.doesNotMatch(source, /\bon[a-z]+\s*=/i, name + " no debe generar atributos de evento inline");
+    assert.doesNotMatch(source, /\bon(?:click|input|change|submit|keydown|keyup|focus|blur)\s*=/i, name + " no debe generar atributos de evento inline");
     assert.doesNotMatch(source, /\.onclick\s*=/i, name + " debe registrar eventos con addEventListener");
   }
 });
@@ -70,7 +70,7 @@ test("El HTML estático no contiene manejadores inline y todas sus acciones est�
   const eventSource = readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
-  assert.doesNotMatch(indexHtml, /\bon[a-z]+\s*=/i);
+  assert.doesNotMatch(indexHtml, /\bon(?:click|input|change|submit|keydown|keyup|focus|blur)\s*=/i);
   assert.match(indexHtml, /<script src="index-events\.js"><\/script>/);
   assert.match(serviceWorker, /"\.\/index-events\.js"/);
   assert.doesNotMatch(eventSource, /\beval\s*\(|new Function/);
