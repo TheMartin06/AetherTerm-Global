@@ -111,6 +111,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         statusLabel = 'Error de sincronización';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40';
         summaryText = `Fallo al obtener historial: ${escapeHtml(t212ActivityState.lastError || t212ActivityState.errors[0] || 'error de red')}.`;
+      } else if (t212ActivityState.loadingInProgress) {
+        const loadedCount = (t212ActivityState.orders?.length || 0) +
+          (t212ActivityState.dividends?.length || 0) +
+          (t212ActivityState.transactions?.length || 0);
+        statusLabel = 'Cargando';
+        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
+        summaryText = `Cargando historial: ${loadedCount} movimientos`;
       } else if (!hasSyncedHistory) {
         statusLabel = 'Pendiente de sincronización';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
@@ -147,37 +154,128 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos: ${dupes} · Sync: ${syncTime}`;
     }
 
+    const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
+    const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
+
+    function buildClientHistoryRecordKey(item, idx = 0) {
+      if (!item || typeof item !== 'object') return `idx:${idx}`;
+      const id = item.id ?? item.reference ?? null;
+      const ts = item.dateTime ?? item.paidOn ?? item.createdAt ?? '';
+      const tkr = item.ticker ?? item.short ?? '';
+      const amt = item.amount ?? item.netAmount ?? item.fillCost ?? '';
+      if (id !== null && id !== undefined && String(id).trim() !== '') {
+        return `id:${String(id).trim()}|${String(ts)}|${String(tkr)}`;
+      }
+      return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
+    }
+
+    function mergeHistoryItemsUnique(existingItems, incomingItems) {
+      const merged = [];
+      const seen = new Set();
+      let dupes = 0;
+      for (const it of (existingItems || [])) {
+        const k = buildClientHistoryRecordKey(it, merged.length);
+        if (seen.has(k)) { dupes += 1; continue; }
+        seen.add(k);
+        merged.push(it);
+      }
+      for (const it of (incomingItems || [])) {
+        const k = buildClientHistoryRecordKey(it, merged.length);
+        if (seen.has(k)) { dupes += 1; continue; }
+        seen.add(k);
+        merged.push(it);
+      }
+      return { merged, dupes };
+    }
+
+    function saveHistoryProgressToStorage() {
+      try {
+        const payload = {
+          orders: (t212ActivityState.orders || []).slice(-1000),
+          dividends: (t212ActivityState.dividends || []).slice(-1000),
+          transactions: (t212ActivityState.transactions || []).slice(-1500),
+          cursors: t212ActivityState.cursors || { transactions: null, dividends: null, orders: null },
+          doneSections: t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false },
+          updatedAt: t212ActivityState.updatedAt || 0
+        };
+        localStorage.setItem(T212_PROGRESS_STORAGE, JSON.stringify(payload));
+      } catch (e) {}
+    }
+
+    function loadHistoryProgressFromStorage() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(T212_PROGRESS_STORAGE) || 'null');
+        if (!raw || typeof raw !== 'object') return;
+        t212ActivityState.orders = Array.isArray(raw.orders) ? raw.orders : (t212ActivityState.orders || []);
+        t212ActivityState.dividends = Array.isArray(raw.dividends) ? raw.dividends : (t212ActivityState.dividends || []);
+        t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
+        t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
+        t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+        if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
+      } catch (e) {}
+    }
+
     function ingestTrading212HistoryPayload(data) {
       if (!data) return;
       const h = data.history || {};
       const hasHistoryObj = Boolean(data.history && typeof data.history === 'object');
+      const prevCursors = t212ActivityState.cursors || { transactions: null, dividends: null, orders: null };
+      const prevDone = t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false };
+
+      const mOrders = mergeHistoryItemsUnique(t212ActivityState.orders, hasHistoryObj ? h.orders : []);
+      const mDivs = mergeHistoryItemsUnique(t212ActivityState.dividends, hasHistoryObj ? h.dividends : []);
+      const mTx = mergeHistoryItemsUnique(t212ActivityState.transactions, hasHistoryObj ? h.transactions : []);
+
       t212ActivityState = {
         pendingOrders: Array.isArray(data.pendingOrders) ? data.pendingOrders : (t212ActivityState.pendingOrders || []),
-        orders: hasHistoryObj && Array.isArray(h.orders) ? h.orders : (t212ActivityState.orders || []),
-        dividends: hasHistoryObj && Array.isArray(h.dividends) ? h.dividends : (t212ActivityState.dividends || []),
-        transactions: hasHistoryObj && Array.isArray(h.transactions) ? h.transactions : (t212ActivityState.transactions || []),
-        truncated: hasHistoryObj ? Boolean(h.truncated) : Boolean(t212ActivityState.truncated),
-        transactionsTruncated: hasHistoryObj ? Boolean(h.transactionsTruncated ?? h.truncatedSections?.transactions) : Boolean(t212ActivityState.transactionsTruncated),
-        truncatedSections: hasHistoryObj && h.truncatedSections ? h.truncatedSections : (t212ActivityState.truncatedSections || {}),
-        duplicatesRemoved: hasHistoryObj ? Number(h.duplicatesRemoved || 0) : Number(t212ActivityState.duplicatesRemoved || 0),
+        orders: mOrders.merged,
+        dividends: mDivs.merged,
+        transactions: mTx.merged,
+        cursors: prevCursors,
+        doneSections: prevDone,
+        loadingInProgress: Boolean(t212ActivityState.loadingInProgress),
+        truncated: !(prevDone.transactions && prevDone.dividends && prevDone.orders),
+        transactionsTruncated: !prevDone.transactions,
+        truncatedSections: {
+          orders: !prevDone.orders,
+          dividends: !prevDone.dividends,
+          transactions: !prevDone.transactions
+        },
+        duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
         pendingConversionCount: hasHistoryObj ? Number(h.pendingConversionCount || 0) : Number(t212ActivityState.pendingConversionCount || 0),
-        oldestRecordAt: hasHistoryObj ? (h.oldestRecordAt || null) : (t212ActivityState.oldestRecordAt || null),
+        oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
         lastError: null,
         updatedAt: hasHistoryObj ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
+      saveHistoryProgressToStorage();
       window.t212ActivityState = t212ActivityState;
     }
 
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
     async function fetchTrading212HistoryIfNeeded(force = false) {
+      loadHistoryProgressFromStorage();
       const now = Date.now();
-      if (!force && t212ActivityState.updatedAt > 0 && (now - t212ActivityState.updatedAt) < T212_HISTORY_CACHE_TTL_MS) {
+      const allDone = Boolean(
+        t212ActivityState.doneSections?.transactions &&
+        t212ActivityState.doneSections?.dividends &&
+        t212ActivityState.doneSections?.orders
+      );
+      if (!force && allDone && t212ActivityState.updatedAt > 0 && (now - t212ActivityState.updatedAt) < T212_HISTORY_CACHE_TTL_MS) {
         renderPerformanceDashboard();
         renderDossierPendingOrders();
         return true;
       }
       if (historyFetchInFlight) {
         return historyFetchInFlight;
+      }
+
+      if (force) {
+        t212ActivityState.cursors = { transactions: null, dividends: null, orders: null };
+        t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
 
       const creds = getSavedT212Creds();
@@ -189,19 +287,71 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (creds?.env) headers['x-t212-env'] = creds.env;
 
       historyFetchInFlight = (async () => {
+        t212ActivityState.loadingInProgress = true;
+        renderPerformanceDashboard();
         try {
-          const res = await fetch('/api/t212?section=history', { headers, cache: 'no-store' });
-          if (!res.ok) return false;
-          const data = await res.json();
-          if (!data || data.connected === false) return false;
-          ingestTrading212HistoryPayload(data);
-          renderPerformanceDashboard();
-          renderDossierPendingOrders();
+          for (const secName of HISTORY_SECTION_ORDER) {
+            if (t212ActivityState.doneSections?.[secName]) continue;
+            let guardSteps = 0;
+            while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
+              guardSteps += 1;
+              const curCursor = t212ActivityState.cursors?.[secName] || '';
+              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
+              const res = await fetch(qUrl, { headers, cache: 'no-store' });
+              if (res.status === 429) {
+                t212ActivityState.lastError = 'Límite de peticiones T212 (HTTP 429)';
+                renderPerformanceDashboard();
+                await sleepMs(16000);
+                continue;
+              }
+              if (!res.ok) {
+                t212ActivityState.lastError = `HTTP ${res.status}`;
+                break;
+              }
+              const data = await res.json();
+              if (!data || data.connected === false) break;
+
+              const batchItems = Array.isArray(data.items) ? data.items : [];
+              if (secName === 'orders') {
+                const m = mergeHistoryItemsUnique(t212ActivityState.orders, batchItems);
+                t212ActivityState.orders = m.merged;
+                t212ActivityState.duplicatesRemoved += m.dupes;
+              } else if (secName === 'dividends') {
+                const m = mergeHistoryItemsUnique(t212ActivityState.dividends, batchItems);
+                t212ActivityState.dividends = m.merged;
+                t212ActivityState.duplicatesRemoved += m.dupes;
+              } else {
+                const m = mergeHistoryItemsUnique(t212ActivityState.transactions, batchItems);
+                t212ActivityState.transactions = m.merged;
+                t212ActivityState.duplicatesRemoved += m.dupes;
+              }
+
+              t212ActivityState.cursors[secName] = data.nextCursor || null;
+              t212ActivityState.doneSections[secName] = Boolean(data.done) || !data.nextCursor;
+              t212ActivityState.updatedAt = Date.now();
+              t212ActivityState.lastError = data.error || null;
+              t212ActivityState.truncated = !(
+                t212ActivityState.doneSections.transactions &&
+                t212ActivityState.doneSections.dividends &&
+                t212ActivityState.doneSections.orders
+              );
+              t212ActivityState.transactionsTruncated = !t212ActivityState.doneSections.transactions;
+              saveHistoryProgressToStorage();
+              renderPerformanceDashboard();
+              renderDossierPendingOrders();
+
+              if (!t212ActivityState.doneSections[secName]) {
+                await sleepMs(15000);
+              }
+            }
+          }
           return true;
         } catch (e) {
           return false;
         } finally {
+          t212ActivityState.loadingInProgress = false;
           historyFetchInFlight = null;
+          renderPerformanceDashboard();
         }
       })();
 
@@ -1036,6 +1186,23 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           fxEffEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           fxDetEl.textContent = 'Sin desglose FX por posición en API';
         }
+      }
+
+      const knownTotalEl = document.getElementById('perf-known-total-result');
+      const knownDetEl = document.getElementById('perf-known-total-detail');
+      if (knownTotalEl && knownDetEl) {
+        const realVal = (apiRealized !== null && apiRealized !== undefined && Number.isFinite(Number(apiRealized)))
+          ? Number(apiRealized)
+          : 0;
+        const unrealVal = (apiUnrealized !== null && apiUnrealized !== undefined && Number.isFinite(Number(apiUnrealized)))
+          ? Number(apiUnrealized)
+          : 0;
+        const divVal = dividends.length ? totalDivBase : 0;
+        const knownTotal = realVal + unrealVal + divVal;
+        const kSign = knownTotal >= 0 ? '+' : '';
+        knownTotalEl.textContent = `${kSign}${knownTotal.toFixed(2)} ${safeAcc}`;
+        knownTotalEl.className = knownTotal >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+        knownDetEl.textContent = `Realizado ${realVal.toFixed(2)} + No real. ${unrealVal.toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}`;
       }
 
       renderOrdersDiaryPane();
@@ -1903,34 +2070,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
-    async function persistSnapshotToServer(snap) {
-      if (!snap || snap.dataStatus !== 'complete' || !(Number(snap.total) > 0)) return;
-      const headers = buildSnapshotClientHeaders();
-
-      try {
-        const res = await fetch('/api/snapshots', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            capturedAt: snap.capturedAt,
-            cadenceMode: snap.cadenceMode,
-            currency: snap.currency,
-            portfolioValue: snap.total,
-            cashBalance: snap.free,
-            investedValue: snap.invested ?? 0,
-            unrealizedPnl: snap.ppl,
-            dataStatus: snap.dataStatus || 'complete',
-            source: snap.source || 'sync'
-          })
-        });
-        if (res.ok) {
-          const j = await res.json();
-          if (j?.ok) {
-            neonServerConfigured = true;
-            await fetchServerSnapshots(activeEvolutionPeriod);
-          }
-        }
-      } catch (e) {}
+    async function persistSnapshotToServer(_snap) {
+      // Las escrituras de snapshots en Neon las realiza el cron en servidor;
+      // el navegador solo consulta /api/snapshots para leer la serie persistida.
+      await fetchServerSnapshots(activeEvolutionPeriod);
     }
 
     function compactDailySnapshotsForHistory(list) {
