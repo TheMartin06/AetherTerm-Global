@@ -149,6 +149,10 @@ async function ensureSnapshotsTable(dbUrl) {
 }
 
 export default async function handler(req, res) {
+  // El histórico de cartera es información financiera privada: nunca debe almacenarse en caché.
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+
   const dbUrl = getDatabaseUrl();
   if (!dbUrl) {
     return res.status(503).json({
