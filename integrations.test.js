@@ -356,6 +356,19 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     assert.equal(queries.some((item) => /DELETE FROM portfolio_snapshots|UPDATE portfolio_snapshots/i.test(item.sql)), false);
   });
 
+  it("hace que el endpoint web y el cron usen el mismo resolver y conserva la prioridad de datos", async () => {
+    const fs = await import("node:fs");
+    const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
+    const cron = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
+    assert.match(snapshots, /resolveSnapshotIdentity\(\)/);
+    assert.match(snapshots, /ensureSnapshotAccountAliases\(queryNeonHttp, dbUrl, identity\)/);
+    assert.match(cron, /resolveSnapshotIdentity\(\)/);
+    assert.match(cron, /ensureSnapshotAccountAliases\(queryNeonHttp, dbUrl, identity\)/);
+    assert.match(snapshots, /DISTINCT ON \(bucket_at\)/);
+    assert.match(snapshots, /CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END/);
+    assert.match(snapshots, /account_id IN \(\$\{accountIdPlaceholders\}\)/);
+  });
+
   it("bloquea la operación si un alias antiguo ya pertenece a otra identidad", async () => {
     const identity = resolveSnapshotIdentity(stableEnv);
     const query = async (_dbUrl, sql) => {
