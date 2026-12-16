@@ -436,3 +436,9 @@ Corrección:
 - Se añade una prueba para valores ausentes, nulos, vacíos, cero válido y valores numéricos.
 
 La tarjeta de resultado conocido ya bloquea la suma cuando falta el P&L no realizado, en lugar de tratarlo como cero.
+
+
+### Validación automatizada del bloque de rendimiento e historial — 16 de diciembre de 2026
+
+- GitHub Actions en el commit `6a4b29d2a1a994940b32157a2494dcd37e2e4bcf`: comprobación sintáctica correcta y **48 pruebas correctas, 0 fallidas** (run 226).
+- Se han validado las siete pruebas de resultado conocido/historial y la nueva prueba de métrica P&L opcional.
