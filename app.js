@@ -2260,7 +2260,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         free: Number(free.toFixed(2)),
         invested: Number(invested.toFixed(2)),
         ppl: ppl !== null ? Number(ppl.toFixed(2)) : null,
-        dataStatus: 'complete',
+        dataStatus: ppl === null ? 'partial' : 'complete',
         source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
       };
@@ -2376,12 +2376,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (listEl) {
         listEl.innerHTML = periodRows.length
           ? [...periodRows].reverse().slice(0, 10).map((s) => {
-              const pSign = Number(s.ppl) >= 0 ? '+' : '';
+              const hasPpl = s.ppl !== null && s.ppl !== undefined && Number.isFinite(Number(s.ppl));
+              const pSign = hasPpl && Number(s.ppl) >= 0 ? '+' : '';
+              const pplClass = hasPpl ? (Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400';
+              const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L —';
               const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
                 <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
                 <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'EUR')}</span>
-                <span class="${Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">P&L ${pSign}${Number(s.ppl).toFixed(2)}</span>
+                <span class="${pplClass}">${pplLabel}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">Aún no hay fotografías registradas en este periodo.</div>`;
