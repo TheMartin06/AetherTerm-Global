@@ -13,37 +13,6 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-function safeTokenEquals(a, b) {
-  if (!a || !b) return false;
-  const ba = Buffer.from(String(a), "utf8");
-  const bb = Buffer.from(String(b), "utf8");
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
-}
-
-function isWriteAuthorized(req) {
-  const expectedAppToken = (process.env.APP_TOKEN || "").trim();
-  const expectedWriteToken = (process.env.SNAPSHOTS_WRITE_TOKEN || "").trim();
-  const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
-
-  const sentAppToken = String(req.headers["x-app-token"] || "").trim();
-  const sentWriteToken = String(req.headers["x-snapshots-token"] || "").trim();
-  const authHeader = String(req.headers["authorization"] || "").trim();
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-
-  // La mera presencia de x-t212-key NUNCA autoriza escrituras.
-  if (expectedWriteToken && (safeTokenEquals(sentWriteToken, expectedWriteToken) || safeTokenEquals(bearerToken, expectedWriteToken))) {
-    return true;
-  }
-  if (expectedAppToken && (safeTokenEquals(sentAppToken, expectedAppToken) || safeTokenEquals(bearerToken, expectedAppToken))) {
-    return true;
-  }
-  if (cronSecret && (safeTokenEquals(bearerToken, cronSecret) || safeTokenEquals(sentWriteToken, cronSecret))) {
-    return true;
-  }
-  return false;
-}
-
 export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accountScope = "", serverSecret = "", fallbackApiKey = "" } = {}) {
   const cleanKey = String(apiKey || "").trim();
   const cleanEnv = String(envMode || "live").trim().toLowerCase() || "live";
@@ -69,12 +38,13 @@ function resolveIsolatedAccountId(req) {
     ""
   ).trim();
 
+  const serverKey = (process.env.T212_API_KEY || "").trim();
+  const serverEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
   return deriveCanonicalAccountId({
-    apiKey: req.headers["x-t212-key"] || "",
-    envMode: req.headers["x-t212-env"] || req.query?.env || process.env.T212_ENV || "live",
-    accountScope: req.headers["x-account-scope"] || "",
+    apiKey: serverKey,
+    envMode: serverEnv,
     serverSecret,
-    fallbackApiKey: process.env.T212_API_KEY || ""
+    fallbackApiKey: serverKey
   });
 }
 
@@ -170,24 +140,6 @@ export default async function handler(req, res) {
     await ensureSnapshotsTable(dbUrl);
 
     if (req.method === "GET") {
-      // GET exige token de acceso si APP_TOKEN o SNAPSHOTS_READ_TOKEN está configurado
-      const readToken = (process.env.SNAPSHOTS_READ_TOKEN || process.env.APP_TOKEN || "").trim();
-      const sentClientKey = String(req.headers["x-t212-key"] || "").trim();
-      // Sin token configurado solo se permite leer con la propia clave T212 del navegador
-      // (la cuenta se deriva de esa clave); nunca el histórico de la cuenta del servidor.
-      if (!readToken && !sentClientKey) {
-        return res.status(401).json({ error: "No autorizado: configura APP_TOKEN o envía tu clave de Trading 212." });
-      }
-      if (readToken && !sentClientKey) {
-        const sentApp = String(req.headers["x-app-token"] || "").trim();
-        const sentRead = String(req.headers["x-snapshots-token"] || "").trim();
-        const authH = String(req.headers["authorization"] || "").trim();
-        const bearer = authH.startsWith("Bearer ") ? authH.slice(7).trim() : "";
-        if (!safeTokenEquals(sentApp, readToken) && !safeTokenEquals(sentRead, readToken) && !safeTokenEquals(bearer, readToken)) {
-          return res.status(401).json({ error: "No autorizado para consultar el histórico." });
-        }
-      }
-
       const period = String(req.query?.period || "1M").toUpperCase();
       const sinceIso = getPeriodStartIso(period);
       const requestedLimit = Number(req.query?.limit || 2500);
@@ -241,9 +193,8 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "POST") {
-      if (!isWriteAuthorized(req)) {
-        return res.status(401).json({ error: "No autorizado para escribir fotografías en Neon." });
-      }
+      // La sesión de propietario ya se ha validado al inicio del handler.
+      // Las escrituras del cron usan su endpoint y secreto independientes.
 
       let body = {};
       try {
