@@ -296,7 +296,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
-              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
+              const historyCurrency = t212AccountState?.currency || lastAccountCurrency || 'EUR';
+              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
               if (res.status === 429) {
                 t212ActivityState.lastError = 'Límite de peticiones T212 (HTTP 429)';
