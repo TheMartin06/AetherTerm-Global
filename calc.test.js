@@ -51,6 +51,7 @@ function loadAppHelpers(customFxMap = {}) {
         convertAmountToAccountCurrency,
         convertTransactionAmountToAccountCurrency,
         computeKnownPerformanceTotal,
+        buildHistoryProgressPayload,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
         ensureAccountFxMap,
@@ -86,6 +87,36 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
     assert.equal(convertTransactionAmountToAccountCurrency({
       originalAmount: 100, originalCurrency: "GBP", convertedAmount: 118, baseCurrency: "USD"
     }, "EUR"), null);
+  });
+});
+
+describe("Historial — integridad de persistencia local", () => {
+  it("no conserva la marca de completo si el límite local descarta dividendos", () => {
+    const { buildHistoryProgressPayload } = loadAppHelpers();
+    const payload = buildHistoryProgressPayload({
+      orders: [],
+      dividends: Array.from({ length: 1001 }, (_, i) => ({ id: `d${i}` })),
+      transactions: [],
+      cursors: { dividends: "cursor-final", transactions: null, orders: null },
+      doneSections: { dividends: true, transactions: true, orders: true },
+      updatedAt: 123
+    });
+    assert.equal(payload.dividends.length, 1000);
+    assert.equal(payload.doneSections.dividends, false);
+    assert.equal(payload.cursors.dividends, null);
+    assert.equal(payload.doneSections.transactions, true);
+  });
+
+  it("mantiene completo un historial que cabe íntegro en el almacenamiento local", () => {
+    const { buildHistoryProgressPayload } = loadAppHelpers();
+    const payload = buildHistoryProgressPayload({
+      orders: [{ id: "o1" }], dividends: [{ id: "d1" }], transactions: [{ id: "t1" }],
+      cursors: { dividends: "d-cursor", transactions: "t-cursor", orders: null },
+      doneSections: { dividends: true, transactions: true, orders: true }, updatedAt: 456
+    });
+    assert.equal(payload.doneSections.dividends, true);
+    assert.equal(payload.cursors.dividends, "d-cursor");
+    assert.equal(payload.updatedAt, 456);
   });
 });
 
