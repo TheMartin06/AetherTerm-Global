@@ -423,3 +423,16 @@ Se han añadido pruebas para totales completos/parciales, campos ausentes, secci
 
 - GitHub Actions en el commit `74047e3bde55d2750712611d62bd30f5119d37e4`: comprobación sintáctica correcta y **47 pruebas correctas, 0 fallidas** (run 217).
 - Las siete pruebas añadidas cubren resultado conocido completo/parcial, ausencia de métricas, recorte del historial local y restauración de indicadores de truncado.
+
+
+### Métricas opcionales de P&L en el resumen de cuenta
+
+Hallazgo adicional: el adaptador de Trading 212 convertía un `investments.unrealizedProfitLoss` ausente en `0` mediante un valor por defecto. Esto hacía indistinguible «no hay dato» de «el resultado es exactamente cero».
+
+Corrección:
+- Se introduce `toOptionalFiniteNumber` para preservar la ausencia como `null`.
+- El endpoint devuelve `cash.ppl: null` cuando Trading 212 no proporciona esa métrica.
+- La tira superior y las instantáneas muestran/persisten ausencia como tal, sin fabricar un cero.
+- Se añade una prueba para valores ausentes, nulos, vacíos, cero válido y valores numéricos.
+
+La tarjeta de resultado conocido ya bloquea la suma cuando falta el P&L no realizado, en lugar de tratarlo como cero.
