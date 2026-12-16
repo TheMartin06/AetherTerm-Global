@@ -195,6 +195,8 @@ export default async function handler(req, res) {
 
       return res.status(200).json({
         configured: true,
+        identityMode: identity.mode,
+        stableIdentityConfigured: identity.mode === "stable",
         period,
         limit: safeLimit,
         offset: safeOffset,
