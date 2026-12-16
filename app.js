@@ -1361,14 +1361,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         .replace(/'/g, '&#39;');
     }
 
-    function getSavedAppToken() {
-      return '';
-    }
-
-    function saveAppTokenFromInput() {
-      showToast('Configura APP_TOKEN en las variables de entorno de Vercel.', 'info');
-    }
-
     // -----------------------------------------------------------------------
     // TIRA SUPERIOR DINÁMICA Y EDITABLE
     // -----------------------------------------------------------------------
@@ -1746,14 +1738,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     // -----------------------------------------------------------------------
     // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
     // -----------------------------------------------------------------------
-    function getSavedApiKey() {
-      return '';
-    }
-
-    function getSavedT212Creds() {
-      return null;
-    }
-
     async function refreshServerIntegrationStatus() {
       try {
         const response = await fetch('/api/integrations/status', { cache: 'no-store' });
