@@ -270,6 +270,19 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
     assert.equal(usdNativeTransaction.fxSource, "account_base");
   });
 
+  it("limita métodos y longitudes de entrada en proxies públicos", () => {
+    const quoteSrc = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
+    const resolveSrc = fs.readFileSync(new URL("./api/resolve.js", import.meta.url), "utf8");
+    const newsSrc = fs.readFileSync(new URL("./api/news.js", import.meta.url), "utf8");
+    for (const source of [quoteSrc, resolveSrc, newsSrc]) {
+      assert.match(source, /req\.method !== "GET"/);
+      assert.match(source, /status\(405\)/);
+    }
+    assert.match(quoteSrc, /symbol\.length > 80 \|\| explicitTicker\.length > 80/);
+    assert.match(resolveSrc, /rawInput\.length > 100 \|\| nameHint\.length > 120/);
+    assert.match(newsSrc, /rawQ\.length > 120 \|\| ticker\.length > 80/);
+  });
+
   it("marca los snapshots privados como no cacheables y limita el proxy T212 a GET", () => {
     const snapshotsSrc = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     const t212Src = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
