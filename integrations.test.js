@@ -88,7 +88,10 @@ describe("Integraciones — credenciales solo en servidor", () => {
       GEMINI_API_KEY: "GEMINI-PRIVATE-SECRET",
       T212_API_KEY: "T212-PRIVATE-KEY",
       T212_API_SECRET: "T212-PRIVATE-SECRET",
-      T212_ENV: "demo"
+      T212_ENV: "demo",
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null
     }, async () => {
       const req = makeOwnerRequest("GET");
       const res = makeResponse();
