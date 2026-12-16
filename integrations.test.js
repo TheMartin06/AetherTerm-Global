@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 import analyzeHandler from "./api/analyze.js";
-import t212Handler from "./api/t212.js";
+import t212Handler, { mapTransactions } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler from "./api/snapshots.js";
 
@@ -163,5 +163,47 @@ describe("Integraciones — credenciales solo en servidor", () => {
     const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     assert.doesNotMatch(snapshots, /x-t212-key|x-app-token|SNAPSHOTS_READ_TOKEN|isWriteAuthorized/);
     assert.match(snapshots, /requireOwnerSession\(req, res\)/);
+  });
+});
+
+
+describe("Trading 212 — mapeo de transacciones históricas", () => {
+  it("conserva los tipos oficiales y sus importes, divisas y fechas", () => {
+    const raw = [
+      { reference: "d1", type: "DEPOSIT", amount: 500, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { reference: "w1", type: "WITHDRAW", amount: -100, currency: "EUR", dateTime: "2026-02-02T10:00:00Z" },
+      { reference: "f1", type: "FEE", amount: -2, currency: "EUR", dateTime: "2026-03-02T10:00:00Z" },
+      { reference: "t1", type: "TRANSFER", amount: 20, currency: "EUR", dateTime: "2026-04-02T10:00:00Z" },
+      { reference: "i1", type: "INTEREST_ON_FREE_CASH", amount: 3, currency: "EUR", dateTime: "2026-05-02T10:00:00Z" },
+      { reference: "l1", type: "LENDING_INTEREST", amount: 1, currency: "EUR", dateTime: "2026-06-02T10:00:00Z" }
+    ];
+
+    const mapped = mapTransactions(raw, "EUR");
+    assert.deepEqual(mapped.map(item => item.type), raw.map(item => item.type));
+    assert.deepEqual(mapped.map(item => item.originalAmount), raw.map(item => item.amount));
+    assert.ok(mapped.every(item => item.baseCurrency === "EUR" && item.convertedAmount === item.originalAmount));
+    assert.deepEqual(mapped.map(item => item.id), raw.map(item => item.reference));
+  });
+
+  it("deja pendiente una transacción en divisa extranjera si no hay conversión fiable", () => {
+    const [mapped] = mapTransactions([
+      { reference: "foreign-1", type: "DEPOSIT", amount: 100, currency: "GBP", dateTime: "2026-01-02T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(mapped.originalAmount, 100);
+    assert.equal(mapped.originalCurrency, "GBP");
+    assert.equal(mapped.convertedAmount, null);
+    assert.equal(mapped.pendingConversion, true);
+    assert.equal(mapped.fxSource, "missing_fx");
+  });
+
+  it("no interpreta amountInEuro como moneda de cuenta cuando la cuenta no está en EUR", () => {
+    const [mapped] = mapTransactions([
+      { reference: "usd-1", type: "DEPOSIT", amount: 100, currency: "GBP", amountInEuro: 117 }
+    ], "USD");
+
+    assert.equal(mapped.convertedAmount, null);
+    assert.equal(mapped.pendingConversion, true);
+    assert.equal(mapped.baseCurrency, "USD");
   });
 });
