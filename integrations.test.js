@@ -414,3 +414,25 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     );
   });
 });
+
+
+describe("Frontend — salida HTML y enlaces externos", () => {
+  it("valida enlaces de noticias como URL HTTP(S) y escapa el atributo href", async () => {
+    const fs = await import("node:fs");
+    const news = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
+    assert.match(news, /const parsed = new URL\(raw\)/);
+    assert.match(news, /!\["http:", "https:"\]\.includes\(parsed\.protocol\)/);
+    assert.match(news, /const safeLink = escapeHtml\(sanitizeUrl\(it\.link\)\)/);
+  });
+
+  it("no interpola símbolos ni IDs variables dentro de manejadores JavaScript inline", async () => {
+    const fs = await import("node:fs");
+    const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    assert.match(app, /replace\(\/\[\^A-Z0-9\._!\^:-\]\/g, ''\)/);
+    assert.match(app, /data-candidate-symbol=/);
+    assert.match(app, /data-vigilance-symbol=/);
+    assert.match(app, /data-remove-manual-dividend=/);
+    assert.doesNotMatch(app, /onclick="quickSelectCandidateSymbol\('\$\{c\}'\)"/);
+    assert.doesNotMatch(app, /onclick="selectActiveAsset\('\$\{safeSym\}'/);
+  });
+});
