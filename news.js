@@ -108,10 +108,6 @@ function saveTopicLists() {
   } catch (e) {}
 }
 
-function getGeminiKeySafe() {
-  return "";
-}
-
 // El token de aplicación heredado ya no se usa en el cliente.
 // Elimina cualquier copia antigua que pudiera quedar en este navegador.
 try {
