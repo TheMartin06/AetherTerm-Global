@@ -584,5 +584,5 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 
 ### Validación
 
-- GitHub Actions en el commit `000eb0b6965c2e69c5981460ff1d1038c0f6922f`: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 346 y PR run 347).
+- GitHub Actions en el commit `550ae28853fe9aaf3998d66f032942c52bced64c`: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 348 y PR run 349).
 - Las nuevas pruebas cubren límites de artículos, normalización, instrucción anti prompt-injection y ausencia de caché compartida en rutas privadas.
