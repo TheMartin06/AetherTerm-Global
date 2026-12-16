@@ -189,6 +189,10 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.ok(htmlSrc.includes("Cierre v1.11.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
+    const newsSrc = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
+    assert.ok(!newsSrc.includes("getSavedAppTokenSafe"));
+    assert.ok(!newsSrc.includes('headers["x-app-token"]'));
+    assert.ok(newsSrc.includes('localStorage.removeItem("aetherterm_app_token_v1")'));
     assert.ok(readmeSrc.includes("v1.11.0"));
   });
 });
