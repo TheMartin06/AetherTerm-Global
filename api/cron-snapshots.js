@@ -151,6 +151,10 @@ function buildAuthHeader(apiKey, apiSecret) {
 }
 
 export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+
   // Protección obligatoria para tareas programadas (comparación en tiempo constante)
   const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
   const authHeader = String(req.headers["authorization"] || "").trim();
