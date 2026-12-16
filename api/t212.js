@@ -229,14 +229,20 @@ function deduplicateHistoryRecords(rawItems) {
   return { deduped, duplicatesRemoved };
 }
 
-export function resolveT212PageUrl(host, nextPath) {
+export function resolveT212PageUrl(host, nextPath, expectedPath) {
   try {
     const base = new URL(host);
     const target = new URL(String(nextPath || ""), base);
+    const expected = new URL(String(expectedPath || ""), base);
+    const allowedPaths = new Set([
+      "/api/v0/equity/history/orders",
+      "/api/v0/equity/history/dividends",
+      "/api/v0/equity/history/transactions"
+    ]);
     if (target.protocol !== "https:" || target.origin !== base.origin) return null;
     if (target.username || target.password) return null;
-    // Solo se permiten rutas del API de Trading 212; nunca dominios o rutas arbitrarias.
-    if (!target.pathname.startsWith("/api/v0/equity/")) return null;
+    // El cursor solo puede continuar la misma sección de historial solicitada.
+    if (!allowedPaths.has(expected.pathname) || target.pathname !== expected.pathname) return null;
     return target.toString();
   } catch (e) {
     return null;
@@ -264,7 +270,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     pages += 1;
 
-    const fullUrl = resolveT212PageUrl(host, nextPath);
+    const fullUrl = resolveT212PageUrl(host, nextPath, path);
     if (!fullUrl) {
       error = "Ruta de paginación de Trading 212 no válida";
       nextPath = null;
@@ -334,7 +340,7 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     pages += 1;
 
-    const fullUrl = resolveT212PageUrl(host, nextPath);
+    const fullUrl = resolveT212PageUrl(host, nextPath, path);
     if (!fullUrl) {
       error = "Ruta de paginación de Trading 212 no válida";
       truncated = true;
