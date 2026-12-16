@@ -298,3 +298,29 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - No se ha añadido ni modificado ninguna variable de entorno.
 - No se ha fusionado el PR ni se ha desplegado a producción.
 - El Preview se mantiene como validación pendiente; si el límite queda resuelto, todavía habrá que configurar Auth0 y las credenciales privadas de Trading 212 antes de probar el flujo real.
+
+
+## Revisión adicional de dividendos y divisas — 16 de diciembre de 2026
+
+### Incidencias detectadas y correcciones aplicadas
+
+- Trading 212 puede devolver el importe neto del abono en `currency` y el bruto por acción en `tickerCurrency` (o en la divisa del instrumento). Se ha dejado de asumir que ambos importes comparten divisa.
+- `api/t212.js` conserva `grossCurrency` y `tickerCurrency`. El importe bruto derivado de `grossAmountPerShare × quantity` se etiqueta en la divisa del instrumento. La retención calculada como bruto menos neto solo se obtiene cuando ambos importes están en la misma divisa.
+- El modo bruto del panel usa `grossCurrency`. No reutiliza `amountInEuro` —que corresponde al neto— para escalar un bruto expresado en otra divisa. Si falta un tipo de cambio para ese bruto, se deja sin convertir en lugar de mostrar una cifra falsa.
+- Las previsiones automáticas del calendario usan la divisa del bruto por acción cuando esa es la base de la proyección.
+- Se ha separado el mapa de tipos de cambio a divisa de cuenta del tipo de cambio a EUR usado por el cálculo de riesgo. La cotización de un activo ya no puede sobrescribir por accidente el cambio que se usa para valorar posiciones, dividendos y movimientos de efectivo en la divisa base.
+- Cuando no existe un tipo de cambio en vivo —por ejemplo, para un activo ya vendido—, `amountInEuro` solo se acepta si su relación con el importe original está dentro de rangos de plausibilidad deliberadamente amplios para las divisas conocidas. Un valor extremo se deja pendiente de conversión; estos rangos no sustituyen un tipo histórico oficial.
+
+### Pruebas añadidas
+
+- Ejemplo de dividendo neto en GBP y bruto por acción en USD: el bruto se conserva en USD y no se calcula una retención restando importes de divisas distintas.
+- Dividendo con neto y bruto en GBP: la retención sí se calcula porque las divisas coinciden.
+- Conversión bruta cross-currency: usa la divisa del instrumento y no escala el neto EUR como si fuera el bruto.
+- Si no hay FX para el bruto extranjero, el resultado queda sin convertir.
+- Si no hay FX en vivo, se acepta un `amountInEuro` plausible y se rechaza un ejemplo extremo de 105 EUR para un abono de 2 GBP.
+- La previsión del calendario conserva la divisa USD cuando el bruto por acción está expresado en USD aunque el abono neto esté en GBP.
+- Conversión a cuenta USD con tasas de origen expresadas en USD; comprobación de que la tabla de tasas a EUR no contamina la conversión a la divisa de cuenta.
+- GitHub Actions en el commit `8d2b204b5bc1c02af7b9b6bdca2b99a59b3b2d31`: comprobación sintáctica correcta y **30 pruebas correctas, 0 fallidas**.
+- Vercel Preview del commit de código `3364e38b89f612234e296acc51e5f6de81bbddee`: estado READY. La confirmación del despliegue no sustituye una prueba con datos reales de Trading 212.
+
+Referencias de esquema consultadas: [documentación de dividendos de Trading 212](https://docs.trading212.com/api/historical-events/dividends) y [modelo SDK que identifica grossAmountPerShare en la divisa del instrumento](https://pkg.go.dev/gitlab.com/tradekit/go-trading212).
