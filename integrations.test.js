@@ -218,3 +218,23 @@ describe("Trading 212 — métricas opcionales de cuenta", () => {
     assert.equal(toOptionalFiniteNumber("not-a-number"), null);
   });
 });
+
+
+describe("Snapshots — métricas ausentes", () => {
+  it("no presenta como cero el P&L de una captura parcial", async () => {
+    const fs = await import("node:fs");
+    const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
+    const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    assert.match(snapshots, /ppl: r\.data_status === "partial" \? null : Number/);
+    assert.match(app, /const hasPpl = s\.ppl !== null && s\.ppl !== undefined/);
+    assert.match(app, /'P&L —'/);
+    assert.match(app, /dataStatus: ppl === null \? 'partial' : 'complete'/);
+  });
+
+  it("no permite que una escritura marcada completa fabrique P&L, efectivo o inversión ausentes", async () => {
+    const fs = await import("node:fs");
+    const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
+    assert.match(snapshots, /missingSnapshotFields\.length \? "partial" : requestedDataStatus/);
+    assert.match(snapshots, /Datos incompletos:/);
+  });
+});
