@@ -420,7 +420,7 @@ const CLIENT_BUNDLE_SCHEMA = {
 };
 
 async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
-  const headlinesText = articles.slice(0, 8).map(a => \`- \${a.title} (\${a.publisher})\`).join("\n");
+  const headlinesText = articles.slice(0, 8).map(a => "- " + a.title + " (" + a.publisher + ")").join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
