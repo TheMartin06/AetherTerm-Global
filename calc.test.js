@@ -49,6 +49,7 @@ function loadAppHelpers(customFxMap = {}) {
         filterSnapshotsByPeriod,
         computeDividendCompoundSimulation,
         convertAmountToAccountCurrency,
+        convertTransactionAmountToAccountCurrency,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
         ensureAccountFxMap,
@@ -58,6 +59,34 @@ function loadAppHelpers(customFxMap = {}) {
     sandbox
   );
 }
+
+describe("Rentabilidad — conversión histórica de aportaciones", () => {
+  it("no utiliza el tipo de cambio actual para un depósito extranjero", () => {
+    const { convertTransactionAmountToAccountCurrency } = loadAppHelpers({ GBP: 1.25 });
+    const [transaction] = mapTransactions([
+      { reference: "foreign-deposit", type: "DEPOSIT", amount: 100, currency: "GBP", dateTime: "2024-01-01T00:00:00Z" }
+    ], "EUR");
+    assert.equal(convertTransactionAmountToAccountCurrency(transaction, "EUR"), null);
+  });
+
+  it("conserva el importe original cuando el movimiento ya está en la moneda de cuenta", () => {
+    const { convertTransactionAmountToAccountCurrency } = loadAppHelpers({ GBP: 1.25 });
+    const [transaction] = mapTransactions([
+      { reference: "account-deposit", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2024-01-01T00:00:00Z" }
+    ], "EUR");
+    assert.equal(convertTransactionAmountToAccountCurrency(transaction, "EUR"), 100);
+  });
+
+  it("acepta una conversión explícita solo si está declarada en la moneda de cuenta", () => {
+    const { convertTransactionAmountToAccountCurrency } = loadAppHelpers();
+    assert.equal(convertTransactionAmountToAccountCurrency({
+      originalAmount: 100, originalCurrency: "GBP", convertedAmount: 118, baseCurrency: "EUR"
+    }, "EUR"), 118);
+    assert.equal(convertTransactionAmountToAccountCurrency({
+      originalAmount: 100, originalCurrency: "GBP", convertedAmount: 118, baseCurrency: "USD"
+    }, "EUR"), null);
+  });
+});
 
 describe("Rentabilidad — cálculo XIRR", () => {
   it("calcula una rentabilidad anualizada simple con fechas reales", () => {
