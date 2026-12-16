@@ -12,10 +12,17 @@ export default function handler(req, res) {
   const t212SecretConfigured = Boolean(String(process.env.T212_API_SECRET || "").trim());
   const rawEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
   const t212EnvValid = ["live", "demo"].includes(rawEnv);
+  const databaseConfigured = Boolean(String(
+    process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || ""
+  ).trim());
 
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   return res.status(200).json({
     gemini: { configured: geminiConfigured },
+    snapshots: {
+      databaseConfigured,
+      configured: databaseConfigured && t212KeyConfigured && t212EnvValid
+    },
     trading212: {
       configured: t212KeyConfigured && t212EnvValid,
       credentialMode: t212SecretConfigured ? "key_pair" : (t212KeyConfigured ? "legacy_key" : "missing"),
