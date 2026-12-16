@@ -102,7 +102,9 @@ export function mapSummaryToSnapshot(summary = {}) {
   const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
   // No sumar efectivo disponible e inversión para reconstruir el total:
   // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
-  const totalValue = firstOptionalFiniteNumber(summary?.totalValue, cash.total);
+  const totalValue = [summary?.totalValue, cash.total]
+    .map(toOptionalFiniteNumber)
+    .find((value) => value !== null && value > 0) ?? null;
   const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
   const currency = /^[A-Z]{3,5}$/.test(rawCurrency) ? rawCurrency : null;
   const missingFields = [];
