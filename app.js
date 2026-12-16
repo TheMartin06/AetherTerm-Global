@@ -725,6 +725,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directBase));
             return (ratio > 4 || ratio < 0.25) ? directBase : expVal;
           }
+
+          // Sin FX disponible (por ejemplo, un activo ya vendido), no aceptar importes
+          // absurdos de amountInEuro. Los rangos son deliberadamente amplios y solo
+          // sirven para detectar errores de escala; no sustituyen un tipo histórico.
+          const eurRateBounds = {
+            USD: [0.5, 2], GBP: [0.5, 2], GBX: [0.005, 0.02], CHF: [0.5, 2],
+            CAD: [0.3, 1.5], AUD: [0.3, 1.5], NZD: [0.3, 1.5], SGD: [0.5, 2],
+            JPY: [0.001, 0.02], CNY: [0.05, 0.5], HKD: [0.05, 0.5],
+            SEK: [0.05, 0.2], NOK: [0.05, 0.2], DKK: [0.05, 0.5],
+            PLN: [0.1, 0.5], CZK: [0.02, 0.2], HUF: [0.001, 0.02],
+            INR: [0.005, 0.05], ZAR: [0.02, 0.2], MXN: [0.02, 0.2],
+            BRL: [0.1, 0.5], TRY: [0.005, 0.2], ILS: [0.1, 0.5],
+            AED: [0.1, 0.5], SAR: [0.1, 0.5], THB: [0.01, 0.2],
+            IDR: [0.00001, 0.01], VND: [0.000001, 0.001]
+          };
+          const bounds = eurRateBounds[fromCcy];
+          const impliedRate = Math.abs(amt) > 1e-12 ? Math.abs(expVal / amt) : NaN;
+          if (!bounds || !Number.isFinite(impliedRate) || impliedRate < bounds[0] || impliedRate > bounds[1]) {
+            return null;
+          }
           return expVal;
         }
         return fromRate !== null ? amt * fromRate : null;
