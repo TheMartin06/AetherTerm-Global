@@ -464,3 +464,27 @@ describe("Gemini — límites y tratamiento de titulares externos", () => {
     assert.match(analyze, /normalizeAnalysisArticles\(req\.body\?\.articles\)/);
   });
 });
+
+
+describe("API privada — cabeceras anti-caché", () => {
+  it("evita que CDN o cachés compartidas almacenen respuestas autenticadas o financieras", async () => {
+    const fs = await import("node:fs");
+    const paths = [
+      "api/t212.js",
+      "api/resolve.js",
+      "api/quote.js",
+      "api/analyze.js",
+      "api/news.js",
+      "api/snapshots.js",
+      "api/cron-snapshots.js",
+      "api/integrations/status.js",
+      "lib/auth-routes.js"
+    ];
+    for (const path of paths) {
+      const source = fs.readFileSync(new URL("./" + path, import.meta.url), "utf8");
+      assert.match(source, /Cache-Control", "private, no-store, max-age=0"/, path);
+    }
+    const quote = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
+    assert.doesNotMatch(quote, /s-maxage=/);
+  });
+});
