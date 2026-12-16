@@ -264,19 +264,23 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
   it("rechaza cursores externos y solo permite rutas del API de T212", () => {
     const host = "https://live.trading212.com";
     assert.equal(
-      resolveT212PageUrl(host, "/api/v0/equity/history/dividends?limit=50"),
+      resolveT212PageUrl(host, "/api/v0/equity/history/dividends?limit=50", "/api/v0/equity/history/dividends"),
       "https://live.trading212.com/api/v0/equity/history/dividends?limit=50"
     );
     assert.equal(
-      resolveT212PageUrl(host, "https://live.trading212.com/api/v0/equity/history/dividends?cursor=abc"),
+      resolveT212PageUrl(host, "https://live.trading212.com/api/v0/equity/history/dividends?cursor=abc", "/api/v0/equity/history/dividends"),
       "https://live.trading212.com/api/v0/equity/history/dividends?cursor=abc"
     );
-    assert.equal(resolveT212PageUrl(host, "https://attacker.example/collect"), null);
-    assert.equal(resolveT212PageUrl(host, "//attacker.example/api/v0/equity/history/dividends"), null);
-    assert.equal(resolveT212PageUrl(host, "https://live.trading212.com.evil.example/api/v0/equity/history/dividends"), null);
-    assert.equal(resolveT212PageUrl(host, "https://user:pass@live.trading212.com/api/v0/equity/history/dividends"), null);
-    assert.equal(resolveT212PageUrl(host, "/api/v0/../account/summary"), null);
-    assert.equal(resolveT212PageUrl(host, "javascript:alert(1)"), null);
+    assert.equal(resolveT212PageUrl(host, "https://attacker.example/collect", "/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "//attacker.example/api/v0/equity/history/dividends", "/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "https://live.trading212.com.evil.example/api/v0/equity/history/dividends", "/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "https://user:pass@live.trading212.com/api/v0/equity/history/dividends", "/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "/api/v0/../account/summary", "/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "javascript:alert(1)", "/api/v0/equity/history/dividends"), null);
+    assert.equal(
+      resolveT212PageUrl(host, "/api/v0/equity/account/summary", "/api/v0/equity/history/dividends"),
+      null
+    );
   });
 });
 
