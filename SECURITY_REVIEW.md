@@ -115,8 +115,8 @@ No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusion
 
 ### Riesgos que siguen abiertos
 
-- La autenticación de propietario todavía no está implantada; la aplicación no debe considerarse privada solo por estar en una URL poco conocida.
-- Las claves Gemini y Trading 212 todavía tienen rutas de uso/almacenamiento desde el navegador. La migración completa a credenciales de servidor depende de integrar primero una sesión segura.
+- La integración Auth0 y la migración de credenciales a servidor ya están incorporadas en esta rama, pero todavía no están configuradas ni validadas con un tenant Auth0 real en Preview.
+- La conexión Trading 212 seguirá sin funcionar en Preview hasta configurar T212_API_KEY/T212_API_SECRET/T212_ENV en el servidor; no se deben volver a introducir claves en el navegador.
 - La identidad de snapshots sigue derivándose de credenciales/valores recibidos, no de una sesión autenticada. No habilitar multiusuario ni considerar terminado el aislamiento.
 - No se ha probado la integración real con cuentas Trading 212 ni con una base Neon desplegada.
 - No se ha activado ni probado la programación automática de snapshots en Vercel.
