@@ -13,6 +13,7 @@ const AUTH_HANDLERS = Object.freeze({
 });
 
 export default function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   const action = String(req.query?.action || "").toLowerCase();
   const selectedHandler = AUTH_HANDLERS[action];
 
