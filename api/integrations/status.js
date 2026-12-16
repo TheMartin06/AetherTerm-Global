@@ -1,0 +1,26 @@
+import { requireOwnerSession } from "../../lib/auth.js";
+
+export default function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+  if (!requireOwnerSession(req, res)) return;
+
+  const geminiConfigured = Boolean(String(process.env.GEMINI_API_KEY || "").trim());
+  const t212KeyConfigured = Boolean(String(process.env.T212_API_KEY || "").trim());
+  const t212SecretConfigured = Boolean(String(process.env.T212_API_SECRET || "").trim());
+  const rawEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
+  const t212EnvValid = ["live", "demo"].includes(rawEnv);
+
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  return res.status(200).json({
+    gemini: { configured: geminiConfigured },
+    trading212: {
+      configured: t212KeyConfigured && t212EnvValid,
+      credentialMode: t212SecretConfigured ? "key_pair" : (t212KeyConfigured ? "legacy_key" : "missing"),
+      environment: t212EnvValid ? rawEnv : null,
+      environmentValid: t212EnvValid
+    }
+  });
+}
