@@ -81,7 +81,8 @@ function makeSignedAuth0Token(overrides = {}) {
   const config = {
     domain,
     issuer: `https://${domain}/`,
-    clientId: "test-client-id"
+    clientId: "test-client-id",
+    allowedEmail: "owner@example.com"
   };
   const claims = {
     iss: config.issuer,
