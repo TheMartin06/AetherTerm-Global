@@ -1,4 +1,4 @@
-import { deriveCanonicalAccountId } from "./snapshots.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
 import { timingSafeEqual } from "node:crypto";
 
 function getDatabaseUrl() {
@@ -203,18 +203,16 @@ export default async function handler(req, res) {
     });
   }
 
-  const serverSecret = (
-    process.env.SNAPSHOTS_ACCOUNT_SALT ||
-    process.env.APP_TOKEN ||
-    process.env.CRON_SECRET ||
-    ""
-  ).trim();
-  const accountId = deriveCanonicalAccountId({
-    apiKey: t212Key,
-    envMode: t212Env,
-    serverSecret,
-    fallbackApiKey: t212Key
-  });
+  const identity = resolveSnapshotIdentity();
+  if (!identity.ok) {
+    return res.status(503).json({
+      ok: false,
+      error: identity.reason === "invalid_stable_identity_config"
+        ? "La identidad estable de snapshots requiere SNAPSHOTS_ACCOUNT_ID (16-128 caracteres alfanuméricos) y SNAPSHOTS_ACCOUNT_SALT (al menos 32 caracteres)."
+        : "No se pudo resolver una identidad de snapshots válida."
+    });
+  }
+  const accountId = identity.canonicalAccountId;
   const bucketAt = computeBucketIso(nowDate, gate.cadenceMode);
   const t212Headers = { Authorization: buildAuthHeader(t212Key, t212Secret), Accept: "application/json" };
   const host = t212Env === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
@@ -239,6 +237,8 @@ export default async function handler(req, res) {
         UNIQUE (account_id, bucket_at)
       );
     `);
+
+    await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
     const sumRes = await fetch(`${host}/api/v0/equity/account/summary`, { headers: t212Headers, cache: "no-store" });
     if (!sumRes.ok) {
