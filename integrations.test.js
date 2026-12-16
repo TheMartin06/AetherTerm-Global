@@ -616,7 +616,9 @@ describe("Sesión del propietario — expiración, integridad y CSRF", () => {
     assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + expired, env), null);
 
     const valid = createSessionToken({ sub: "auth0|owner", email: "owner@example.com" }, env.AUTH_SESSION_SECRET);
-    const tampered = valid.slice(0, -1) + (valid.endsWith("a") ? "b" : "a");
+    const tokenParts = valid.split(".");
+    tokenParts[1] = (tokenParts[1][0] === "A" ? "B" : "A") + tokenParts[1].slice(1);
+    const tampered = tokenParts.join(".");
     assert.equal(getSessionFromCookie(SESSION_COOKIE + "=" + tampered, env), null);
   });
 
