@@ -573,7 +573,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const appreciationPct = Math.max(-0.9, Math.min(0.5, Number(params.appreciationPct ?? 0) / 100));
       const freq = Math.max(1, Math.min(12, Math.floor(Number(params.freq || 4))));
       const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct ?? 100) / 100));
-      const years = Math.min(100, Math.max(1, Math.floor(Number(params.years || 10))));
+      const years = Math.min(70, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
       let contributedCapital = initial;
@@ -602,7 +602,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           cumDivNet += divPeriod;
 
           portfolioReinv += divPeriod * reinvestRatio;
-          cashAccumulated += divNoReinvPeriod * (1 - reinvestRatio);
+          cashAccumulated += divPeriod * (1 - reinvestRatio);
         }
 
         const safeCapReinv = Number.isFinite(portfolioReinv) ? Number(portfolioReinv.toFixed(2)) : 0;
