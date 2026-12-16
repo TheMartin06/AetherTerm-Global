@@ -561,17 +561,19 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Los enlaces de noticias RSS se validaban solo comprobando el prefijo `http(s)://` y se insertaban sin escape en un atributo `href`. Ahora se parsean con `URL`, solo se permiten protocolos HTTP/HTTPS, se rechazan credenciales embebidas en la URL y el valor se escapa para el contexto HTML antes de renderizarlo.
 - Los símbolos candidatos de TradingView se interpolaban en manejadores `onclick` como código JavaScript. Ahora se limitan a un conjunto de caracteres de símbolo permitido, se insertan como atributos `data-*` escapados y se conectan mediante `addEventListener`.
 - Los símbolos de alertas de precio y los identificadores de eventos manuales de dividendos también se han retirado de los manejadores inline dinámicos y se procesan mediante atributos de datos y listeners.
+- Se han retirado los manejadores inline generados por los renderizadores de cartera y noticias (ticker, tarjetas de posiciones, activos rápidos y tarjetas de noticias/IA). Los identificadores se pasan como atributos `data-*` escapados y las acciones se registran con `addEventListener`; las tarjetas de noticias ya no interpolan IDs dentro de código JavaScript inline.
 - Los campos de texto de noticias, dividendos, órdenes y posiciones revisados se insertan como texto escapado; los valores de clases CSS se seleccionan desde conjuntos internos fijos.
 
 ### Alcance pendiente
 
-- La aplicación todavía conserva manejadores inline estáticos en HTML y en algunas tarjetas de noticias cuyos IDs se generan internamente con timestamp/índice. Esto forma parte del trabajo más amplio necesario para poder endurecer CSP.
-- No se ha migrado todo el frontend a listeners externos ni se ha aplicado CSP. La revisión ha corregido los puntos dinámicos con datos de feeds, símbolos y almacenamiento local identificados en este bloque.
+- `index.html` conserva manejadores inline estáticos (aproximadamente 110) y un bloque de configuración inline de Tailwind. Es necesario migrarlos a listeners y configuración externos antes de aplicar una CSP estricta sin `unsafe-inline`.
+- Los renderizadores `app.js` y `news.js` ya no contienen atributos `on*=` ni asignaciones `.onclick=`; se añade una prueba de regresión para impedir que vuelvan a introducirse.
+- No se ha migrado todo el frontend ni se ha aplicado CSP en modo de bloqueo.
 
 ### Pruebas
 
 - Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
-- GitHub Actions en el commit `b004dfca62bebdc99c0a86fa4b93da05ffaec25d`: sintaxis correcta y **72 pruebas correctas, 0 fallidas** (push run 325 y PR run 326).
+- GitHub Actions en el commit `077744aa6ced85d9b3b7147a784b078277d5b9b5`: sintaxis correcta y **86 pruebas correctas, 0 fallidas**; `npm audit` con **0 vulnerabilidades** (push run 404).
 
 
 ## Revisión de caché de endpoints autenticados y límites de Gemini — 16 de diciembre de 2026
