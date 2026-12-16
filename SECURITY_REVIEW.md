@@ -474,3 +474,40 @@ La tarjeta de resultado conocido ya bloquea la suma cuando falta el P&L no reali
 - Resúmenes completos, incompletos, campos vacíos con fallback válido, P&L igual a cero (dato válido) y ausencia de total/divisa.
 - Comprobación de que la interfaz no presenta un P&L ausente como cero.
 - GitHub Actions en el commit `11430a06b7f1a042d090ab9877234daa96e3c154`: comprobación sintáctica correcta y **63 pruebas correctas, 0 fallidas** (run 267, evento del PR).
+
+
+## Identidad estable de snapshots y conservación del histórico — 16 de diciembre de 2026
+
+### Hallazgo
+
+La identidad histórica anterior se derivaba de la combinación de entorno y clave privada de Trading 212, salteada con un secreto de servidor. Si cambiaba la clave del broker, el hash cambiaba y las fotografías antiguas dejaban de aparecer en las consultas de la nueva identidad. Además, el secreto usado como sal podía depender de `APP_TOKEN` o `CRON_SECRET`, por lo que rotar esos secretos también podía separar el histórico.
+
+### Diseño aplicado en la rama
+
+- Se añade `lib/snapshot-identity.js` como resolución compartida por `/api/snapshots` y `/api/cron-snapshots`.
+- Modo compatible: mientras no se configuren las dos variables nuevas, se mantiene exactamente el identificador anterior. No se rompe una instalación que aún no haya preparado la transición.
+- Modo estable opt-in: requiere `SNAPSHOTS_ACCOUNT_ID` (16–128 caracteres alfanuméricos, guion o guion bajo) y `SNAPSHOTS_ACCOUNT_SALT` (mínimo 32 caracteres). La identidad canónica se deriva del identificador estable, el entorno Live/Demo y la sal; deja de depender de la clave T212.
+- Live y Demo conservan identidades distintas.
+- En la primera petición con identidad estable, se crea de forma aditiva `portfolio_snapshot_account_aliases` y se registran como alias los hashes históricos posibles calculados con la clave T212 que esté configurada en ese momento y los secretos que utilizaba el resolver anterior.
+- No se mueven, actualizan ni borran filas de `portfolio_snapshots`. Las lecturas incluyen la identidad canónica y sus alias, y deduplican por tramo. Si hay varias filas del mismo tramo, se prioriza el dato completo, después el parcial y finalmente el error; dentro del mismo estado se prefiere la identidad canónica y la captura más reciente.
+- Las escrituras nuevas del navegador y del cron usan la identidad estable. Una rotación posterior de la clave T212 no cambia el identificador canónico ni elimina los alias ya registrados.
+- Si un alias histórico ya está asociado a otra identidad canónica, el sistema falla de forma cerrada en vez de mezclar datos de carteras.
+- El endpoint de estado de integraciones informa si la identidad estable está preparada, sin exponer el ID ni la sal.
+
+### Límites y pasos operativos pendientes
+
+- La transición solo puede asociar automáticamente el histórico cuyo hash antiguo se pueda reconstruir con la clave T212 y los secretos disponibles en el momento de activar la identidad estable. Si la clave ya se hubiese rotado antes y no se conserva la anterior, no es posible adivinar con seguridad el hash previo.
+- Si `SNAPSHOTS_ACCOUNT_SALT` ya existía antes de esta transición, debe conservarse exactamente; no se debe rotar durante el cambio. Si no existía, se configurará una nueva sal aleatoria larga y se mantendrá guardada.
+- `SNAPSHOTS_ACCOUNT_ID` debe generarse una sola vez para esta cartera y mantenerse estable. Cambiarlo o cambiar la sal crea otra identidad; el sistema bloqueará aliases que detecte asociados a otra identidad.
+- No se ha configurado ninguna variable en Vercel, no se ha conectado ni consultado Neon, no se ha creado la tabla de aliases en una base de datos real y no se ha migrado ningún registro. La tabla solo se creará cuando el usuario configure la identidad estable y una petición autenticada/programada ejecute el código.
+- La identidad es actualmente de una única cartera propietaria. Si en el futuro se habilita multiusuario, habrá que evolucionar a una clave de propietario/cuenta por usuario y una política de autorización por fila; no se debe reutilizar un único `SNAPSHOTS_ACCOUNT_ID` compartido entre varios usuarios.
+
+### Pruebas añadidas
+
+- La identidad canónica permanece igual al rotar la clave T212.
+- Live y Demo se mantienen aislados.
+- La configuración estable incompleta se rechaza.
+- El modo compatible reproduce el hash histórico anterior.
+- Los aliases se registran sin mover ni borrar filas.
+- Un alias ya asignado a otra identidad bloquea la operación.
+- El estado de integración informa del modo de identidad sin revelar secretos.
