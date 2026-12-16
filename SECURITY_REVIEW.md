@@ -491,7 +491,7 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - En la primera petición con identidad estable, se crea de forma aditiva `portfolio_snapshot_account_aliases` y se registran como alias los hashes históricos posibles calculados con la clave T212 que esté configurada en ese momento y los secretos que utilizaba el resolver anterior.
 - No se mueven, actualizan ni borran filas de `portfolio_snapshots`. Las lecturas incluyen la identidad canónica y sus alias, y deduplican por tramo. Si hay varias filas del mismo tramo, se prioriza el dato completo, después el parcial y finalmente el error; dentro del mismo estado se prefiere la identidad canónica y la captura más reciente.
 - Las escrituras nuevas del navegador y del cron usan la identidad estable. Una rotación posterior de la clave T212 no cambia el identificador canónico ni elimina los alias ya registrados.
-- Si un alias histórico ya está asociado a otra identidad canónica, el sistema falla de forma cerrada en vez de mezclar datos de carteras.
+- El registro y la comprobación de aliases se realizan en un único `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE canonical_id coincide ... RETURNING`: es idempotente, evita una consulta de comprobación adicional y falla de forma cerrada si un alias ya pertenece a otra identidad.
 - El endpoint de estado de integraciones informa si la identidad estable está preparada, sin exponer el ID ni la sal. La vista de evolución de cartera distingue visualmente «Identidad estable» de «Identidad ligada a T212» para que el estado de persistencia no resulte opaco.
 
 ### Límites y pasos operativos pendientes
@@ -602,5 +602,5 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 - Se incorporan pruebas criptográficas reales de unidad: se genera una clave RSA de prueba, se firma un JWT RS256 y se simula el JWKS de Auth0. Se comprueban firma, issuer, audience, `azp` cuando hay varias audiencias, nonce, email verificado y `nbf`.
 - También se comprueban la expiración y manipulación de la cookie de sesión, el rechazo de correos distintos del propietario y la protección CSRF: los POST sin `Origin` o con origen externo se rechazan; el mismo origen se acepta.
 - Login, callback, logout, sesión y el router Auth0 consolidado establecen `private, no-store` desde el principio, incluidos los resultados de error.
-- GitHub Actions en el commit `c45b0611d6e9c1627cedc1f6cdca7467438a41bf`: **83 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 382 y PR run 383).
+- GitHub Actions en el commit `3396f5f255207c7774cdd95e4f9709393272bdac`: **83 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 390 y PR run 391).
 - Estas pruebas validan el código criptográfico con claves simuladas; el flujo real sigue pendiente de configurar Auth0 y probarlo en Preview.
