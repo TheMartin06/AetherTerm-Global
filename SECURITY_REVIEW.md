@@ -516,5 +516,6 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 ### Validación automatizada de identidad estable — 16 de diciembre de 2026
 
 - GitHub Actions en el commit `21dc86608e978498a482525e44e38319825bb013`: sintaxis correcta y **69 pruebas correctas, 0 fallidas** (run 303; evento del PR run 304 también correcto).
-- Las pruebas incluyen rotación de clave, separación Live/Demo, compatibilidad del hash histórico, aliases idempotentes, placeholders SQL parametrizados, bloqueo de colisiones y uso del mismo resolver en la API web y en el cron.
+- Las pruebas incluyen rotación de clave, separación Live/Demo, compatibilidad del hash histórico, aliases idempotentes, placeholders SQL parametrizados, bloqueo de colisiones, uso del mismo resolver en la API web y en el cron, y exposición del estado de identidad sin revelar secretos.
+- GitHub Actions en el commit `7f199bfda0f50a93da551db959b1542b86aabcb5`: sintaxis correcta y **70 pruebas correctas, 0 fallidas** (push run 313 y PR run 314).
 - Validación limitada a pruebas automatizadas y revisión de código. No se ha conectado a Neon ni se ha probado una migración real con datos de la cuenta.
