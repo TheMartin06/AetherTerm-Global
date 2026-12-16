@@ -1,5 +1,6 @@
 const CACHE_NAME = "aetherterm-v1.11.0-auth-session";
 const ASSETS_TO_CACHE = [
+  "./tailwind.config.js",
   "./styles.css",
   "./app.js",
   "./calc.js",
