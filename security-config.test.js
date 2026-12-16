@@ -65,3 +65,21 @@ test("La configuración de Tailwind se carga desde un archivo del mismo origen",
   assert.match(tailwindConfig, /^tailwind\.config\s*=/);
   assert.match(serviceWorker, /"\.\/tailwind\.config\.js"/);
 });
+
+
+test("El HTML estático no contiene manejadores inline y todas sus acciones están registradas externamente", () => {
+  const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const eventSource = readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
+  const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+
+  assert.doesNotMatch(indexHtml, /\\bon[a-z]+\\s*=/i);
+  assert.match(indexHtml, /<script src="index-events\\.js"><\\/script>/);
+  assert.match(serviceWorker, /"\\.\\/index-events\\.js"/);
+  assert.doesNotMatch(eventSource, /\\beval\\s*\\(|new Function/);
+
+  const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\\d+)"/g)].map((match) => match[1]));
+  const registryIds = new Set([...eventSource.matchAll(/^  "(\\d+)": \{/gm)].map((match) => match[1]));
+
+  assert.equal(htmlIds.size, 94, "Debe conservar las 94 acciones únicas del HTML original");
+  assert.deepEqual([...htmlIds].sort((a, b) => Number(a) - Number(b)), [...registryIds].sort((a, b) => Number(a) - Number(b)));
+});
