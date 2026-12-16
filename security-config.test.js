@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const vercelConfig = JSON.parse(
+  readFileSync(new URL("./vercel.json", import.meta.url), "utf8")
+);
+
+test("Vercel applies baseline security headers to every route", () => {
+  assert.ok(Array.isArray(vercelConfig.headers));
+  const globalRule = vercelConfig.headers.find((rule) => rule.source === "/(.*)");
+  assert.ok(globalRule, "Debe existir una regla global para todas las rutas");
+
+  const headers = Object.fromEntries(
+    globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value])
+  );
+
+  assert.equal(headers["x-content-type-options"], "nosniff");
+  assert.equal(headers["x-frame-options"], "DENY");
+  assert.equal(headers["referrer-policy"], "strict-origin-when-cross-origin");
+  assert.equal(headers["strict-transport-security"], "max-age=31536000");
+  assert.match(headers["permissions-policy"], /camera=\(\)/);
+  assert.match(headers["permissions-policy"], /microphone=\(\)/);
+  assert.match(headers["permissions-policy"], /geolocation=\(\)/);
+});
+
+test("CSP se entrega solo en Report-Only y no bloquea la aplicación durante la auditoría", () => {
+  const globalRule = vercelConfig.headers.find((rule) => rule.source === "/(.*)");
+  const headers = Object.fromEntries(
+    globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value])
+  );
+  const policy = headers["content-security-policy-report-only"];
+
+  assert.equal(typeof policy, "string");
+  assert.match(policy, /default-src 'self'/);
+  assert.match(policy, /object-src 'none'/);
+  assert.match(policy, /base-uri 'self'/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(policy, /https:\/\/cdn\.tailwindcss\.com/);
+  assert.match(policy, /https:\/\/s3\.tradingview\.com/);
+  assert.match(policy, /https:\/\/fonts\.googleapis\.com/);
+  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
+  assert.equal(headers["content-security-policy"], undefined);
+});
