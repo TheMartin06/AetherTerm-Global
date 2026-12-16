@@ -556,6 +556,11 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
 }
 
 export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ connected: false, error: "Método no permitido." });
+  }
+
   const envMode = (req.headers["x-t212-env"] || req.query.env || process.env.T212_ENV || "live").toString().toLowerCase();
   const host = envMode === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
   const baseUrl = `${host}/api/v0`;
