@@ -262,8 +262,8 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - Se verifica que el proxy T212 rechaza credenciales recibidas desde cabeceras del navegador.
 - Se verifica que el endpoint de estado no revela los valores secretos.
 - Se comprueba que la interfaz/noticias ya no leen ni transmiten claves locales y que snapshots ya no dependen de claves/tokens del cliente.
-- GitHub Actions en el commit b0b7fcdc2f5623fe17ad874968278ff2323788f3: todos los archivos JavaScript pasan node --check; 25 pruebas, 25 correctas y 0 fallidas.
-- El despliegue Vercel Preview del commit b0b7fcdc2f5623fe17ad874968278ff2323788f3 ha fallado. No se dispone aún del log de Vercel para diagnosticarlo; el Preview no se considera validado.
+- GitHub Actions en el commit 6f5513f4740d24353ca0e1c15900d753a0d179b4: todos los archivos JavaScript pasan node --check; 28 pruebas, 28 correctas y 0 fallidas.
+- El despliegue Vercel Preview del commit 6f5513f4740d24353ca0e1c15900d753a0d179b4 ha fallado. No se dispone aún del log de Vercel para diagnosticarlo; el Preview no se considera validado.
 
 
 ### Ajuste adicional de snapshots y cron
