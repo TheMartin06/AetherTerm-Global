@@ -1,6 +1,6 @@
 # Revisión de seguridad y plan de endurecimiento — AetherTerm GLOBAL v1.11
 
-Estado: diagnóstico inicial. Este documento no implica que la autenticación segura esté implantada.
+Estado: revisión activa. La integración inicial de Auth0 está añadida a esta rama, pero todavía no está configurada ni validada en Vercel Preview.
 
 ## Alcance y garantías de esta revisión
 
@@ -24,8 +24,8 @@ Riesgo: cualquier script que se ejecute en el mismo origen, incluido un script d
 
 - `api/analyze.js` permite usar la clave de servidor solo si recibe `x-app-token` coincidente con `APP_TOKEN`.
 - `api/t212.js` aplica una comprobación equivalente cuando utiliza credenciales de servidor.
-- El frontend actual no proporciona un mecanismo de sesión autenticada que sustituya de forma segura ese token.
-- En modo cliente, ambas rutas pueden recibir credenciales desde el navegador.
+- Se ha añadido una sesión de propietario Auth0 en esta rama y se exige también dentro de las rutas API privadas.
+- La migración de las credenciales de Gemini y Trading 212 al servidor sigue pendiente; hasta completarla, algunas rutas aún aceptan credenciales enviadas desde el navegador.
 
 Riesgo: la configuración de una clave en Vercel, por sí sola, no crea un acceso privado ni una sesión de usuario. No se debe eliminar la comprobación de token ni abrir estas rutas para "hacer que funcionen".
 
@@ -57,10 +57,10 @@ Riesgo: scripts ejecutados en el mismo origen pueden acceder al almacenamiento w
 6. **Protección contra abuso.** Límites de peticiones, límites de tamaño, validación de entradas, errores sin secretos, y controles específicos en endpoints que consumen servicios de pago o datos privados.
 7. **Defensa del frontend.** Revisar dependencias externas, reducir scripts de terceros, aplicar CSP y SRI cuando sea compatible, y mantener fuera de caché cualquier respuesta privada.
 
-## Decisiones y dependencias pendientes antes de implementar el login
+## Configuración y validación pendientes de Auth0
 
-- Elegir proveedor de identidad y comprobar compatibilidad/coste con Vercel Hobby y el dominio actual.
-- Confirmar si el usuario acepta que el acceso privado se gestione con una cuenta externa (OIDC) o prefiere otra solución gestionada.
+- Auth0 ha sido elegido y aprobado como proveedor OIDC para el acceso privado de propietario.
+- Falta crear la aplicación Auth0 y registrar las URL exactas de callback y cierre de sesión para Preview y Producción.
 - Confirmar configuración real de Neon y el esquema desplegado; no se ha consultado ni modificado la base de datos.
 - Definir cómo se almacenará la credencial T212 de propietario en servidor y cómo se rotará/revocará.
 - Diseñar migración de identidad de snapshots sin perder histórico ni mezclar cuentas.
@@ -68,9 +68,11 @@ Riesgo: scripts ejecutados en el mismo origen pueden acceder al almacenamiento w
 ## Orden de trabajo y criterios de aceptación
 
 ### Fase A — Identidad y sesión
-- Implementar login/logout y middleware común.
-- Rechazar por defecto las rutas privadas sin sesión válida.
-- Probar sesión ausente, inválida, expirada y revocada; cookies y CSRF.
+- [x] Añadidos login/logout, callback OIDC, comprobación de sesión y middleware común en la rama.
+- [x] Rechazo por defecto de rutas privadas sin sesión válida; las API privadas vuelven a validar la cookie en servidor.
+- [x] Cookie de sesión HttpOnly/Secure/SameSite=Lax, duración de 8 horas; transacción OAuth de 10 minutos.
+- [x] Flujo Authorization Code + PKCE, state, nonce y validación de firma RS256/JWKS, issuer, audience, expiración y correo verificado del propietario.
+- [ ] Configurar Auth0/Vercel y validar login, logout, sesión ausente, inválida y caducada en Preview.
 
 ### Fase B — Integraciones
 - Eliminar almacenamiento de claves Gemini/T212 en navegador.
@@ -118,7 +120,7 @@ No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusion
 - No se ha activado ni probado la programación automática de snapshots en Vercel.
 
 
-## Evaluación del proveedor de identidad — propuesta pendiente de aprobación
+## Evaluación del proveedor de identidad — decisión aprobada
 
 Se han comparado las opciones teniendo en cuenta que el frontend actual es HTML/JavaScript sin framework, las API son funciones Node.js de Vercel y la base de datos existente es Neon.
 
@@ -157,7 +159,7 @@ Referencias oficiales: [precios Clerk](https://clerk.com/pricing), [modelo de co
 7. Migrar Gemini y Trading 212 al servidor y retirar las claves del navegador solo después de comprobar el flujo completo en Preview.
 8. Mantener Neon y migrar snapshots únicamente cuando se haya demostrado que la identidad autenticada coincide con la cuenta histórica correcta.
 
-**Estado:** propuesta técnica, no implantada. No se han creado cuentas, añadido variables ni modificado Vercel/Neon. La implementación requiere aprobación del propietario y posterior configuración guiada de Auth0.
+**Estado de la decisión:** Auth0 aprobado por el propietario el 16 de diciembre de 2026. La integración inicial está implementada en la rama de revisión; no se han creado cuentas, añadido variables ni modificado Vercel/Neon. Falta la configuración operativa y la validación en Preview.
 
 
 ### Endurecimiento adicional de endpoints públicos
@@ -188,3 +190,42 @@ La revisión detectó que el parámetro `cursor` de `/api/t212?section=history` 
 - La validación se aplica tanto a la paginación progresiva como a la carga por lotes.
 
 Se han añadido pruebas para URL válida, URL externa, URL con host parecido, ruta fuera del API, esquema no HTTPS y credenciales incrustadas. Esta corrección está en la rama del PR; no está en producción mientras el PR no se fusione.
+
+
+## Integración inicial Auth0 — 16 de diciembre de 2026
+
+### Cambios incorporados en la rama chatgpt/v1-11-stabilization
+
+- lib/auth.js: configuración estricta, cookies firmadas, sesión de propietario, comprobación de origen en peticiones no GET, generación PKCE y validación criptográfica del ID token mediante JWKS.
+- middleware.js: bloquea el acceso a la web y a las rutas API privadas si no hay sesión válida. Si la configuración de autenticación no está completa, responde con 503 y mantiene el acceso cerrado.
+- api/auth/login.js, callback.js, logout.js y session.js: inicio/cierre de sesión, callback OIDC y consulta del estado de sesión.
+- Las rutas privadas api/analyze.js, api/t212.js, api/snapshots.js, api/quote.js, api/resolve.js y api/news.js verifican la sesión también dentro de cada función.
+- /api/cron-snapshots queda fuera del middleware de usuario porque es una tarea de servidor; conserva su comprobación independiente y obligatoria de CRON_SECRET/SCHEDULE_SECRET.
+- Se ha añadido un control visible de «Cerrar sesión» en la cabecera.
+- El service worker deja de guardar en caché el documento HTML principal, para evitar que la aplicación privada reaparezca desde una copia offline después de cerrar sesión.
+- package.json fija @vercel/functions en la versión 3.13.0, usada por el middleware de Vercel.
+
+### Variables que habrá que configurar más adelante
+
+No se han creado ni modificado todavía. Se necesitarán estas variables de entorno:
+
+| Variable | Finalidad |
+|---|---|
+| AUTH0_DOMAIN | Dominio estándar del tenant Auth0, sin https:// |
+| AUTH0_CLIENT_ID | Identificador de la aplicación Auth0 |
+| AUTH0_CLIENT_SECRET | Secreto de la aplicación Auth0 |
+| AUTH0_BASE_URL | Origen HTTPS exacto de la aplicación en ese entorno |
+| AUTH0_ALLOWED_EMAIL | Correo verificado autorizado como propietario |
+| AUTH_SESSION_SECRET | Secreto aleatorio de al menos 32 caracteres para firmar las cookies |
+
+En Auth0 habrá que permitir como callback la URL exacta de AUTH0_BASE_URL seguida de /api/auth/callback y como URL de cierre de sesión el origen exacto seguido de /. Preview y Producción necesitarán sus respectivos orígenes HTTPS exactos; no se debe usar una URL abierta con comodín sin una evaluación específica.
+
+### Limitaciones y pruebas pendientes
+
+- La integración todavía no está configurada con un tenant Auth0 real.
+- No se ha probado el intercambio real de código con Auth0 ni el comportamiento de cookies en un navegador.
+- Hasta añadir todas las variables requeridas, la web responderá 503 de forma deliberada; no es un error que deba resolverse abriendo las rutas.
+- Las claves Gemini y Trading 212 aún no se han migrado por completo desde el navegador al servidor.
+- La identidad de snapshots y la autorización de Neon aún deben migrarse a la identidad Auth0 antes de considerar terminado el aislamiento.
+- El cierre de sesión elimina la cookie de servidor y redirige a Auth0; queda por validar también el comportamiento del service worker en navegadores instalados.
+- No se ha modificado Vercel, Neon, secretos, main ni producción.
