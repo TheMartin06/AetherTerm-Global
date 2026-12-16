@@ -538,7 +538,7 @@ No se ha aplicado una CSP restrictiva en modo de bloqueo. La política Report-On
 
 ### Secuencia recomendada antes de activar CSP
 
-1. Sustituir gradualmente los atributos de eventos inline por listeners registrados desde `app.js`, empezando por formularios y acciones sensibles.
+1. Completado: los 110 atributos de eventos inline de `index.html` se han sustituido por atributos `data-csp-action` y 94 acciones registradas en `index-events.js`, sin `eval` ni `new Function`.
 2. Compilar Tailwind y servir el CSS generado desde el propio proyecto; evitar depender del compilador CDN en producción.
 3. Revisar la necesidad de cada script externo, fijar versiones exactas de bibliotecas estáticas y servir localmente las que sea viable. Aplicar SRI donde el recurso y su actualización lo permitan; TradingView seguirá necesitando una integración externa dinámica.
 4. Revisar la CSP Report-Only en un Preview y en la consola del navegador, incluidos gráficos, globo, noticias, fuentes, autenticación y PWA. No se ha configurado todavía un endpoint de recepción de informes: por ahora la observación depende de la consola del navegador.
@@ -566,15 +566,17 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 
 ### Alcance pendiente
 
-- `index.html` conserva manejadores inline estáticos (aproximadamente 110). Es necesario migrarlos a listeners externos antes de aplicar una CSP estricta sin `unsafe-inline`.
+- `index.html` ya no contiene atributos de eventos inline, bloques JavaScript inline ni atributos `style`. Sus nueve scripts se cargan desde archivos externos.
 - La configuración de Tailwind ya está fuera del HTML en `tailwind.config.js`; se conserva el orden de carga y el archivo se precachea junto con los demás recursos propios.
+- Los 110 atributos de evento del HTML se sustituyen por `data-csp-action`; las 94 combinaciones únicas de evento/acción se registran en `index-events.js` mediante delegación de eventos, sin evaluación dinámica de código. El archivo se carga después de `app.js`, `calc.js` y `news.js`, y está incluido en la caché del service worker.
+- Una prueba de regresión verifica que no reaparezcan atributos de eventos inline, que todos los IDs del HTML tengan una acción registrada y que los scripts y estilos del HTML sigan siendo externos.
 - Los renderizadores `app.js` y `news.js` ya no contienen atributos `on*=` ni asignaciones `.onclick=`; se añade una prueba de regresión para impedir que vuelvan a introducirse.
-- No se ha migrado todo el frontend ni se ha aplicado CSP en modo de bloqueo.
+- Se mantiene CSP exclusivamente en modo Report-Only. La migración de los eventos estáticos elimina una de las barreras principales, pero aún deben revisarse los scripts de terceros, el CDN de Tailwind y las violaciones reales del navegador antes de aplicar una política de bloqueo.
 
 ### Pruebas
 
 - Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
-- GitHub Actions en el commit `131d8810f9030b1a88f0253e8b4fcdb59a45fdbc`: sintaxis correcta y **87 pruebas correctas, 0 fallidas**; `npm audit` con **0 vulnerabilidades** (push run 415).
+- GitHub Actions en el commit `5dd70821255a2e7462e0d7456c8ba4d2f57edb0b`: sintaxis correcta, **88 pruebas correctas, 0 fallidas** y `npm audit` con **0 vulnerabilidades** (push run 438 y PR run 439).
 
 
 ## Revisión de caché de endpoints autenticados y límites de Gemini — 16 de diciembre de 2026
