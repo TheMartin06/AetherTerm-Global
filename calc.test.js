@@ -696,6 +696,20 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.equal(missingCurrency.dataStatus, "partial");
   });
 
+  it("usa el siguiente campo válido cuando el campo preferido llega vacío", () => {
+    const snapshot = mapSummaryToSnapshot({
+      totalValue: "",
+      currency: "EUR",
+      cash: { total: 700, availableToTrade: "", free: 200, invested: 500, ppl: 0 },
+      investments: { currentValue: "", unrealizedProfitLoss: "" }
+    });
+    assert.equal(snapshot.totalValue, 700);
+    assert.equal(snapshot.cashBalance, 200);
+    assert.equal(snapshot.investedValue, 500);
+    assert.equal(snapshot.unrealizedPnl, 0);
+    assert.equal(snapshot.dataStatus, "complete");
+  });
+
   it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
     const complete = mapSummaryToSnapshot({
       currency: "USD",
