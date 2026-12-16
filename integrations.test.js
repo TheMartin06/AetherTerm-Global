@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
+import { generateKeyPairSync, sign as signJwt } from "node:crypto";
 import assert from "node:assert/strict";
-import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
+import { createSessionToken, SESSION_COOKIE, verifyAuth0IdToken } from "./lib/auth.js";
 import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
 import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
@@ -61,6 +62,68 @@ function makeOwnerRequest(method, extraHeaders = {}, body = {}) {
     body,
     query: {}
   };
+}
+
+
+
+const auth0TestKeyPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const auth0TestJwk = {
+  ...auth0TestKeyPair.publicKey.export({ format: "jwk" }),
+  kid: "aetherterm-test-signing-key",
+  use: "sig",
+  alg: "RS256"
+};
+let auth0TestDomainCounter = 0;
+
+function makeSignedAuth0Token(overrides = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const domain = `aetherterm-test-${++auth0TestDomainCounter}.eu.auth0.com`;
+  const config = {
+    domain,
+    issuer: `https://${domain}/`,
+    clientId: "test-client-id"
+  };
+  const claims = {
+    iss: config.issuer,
+    aud: config.clientId,
+    sub: "auth0|owner",
+    email: "owner@example.com",
+    email_verified: true,
+    nonce: "expected-test-nonce",
+    iat: now,
+    exp: now + 300,
+    ...overrides
+  };
+  const header = Buffer.from(JSON.stringify({
+    alg: "RS256",
+    typ: "JWT",
+    kid: auth0TestJwk.kid
+  })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const signingInput = header + "." + payload;
+  const signature = signJwt("RSA-SHA256", Buffer.from(signingInput), auth0TestKeyPair.privateKey).toString("base64url");
+  return {
+    token: signingInput + "." + signature,
+    config,
+    nonce: "expected-test-nonce",
+    now
+  };
+}
+
+async function withMockAuth0Jwks(domain, callback) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.equal(url, `https://${domain}/.well-known/jwks.json`);
+    return {
+      ok: true,
+      json: async () => ({ keys: [auth0TestJwk] })
+    };
+  };
+  try {
+    return await callback();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 describe("Integraciones — credenciales solo en servidor", () => {
@@ -486,5 +549,54 @@ describe("API privada — cabeceras anti-caché", () => {
     }
     const quote = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
     assert.doesNotMatch(quote, /s-maxage=/);
+  });
+});
+
+
+describe("Auth0 — validación criptográfica de ID tokens", () => {
+  it("acepta un token RS256 firmado con issuer, audience, nonce y correo autorizados", async () => {
+    const test = makeSignedAuth0Token();
+    await withMockAuth0Jwks(test.config.domain, async () => {
+      const identity = await verifyAuth0IdToken(test.token, test.config, test.nonce, test.now);
+      assert.deepEqual(identity, { sub: "auth0|owner", email: "owner@example.com" });
+    });
+  });
+
+  it("rechaza un token cuyo not-before todavía está en el futuro", async () => {
+    const test = makeSignedAuth0Token({ nbf: Math.floor(Date.now() / 1000) + 180 });
+    await withMockAuth0Jwks(test.config.domain, async () => {
+      await assert.rejects(
+        verifyAuth0IdToken(test.token, test.config, test.nonce, test.now),
+        /La identidad no corresponde al propietario autorizado/
+      );
+    });
+  });
+
+  it("rechaza audiencias múltiples sin azp correcto y correos no verificados", async () => {
+    const audienceTest = makeSignedAuth0Token({ aud: ["test-client-id", "another-client"] });
+    await withMockAuth0Jwks(audienceTest.config.domain, async () => {
+      await assert.rejects(
+        verifyAuth0IdToken(audienceTest.token, audienceTest.config, audienceTest.nonce, audienceTest.now),
+        /La identidad recibida no es válida/
+      );
+    });
+
+    const emailTest = makeSignedAuth0Token({ email_verified: false });
+    await withMockAuth0Jwks(emailTest.config.domain, async () => {
+      await assert.rejects(
+        verifyAuth0IdToken(emailTest.token, emailTest.config, emailTest.nonce, emailTest.now),
+        /La identidad no corresponde al propietario autorizado/
+      );
+    });
+  });
+
+  it("rechaza un nonce distinto del almacenado durante el inicio de sesión", async () => {
+    const test = makeSignedAuth0Token({ nonce: "attacker-controlled-nonce" });
+    await withMockAuth0Jwks(test.config.domain, async () => {
+      await assert.rejects(
+        verifyAuth0IdToken(test.token, test.config, "expected-test-nonce", test.now),
+        /La identidad no corresponde al propietario autorizado/
+      );
+    });
   });
 });
