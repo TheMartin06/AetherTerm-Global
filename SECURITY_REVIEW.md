@@ -386,3 +386,9 @@ Corrección incorporada:
 - Se han añadido pruebas para demostrar que una cotización GBP/EUR actual no se utiliza para revalorar un depósito histórico, que los movimientos en moneda base se conservan y que una conversión explícita con base distinta se rechaza.
 
 Esta decisión prioriza no mostrar una cifra de rentabilidad falsa. Para recuperar la conversión de operaciones extranjeras será necesario disponer de la conversión efectiva registrada por el broker o de un tipo histórico fiable fechado en la operación.
+
+
+### Validación tras la corrección de FX histórico
+
+- GitHub Actions en el commit `eb9f6427e0fc7e0bd663c6f8f5fd314eb1aff423`: comprobación sintáctica correcta y **40 pruebas correctas, 0 fallidas** (run 198).
+- La suite cubre ahora el rechazo del FX actual para aportaciones históricas extranjeras, el uso de importes en moneda base, la validación de moneda base explícita y los escenarios XIRR con una, dos y tres raíces.
