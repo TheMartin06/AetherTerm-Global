@@ -594,28 +594,23 @@ export default async function handler(req, res) {
 
   if (!requireOwnerSession(req, res)) return;
 
-  const envMode = (req.headers["x-t212-env"] || req.query.env || process.env.T212_ENV || "live").toString().toLowerCase();
-  const host = envMode === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
-  const baseUrl = `${host}/api/v0`;
-
-  const clientKey = (req.headers["x-t212-key"] || "").toString().trim();
-  const clientSecret = (req.headers["x-t212-secret"] || "").toString().trim();
-  const usingServerKey = !clientKey;
-
-  // Modo clave del servidor: exige APP_TOKEN (si no, 401)
-  if (usingServerKey) {
-    const expectedToken = (process.env.APP_TOKEN || "").trim();
-    const sentToken = (req.headers["x-app-token"] || "").toString().trim();
-    if (!expectedToken || sentToken !== expectedToken) {
-      return res.status(401).json({ error: "No autorizado: token de aplicación inválido o ausente." });
-    }
+  // Las credenciales y el entorno de Trading 212 proceden exclusivamente del servidor.
+  // Rechazar cabeceras antiguas evita que el navegador vuelva a enviar secretos.
+  if (req.headers["x-t212-key"] || req.headers["x-t212-secret"] || req.headers["x-t212-env"]) {
+    return res.status(400).json({ connected: false, error: "No se aceptan credenciales Trading 212 desde el navegador. Configúralas en el servidor." });
   }
 
-  const headerKey = clientKey || (process.env.T212_API_KEY || "").trim();
-  const headerSecret = clientSecret || (process.env.T212_API_SECRET || "").trim();
+  const envMode = String(process.env.T212_ENV || "live").trim().toLowerCase();
+  if (!["live", "demo"].includes(envMode)) {
+    return res.status(503).json({ connected: false, error: "T212_ENV debe ser live o demo." });
+  }
+  const host = envMode === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
+  const baseUrl = `${host}/api/v0`;
+  const headerKey = (process.env.T212_API_KEY || "").trim();
+  const headerSecret = (process.env.T212_API_SECRET || "").trim();
   const authHeader = buildAuthHeader(headerKey, headerSecret);
   if (!authHeader) {
-    return res.status(401).json({ error: "Falta API Key de Trading 212." });
+    return res.status(503).json({ connected: false, error: "Trading 212 no está configurado en las variables privadas del servidor." });
   }
 
   const headers = { Authorization: authHeader, Accept: "application/json" };
