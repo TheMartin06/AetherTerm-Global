@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 function decodeEntities(str) {
   let out = String(str ?? "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -117,6 +118,8 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Método no permitido.", items: [] });
   }
+
+  if (!requireOwnerSession(req, res)) return;
 
   const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
   const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
