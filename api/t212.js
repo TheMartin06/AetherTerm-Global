@@ -267,6 +267,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     const fullUrl = resolveT212PageUrl(host, nextPath);
     if (!fullUrl) {
       error = "Ruta de paginación de Trading 212 no válida";
+      nextPath = null;
       break;
     }
     let res;
