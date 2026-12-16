@@ -227,3 +227,17 @@ describe("F01 — Carga progresiva del historial y Resultado total conocido", ()
     assert.equal(res.dupes, 1);
   });
 });
+
+describe("Snapshots programados — integridad por tramo", () => {
+  it("permite que un éxito reemplace un error previo, pero nunca que un error reemplace un éxito", () => {
+    const cronSrc = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
+    assert.match(
+      cronSrc,
+      /ON CONFLICT \\(account_id, bucket_at\\) DO UPDATE SET[\\s\\S]*?WHERE portfolio_snapshots\\.data_status <> 'complete'/
+    );
+    assert.match(
+      cronSrc,
+      /data_status, source, error_message[\\s\\S]*?ON CONFLICT \\(account_id, bucket_at\\) DO NOTHING/
+    );
+  });
+});
