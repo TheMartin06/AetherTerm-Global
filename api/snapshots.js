@@ -195,7 +195,7 @@ export default async function handler(req, res) {
           total: Number(r.portfolio_value),
           free: Number(r.cash_balance ?? 0),
           invested: Number(r.invested_value ?? 0),
-          ppl: Number(r.unrealized_pnl ?? 0),
+          ppl: r.data_status === "partial" ? null : Number(r.unrealized_pnl ?? 0),
           dataStatus: r.data_status || "complete",
           source: r.source || "sync",
           errorMessage: r.error_message || null
@@ -232,12 +232,20 @@ export default async function handler(req, res) {
         : "weekday_15m";
       const bucketAt = computeBucketIso(nowDate, cadenceMode);
 
-      const cashBalance = Number.isFinite(Number(body.cashBalance ?? body.free)) ? Number(body.cashBalance ?? body.free) : 0;
-      const investedValue = Number.isFinite(Number(body.investedValue)) ? Number(body.investedValue) : 0;
-      const unrealizedPnl = Number.isFinite(Number(body.unrealizedPnl ?? body.ppl)) ? Number(body.unrealizedPnl ?? body.ppl) : 0;
-      const dataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
+      const rawCashBalance = body.cashBalance ?? body.free;
+      const rawInvestedValue = body.investedValue;
+      const rawUnrealizedPnl = body.unrealizedPnl ?? body.ppl;
+      const cashBalance = Number.isFinite(Number(rawCashBalance)) && rawCashBalance !== null && rawCashBalance !== "" ? Number(rawCashBalance) : 0;
+      const investedValue = Number.isFinite(Number(rawInvestedValue)) && rawInvestedValue !== null && rawInvestedValue !== "" ? Number(rawInvestedValue) : 0;
+      const unrealizedPnl = Number.isFinite(Number(rawUnrealizedPnl)) && rawUnrealizedPnl !== null && rawUnrealizedPnl !== "" ? Number(rawUnrealizedPnl) : 0;
+      const missingSnapshotFields = [];
+      if (rawCashBalance === null || rawCashBalance === undefined || rawCashBalance === "" || !Number.isFinite(Number(rawCashBalance))) missingSnapshotFields.push("efectivo disponible");
+      if (rawInvestedValue === null || rawInvestedValue === undefined || rawInvestedValue === "" || !Number.isFinite(Number(rawInvestedValue))) missingSnapshotFields.push("valor invertido");
+      if (rawUnrealizedPnl === null || rawUnrealizedPnl === undefined || rawUnrealizedPnl === "" || !Number.isFinite(Number(rawUnrealizedPnl))) missingSnapshotFields.push("P&L no realizado");
+      const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
+      const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
-      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : null;
+      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : (missingSnapshotFields.length ? `Datos incompletos: ${missingSnapshotFields.join(", ")}` : null);
 
       // Regla de integridad: una fotografía parcial o errónea NUNCA sobrescribe una completa del mismo tramo.
       if (dataStatus === "complete") {
