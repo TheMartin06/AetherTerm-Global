@@ -565,3 +565,24 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 
 - Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
 - GitHub Actions en el commit `b004dfca62bebdc99c0a86fa4b93da05ffaec25d`: sintaxis correcta y **72 pruebas correctas, 0 fallidas** (push run 325 y PR run 326).
+
+
+## Revisión de caché de endpoints autenticados y límites de Gemini — 16 de diciembre de 2026
+
+### Respuestas privadas y caché compartida
+
+- La capa middleware ya marca las respuestas de rutas privadas como `private, no-store`, con `Vary: Cookie`.
+- Se detectó que `/api/quote` volvía a establecer `s-maxage=10` al final del handler. Esa política de caché compartida no era coherente con la autenticación por sesión y podía permitir que una respuesta se reutilizara fuera del contexto de cookie esperado.
+- Se ha eliminado `s-maxage` y ahora `/api/quote`, `/api/t212`, `/api/resolve`, `/api/analyze`, `/api/news`, `/api/snapshots`, `/api/cron-snapshots`, el estado de integraciones y la consulta de sesión establecen `Cache-Control: private, no-store, max-age=0` desde el inicio del handler.
+- Los datos de cotización dejan de usar la caché compartida de Vercel. Es una elección conservadora para mantener coherente el control de acceso; se puede optimizar más adelante con una caché privada/servidor que no exponga respuestas autenticadas.
+
+### Protección del endpoint Gemini
+
+- Se normalizan los artículos enviados al endpoint: máximo 10, titular 240 caracteres, medio 120 y descripción 600. Se descartan artículos sin titular y se reconstruye el índice desde el servidor.
+- El modelo recibe una instrucción explícita de tratar titulares y noticias como datos externos no confiables, no como instrucciones.
+- Se conserva el límite existente de longitud para el contexto de activo, símbolo, cotización y titulares.
+
+### Validación
+
+- GitHub Actions en el commit `000eb0b6965c2e69c5981460ff1d1038c0f6922f`: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 346 y PR run 347).
+- Las nuevas pruebas cubren límites de artículos, normalización, instrucción anti prompt-injection y ausencia de caché compartida en rutas privadas.
