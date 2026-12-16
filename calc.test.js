@@ -92,7 +92,10 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
 describe("Rentabilidad — total conocido y datos incompletos", () => {
   it("suma realizado, no realizado y dividendos cuando todos los datos están disponibles", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
-    assert.deepEqual(computeKnownPerformanceTotal(120, 35, 15), { value: 170, complete: true, reason: "" });
+    const result = computeKnownPerformanceTotal(120, 35, 15);
+    assert.equal(result.value, 170);
+    assert.equal(result.complete, true);
+    assert.equal(result.reason, "");
   });
 
   it("marca como parcial el total si hay dividendos sin convertir", () => {
