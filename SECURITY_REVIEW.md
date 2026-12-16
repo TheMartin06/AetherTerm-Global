@@ -600,6 +600,7 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 
 - Se añade validación del claim opcional `nbf` en los ID tokens: se rechaza si no es numérico o si la identidad todavía no es válida, admitiendo únicamente el margen de reloj configurado.
 - Se incorporan pruebas criptográficas reales de unidad: se genera una clave RSA de prueba, se firma un JWT RS256 y se simula el JWKS de Auth0. Se comprueban firma, issuer, audience, `azp` cuando hay varias audiencias, nonce, email verificado y `nbf`.
+- También se comprueban la expiración y manipulación de la cookie de sesión, el rechazo de correos distintos del propietario y la protección CSRF: los POST sin `Origin` o con origen externo se rechazan; el mismo origen se acepta.
 - Login, callback, logout, sesión y el router Auth0 consolidado establecen `private, no-store` desde el principio, incluidos los resultados de error.
-- GitHub Actions en el commit `f049e10f82d490ac0fb9fc684a7aa355adb22a4f`: **79 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 376 y PR run 377).
+- GitHub Actions en el commit `c45b0611d6e9c1627cedc1f6cdca7467438a41bf`: **83 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 382 y PR run 383).
 - Estas pruebas validan el código criptográfico con claves simuladas; el flujo real sigue pendiente de configurar Auth0 y probarlo en Preview.
