@@ -182,7 +182,7 @@ La revisión detectó que el parámetro `cursor` de `/api/t212?section=history` 
 
 **Corrección aplicada en esta rama:**
 - Se valida cada URL de paginación contra el origen HTTPS exacto del entorno Trading 212 seleccionado.
-- Solo se aceptan rutas bajo `/api/v0/equity/`.
+- El cursor solo puede continuar exactamente la misma ruta de historial que inició la petición (órdenes, dividendos o transacciones); no puede cambiar a otro endpoint de Trading 212.
 - Se rechazan credenciales incrustadas en la URL y destinos externos.
 - Las peticiones de paginación usan `redirect: "error"` para no seguir redirecciones.
 - La validación se aplica tanto a la paginación progresiva como a la carga por lotes.
