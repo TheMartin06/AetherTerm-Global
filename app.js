@@ -2677,7 +2677,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
-    let liveFxToAccountMap = { EUR: 1.0 };
+    let liveFxToAccountMap = {};
+    let liveFxAccountCurrency = '';
+
+    function ensureAccountFxMap(accountCurrency = 'EUR') {
+      const acc = normalizeCurrencyCode(accountCurrency) || 'EUR';
+      if (liveFxAccountCurrency !== acc) {
+        liveFxToAccountMap = { [acc]: 1.0 };
+        liveFxAccountCurrency = acc;
+      } else {
+        liveFxToAccountMap[acc] = 1.0;
+      }
+      return acc;
+    }
     let prevCloseByTickerMap = new Map();
     let lastTodayQuoteFetchTs = 0;
 
@@ -2700,8 +2712,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const hoyEl = document.getElementById('strip-today');
       if (!hoyEl) return;
 
-      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToAccountMap[acc] = 1.0;
+      const acc = ensureAccountFxMap(accountCcy);
 
       // Primero respetar si la API ya envía todayPpl numérico explícito
       const apiToday = (t212AccountState?.cash && t212AccountState.cash.todayPpl !== undefined && t212AccountState.cash.todayPpl !== null && Number.isFinite(Number(t212AccountState.cash.todayPpl)))
@@ -3022,8 +3033,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!grid) return;
 
       lastDedupedPositions = Array.isArray(positions) ? positions : [];
-      lastAccountCurrency = normalizeCurrencyCode(currency) || 'EUR';
-      liveFxToAccountMap[lastAccountCurrency] = 1.0;
+      lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
@@ -3124,8 +3134,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
         async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
-      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToAccountMap[acc] = 1.0;
+      const acc = ensureAccountFxMap(accountCcy);
       const needed = new Set();
       for (const p of (positions || [])) {
         const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
