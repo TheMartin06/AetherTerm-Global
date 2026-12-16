@@ -586,3 +586,11 @@ No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni p
 
 - GitHub Actions en el commit `38c44c54986fd91e4bc667e37d181966be4a4819`: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 350 y PR run 351).
 - Las nuevas pruebas cubren límites de artículos, normalización, instrucción anti prompt-injection y ausencia de caché compartida en rutas privadas.
+
+
+## Dependencias y reproducibilidad de CI — 16 de diciembre de 2026
+
+- Se incorpora `package-lock.json` con versiones exactas, URLs del registro npm e integridades SHA-512 para las dependencias directas y transitivas.
+- El workflow usa ahora `npm ci` en lugar de recalcular el árbol con `npm install`, para reproducir la instalación descrita por el lockfile.
+- Se añade `npm audit --omit=dev --audit-level=high` al CI. Resultado en el commit `67d84f76c256383de795ec70e40c26eac63acb25`: **0 vulnerabilidades**.
+- GitHub Actions en ese mismo commit: sintaxis correcta y **75 pruebas correctas, 0 fallidas** (push run 364 y PR run 365).
