@@ -492,7 +492,7 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - No se mueven, actualizan ni borran filas de `portfolio_snapshots`. Las lecturas incluyen la identidad canónica y sus alias, y deduplican por tramo. Si hay varias filas del mismo tramo, se prioriza el dato completo, después el parcial y finalmente el error; dentro del mismo estado se prefiere la identidad canónica y la captura más reciente.
 - Las escrituras nuevas del navegador y del cron usan la identidad estable. Una rotación posterior de la clave T212 no cambia el identificador canónico ni elimina los alias ya registrados.
 - Si un alias histórico ya está asociado a otra identidad canónica, el sistema falla de forma cerrada en vez de mezclar datos de carteras.
-- El endpoint de estado de integraciones informa si la identidad estable está preparada, sin exponer el ID ni la sal.
+- El endpoint de estado de integraciones informa si la identidad estable está preparada, sin exponer el ID ni la sal. La vista de evolución de cartera distingue visualmente «Identidad estable» de «Identidad ligada a T212» para que el estado de persistencia no resulte opaco.
 
 ### Límites y pasos operativos pendientes
 
