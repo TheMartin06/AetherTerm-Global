@@ -95,6 +95,21 @@ describe("Rentabilidad — cálculo XIRR", () => {
     );
     assert.equal(result, null);
   });
+  it("no devuelve una XIRR arbitraria cuando existen tres raíces posibles", () => {
+    const { computeMoneyWeightedXirr } = loadAppHelpers();
+    const result = computeMoneyWeightedXirr(
+      [
+        { amount: 1, dateTime: "2025-01-01T00:00:00.000Z" },
+        { amount: -3.6, dateTime: "2026-01-01T06:00:00.000Z" },
+        { amount: 4.31, dateTime: "2027-01-01T12:00:00.000Z" },
+        { amount: -2.716, dateTime: "2028-01-01T18:00:00.000Z" }
+      ],
+      1,
+      "2028-01-01T18:00:00.000Z"
+    );
+    assert.equal(result, null);
+  });
+
 });
 
 describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
