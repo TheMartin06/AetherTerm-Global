@@ -233,7 +233,8 @@ export function resolveT212PageUrl(host, nextPath) {
   try {
     const base = new URL(host);
     const target = new URL(String(nextPath || ""), base);
-    if (target.origin !== base.origin) return null;
+    if (target.protocol !== "https:" || target.origin !== base.origin) return null;
+    if (target.username || target.password) return null;
     // Solo se permiten rutas del API de Trading 212; nunca dominios o rutas arbitrarias.
     if (!target.pathname.startsWith("/api/v0/equity/")) return null;
     return target.toString();
@@ -270,7 +271,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     let res;
     try {
-      res = await fetch(fullUrl, { headers, cache: "no-store" });
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
       break;
@@ -340,7 +341,7 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     let res;
     try {
-      res = await fetch(fullUrl, { headers, cache: "no-store" });
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
       truncated = true;
