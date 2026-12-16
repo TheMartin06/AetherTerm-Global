@@ -1779,6 +1779,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const label = document.getElementById('apikey-btn-label');
       const btn = document.getElementById('header-apikey-btn');
 
+      const statusText = document.getElementById('gemini-server-status');
+      if (statusText) statusText.textContent = keyConfigured
+        ? 'Configurada en el servidor. La clave no se envía al navegador.'
+        : 'No configurada en el servidor.';
+
       if (keyConfigured) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
         label.textContent = 'IA Activa';
@@ -1791,6 +1796,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function updateT212StatusUI(connected, positionsCount = 0) {
+      const statusText = document.getElementById('t212-server-status');
+      if (statusText) statusText.textContent = serverIntegrationStatus.trading212?.configured
+        ? `Configurada en el servidor (${serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live'}). Las claves no se envían al navegador.`
+        : 'No configurada en el servidor.';
+
       const dot = document.getElementById('t212-status-dot');
       const label = document.getElementById('t212-btn-label');
       const btn = document.getElementById('header-t212-btn');
