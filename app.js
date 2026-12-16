@@ -73,6 +73,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const maxYears = Math.max(...dated.map(item => item.years));
       if (!(hasNeg || hasPos) || maxYears <= 0.002) return null;
 
+      // Con más de un cambio de signo en los flujos ordenados pueden existir
+      // varias XIRR (o raíces tangentes). En ese caso no se elige una al azar.
+      const orderedFlows = allFlows
+        .map(item => ({ amount: item.amount, ms: item.ms }))
+        .sort((a, b) => a.ms - b.ms);
+      const groupedFlows = [];
+      for (const item of orderedFlows) {
+        const last = groupedFlows[groupedFlows.length - 1];
+        if (last && last.ms === item.ms) last.amount += item.amount;
+        else groupedFlows.push({ ...item });
+      }
+      const signs = groupedFlows
+        .map(item => Math.abs(item.amount) < 1e-10 ? 0 : (item.amount > 0 ? 1 : -1))
+        .filter(Boolean);
+      let signChanges = 0;
+      for (let i = 1; i < signs.length; i++) {
+        if (signs[i] !== signs[i - 1]) signChanges += 1;
+      }
+      if (signChanges !== 1) return null;
+
       const npv = (rate) => {
         if (rate <= -0.95) return Infinity;
         return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
