@@ -13,19 +13,18 @@ Estado: revisión activa. La integración inicial de Auth0 está añadida a esta
 
 ### S1. Credenciales almacenadas en el navegador
 
-- `app.js` persiste la API Key de Gemini en `localStorage`.
-- `app.js` persiste API Key y API Secret de Trading 212 en `localStorage`.
-- `news.js` también lee la clave de Gemini del almacenamiento local.
+- Se han eliminado los accesos de ejecución a las claves Gemini y Trading 212 desde `localStorage`; `app.js` borra las claves heredadas que pudieran quedar guardadas en el navegador.
+- `news.js` ya no lee ni utiliza claves Gemini locales ni llama directamente a Google desde el navegador.
 - `news.js` conserva una lectura heredada de `aetherterm_app_token_v1`; `app.js` ya no guarda el token de aplicación y su getter devuelve una cadena vacía.
 
 Riesgo: cualquier script que se ejecute en el mismo origen, incluido un script de terceros comprometido o una vulnerabilidad XSS, podría leer esos valores. Cambiar a `sessionStorage` no resolvería el problema.
 
 ### S2. Autorización de Gemini y Trading 212 no integrada con una sesión de usuario
 
-- `api/analyze.js` permite usar la clave de servidor solo si recibe `x-app-token` coincidente con `APP_TOKEN`.
-- `api/t212.js` aplica una comprobación equivalente cuando utiliza credenciales de servidor.
-- Se ha añadido una sesión de propietario Auth0 en esta rama y se exige también dentro de las rutas API privadas.
-- La migración de las credenciales de Gemini y Trading 212 al servidor sigue pendiente; hasta completarla, algunas rutas aún aceptan credenciales enviadas desde el navegador.
+- `api/analyze.js` utiliza exclusivamente `GEMINI_API_KEY` del servidor e ignora cualquier clave enviada en el cuerpo.
+- `api/t212.js` utiliza exclusivamente `T212_API_KEY`, `T212_API_SECRET` y `T212_ENV` del servidor; rechaza las antiguas cabeceras de credenciales del navegador.
+- Se ha añadido un endpoint privado de estado de integraciones que solo informa de si cada servicio está configurado, sin revelar valores.
+- Las peticiones de snapshots ya no requieren claves ni tokens de lectura/escritura enviados por el cliente: la sesión Auth0 de propietario protege las operaciones.
 
 Riesgo: la configuración de una clave en Vercel, por sí sola, no crea un acceso privado ni una sesión de usuario. No se debe eliminar la comprobación de token ni abrir estas rutas para "hacer que funcionen".
 
@@ -75,10 +74,13 @@ Riesgo: scripts ejecutados en el mismo origen pueden acceder al almacenamiento w
 - [ ] Configurar Auth0/Vercel y validar login, logout, sesión ausente, inválida y caducada en Preview.
 
 ### Fase B — Integraciones
-- Eliminar almacenamiento de claves Gemini/T212 en navegador.
-- Eliminar la lectura heredada de tokens desde `localStorage`.
-- Verificar que claves de servidor no se devuelven en respuestas, HTML, logs ni errores.
-- Probar Gemini y T212 en Preview con credenciales configuradas solo en variables de entorno.
+- [x] Eliminar almacenamiento/lectura de claves Gemini y T212 en navegador; borrar las copias locales heredadas al cargar la aplicación.
+- [x] Eliminar el envío directo de claves a Google Gemini y a la API de Trading 212.
+- [x] Eliminar la dependencia de APP_TOKEN para las llamadas Gemini/T212 autenticadas por la sesión de propietario.
+- [x] Añadir estado de configuración sin revelar valores secretos.
+- [x] Proteger lectura y escritura manual de snapshots mediante sesión de propietario.
+- [ ] Configurar T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel y probar la integración en Preview.
+- [ ] Verificar en navegador que claves de servidor no aparecen en respuestas, HTML, logs ni errores.
 
 ### Fase C — Neon y snapshots
 - Migrar la identidad de cuenta al ID autenticado.
@@ -231,3 +233,32 @@ En Auth0 se debe crear una aplicación de tipo Regular Web Application y mantene
 - GitHub Actions en el commit 560012a5adc31616e6a7526f011d907f307fd323: comprobación sintáctica de todos los archivos JavaScript y 20 pruebas correctas, 0 fallidas.
 - Vercel confirma que el despliegue Preview de ese commit ha terminado correctamente; no se ha hecho una prueba manual de navegador ni se ha podido validar el login real porque Auth0 aún no está configurado.
 - No se ha modificado Vercel, Neon, secretos, main ni producción.
+
+
+## Migración de credenciales a servidor — 16 de diciembre de 2026
+
+### Cambios incorporados en la rama
+
+- Gemini: api/analyze.js solo utiliza GEMINI_API_KEY del entorno del servidor. Ignora cualquier apiKey enviada por el navegador y ya no exige APP_TOKEN adicional porque la sesión Auth0 de propietario protege el endpoint.
+- Noticias: news.js solo llama a /api/analyze; se ha eliminado la llamada directa al endpoint de Google Gemini y cualquier lectura de claves Gemini desde localStorage.
+- Trading 212: api/t212.js solo utiliza T212_API_KEY, T212_API_SECRET y T212_ENV del entorno privado. Rechaza explícitamente las cabeceras antiguas x-t212-key, x-t212-secret y x-t212-env. El modo de entorno se fija en el servidor.
+- Interfaz: se han retirado los campos para pegar claves en el navegador. Los cuadros de Gemini y Trading 212 muestran únicamente el estado de configuración del servidor. Los controles de sincronización no transmiten credenciales.
+- Al iniciar app.js se eliminan del almacenamiento local las claves Gemini/T212 heredadas y el token de aplicación antiguo. Esta limpieza no revoca las claves anteriores; si una clave se hubiera expuesto, debe rotarse/revocarse en su proveedor.
+- Se ha añadido api/integrations/status.js. Devuelve únicamente indicadores booleanos y el entorno Live/Demo; nunca devuelve claves ni secretos.
+- Snapshots: las operaciones GET/POST quedan protegidas por la sesión Auth0. Se elimina la autorización basada en claves/token enviados desde el navegador. El account_id continúa derivándose de la clave T212 privada del servidor y del mismo secreto/entorno que utiliza cron-snapshots, para conservar compatibilidad con el histórico existente si se configura la misma clave T212. La migración a un identificador de propietario independiente de la credencial del broker queda pendiente de un plan de migración de datos.
+
+### Variables de servidor
+
+- GEMINI_API_KEY: ya existente según la información comunicada por el propietario; no se ha leído ni modificado.
+- T212_API_KEY: clave API privada de Trading 212.
+- T212_API_SECRET: secreto API privado de Trading 212 cuando la cuenta utiliza el par moderno de credenciales. Se mantiene compatibilidad con el formato legacy de clave única.
+- T212_ENV: live o demo; si no se define, se utiliza live.
+
+No se ha añadido ni modificado ninguna variable de entorno. No se han solicitado ni recibido claves. La configuración de T212 queda pendiente de instrucciones guiadas al propietario.
+
+### Pruebas añadidas
+
+- Se verifica que una apiKey enviada en el cuerpo del navegador no sustituye GEMINI_API_KEY del servidor.
+- Se verifica que el proxy T212 rechaza credenciales recibidas desde cabeceras del navegador.
+- Se verifica que el endpoint de estado no revela los valores secretos.
+- Se comprueba que la interfaz/noticias ya no leen ni transmiten claves locales y que snapshots ya no dependen de claves/tokens del cliente.
