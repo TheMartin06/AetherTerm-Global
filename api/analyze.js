@@ -106,20 +106,11 @@ export default async function handler(req, res) {
 
   if (!requireOwnerSession(req, res)) return;
 
-  const clientKey = String(req.body?.apiKey || "").trim();
-  const usingServerKey = !clientKey;
-
-  if (usingServerKey) {
-    const expectedToken = (process.env.APP_TOKEN || "").trim();
-    const sentToken = (req.headers["x-app-token"] || "").toString().trim();
-    if (!expectedToken || sentToken !== expectedToken) {
-      return res.status(401).json({ error: "No autorizado: token de aplicación inválido o ausente.", items: [] });
-    }
-  }
-
-  const apiKey = (clientKey || process.env.GEMINI_API_KEY || "").trim();
+  // La clave Gemini solo puede proceder del entorno privado del servidor.
+  // Se ignora cualquier apiKey que pudiera enviar un cliente antiguo.
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
-    return res.status(401).json({ error: "Falta clave de Gemini (en servidor o en cliente).", items: [] });
+    return res.status(503).json({ error: "Gemini no está configurado en el servidor.", items: [] });
   }
 
   const mode = req.body?.mode || "bundle";
