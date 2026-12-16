@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { deriveCanonicalAccountId } from "./api/snapshots.js";
+import { getMadridParts, shouldRunNow, computeBucketIso, mapSummaryToSnapshot } from "./api/cron-snapshots.js";
 import { mapDividends, mapTransactions, resolveT212PageUrl, fetchPaginatedBatch } from "./api/t212.js";
 
 function loadAppHelpers(customFxMap = {}) {
@@ -599,5 +600,91 @@ describe("Snapshots programados — integridad por tramo", () => {
       cronSrc,
       /data_status, source, error_message[\s\S]*?ON CONFLICT \(account_id, bucket_at\) DO NOTHING/
     );
+  });
+});
+
+
+describe("Snapshots programados — cadencia horaria y horario de Madrid", () => {
+  it("interpreta correctamente la hora local de Madrid en invierno y verano", () => {
+    const winter = getMadridParts(new Date("2026-01-05T07:00:00.000Z"));
+    const summer = getMadridParts(new Date("2026-07-06T06:00:00.000Z"));
+    assert.deepEqual(winter, { isWeekend: false, hr: 8, min: 0 });
+    assert.deepEqual(summer, { isWeekend: false, hr: 8, min: 0 });
+  });
+
+  it("respeta los límites de la ventana entre semana", () => {
+    assert.equal(shouldRunNow(new Date("2026-01-05T06:45:00.000Z")).allowed, false); // 07:45 Madrid
+    assert.equal(shouldRunNow(new Date("2026-01-05T07:00:00.000Z")).allowed, true);  // 08:00 Madrid
+    assert.equal(shouldRunNow(new Date("2026-01-05T22:45:00.000Z")).allowed, true); // 23:45 Madrid
+    assert.equal(shouldRunNow(new Date("2026-01-05T23:00:00.000Z")).allowed, false); // 00:00 Madrid
+  });
+
+  it("ejecuta solo en el primer cuarto de hora de cada tramo de dos horas en fin de semana", () => {
+    assert.equal(shouldRunNow(new Date("2026-01-10T07:00:00.000Z")).allowed, true);  // 08:00
+    assert.equal(shouldRunNow(new Date("2026-01-10T07:15:00.000Z")).allowed, false); // 08:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T09:00:00.000Z")).allowed, true);  // 10:00
+    assert.equal(shouldRunNow(new Date("2026-01-10T09:15:00.000Z")).allowed, false); // 10:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T21:00:00.000Z")).allowed, true);  // 22:00
+    assert.equal(shouldRunNow(new Date("2026-01-10T21:15:00.000Z")).allowed, false); // 22:15
+    assert.equal(shouldRunNow(new Date("2026-01-10T22:00:00.000Z")).allowed, false); // 23:00
+  });
+
+  it("aplica la cadencia intradía de 30 minutos sin duplicar ejecuciones", () => {
+    const previous = process.env.SNAPSHOT_CADENCE_MODE;
+    process.env.SNAPSHOT_CADENCE_MODE = "intraday_30m";
+    try {
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:00:00.000Z")).allowed, true);  // 08:00
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:15:00.000Z")).allowed, false); // 08:15
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:30:00.000Z")).allowed, true);  // 08:30
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:45:00.000Z")).allowed, false); // 08:45
+    } finally {
+      if (previous === undefined) delete process.env.SNAPSHOT_CADENCE_MODE;
+      else process.env.SNAPSHOT_CADENCE_MODE = previous;
+    }
+  });
+
+  it("mantiene buckets distintos durante la repetición de la hora del cambio otoñal", () => {
+    const before = computeBucketIso(new Date("2026-10-25T00:15:00.000Z"), "weekday_15m");
+    const after = computeBucketIso(new Date("2026-10-25T01:15:00.000Z"), "weekday_15m");
+    assert.notEqual(before, after);
+  });
+
+  it("marca como parcial un resumen sin P&L, efectivo o inversión en lugar de fabricar ceros", () => {
+    const partial = mapSummaryToSnapshot({
+      totalValue: 1250,
+      currency: "EUR",
+      cash: { availableToTrade: 250 },
+      investments: { currentValue: 1000 }
+    });
+    assert.equal(partial.totalValue, 1250);
+    assert.equal(partial.cashBalance, 250);
+    assert.equal(partial.investedValue, 1000);
+    assert.equal(partial.unrealizedPnl, null);
+    assert.equal(partial.dataStatus, "partial");
+    assert.deepEqual(partial.missingFields, ["P&L no realizado"]);
+  });
+
+  it("no inventa la valoración total ni la divisa si faltan en la respuesta", () => {
+    const missingTotal = mapSummaryToSnapshot({ currency: "EUR", cash: { availableToTrade: 100 } });
+    assert.equal(missingTotal.totalValue, null);
+    const missingCurrency = mapSummaryToSnapshot({
+      totalValue: 100,
+      cash: { availableToTrade: 50 },
+      investments: { currentValue: 50, unrealizedProfitLoss: 0 }
+    });
+    assert.equal(missingCurrency.currency, null);
+    assert.equal(missingCurrency.dataStatus, "partial");
+  });
+
+  it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
+    const complete = mapSummaryToSnapshot({
+      currency: "USD",
+      cash: { availableToTrade: 100, invested: 400 },
+      investments: { currentValue: 400, unrealizedProfitLoss: 12.5 }
+    });
+    assert.equal(complete.totalValue, 500);
+    assert.equal(complete.unrealizedPnl, 12.5);
+    assert.equal(complete.dataStatus, "complete");
+    assert.deepEqual(complete.missingFields, []);
   });
 });
