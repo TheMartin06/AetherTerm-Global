@@ -90,3 +90,29 @@ Riesgo: scripts ejecutados en el mismo origen pueden acceder al almacenamiento w
 ## Regla de despliegue
 
 No añadir variables nuevas, ejecutar migraciones, modificar Neon/Vercel, fusionar el PR ni desplegar a producción hasta que el diseño esté cerrado, las pruebas estén preparadas y el usuario autorice expresamente los pasos operativos.
+
+
+## Auditoría complementaria — 16 de diciembre de 2026
+
+### Correcciones aplicadas en la rama de revisión
+
+- Se eliminó de `news.js` la lectura y el envío del antiguo token de aplicación desde `localStorage`; además, se elimina del navegador cualquier copia residual de esa clave heredada.
+- El historial progresivo de Trading 212 recibe ahora la divisa base real de la cuenta. Los campos `amountInEuro` solo se interpretan como importes en la divisa base cuando esta es EUR. En cuentas con otra divisa, los importes nativos se conservan y las conversiones que no pueden demostrarse quedan pendientes, en lugar de etiquetarse incorrectamente.
+- `api/snapshots.js` envía cabeceras explícitas `private, no-store` y `Pragma: no-cache` para el histórico financiero.
+- `api/t212.js` queda limitado a solicitudes GET, coherente con su función de lectura de la cuenta e historial.
+
+### Pruebas añadidas y resultado
+
+- Casos de dividendos y transacciones en cuentas EUR y USD, incluidos importes extranjeros sin conversión válida.
+- Comprobación de que el histórico privado no se cachea.
+- Comprobación de que el proxy de Trading 212 rechaza métodos distintos de GET.
+- Comprobación de que el historial progresivo transmite la divisa de cuenta.
+- GitHub Actions: 9 pruebas, 9 correctas, 0 fallidas en la ejecución verificada.
+
+### Riesgos que siguen abiertos
+
+- La autenticación de propietario todavía no está implantada; la aplicación no debe considerarse privada solo por estar en una URL poco conocida.
+- Las claves Gemini y Trading 212 todavía tienen rutas de uso/almacenamiento desde el navegador. La migración completa a credenciales de servidor depende de integrar primero una sesión segura.
+- La identidad de snapshots sigue derivándose de credenciales/valores recibidos, no de una sesión autenticada. No habilitar multiusuario ni considerar terminado el aislamiento.
+- No se ha probado la integración real con cuentas Trading 212 ni con una base Neon desplegada.
+- No se ha activado ni probado la programación automática de snapshots en Vercel.
