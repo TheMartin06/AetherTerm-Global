@@ -58,8 +58,10 @@ test("Los renderizadores dinámicos de cartera y noticias no generan manejadores
 test("La configuración de Tailwind se carga desde un archivo del mismo origen", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const tailwindConfig = readFileSync(new URL("./tailwind.config.js", import.meta.url), "utf8");
+  const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
   assert.match(indexHtml, /<script src="tailwind\.config\.js"><\/script>/);
   assert.doesNotMatch(indexHtml, /tailwind\.config\s*=/);
   assert.match(tailwindConfig, /^tailwind\.config\s*=/);
+  assert.match(serviceWorker, /"\.\/tailwind\.config\.js"/);
 });
