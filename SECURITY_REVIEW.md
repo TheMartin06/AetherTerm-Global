@@ -511,3 +511,10 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - Los aliases se registran sin mover ni borrar filas.
 - Un alias ya asignado a otra identidad bloquea la operación.
 - El estado de integración informa del modo de identidad sin revelar secretos.
+
+
+### Validación automatizada de identidad estable — 16 de diciembre de 2026
+
+- GitHub Actions en el commit `21dc86608e978498a482525e44e38319825bb013`: sintaxis correcta y **69 pruebas correctas, 0 fallidas** (run 303; evento del PR run 304 también correcto).
+- Las pruebas incluyen rotación de clave, separación Live/Demo, compatibilidad del hash histórico, aliases idempotentes, placeholders SQL parametrizados, bloqueo de colisiones y uso del mismo resolver en la API web y en el cron.
+- Validación limitada a pruebas automatizadas y revisión de código. No se ha conectado a Neon ni se ha probado una migración real con datos de la cuenta.
