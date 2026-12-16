@@ -264,3 +264,11 @@ No se ha añadido ni modificado ninguna variable de entorno. No se han solicitad
 - Se comprueba que la interfaz/noticias ya no leen ni transmiten claves locales y que snapshots ya no dependen de claves/tokens del cliente.
 - GitHub Actions en el commit b0b7fcdc2f5623fe17ad874968278ff2323788f3: todos los archivos JavaScript pasan node --check; 25 pruebas, 25 correctas y 0 fallidas.
 - El despliegue Vercel Preview del commit b0b7fcdc2f5623fe17ad874968278ff2323788f3 ha fallado. No se dispone aún del log de Vercel para diagnosticarlo; el Preview no se considera validado.
+
+
+### Ajuste adicional de snapshots y cron
+
+- El endpoint de snapshots ahora exige T212_API_KEY privada del servidor antes de leer o escribir. Así evita crear registros bajo una identidad genérica si la integración del broker aún no está configurada.
+- Tanto snapshots como cron-snapshots validan que T212_ENV sea exactamente live o demo; un valor incorrecto no cae silenciosamente al entorno Live.
+- El endpoint de estado informa si Neon y Trading 212 están configurados, sin revelar DATABASE_URL ni credenciales.
+- Se han añadido pruebas para ausencia de T212_API_KEY, entorno inválido y validación del secreto independiente del cron.
