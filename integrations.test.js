@@ -5,6 +5,7 @@ import analyzeHandler from "./api/analyze.js";
 import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler from "./api/snapshots.js";
+import cronSnapshotsHandler from "./api/cron-snapshots.js";
 
 const env = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -236,5 +237,27 @@ describe("Snapshots — métricas ausentes", () => {
     const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     assert.match(snapshots, /missingSnapshotFields\.length \? "partial" : requestedDataStatus/);
     assert.match(snapshots, /Datos incompletos:/);
+  });
+});
+
+
+describe("Snapshots programados — superficie del endpoint", () => {
+  it("rechaza métodos distintos de GET y no ejecuta el cron sin secreto", async () => {
+    await withEnv({
+      CRON_SECRET: null,
+      SCHEDULE_SECRET: null,
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      T212_API_KEY: null
+    }, async () => {
+      const postRes = makeResponse();
+      await cronSnapshotsHandler({ method: "POST", headers: {}, query: {} }, postRes);
+      assert.equal(postRes.statusCode, 405);
+
+      const getRes = makeResponse();
+      await cronSnapshotsHandler({ method: "GET", headers: {}, query: {} }, getRes);
+      assert.equal(getRes.statusCode, 401);
+    });
   });
 });
