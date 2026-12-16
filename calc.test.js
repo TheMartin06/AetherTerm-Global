@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { deriveCanonicalAccountId } from "./api_snapshots.js";
+import { deriveCanonicalAccountId } from "./api/snapshots.js";
 
 function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -111,6 +111,25 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       taxPct: 0
     });
     assert.equal(fullReinv.cashAccumulated, 0);
+
+    const halfReinv = computeDividendCompoundSimulation({
+      initial: 1000, monthly: 0, yieldPct: 10, growthPct: 0,
+      appreciationPct: 0, freq: 1, reinvestPct: 50, years: 2, taxPct: 0
+    });
+    assert.equal(halfReinv.yearlyRows[0].cashAccumulated, 50);
+    assert.equal(halfReinv.cashAccumulated, 102.5);
+
+    const noReinv = computeDividendCompoundSimulation({
+      initial: 1000, monthly: 0, yieldPct: 10, growthPct: 0,
+      appreciationPct: 0, freq: 1, reinvestPct: 0, years: 2, taxPct: 0
+    });
+    assert.equal(noReinv.cashAccumulated, 200);
+
+    const cappedHorizon = computeDividendCompoundSimulation({
+      initial: 1000, monthly: 0, yieldPct: 0, growthPct: 0,
+      appreciationPct: 0, freq: 1, reinvestPct: 100, years: 100, taxPct: 0
+    });
+    assert.equal(cappedHorizon.yearlyRows.length, 70);
   });
 
   it("convierte dividendos en EUR, USD, GBP y GBX sin escalas desproporcionadas", () => {
