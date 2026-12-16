@@ -17,7 +17,13 @@ export default function handler(req, res) {
     String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim().length <= 128 &&
     /^[A-Za-z0-9_-]+$/.test(String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim()) &&
     String(process.env.SNAPSHOTS_ACCOUNT_SALT || "").trim().length >= 32;
-  const snapshotIdentityMode = stableSnapshotIdentityConfigured ? "stable" : "legacy_credential";
+  const stableSnapshotIdentityRequested = Boolean(
+    String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim() ||
+    String(process.env.SNAPSHOTS_ACCOUNT_SALT || "").trim()
+  );
+  const snapshotIdentityMode = stableSnapshotIdentityConfigured
+    ? "stable"
+    : (stableSnapshotIdentityRequested ? "misconfigured" : "legacy_credential");
   const databaseConfigured = Boolean(String(
     process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || ""
   ).trim());
@@ -27,7 +33,8 @@ export default function handler(req, res) {
     gemini: { configured: geminiConfigured },
     snapshots: {
       databaseConfigured,
-      configured: databaseConfigured && t212KeyConfigured && t212EnvValid,
+      configured: databaseConfigured && t212KeyConfigured && t212EnvValid &&
+        (!stableSnapshotIdentityRequested || stableSnapshotIdentityConfigured),
       stableIdentityConfigured: stableSnapshotIdentityConfigured,
       identityMode: snapshotIdentityMode
     },
