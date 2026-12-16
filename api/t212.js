@@ -487,6 +487,12 @@ export function mapDividends(items, accountCurrency) {
   });
 }
 
+export function toOptionalFiniteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function mapTransactions(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((t) => {
@@ -694,7 +700,7 @@ export default async function handler(req, res) {
     const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
     const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
     const totalValue = Number(summaryData?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const totalPpl = Number(inv.unrealizedProfitLoss ?? cash.ppl ?? 0);
+    const totalPpl = toOptionalFiniteNumber(inv.unrealizedProfitLoss ?? cash.ppl);
     const realized = inv.realizedProfitLoss ?? cash.result;
     const blocked = cash.reservedForOrders ?? cash.blocked;
     const currency = String(summaryData?.currency || cash.currency || "EUR").toUpperCase();
@@ -744,7 +750,7 @@ export default async function handler(req, res) {
         free: Number(freeCash.toFixed(2)),
         invested: Number(investedCash.toFixed(2)),
         total: Number(totalValue.toFixed(2)),
-        ppl: Number(totalPpl.toFixed(2)),
+        ppl: totalPpl !== null ? Number(totalPpl.toFixed(2)) : null,
         result: realized !== undefined && realized !== null ? Number(Number(realized).toFixed(2)) : null,
         blocked: blocked !== undefined && blocked !== null ? Number(Number(blocked).toFixed(2)) : null
       },
