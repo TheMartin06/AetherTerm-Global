@@ -109,11 +109,7 @@ function saveTopicLists() {
 }
 
 function getGeminiKeySafe() {
-  try {
-    return (localStorage.getItem("aetherterm_gemini_api_key_v1") || "").trim();
-  } catch (e) {
-    return "";
-  }
+  return "";
 }
 
 // El token de aplicación heredado ya no se usa en el cliente.
@@ -427,41 +423,8 @@ const CLIENT_BUNDLE_SCHEMA = {
   required: ["items", "situation"]
 };
 
-async function callGeminiDirectBundle(key, prompt) {
-  for (const model of GEMINI_MODELS) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": key
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: CLIENT_BUNDLE_SCHEMA
-          }
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        return raw ? JSON.parse(raw) : null;
-      }
-      if (res.status === 404 || res.status === 403) {
-        continue;
-      }
-      break;
-    } catch (e) {}
-  }
-  return null;
-}
-
 async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
-  const key = getGeminiKeySafe();
-  const headlinesText = articles.slice(0, 8).map(a => `- ${a.title} (${a.publisher})`).join("\n");
+  const headlinesText = articles.slice(0, 8).map(a => \`- \${a.title} (\${a.publisher})\`).join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
@@ -469,17 +432,13 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
     desc: a.rawDesc
   }));
 
-  let serverUnauthorizedOrMissingKey = false;
-
   try {
-    const headers = { "Content-Type": "application/json" };
-
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       body: JSON.stringify({
         mode: "bundle",
-        apiKey: key,
         assetContext: topicLabel,
         symbolContext: sym,
         marketData: priceText,
@@ -489,46 +448,18 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
       })
     });
 
-    if (serverRes.ok) {
-      const data = await serverRes.json();
-      return {
-        authorized: true,
-        items: Array.isArray(data.items) ? data.items : [],
-        situation: data.situation || null
-      };
+    if (!serverRes.ok) {
+      return { authorized: false, items: [], situation: null };
     }
-
-    if (serverRes.status === 401 || serverRes.status === 501) {
-      serverUnauthorizedOrMissingKey = true;
-    }
-  } catch (e) {}
-
-  if (!key) {
-    return {
-      authorized: !serverUnauthorizedOrMissingKey && false,
-      items: [],
-      situation: null
-    };
-  }
-
-  const prompt = `Eres un analista financiero objetivo. Responde en español claro y neutral. No des recomendaciones de compra ni venta.
-Fecha: ${dateStr}. Activo/Mercado: "${topicLabel}" (${sym}, cotización: ${priceText}).
-Titulares:
-${headlinesText || "(Sin titulares directos)"}
-Regla para "bias": describe contexto informativo/técnico (nunca recomendación de compra/venta), o "Sin datos suficientes" si faltan datos.
-Devuelve JSON con "items" (traduce y resume sin repetir el titular) y "situation".
-Noticias: ${JSON.stringify(payloadArticles)}`;
-
-  const directParsed = await callGeminiDirectBundle(key, prompt);
-  if (directParsed) {
+    const data = await serverRes.json();
     return {
       authorized: true,
-      items: Array.isArray(directParsed.items) ? directParsed.items : [],
-      situation: directParsed.situation || null
+      items: Array.isArray(data.items) ? data.items : [],
+      situation: data.situation || null
     };
+  } catch (e) {
+    return { authorized: false, items: [], situation: null };
   }
-
-  return { authorized: true, items: [], situation: null };
 }
 
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
@@ -644,7 +575,6 @@ async function fetchFreshNews() {
     const geminiArticles = picked.slice(0, 8);
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
-    const hasClientKey = Boolean(getGeminiKeySafe());
 
 
     let bundle = readGeminiSessionCache(cacheKey);
@@ -745,7 +675,7 @@ async function fetchFreshNews() {
           tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
         }]
       };
-    } else if (!hasClientKey) {
+    } else if (!bundle?.authorized) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
     } else {
@@ -795,7 +725,7 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
 function renderGeminiCardHtml() {
   if (!currentGeminiCard) {
     if (noGeminiKeyNotice) {
-      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">Conecta tu clave IA para ver el análisis</div>`;
+      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">La IA no está disponible. Comprueba GEMINI_API_KEY en el servidor.</div>`;
     }
     return "";
   }
