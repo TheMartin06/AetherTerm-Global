@@ -74,6 +74,28 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+  it("informa de la identidad estable sin revelar el identificador ni la sal", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "private-t212-key",
+      T212_ENV: "live",
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: "aetherterm-owner-account-identity-2026",
+      SNAPSHOTS_ACCOUNT_SALT: "stable-snapshot-salt-with-at-least-32-characters"
+    }, async () => {
+      const req = makeOwnerRequest("GET");
+      const res = makeResponse();
+      integrationStatusHandler(req, res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.snapshots.identityMode, "stable");
+      assert.equal(res.body.snapshots.stableIdentityConfigured, true);
+      assert.equal(res.body.snapshots.configured, false);
+      assert.doesNotMatch(JSON.stringify(res.body), /aetherterm-owner-account-identity|stable-snapshot-salt|private-t212-key/);
+    });
+  });
+
   it("rechaza credenciales Trading 212 enviadas en cabeceras del navegador", async () => {
     await withEnv({ ...env, T212_API_KEY: null, T212_API_SECRET: null }, async () => {
       const req = makeOwnerRequest("GET", { "x-t212-key": "CLIENT-T212-SECRET" });
