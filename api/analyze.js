@@ -47,6 +47,19 @@ const BUNDLE_RESPONSE_SCHEMA = {
   required: ["items", "situation"]
 };
 
+export function normalizeAnalysisArticles(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 10).map((article, index) => {
+    const item = article && typeof article === "object" && !Array.isArray(article) ? article : {};
+    return {
+      idx: index,
+      title: String(item.title ?? "").trim().slice(0, 240),
+      publisher: String(item.publisher ?? "").trim().slice(0, 120),
+      desc: String(item.desc ?? item.description ?? "").trim().slice(0, 600)
+    };
+  }).filter((article) => article.title);
+}
+
 async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
   let lastStatus = 502;
   let lastErrorText = "";
@@ -119,7 +132,7 @@ export default async function handler(req, res) {
   const marketData = String(req.body?.marketData || "").trim().slice(0, 220);
   const headlinesText = String(req.body?.headlinesText || "").trim().slice(0, 1400);
   const dateContext = String(req.body?.dateContext || new Date().toISOString().slice(0, 10)).slice(0, 40);
-  const articles = Array.isArray(req.body?.articles) ? req.body.articles.slice(0, 10) : [];
+  const articles = normalizeAnalysisArticles(req.body?.articles);
 
   const hasEnoughContext = Boolean(assetContext || articles.length > 0 || headlinesText);
 
