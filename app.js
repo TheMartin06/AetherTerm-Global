@@ -278,6 +278,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
+    function getHistoryCompletionFlags(doneSections = {}) {
+      const done = {
+        orders: Boolean(doneSections.orders),
+        dividends: Boolean(doneSections.dividends),
+        transactions: Boolean(doneSections.transactions)
+      };
+      return {
+        truncated: !(done.orders && done.dividends && done.transactions),
+        transactionsTruncated: !done.transactions,
+        truncatedSections: {
+          orders: !done.orders,
+          dividends: !done.dividends,
+          transactions: !done.transactions
+        }
+      };
+    }
+
     function loadHistoryProgressFromStorage() {
       try {
         const raw = JSON.parse(localStorage.getItem(T212_PROGRESS_STORAGE) || 'null');
@@ -287,6 +304,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
         t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
       } catch (e) {}
     }
