@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 // Migración / esquema SQL de referencia para Neon PostgreSQL:
@@ -152,6 +153,8 @@ export default async function handler(req, res) {
   // El histórico de cartera es información financiera privada: nunca debe almacenarse en caché.
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Pragma", "no-cache");
+
+  if (!requireOwnerSession(req, res)) return;
 
   const dbUrl = getDatabaseUrl();
   if (!dbUrl) {
