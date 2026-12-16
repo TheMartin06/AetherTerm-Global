@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { deriveCanonicalAccountId } from "./api/snapshots.js";
+import { mapDividends, mapTransactions } from "./api/t212.js";
 
 function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -232,6 +233,48 @@ describe("F01 — Carga progresiva del historial y Resultado total conocido", ()
     const res = mergeHistoryItemsUnique(p1, p2);
     assert.equal(res.merged.length, 2);
     assert.equal(res.dupes, 1);
+  });
+});
+
+describe("Trading 212 — conversión y divisa base del historial", () => {
+  it("no etiqueta amountInEuro como USD y conserva los importes de la divisa base", () => {
+    const usdDividend = mapDividends([{
+      ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
+    }], "USD")[0];
+    assert.equal(usdDividend.baseCurrency, "USD");
+    assert.equal(usdDividend.convertedAmount, null);
+    assert.equal(usdDividend.pendingConversion, true);
+
+    const usdNativeDividend = mapDividends([{
+      ticker: "ABC", amount: 4, currency: "USD", amountInEuro: 3.68
+    }], "USD")[0];
+    assert.equal(usdNativeDividend.convertedAmount, 4);
+    assert.equal(usdNativeDividend.fxRate, 1);
+
+    const eurDividend = mapDividends([{
+      ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
+    }], "EUR")[0];
+    assert.equal(eurDividend.convertedAmount, 2.3);
+
+    const usdTransaction = mapTransactions([{
+      type: "DIVIDEND", amount: 2, currency: "GBP", amountInEuro: 2.3
+    }], "USD")[0];
+    assert.equal(usdTransaction.baseCurrency, "USD");
+    assert.equal(usdTransaction.convertedAmount, null);
+    assert.equal(usdTransaction.pendingConversion, true);
+
+    const usdNativeTransaction = mapTransactions([{
+      type: "DEPOSIT", amount: 100, currency: "USD", amountInEuro: 92
+    }], "USD")[0];
+    assert.equal(usdNativeTransaction.convertedAmount, 100);
+    assert.equal(usdNativeTransaction.fxSource, "account_base");
+  });
+
+  it("acepta la divisa de cuenta en las llamadas de historial progresivo", () => {
+    const apiSrc = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    assert.match(apiSrc, /req\.query\?\.currency/);
+    assert.match(appSrc, /&currency=\$\{encodeURIComponent\(historyCurrency\)\}/);
   });
 });
 
