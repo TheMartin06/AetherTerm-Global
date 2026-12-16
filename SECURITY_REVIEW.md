@@ -372,3 +372,17 @@ Se añadió una prueba con tres raíces matemáticas posibles, además de las pr
 - GitHub Actions en el commit `cca933385bc839646db7436cb081578b27b3abf6`: comprobación sintáctica correcta y **37 pruebas correctas, 0 fallidas** (run 188).
 - La comprobación aislada de la lógica XIRR confirmó el caso de una raíz y el rechazo de los casos de dos y tres raíces; la ejecución completa de Actions también ha terminado correctamente.
 - El estado de Vercel sigue limitado por el bloqueo de creación de despliegues Hobby; no se ha intentado desplegar a producción.
+
+
+### Conversión de depósitos y retiradas históricos — revisión adicional
+
+Se ha detectado que el dashboard podía utilizar `liveFxToAccountMap` para convertir movimientos históricos en moneda extranjera. Ese mapa contiene cotizaciones actuales y no acredita el tipo de cambio aplicado cuando se realizó cada depósito o retirada; utilizarlo podía alterar el capital neto aportado y la XIRR.
+
+Corrección incorporada:
+- Se centraliza la conversión mediante `convertTransactionAmountToAccountCurrency`.
+- Se acepta el importe original cuando la transacción ya está en la moneda de la cuenta.
+- Se acepta una conversión explícita solo si el registro declara la moneda base coincidente con la cuenta.
+- No se utiliza el FX actual para convertir aportaciones históricas. Si no hay conversión histórica fiable, el movimiento queda pendiente y el dashboard marca la rentabilidad como parcial/no computable.
+- Se han añadido pruebas para demostrar que una cotización GBP/EUR actual no se utiliza para revalorar un depósito histórico, que los movimientos en moneda base se conservan y que una conversión explícita con base distinta se rechaza.
+
+Esta decisión prioriza no mostrar una cifra de rentabilidad falsa. Para recuperar la conversión de operaciones extranjeras será necesario disponer de la conversión efectiva registrada por el broker o de un tipo histórico fiable fechado en la operación.
