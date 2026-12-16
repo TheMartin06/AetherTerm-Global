@@ -1,4 +1,4 @@
-import { deriveCanonicalAccountId } from "./api_snapshots.js";
+import { deriveCanonicalAccountId } from "./snapshots.js";
 import { timingSafeEqual } from "node:crypto";
 import { createHash } from "node:crypto";
 

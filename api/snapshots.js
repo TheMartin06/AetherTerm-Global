@@ -165,7 +165,13 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       // GET exige token de acceso si APP_TOKEN o SNAPSHOTS_READ_TOKEN está configurado
       const readToken = (process.env.SNAPSHOTS_READ_TOKEN || process.env.APP_TOKEN || "").trim();
-      if (readToken) {
+      const sentClientKey = String(req.headers["x-t212-key"] || "").trim();
+      // Sin token configurado solo se permite leer con la propia clave T212 del navegador
+      // (la cuenta se deriva de esa clave); nunca el histórico de la cuenta del servidor.
+      if (!readToken && !sentClientKey) {
+        return res.status(401).json({ error: "No autorizado: configura APP_TOKEN o envía tu clave de Trading 212." });
+      }
+      if (readToken && !sentClientKey) {
         const sentApp = String(req.headers["x-app-token"] || "").trim();
         const sentRead = String(req.headers["x-snapshots-token"] || "").trim();
         const authH = String(req.headers["authorization"] || "").trim();
