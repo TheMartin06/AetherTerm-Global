@@ -800,6 +800,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return fromRate !== null ? amt * fromRate : null;
     }
 
+    function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
+      const realizedValue = realized !== null && realized !== undefined && Number.isFinite(Number(realized)) ? Number(realized) : null;
+      const unrealizedValue = unrealized !== null && unrealized !== undefined && Number.isFinite(Number(unrealized)) ? Number(unrealized) : null;
+      if (realizedValue === null || unrealizedValue === null) {
+        return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
+      }
+      const dividendValue = Number(dividends);
+      if (!Number.isFinite(dividendValue)) {
+        return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
+      }
+      const incompleteReasons = [];
+      if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
+      if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
+      return {
+        value: realizedValue + unrealizedValue + dividendValue,
+        complete: incompleteReasons.length === 0,
+        reason: incompleteReasons.join(' · ')
+      };
+    }
+
     function convertTransactionAmountToAccountCurrency(transaction, accountCurrency) {
       const targetCurrency = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
       const originalCurrency = normalizeCurrencyCode(
@@ -1281,18 +1301,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const knownTotalEl = document.getElementById('perf-known-total-result');
       const knownDetEl = document.getElementById('perf-known-total-detail');
       if (knownTotalEl && knownDetEl) {
-        const realVal = (apiRealized !== null && apiRealized !== undefined && Number.isFinite(Number(apiRealized)))
-          ? Number(apiRealized)
-          : 0;
-        const unrealVal = (apiUnrealized !== null && apiUnrealized !== undefined && Number.isFinite(Number(apiUnrealized)))
-          ? Number(apiUnrealized)
-          : 0;
         const divVal = dividends.length ? totalDivBase : 0;
-        const knownTotal = realVal + unrealVal + divVal;
-        const kSign = knownTotal >= 0 ? '+' : '';
-        knownTotalEl.textContent = `${kSign}${knownTotal.toFixed(2)} ${safeAcc}`;
-        knownTotalEl.className = knownTotal >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-        knownDetEl.textContent = `Realizado ${realVal.toFixed(2)} + No real. ${unrealVal.toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}`;
+        const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
+          unconvertedDividends: unconvertedDivCount,
+          dividendsTruncated: Boolean(t212ActivityState.truncatedSections?.dividends)
+        });
+        if (known.value === null) {
+          knownTotalEl.textContent = '—';
+          knownTotalEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+          knownDetEl.textContent = known.reason;
+        } else {
+          const kSign = known.value >= 0 ? '+' : '';
+          knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
+          knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
+        }
       }
 
       renderOrdersDiaryPane();
