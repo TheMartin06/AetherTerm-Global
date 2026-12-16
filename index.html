@@ -1198,51 +1198,22 @@
 
   <!-- MODAL CREDENCIALES TRADING 212 -->
   <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <h3 class="text-base sm:text-lg font-bold text-white">Credenciales Trading 212</h3>
-        </div>
+        <h3 class="text-base sm:text-lg font-bold text-white">Trading 212 · Conexión segura</h3>
         <button onclick="closeModal('t212-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
-        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong>. Tus posiciones abiertas aparecerán en la sección inferior de la página con actualización automática.
+        La conexión utiliza credenciales privadas del servidor. Por seguridad, ya no se pueden introducir ni guardar claves Trading 212 desde este navegador.
       </p>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-        <div>
-          <label for="t212-api-key-input" class="block text-xs font-semibold text-slate-300 mb-1">API Key de Trading 212</label>
-          <input id="t212-api-key-input" type="password" placeholder="Pega tu API Key..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
-        </div>
-        <div>
-          <label for="t212-api-secret-input" class="block text-xs font-semibold text-slate-300 mb-1">API Secret (opcional)</label>
-          <input id="t212-api-secret-input" type="password" placeholder="Solo si T212 te dio Secret..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
-        </div>
+      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
+        <div class="font-semibold text-white mb-1">Estado de configuración</div>
+        <p id="t212-server-status">Comprobando configuración del servidor…</p>
+        <p class="mt-2 text-slate-400">Cuando terminemos la revisión, te indicaré cómo añadir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquí esos valores.</p>
       </div>
-
-      <div class="mb-4">
-        <label for="t212-env-select" class="block text-xs font-semibold text-slate-300 mb-1">Entorno de cuenta</label>
-        <select id="t212-env-select" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none">
-          <option value="live">Cuenta Real (Live)</option>
-          <option value="demo">Cuenta Práctica (Demo)</option>
-        </select>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="disconnectTrading212()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
-          Desconectar
-        </button>
-        <div class="flex gap-2">
-          <button type="button" onclick="closeModal('t212-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">
-            Cerrar
-          </button>
-          <button type="button" onclick="saveAndSyncTrading212()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-            Conectar y Sincronizar
-          </button>
-        </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('t212-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+        <button type="button" onclick="saveAndSyncTrading212()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Sincronizar ahora</button>
       </div>
     </div>
   </div>
@@ -1270,29 +1241,21 @@
   <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-base sm:text-lg font-bold text-white">Configurar Clave IA (Gemini)</h3>
+        <h3 class="text-base sm:text-lg font-bold text-white">Gemini · Conexión segura</h3>
         <button onclick="closeModal('apikey-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-      <div class="mb-3">
-        <label for="gemini-key-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Tu API Key de Google AI Studio</label>
-        <input id="gemini-key-input" type="password" placeholder="AIzaSy..."
-          class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
+      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
+        <div class="font-semibold text-white mb-1">Estado de configuración</div>
+        <p id="gemini-server-status">Comprobando configuración del servidor…</p>
+        <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicación ni en el chat.</p>
       </div>
-      <div class="mb-4 px-3 py-2 rounded-xl bg-term-bg border border-term-border text-[11px] text-slate-400">
-        Las credenciales de servidor y tokens de acceso se gestionan exclusivamente en las variables de entorno de Vercel (nunca en el navegador).
-      </div>
-      <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="removeSavedApiKey()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">Borrar clave</button>
-        <div class="flex gap-2">
-          <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
-          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Guardar Clave</button>
-        </div>
+      <div class="flex justify-end">
+        <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
       </div>
     </div>
   </div>
 
-  
-  <script src="app.js"></script>
+    <script src="app.js"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 </body>
