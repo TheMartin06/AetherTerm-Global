@@ -41,7 +41,7 @@ function loadAppHelpers(customFxMap = {}) {
     `(() => {
       const fxEntries = ${JSON.stringify(customFxMap)};
       for (const [k, v] of Object.entries(fxEntries)) {
-        liveFxToEurMap[k] = v;
+        liveFxToAccountMap[k] = v;
       }
       return {
         computeMoneyWeightedXirr,
@@ -50,6 +50,7 @@ function loadAppHelpers(customFxMap = {}) {
         computeDividendCompoundSimulation,
         convertAmountToAccountCurrency,
         convertDividendAmountToAccountCurrency,
+        buildProjectedDividendCalendar,
         normalizeCurrencyCode
       };
     })()`,
@@ -134,7 +135,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(cappedHorizon.yearlyRows.length, 70);
   });
 
-  it("convierte dividendos en EUR, USD, GBP y GBX sin escalas desproporcionadas", () => {
+  it("convierte dividendos a la divisa de cuenta sin mezclar tasas EUR y tasas de cuenta", () => {
     const { convertAmountToAccountCurrency } = loadAppHelpers({
       USD: 0.92,
       GBP: 1.18,
@@ -143,34 +144,33 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
 
     assert.equal(convertAmountToAccountCurrency(25, "EUR", "EUR", 25), 25);
     assert.ok(Math.abs(convertAmountToAccountCurrency(10, "USD", "EUR", 9.2) - 9.2) < 1e-6);
-    // Evita que un valor convertido corrupto de ~100 EUR sobre un dividendo de 2 GBP dispare la suma
     const gbpConv = convertAmountToAccountCurrency(2, "GBP", "EUR", 105);
     assert.ok(gbpConv < 5, `Esperado < 5 EUR, recibido ${gbpConv}`);
-    // GBX (peniques) convertido a EUR con FX GBX=0.0118
     const gbxConv = convertAmountToAccountCurrency(200, "GBX", "EUR", null);
     assert.ok(Math.abs(gbxConv - 2.36) < 1e-6);
-    // Conversión de USD a cuenta en USD
     assert.equal(convertAmountToAccountCurrency(50, "USD", "USD", null), 50);
 
-    const { convertDividendAmountToAccountCurrency } = loadAppHelpers({
+    // En una cuenta USD, los tipos guardados son unidades USD por unidad de divisa de origen.
+    const usdAccount = loadAppHelpers({ EUR: 1.08, GBP: 1.27 });
+    assert.ok(Math.abs(usdAccount.convertAmountToAccountCurrency(10, "GBP", "USD", null) - 12.7) < 1e-9);
+    assert.ok(Math.abs(usdAccount.convertAmountToAccountCurrency(10, "EUR", "USD", null) - 10.8) < 1e-9);
+
+    const { convertDividendAmountToAccountCurrency, buildProjectedDividendCalendar } = loadAppHelpers({
       GBP: 1.18,
       GBX: 0.0118,
       USD: 0.92
     });
-    // El importe explícito absurdo de Trading 212 no debe contaminar ninguna métrica.
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"),
       2.36
     );
-    // Cuando amountInEuro es coherente, se conserva la conversión oficial.
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"),
       2.36
     );
-    // El bruto se convierte con la misma escala que el neto, sin mezclar retención.
     assert.ok(
       Math.abs(convertDividendAmountToAccountCurrency(
-        { netAmount: 2, grossAmount: 2.5, currency: "GBP", amountInEuro: 2.36 },
+        { netAmount: 2, grossAmount: 2.5, currency: "GBP", grossCurrency: "GBP", amountInEuro: 2.36 },
         "EUR",
         "GROSS"
       ) - 2.95) < 1e-9
@@ -179,6 +179,78 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       convertDividendAmountToAccountCurrency({ netAmount: 10, currency: "USD", amountInEuro: 9.2 }, "EUR"),
       9.2
     );
+
+    // El neto está en GBP, pero el bruto por acción está en USD: no se escala amountInEuro como si compartieran divisa.
+    const grossCrossCurrency = convertDividendAmountToAccountCurrency({
+      netAmount: 12.5,
+      grossAmount: 15.72,
+      currency: "GBP",
+      grossCurrency: "USD",
+      tickerCurrency: "USD",
+      amountInEuro: 14.7
+    }, "EUR", "GROSS");
+    assert.ok(Math.abs(grossCrossCurrency - 14.4624) < 1e-9);
+    assert.equal(
+      loadAppHelpers({ GBP: 1.18 }).convertDividendAmountToAccountCurrency({
+        netAmount: 12.5, grossAmount: 15.72, currency: "GBP", grossCurrency: "USD", amountInEuro: 14.7
+      }, "EUR", "GROSS"),
+      null
+    );
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 5, currency: "EUR" }, "EUR", "GROSS"),
+      null
+    );
+
+    // La previsión usa la divisa del bruto por acción (instrumento), no la divisa del abono neto.
+    const paidOn = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+    const projected = buildProjectedDividendCalendar([{
+      short: "AAPL",
+      ticker: "AAPL_US_EQ",
+      paidOn,
+      quantity: 65.5,
+      grossAmountPerShare: 0.24,
+      grossCurrency: "USD",
+      tickerCurrency: "USD",
+      currency: "GBP"
+    }], [{ short: "AAPL", quantity: 10, currency: "USD" }], "EUR")
+      .find((event) => event.origin === "historical_cadence");
+    assert.ok(projected);
+    assert.equal(projected.currency, "USD");
+    assert.equal(projected.estimatedTotal, 2.4);
+  });
+
+  it("mapea el bruto de dividendos en la divisa del instrumento y no calcula retención entre divisas distintas", () => {
+    const [crossCurrency] = mapDividends([{
+      ticker: "AAPL_US_EQ",
+      instrument: { currency: "USD" },
+      amount: 12.5,
+      amountInEuro: 14.7,
+      currency: "GBP",
+      tickerCurrency: "USD",
+      grossAmountPerShare: 0.24,
+      quantity: 65.5,
+      paidOn: "2026-07-22T17:21:49.000+03:00"
+    }], "EUR");
+
+    assert.equal(crossCurrency.netAmount, 12.5);
+    assert.equal(crossCurrency.amountInEuro, 14.7);
+    assert.equal(crossCurrency.currency, "GBP");
+    assert.equal(crossCurrency.tickerCurrency, "USD");
+    assert.equal(crossCurrency.grossCurrency, "USD");
+    assert.equal(crossCurrency.grossAmount, 15.72);
+    assert.equal(crossCurrency.withholding, null);
+
+    const [sameCurrency] = mapDividends([{
+      ticker: "VOD_GB_EQ",
+      amount: 2,
+      currency: "GBP",
+      tickerCurrency: "GBP",
+      grossAmountPerShare: 0.05,
+      quantity: 50
+    }], "GBP");
+    assert.equal(sameCurrency.grossCurrency, "GBP");
+    assert.equal(sameCurrency.grossAmount, 2.5);
+    assert.equal(sameCurrency.withholding, 0.5);
   });
 
   it("verifica referencias de versión v1.11.0 y ausencia de APP_TOKEN en frontend", () => {
