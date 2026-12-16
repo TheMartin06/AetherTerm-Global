@@ -166,7 +166,7 @@ export default async function handler(req, res) {
     if (ba.length !== bb.length) return false;
     return timingSafeEqual(ba, bb);
   };
-  if (!cronSecret || (!eqSafe(bearerToken, cronSecret) && !eqSafe(customSecret, cronSecret))) {
+  if (cronSecret.length < 16 || (!eqSafe(bearerToken, cronSecret) && !eqSafe(customSecret, cronSecret))) {
     return res.status(401).json({ error: "No autorizado para tarea programada." });
   }
 
