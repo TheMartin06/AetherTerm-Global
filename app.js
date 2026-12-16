@@ -70,27 +70,54 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         amount: f.amount,
         years: Math.max(0, (f.ms - t0) / (365.25 * 24 * 3600 * 1000))
       }));
-      if (!(hasNeg || hasPos) || dated[dated.length - 1].years <= 0.002) return null;
+      const maxYears = Math.max(...dated.map(item => item.years));
+      if (!(hasNeg || hasPos) || maxYears <= 0.002) return null;
 
       const npv = (rate) => {
         if (rate <= -0.95) return Infinity;
         return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
       };
 
-      let low = -0.8;
-      let high = 2.0;
-      let fLow = npv(low);
-      let fHigh = npv(high);
-      if (!Number.isFinite(fLow) || !Number.isFinite(fHigh) || fLow * fHigh > 0) return null;
+      // Buscar todas las raíces detectables en el intervalo admitido. Si hay más
+      // de una, la rentabilidad no es única y no debemos escoger una arbitrariamente.
+      const minRate = -0.8;
+      const maxRate = 2.0;
+      const scanSteps = 2048;
+      const brackets = [];
+      let previousRate = minRate;
+      let previousValue = npv(previousRate);
+      if (!Number.isFinite(previousValue)) return null;
 
-      for (let i = 0; i < 60; i++) {
+      for (let i = 1; i <= scanSteps; i++) {
+        const rate = minRate + ((maxRate - minRate) * i / scanSteps);
+        const value = npv(rate);
+        if (!Number.isFinite(value)) return null;
+
+        if (value === 0) {
+          if (previousValue !== 0) brackets.push({ exact: rate });
+        } else if (previousValue !== 0 &&
+          ((previousValue < 0 && value > 0) || (previousValue > 0 && value < 0))) {
+          brackets.push({ low: previousRate, high: rate, fLow: previousValue });
+        }
+
+        previousRate = rate;
+        previousValue = value;
+      }
+
+      if (brackets.length !== 1) return null;
+      const only = brackets[0];
+      if (only.exact !== undefined) return only.exact * 100;
+
+      let low = only.low;
+      let high = only.high;
+      let fLow = only.fLow;
+      for (let i = 0; i < 80; i++) {
         const mid = (low + high) / 2;
         const fMid = npv(mid);
         if (!Number.isFinite(fMid)) return null;
-        if (Math.abs(fMid) < 1e-6 || (high - low) < 1e-6) return mid * 100;
-        if (fLow * fMid <= 0) {
+        if (Math.abs(fMid) < 1e-8 || (high - low) < 1e-8) return mid * 100;
+        if ((fLow < 0 && fMid > 0) || (fLow > 0 && fMid < 0)) {
           high = mid;
-          fHigh = fMid;
         } else {
           low = mid;
           fLow = fMid;
