@@ -710,6 +710,18 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.equal(snapshot.dataStatus, "complete");
   });
 
+  it("usa el total legacy positivo si el campo principal llega a cero", () => {
+    const snapshot = mapSummaryToSnapshot({
+      totalValue: 0,
+      currency: "EUR",
+      cash: { total: 700, availableToTrade: 200 },
+      investments: { currentValue: 500, unrealizedProfitLoss: 0 }
+    });
+    assert.equal(snapshot.totalValue, 700);
+    assert.equal(snapshot.dataStatus, "partial");
+    assert.deepEqual(snapshot.missingFields, ["valor invertido"]);
+  });
+
   it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
     const complete = mapSummaryToSnapshot({
       totalValue: 500,
