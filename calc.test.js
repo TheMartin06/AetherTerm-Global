@@ -250,6 +250,7 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     assert.equal(resolveT212PageUrl(host, "https://attacker.example/collect"), null);
     assert.equal(resolveT212PageUrl(host, "//attacker.example/api/v0/equity/history/dividends"), null);
     assert.equal(resolveT212PageUrl(host, "https://live.trading212.com.evil.example/api/v0/equity/history/dividends"), null);
+    assert.equal(resolveT212PageUrl(host, "https://user:pass@live.trading212.com/api/v0/equity/history/dividends"), null);
     assert.equal(resolveT212PageUrl(host, "/api/v0/../account/summary"), null);
     assert.equal(resolveT212PageUrl(host, "javascript:alert(1)"), null);
   });
