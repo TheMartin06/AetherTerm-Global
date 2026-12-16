@@ -49,11 +49,10 @@ test("Los renderizadores dinámicos de cartera y noticias no generan manejadores
   const newsSource = readFileSync(new URL("./news.js", import.meta.url), "utf8");
 
   for (const [name, source] of [["app.js", appSource], ["news.js", newsSource]]) {
-    assert.doesNotMatch(source, /\\bonclick\\s*=/i, `${name} no debe generar atributos onclick`);
-    assert.doesNotMatch(source, /\\.onclick\\s*=/i, `${name} debe registrar eventos con addEventListener`);
+    assert.doesNotMatch(source, /\bon[a-z]+\s*=/i, name + " no debe generar atributos de evento inline");
+    assert.doesNotMatch(source, /\.onclick\s*=/i, name + " debe registrar eventos con addEventListener");
   }
 });
-
 
 test("La configuración de Tailwind se carga desde un archivo del mismo origen", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -66,19 +65,18 @@ test("La configuración de Tailwind se carga desde un archivo del mismo origen",
   assert.match(serviceWorker, /"\.\/tailwind\.config\.js"/);
 });
 
-
 test("El HTML estático no contiene manejadores inline y todas sus acciones están registradas externamente", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const eventSource = readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
-  assert.doesNotMatch(indexHtml, /\\bon[a-z]+\\s*=/i);
-  assert.match(indexHtml, /<script src="index-events\\.js"><\\/script>/);
-  assert.match(serviceWorker, /"\\.\\/index-events\\.js"/);
-  assert.doesNotMatch(eventSource, /\\beval\\s*\\(|new Function/);
+  assert.doesNotMatch(indexHtml, /\bon[a-z]+\s*=/i);
+  assert.match(indexHtml, /<script src="index-events\.js"><\/script>/);
+  assert.match(serviceWorker, /"\.\/index-events\.js"/);
+  assert.doesNotMatch(eventSource, /\beval\s*\(|new Function/);
 
-  const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\\d+)"/g)].map((match) => match[1]));
-  const registryIds = new Set([...eventSource.matchAll(/^  "(\\d+)": \{/gm)].map((match) => match[1]));
+  const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\d+)"/g)].map((match) => match[1]));
+  const registryIds = new Set([...eventSource.matchAll(/^  "(\d+)": \{/gm)].map((match) => match[1]));
 
   assert.equal(htmlIds.size, 94, "Debe conservar las 94 acciones únicas del HTML original");
   assert.deepEqual([...htmlIds].sort((a, b) => Number(a) - Number(b)), [...registryIds].sort((a, b) => Number(a) - Number(b)));
