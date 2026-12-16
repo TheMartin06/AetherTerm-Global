@@ -51,6 +51,7 @@ function loadAppHelpers(customFxMap = {}) {
         convertAmountToAccountCurrency,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
+        ensureAccountFxMap,
         normalizeCurrencyCode
       };
     })()`,
@@ -154,6 +155,11 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     const usdAccount = loadAppHelpers({ EUR: 1.08, GBP: 1.27 });
     assert.ok(Math.abs(usdAccount.convertAmountToAccountCurrency(10, "GBP", "USD", null) - 12.7) < 1e-9);
     assert.ok(Math.abs(usdAccount.convertAmountToAccountCurrency(10, "EUR", "USD", null) - 10.8) < 1e-9);
+
+    // Al cambiar de divisa base, no se reutilizan tasas de la cuenta anterior.
+    const switchedAccount = loadAppHelpers({ EUR: 1.08, GBP: 1.27 });
+    switchedAccount.ensureAccountFxMap("USD");
+    assert.equal(switchedAccount.convertAmountToAccountCurrency(10, "GBP", "USD", null), null);
 
     const { convertDividendAmountToAccountCurrency, buildProjectedDividendCalendar } = loadAppHelpers({
       GBP: 1.18,
