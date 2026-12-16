@@ -528,7 +528,7 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - `index.html` carga scripts externos de `cdn.tailwindcss.com`, `cdnjs.cloudflare.com` (Three.js r128), `cdn.jsdelivr.net` (TopoJSON client 3) y `s3.tradingview.com` (TradingView).
 - La aplicación carga fuentes de Google Fonts desde `fonts.googleapis.com` y `fonts.gstatic.com`.
 - `app.js` carga dinámicamente el widget ticker de TradingView y descarga el mapa `world-atlas` desde jsDelivr.
-- Se han contado **110 atributos de eventos inline** en `index.html` (por ejemplo `onclick`, `oninput` y `onsubmit`) y un bloque de script inline para configuración.
+- Se han contado **110 atributos de eventos inline** en `index.html` (por ejemplo `onclick`, `oninput` y `onsubmit`). El bloque inline de configuración de Tailwind se ha extraído a `tailwind.config.js` del mismo origen y se ha incluido en la caché de assets del service worker.
 - Se ha añadido `vercel.json` con cabeceras de seguridad globales y una CSP en modo `Content-Security-Policy-Report-Only`; no hay ninguna CSP aplicada en modo de bloqueo.
 - El service worker excluye todas las rutas `/api/` y las peticiones a orígenes externos de su caché. Mantener esa regla.
 
@@ -566,14 +566,15 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 
 ### Alcance pendiente
 
-- `index.html` conserva manejadores inline estáticos (aproximadamente 110) y un bloque de configuración inline de Tailwind. Es necesario migrarlos a listeners y configuración externos antes de aplicar una CSP estricta sin `unsafe-inline`.
+- `index.html` conserva manejadores inline estáticos (aproximadamente 110). Es necesario migrarlos a listeners externos antes de aplicar una CSP estricta sin `unsafe-inline`.
+- La configuración de Tailwind ya está fuera del HTML en `tailwind.config.js`; se conserva el orden de carga y el archivo se precachea junto con los demás recursos propios.
 - Los renderizadores `app.js` y `news.js` ya no contienen atributos `on*=` ni asignaciones `.onclick=`; se añade una prueba de regresión para impedir que vuelvan a introducirse.
 - No se ha migrado todo el frontend ni se ha aplicado CSP en modo de bloqueo.
 
 ### Pruebas
 
 - Se añaden regresiones para la validación de URLs, escape de enlaces, caracteres permitidos en símbolos y eliminación de interpolaciones variables en manejadores inline.
-- GitHub Actions en el commit `077744aa6ced85d9b3b7147a784b078277d5b9b5`: sintaxis correcta y **86 pruebas correctas, 0 fallidas**; `npm audit` con **0 vulnerabilidades** (push run 404).
+- GitHub Actions en el commit `131d8810f9030b1a88f0253e8b4fcdb59a45fdbc`: sintaxis correcta y **87 pruebas correctas, 0 fallidas**; `npm audit` con **0 vulnerabilidades** (push run 415).
 
 
 ## Revisión de caché de endpoints autenticados y límites de Gemini — 16 de diciembre de 2026
