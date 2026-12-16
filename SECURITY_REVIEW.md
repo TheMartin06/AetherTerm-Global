@@ -218,7 +218,7 @@ No se han creado ni modificado todavía. Se necesitarán estas variables de ento
 | AUTH0_ALLOWED_EMAIL | Correo verificado autorizado como propietario |
 | AUTH_SESSION_SECRET | Secreto aleatorio de al menos 32 caracteres para firmar las cookies |
 
-En Auth0 habrá que permitir como callback la URL exacta de AUTH0_BASE_URL seguida de /api/auth/callback y como URL de cierre de sesión el origen exacto seguido de /. Preview y Producción necesitarán sus respectivos orígenes HTTPS exactos; no se debe usar una URL abierta con comodín sin una evaluación específica.
+En Auth0 se debe crear una aplicación de tipo Regular Web Application y mantener el método de autenticación del token endpoint en Post (client_secret_post), que es el método usado por el intercambio implementado. Habrá que permitir como callback la URL exacta de AUTH0_BASE_URL seguida de /api/auth/callback y como URL de cierre de sesión el origen exacto seguido de /. Preview y Producción necesitarán sus respectivos orígenes HTTPS exactos; no se debe usar una URL abierta con comodín sin una evaluación específica.
 
 ### Limitaciones y pruebas pendientes
 
@@ -228,4 +228,6 @@ En Auth0 habrá que permitir como callback la URL exacta de AUTH0_BASE_URL segui
 - Las claves Gemini y Trading 212 aún no se han migrado por completo desde el navegador al servidor.
 - La identidad de snapshots y la autorización de Neon aún deben migrarse a la identidad Auth0 antes de considerar terminado el aislamiento.
 - El cierre de sesión elimina la cookie de servidor y redirige a Auth0; queda por validar también el comportamiento del service worker en navegadores instalados.
+- GitHub Actions en el commit 560012a5adc31616e6a7526f011d907f307fd323: comprobación sintáctica de todos los archivos JavaScript y 20 pruebas correctas, 0 fallidas.
+- Vercel confirma que el despliegue Preview de ese commit ha terminado correctamente; no se ha hecho una prueba manual de navegador ni se ha podido validar el login real porque Auth0 aún no está configurado.
 - No se ha modificado Vercel, Neon, secretos, main ni producción.
