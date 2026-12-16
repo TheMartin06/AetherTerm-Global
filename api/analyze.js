@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
 
 const BUNDLE_RESPONSE_SCHEMA = {
@@ -102,6 +103,8 @@ export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Método no permitido", items: [] });
   }
+
+  if (!requireOwnerSession(req, res)) return;
 
   const clientKey = String(req.body?.apiKey || "").trim();
   const usingServerKey = !clientKey;
