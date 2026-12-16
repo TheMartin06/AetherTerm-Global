@@ -14,7 +14,7 @@ const env = {
   AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
 };
 
-function withEnv(values, callback) {
+async function withEnv(values, callback) {
   const previous = {};
   for (const [key, value] of Object.entries(values)) {
     previous[key] = process.env[key];
@@ -22,7 +22,7 @@ function withEnv(values, callback) {
     else process.env[key] = String(value);
   }
   try {
-    return callback();
+    return await callback();
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
