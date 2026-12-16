@@ -21,6 +21,13 @@ jobs:
           node-version: 22
       - name: Install runtime dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Export generated dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Check JavaScript syntax
         run: find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
