@@ -180,6 +180,12 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       9.2
     );
 
+    // Sin FX en tiempo real (por ejemplo, un activo vendido), se conserva una conversión plausible.
+    const noLiveFx = loadAppHelpers().convertDividendAmountToAccountCurrency;
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), 2.36);
+    // Pero no se acepta un valor imposible de 105 EUR para un abono de 2 GBP.
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"), null);
+
     // El neto está en GBP, pero el bruto por acción está en USD: no se escala amountInEuro como si compartieran divisa.
     const grossCrossCurrency = convertDividendAmountToAccountCurrency({
       netAmount: 12.5,
