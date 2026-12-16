@@ -21,6 +21,8 @@ jobs:
           node-version: 22
       - name: Install runtime dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Check JavaScript syntax
         run: find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
