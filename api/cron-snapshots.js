@@ -209,7 +209,18 @@ export default async function handler(req, res) {
         portfolio_value, cash_balance, invested_value, unrealized_pnl,
         data_status, source, error_message
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'complete', 'schedule', NULL)
-      ON CONFLICT (account_id, bucket_at) DO NOTHING`,
+      ON CONFLICT (account_id, bucket_at) DO UPDATE SET
+        captured_at = EXCLUDED.captured_at,
+        cadence_mode = EXCLUDED.cadence_mode,
+        base_currency = EXCLUDED.base_currency,
+        portfolio_value = EXCLUDED.portfolio_value,
+        cash_balance = EXCLUDED.cash_balance,
+        invested_value = EXCLUDED.invested_value,
+        unrealized_pnl = EXCLUDED.unrealized_pnl,
+        data_status = 'complete',
+        source = 'schedule',
+        error_message = NULL
+      WHERE portfolio_snapshots.data_status <> 'complete'`,
       [
         accountId,
         nowDate.toISOString(),
