@@ -89,8 +89,13 @@ function escapeHtml(str) {
 
 function sanitizeUrl(url) {
   const raw = String(url ?? "").trim();
-  if (/^https?:\/\//i.test(raw)) return raw;
-  return "#";
+  try {
+    const parsed = new URL(raw);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return "#";
+    return parsed.href;
+  } catch {
+    return "#";
+  }
 }
 
 function loadTopicLists() {
@@ -794,7 +799,7 @@ function renderFilteredNews() {
     const safeTitle = escapeHtml(stripPictographics(it.title));
     const shortSummary = it.summary.length > 145 ? `${stripPictographics(it.summary).slice(0, 142)}...` : stripPictographics(it.summary);
     const safeSummary = escapeHtml(shortSummary);
-    const safeLink = sanitizeUrl(it.link);
+    const safeLink = escapeHtml(sanitizeUrl(it.link));
 
     const imp = (it.impacts && it.impacts[0]) || { label: "Mercado", direction: "neutral" };
     const cleanImpLabel = truncateAtWordBoundary(imp.label, 24);
