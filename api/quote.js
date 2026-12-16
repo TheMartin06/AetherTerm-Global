@@ -130,8 +130,16 @@ function extractPenultimateDailyClose(dailyChart) {
 }
 
 export default async function handler(req, res) {
-  const symbol = (req.query.symbol || "OANDA:XAUUSD").toString();
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+
+  const symbol = (req.query.symbol || "OANDA:XAUUSD").toString().trim();
   const explicitTicker = (req.query.ticker || "").toString().trim();
+  if (symbol.length > 80 || explicitTicker.length > 80) {
+    return res.status(400).json({ error: "Símbolo o ticker demasiado largo." });
+  }
   const range = (req.query.range || "5d").toString();
   const interval = (req.query.interval || "1h").toString();
   const yahooTicker = explicitTicker || tvSymbolToYahooTicker(symbol);
