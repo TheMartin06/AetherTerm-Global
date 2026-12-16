@@ -244,16 +244,36 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { merged, dupes };
     }
 
+    function buildHistoryProgressPayload(state = {}) {
+      const caps = { orders: 1000, dividends: 1000, transactions: 1500 };
+      const payload = {
+        orders: [],
+        dividends: [],
+        transactions: [],
+        cursors: { ...(state.cursors || {}) },
+        doneSections: { ...(state.doneSections || {}) },
+        updatedAt: Number(state.updatedAt || 0)
+      };
+      for (const section of Object.keys(caps)) {
+        const items = Array.isArray(state[section]) ? state[section] : [];
+        const wasTruncated = items.length > caps[section];
+        payload[section] = items.slice(-caps[section]);
+        if (wasTruncated) {
+          // El navegador no conserva todo el historial: no heredar una marca de completo
+          // ni un cursor final, porque al recargar faltarían los registros descartados.
+          payload.doneSections[section] = false;
+          payload.cursors[section] = null;
+        } else {
+          payload.doneSections[section] = Boolean(payload.doneSections[section]);
+          payload.cursors[section] = payload.cursors[section] || null;
+        }
+      }
+      return payload;
+    }
+
     function saveHistoryProgressToStorage() {
       try {
-        const payload = {
-          orders: (t212ActivityState.orders || []).slice(-1000),
-          dividends: (t212ActivityState.dividends || []).slice(-1000),
-          transactions: (t212ActivityState.transactions || []).slice(-1500),
-          cursors: t212ActivityState.cursors || { transactions: null, dividends: null, orders: null },
-          doneSections: t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false },
-          updatedAt: t212ActivityState.updatedAt || 0
-        };
+        const payload = buildHistoryProgressPayload(t212ActivityState);
         localStorage.setItem(T212_PROGRESS_STORAGE, JSON.stringify(payload));
       } catch (e) {}
     }
