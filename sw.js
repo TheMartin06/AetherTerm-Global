@@ -5,6 +5,7 @@ const ASSETS_TO_CACHE = [
   "./app.js",
   "./calc.js",
   "./news.js",
+  "./index-events.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
