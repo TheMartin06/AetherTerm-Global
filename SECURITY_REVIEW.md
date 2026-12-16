@@ -529,22 +529,29 @@ La identidad histórica anterior se derivaba de la combinación de entorno y cla
 - La aplicación carga fuentes de Google Fonts desde `fonts.googleapis.com` y `fonts.gstatic.com`.
 - `app.js` carga dinámicamente el widget ticker de TradingView y descarga el mapa `world-atlas` desde jsDelivr.
 - Se han contado **110 atributos de eventos inline** en `index.html` (por ejemplo `onclick`, `oninput` y `onsubmit`) y un bloque de script inline para configuración.
-- No existe actualmente `vercel.json` en la rama, por lo que no se ha configurado una política de cabeceras CSP en Vercel.
+- Se ha añadido `vercel.json` con cabeceras de seguridad globales y una CSP en modo `Content-Security-Policy-Report-Only`; no hay ninguna CSP aplicada en modo de bloqueo.
 - El service worker excluye todas las rutas `/api/` y las peticiones a orígenes externos de su caché. Mantener esa regla.
 
 ### Decisión de seguridad
 
-No se ha aplicado una CSP restrictiva todavía. Añadirla directamente con 110 manejadores inline y Tailwind cargado desde CDN podría bloquear controles y estilos esenciales. Una política que permita `unsafe-inline` para resolverlo reduciría de forma importante el valor de protección frente a XSS.
+No se ha aplicado una CSP restrictiva en modo de bloqueo. La política Report-Only se entrega deliberadamente sin `unsafe-inline` ni `unsafe-eval`, para que el navegador señale los usos que habría que retirar antes de endurecerla. Al ser solo observación, no bloquea la interfaz ni los widgets.
 
 ### Secuencia recomendada antes de activar CSP
 
 1. Sustituir gradualmente los atributos de eventos inline por listeners registrados desde `app.js`, empezando por formularios y acciones sensibles.
 2. Compilar Tailwind y servir el CSS generado desde el propio proyecto; evitar depender del compilador CDN en producción.
 3. Revisar la necesidad de cada script externo, fijar versiones exactas de bibliotecas estáticas y servir localmente las que sea viable. Aplicar SRI donde el recurso y su actualización lo permitan; TradingView seguirá necesitando una integración externa dinámica.
-4. Definir una CSP inicial en modo Report-Only y probar el Preview, incluidos gráficos, globo, noticias, fuentes, autenticación y PWA.
-5. Corregir los bloqueos observados y solo entonces pasar a una política aplicada, evitando `unsafe-eval` y `unsafe-inline` cuando la arquitectura lo permita.
+4. Revisar la CSP Report-Only en un Preview y en la consola del navegador, incluidos gráficos, globo, noticias, fuentes, autenticación y PWA. No se ha configurado todavía un endpoint de recepción de informes: por ahora la observación depende de la consola del navegador.
+5. Corregir las infracciones observadas y solo entonces pasar a una política aplicada, evitando `unsafe-eval` y `unsafe-inline` cuando la arquitectura lo permita.
 
-No se han cambiado cabeceras, dependencias externas, service worker, Vercel ni producción en esta revisión.
+### Configuración incorporada y pruebas
+
+- La regla global de `vercel.json` aplica cabeceras de seguridad a rutas estáticas y API mediante el patrón `/(.*)`.
+- La política Report-Only establece `default-src 'self'`, bloquea como objetivo futuro objetos y formularios externos, limita scripts/estilos a los orígenes identificados y contempla TradingView, jsDelivr y Google Fonts. No incluye comodines globales `https:` ni permite código inline o eval.
+- Se añade `security-config.test.js` para verificar la configuración JSON, la presencia de las cabeceras y que CSP no se active accidentalmente en modo de bloqueo durante esta fase.
+- GitHub Actions en el commit `c445fba6bf8ad30b8c5632a7f9b026503e6c2ac4`: sintaxis correcta, **85 pruebas correctas, 0 fallidas** y `npm audit` con **0 vulnerabilidades** (push run 396 y PR run 397).
+
+Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, HSTS de un año y una `Permissions-Policy` que deshabilita cámara, micrófono, geolocalización, pagos y USB. La CSP sigue siendo Report-Only. No se han modificado ajustes del proyecto en Vercel, variables, secretos, service worker ni producción. La configuración aún necesita validación en un Preview real.
 
 
 ## Revisión de XSS en renderizado de noticias y componentes dinámicos — 16 de diciembre de 2026
