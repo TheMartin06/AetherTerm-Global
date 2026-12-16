@@ -339,3 +339,36 @@ Referencias de esquema consultadas: [documentación de dividendos de Trading 212
 - Se intentó solicitar un nuevo Preview con el commit actual, pero Vercel respondió HTTP 402: se ha alcanzado el límite gratuito diario de más de 100 creaciones de despliegue por API. El bloqueo indica que se puede volver a intentar en 24 horas.
 - No se ha intentado cambiar de plan ni modificar la facturación. No se ha cambiado configuración del proyecto ni desplegado a producción.
 - La validación de los cambios más recientes queda pendiente de un nuevo Preview cuando el límite se restablezca.
+
+
+## Revisión de rentabilidad y transacciones Trading 212 — 16 de diciembre de 2026
+
+### Tipos oficiales de transacción y flujos externos
+
+La documentación oficial de Trading 212 define estos tipos en el historial: `WITHDRAW`, `DEPOSIT`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`. La interfaz de rentabilidad debe incluir únicamente depósitos y retiradas como flujos externos de capital; comisiones, transferencias e intereses no se deben sumar como aportaciones. Los intereses/dividendos se muestran en sus apartados correspondientes y no se duplican en el flujo de aportaciones.
+
+- `mapTransactions` conserva el tipo, importe original, divisa, fecha e identificador.
+- Una transacción en divisa distinta de la cuenta queda pendiente de conversión si no existe un cambio fiable; no se fuerza una conversión.
+- Se han añadido pruebas para los seis tipos documentados, la conservación de datos y el comportamiento de conversión pendiente en moneda extranjera.
+- Fuente de esquema: [Trading 212 — Get transactions](https://docs.trading212.com/api/historical-events/transactions).
+
+### Ambigüedad matemática de XIRR
+
+La revisión detectó que la bisección anterior solo comprobaba el signo de la función NPV en los extremos del intervalo. Eso no basta para descartar que existan varias raíces internas; una bisección podría devolver una de ellas sin demostrar que sea única.
+
+Corrección incorporada en esta rama:
+- Se ordenan cronológicamente los flujos y se agrupan los que comparten fecha.
+- Se cuenta el número de cambios de signo, incluyendo el valor terminal.
+- Si no hay exactamente un cambio de signo, la función devuelve `null` en lugar de escoger una rentabilidad potencialmente ambigua.
+- Si el patrón de flujos admite una única raíz, se busca dentro del intervalo de rentabilidad admitido y se refina por bisección.
+- La regla es deliberadamente conservadora: algunos historiales con varios cambios de signo podrían tener una sola raíz, pero se prefiere mostrar «no computable» antes que una cifra arbitraria.
+
+Se añadió una prueba con tres raíces matemáticas posibles, además de las pruebas anteriores de raíz única y dos raíces.
+
+### Estado de validación de esta revisión
+
+- Último CI completado y satisfactorio anterior a estos cambios: commit `e35ecb5c3806bf55fdde3e87e374c734b24667ec`, 33 pruebas correctas.
+- En esta revisión se han añadido cuatro pruebas (tres de mapeo de transacciones y una de XIRR con tres raíces) y se ha actualizado la lógica XIRR.
+- Los commits más recientes todavía no tienen una ejecución de GitHub Actions visible. Por tanto, las pruebas nuevas están pendientes de ejecución automatizada y no se declaran superadas.
+- La comprobación aislada de la lógica XIRR confirmó el caso de una raíz y el rechazo de los casos de dos y tres raíces; no sustituye la ejecución completa del proyecto.
+- El estado de Vercel sigue limitado por el bloqueo de creación de despliegues Hobby; no se ha intentado desplegar a producción.
