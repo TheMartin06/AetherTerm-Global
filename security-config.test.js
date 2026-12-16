@@ -42,3 +42,14 @@ test("CSP se entrega solo en Report-Only y no bloquea la aplicación durante la 
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
   assert.equal(headers["content-security-policy"], undefined);
 });
+
+
+test("Los renderizadores dinámicos de cartera y noticias no generan manejadores inline", () => {
+  const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const newsSource = readFileSync(new URL("./news.js", import.meta.url), "utf8");
+
+  for (const [name, source] of [["app.js", appSource], ["news.js", newsSource]]) {
+    assert.doesNotMatch(source, /\\bonclick\\s*=/i, `${name} no debe generar atributos onclick`);
+    assert.doesNotMatch(source, /\\.onclick\\s*=/i, `${name} debe registrar eventos con addEventListener`);
+  }
+});
