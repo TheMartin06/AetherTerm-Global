@@ -116,13 +116,11 @@ function getGeminiKeySafe() {
   }
 }
 
-function getSavedAppTokenSafe() {
-  try {
-    return (localStorage.getItem("aetherterm_app_token_v1") || "").trim();
-  } catch (e) {
-    return "";
-  }
-}
+// El token de aplicación heredado ya no se usa en el cliente.
+// Elimina cualquier copia antigua que pudiera quedar en este navegador.
+try {
+  localStorage.removeItem("aetherterm_app_token_v1");
+} catch (e) {}
 
 function computeHeadlinesHash(scopeKey, articles) {
   const input = `${scopeKey}|${articles.map(a => `${a.title}::${a.date}`).join("||")}`;
@@ -463,7 +461,6 @@ async function callGeminiDirectBundle(key, prompt) {
 
 async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
   const key = getGeminiKeySafe();
-  const appToken = getSavedAppTokenSafe();
   const headlinesText = articles.slice(0, 8).map(a => `- ${a.title} (${a.publisher})`).join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
@@ -476,7 +473,6 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
 
   try {
     const headers = { "Content-Type": "application/json" };
-    if (appToken) headers["x-app-token"] = appToken;
 
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
