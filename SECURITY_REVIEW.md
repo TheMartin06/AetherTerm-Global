@@ -165,3 +165,12 @@ Referencias oficiales: [precios Clerk](https://clerk.com/pricing), [modelo de co
 - `api/quote.js`, `api/resolve.js` y `api/news.js` aceptan ahora únicamente GET.
 - Se limitan las longitudes de símbolo/ticker, consulta de activo y consulta de noticias para evitar entradas desproporcionadas y llamadas externas innecesariamente grandes.
 - Estas medidas no sustituyen un rate limit distribuido. Los endpoints públicos siguen necesitando límites de uso/abuso antes de abrir la aplicación a más usuarios.
+
+
+### Compatibilidad de la protección con Vercel Hobby
+
+- La documentación de Vercel confirma que Routing Middleware está disponible en todos los planes y puede usarse con cualquier framework, por lo que puede proteger el HTML estático y redirigir a login sin reescribir ahora toda la aplicación.
+- La protección de despliegues de Vercel en Hobby cubre Preview y URLs de despliegue, pero no protege el dominio de producción. Por tanto, no sustituye al login de la aplicación.
+- La sesión y autorización deben seguir validándose también dentro de las API privadas; no basta con ocultar la interfaz.
+
+Referencias oficiales: [Routing Middleware](https://vercel.com/docs/routing-middleware), [Deployment Protection](https://vercel.com/docs/deployment-protection).
