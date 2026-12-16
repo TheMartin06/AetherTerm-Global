@@ -52,6 +52,7 @@ function loadAppHelpers(customFxMap = {}) {
         convertTransactionAmountToAccountCurrency,
         computeKnownPerformanceTotal,
         buildHistoryProgressPayload,
+        getHistoryCompletionFlags,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
         ensureAccountFxMap,
@@ -107,6 +108,14 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(payload.doneSections.transactions, true);
   });
 
+  it("restaura los indicadores de truncado desde las secciones pendientes", () => {
+    const { getHistoryCompletionFlags } = loadAppHelpers();
+    const flags = getHistoryCompletionFlags({ orders: true, dividends: false, transactions: true });
+    assert.equal(flags.truncated, true);
+    assert.equal(flags.transactionsTruncated, false);
+    assert.equal(flags.truncatedSections.dividends, true);
+    assert.equal(flags.truncatedSections.orders, false);
+  });
   it("mantiene completo un historial que cabe íntegro en el almacenamiento local", () => {
     const { buildHistoryProgressPayload } = loadAppHelpers();
     const payload = buildHistoryProgressPayload({
