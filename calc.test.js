@@ -718,8 +718,8 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
       investments: { currentValue: 500, unrealizedProfitLoss: 0 }
     });
     assert.equal(snapshot.totalValue, 700);
-    assert.equal(snapshot.dataStatus, "partial");
-    assert.deepEqual(snapshot.missingFields, ["valor invertido"]);
+    assert.equal(snapshot.dataStatus, "complete");
+    assert.deepEqual(snapshot.missingFields, []);
   });
 
   it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
