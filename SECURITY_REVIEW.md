@@ -158,3 +158,10 @@ Referencias oficiales: [precios Clerk](https://clerk.com/pricing), [modelo de co
 8. Mantener Neon y migrar snapshots únicamente cuando se haya demostrado que la identidad autenticada coincide con la cuenta histórica correcta.
 
 **Estado:** propuesta técnica, no implantada. No se han creado cuentas, añadido variables ni modificado Vercel/Neon. La implementación requiere aprobación del propietario y posterior configuración guiada de Auth0.
+
+
+### Endurecimiento adicional de endpoints públicos
+
+- `api/quote.js`, `api/resolve.js` y `api/news.js` aceptan ahora únicamente GET.
+- Se limitan las longitudes de símbolo/ticker, consulta de activo y consulta de noticias para evitar entradas desproporcionadas y llamadas externas innecesariamente grandes.
+- Estas medidas no sustituyen un rate limit distribuido. Los endpoints públicos siguen necesitando límites de uso/abuso antes de abrir la aplicación a más usuarios.
