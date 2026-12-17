@@ -4055,7 +4055,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
       try {
-        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
         if (!res.ok) throw new Error('Error atlas');
         const topology = await res.json();
         if (typeof topojson !== 'undefined' && topology.objects?.countries) {
