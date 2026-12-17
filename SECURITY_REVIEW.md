@@ -757,3 +757,10 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - El head de código `38833580d454234f7018613ef19928b655b23ef7` exige ahora `T212_ENV` explícito. GitHub Actions push run 521 y PR run 522: **96 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit` con **0 vulnerabilidades**.
 - La consulta de despliegues Vercel no encontró un Preview para ese head. El último Preview READY sigue siendo el commit `48db1400f79e4a237b1338135924ae619f250224`, anterior a esta última protección de entorno.
 - Por tanto, el Preview existente sirve para revisar el resto de cambios, pero no debe usarse para validar la nueva regla Live/Demo ni para conectar Trading 212 real. Hace falta un Preview actualizado cuando Git Integration vuelva a generar uno o se autorice un nuevo intento de despliegue.
+
+
+## Validación adicional del claim azp en Auth0 — 17 de diciembre de 2026
+
+- La revisión de la validación OIDC detectó que `azp` solo se comprobaba cuando el ID token contenía varias audiencias. Si Auth0 incluía `azp` con una sola audiencia y un valor distinto del Client ID, se aceptaba.
+- Ahora se rechaza cualquier `azp` presente que no coincida con el Client ID, además de seguir exigiéndolo cuando hay varias audiencias.
+- Se añade una prueba criptográfica RS256 con un token firmado válido en todo lo demás, pero con `azp` incorrecto y audiencia única; debe rechazarse.
