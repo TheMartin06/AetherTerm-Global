@@ -750,3 +750,10 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - `api/integrations/status.js` informa de Trading 212 como no configurado si falta `T212_ENV`; no muestra un falso estado Live.
 - Se mantiene el valor por defecto histórico de `deriveCanonicalAccountId` para compatibilidad con cálculos antiguos, pero los endpoints operativos ya validan el entorno antes de invocarlo.
 - Se añaden pruebas que verifican el rechazo de entorno ausente en conexión, snapshots, cron y resolver de identidad, sin realizar llamadas externas ni tocar Neon.
+
+
+### Cobertura de Preview tras exigir T212_ENV explícito — 17 de diciembre de 2026
+
+- El head de código `38833580d454234f7018613ef19928b655b23ef7` exige ahora `T212_ENV` explícito. GitHub Actions push run 521 y PR run 522: **96 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit` con **0 vulnerabilidades**.
+- La consulta de despliegues Vercel no encontró un Preview para ese head. El último Preview READY sigue siendo el commit `48db1400f79e4a237b1338135924ae619f250224`, anterior a esta última protección de entorno.
+- Por tanto, el Preview existente sirve para revisar el resto de cambios, pero no debe usarse para validar la nueva regla Live/Demo ni para conectar Trading 212 real. Hace falta un Preview actualizado cuando Git Integration vuelva a generar uno o se autorice un nuevo intento de despliegue.
