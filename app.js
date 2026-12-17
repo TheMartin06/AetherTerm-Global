@@ -724,42 +724,45 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const years = Math.min(70, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
-      // Las aportaciones se realizan al final de cada mes: empiezan a participar
-      // en la revalorización y en los dividendos desde el mes siguiente.
+      // Modelo por acciones: el precio evoluciona con la revalorización y el
+      // dividendo por acción crece solo con growthPct. Así no se confunden ambos.
+      // Las aportaciones entran al cierre de mes y generan rendimiento desde el siguiente.
       const monthlyAppreciation = Math.pow(1 + appreciationPct, 1 / 12) - 1;
       const monthsPerPayout = 12 / freq;
+      let sharePrice = 1;
+      let sharesReinv = initial;
+      let sharesNoReinv = initial;
       let contributedCapital = initial;
-      let portfolioReinv = initial;
-      let portfolioNoReinv = initial;
       let cashAccumulated = 0;
       let cumDivNet = 0;
       const yearlyRows = [];
 
       for (let yr = 1; yr <= years; yr++) {
         const divGrowthFactor = Math.pow(1 + growthPct, yr - 1);
-        const effectiveYield = yieldPct * divGrowthFactor;
-        const periodDivRate = (effectiveYield * (1 - taxRatio)) / freq;
+        const netDividendPerSharePerPayout = (yieldPct * divGrowthFactor * (1 - taxRatio)) / freq;
         let yrDivNet = 0;
 
         for (let month = 1; month <= 12; month++) {
-          portfolioReinv *= 1 + monthlyAppreciation;
-          portfolioNoReinv *= 1 + monthlyAppreciation;
+          sharePrice *= 1 + monthlyAppreciation;
 
           if (month % monthsPerPayout === 0) {
-            const divPeriod = portfolioReinv * periodDivRate;
-            yrDivNet += divPeriod;
-            cumDivNet += divPeriod;
-            portfolioReinv += divPeriod * reinvestRatio;
-            cashAccumulated += divPeriod * (1 - reinvestRatio);
+            const dividend = sharesReinv * netDividendPerSharePerPayout;
+            yrDivNet += dividend;
+            cumDivNet += dividend;
+            sharesReinv += (dividend * reinvestRatio) / sharePrice;
+            cashAccumulated += dividend * (1 - reinvestRatio);
           }
 
+          const purchasedShares = monthly / sharePrice;
+          sharesReinv += purchasedShares;
+          sharesNoReinv += purchasedShares;
           contributedCapital += monthly;
-          portfolioReinv += monthly;
-          portfolioNoReinv += monthly;
         }
 
-        const safeCapReinv = Number.isFinite(portfolioReinv) ? Number(portfolioReinv.toFixed(2)) : 0;
-        const safeCapNoReinv = Number.isFinite(portfolioNoReinv) ? Number(portfolioNoReinv.toFixed(2)) : 0;
+        const capitalReinv = sharesReinv * sharePrice;
+        const capitalNoReinv = sharesNoReinv * sharePrice;
+        const safeCapReinv = Number.isFinite(capitalReinv) ? Number(capitalReinv.toFixed(2)) : 0;
+        const safeCapNoReinv = Number.isFinite(capitalNoReinv) ? Number(capitalNoReinv.toFixed(2)) : 0;
         const safeCashAcc = Number.isFinite(cashAccumulated) ? Number(cashAccumulated.toFixed(2)) : 0;
         const safeAnnDiv = Number.isFinite(yrDivNet) ? Number(yrDivNet.toFixed(2)) : 0;
         const safeCumDiv = Number.isFinite(cumDivNet) ? Number(cumDivNet.toFixed(2)) : 0;
