@@ -1,0 +1,184 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
+import positionSnapshotsHandler from "./api/position-snapshots.js";
+
+const authEnv = {
+  AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
+  AUTH0_CLIENT_ID: "test-client-id",
+  AUTH0_CLIENT_SECRET: "test-client-secret",
+  AUTH0_BASE_URL: "https://aetherterm-preview.example",
+  AUTH0_ALLOWED_EMAIL: "owner@example.com",
+  AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
+};
+
+async function withEnv(values, callback) {
+  const keys = new Set([...Object.keys(authEnv), ...Object.keys(values)]);
+  const previous = Object.fromEntries([...keys].map((key) => [key, process.env[key]]));
+  for (const [key, value] of Object.entries({ ...authEnv, ...values })) {
+    if (value === null) delete process.env[key];
+    else process.env[key] = String(value);
+  }
+  try { await callback(); }
+  finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function makeRequest(query = {}) {
+  const token = createSessionToken({
+    sub: "auth0|owner",
+    email: "owner@example.com"
+  }, authEnv.AUTH_SESSION_SECRET);
+  return {
+    method: "GET",
+    headers: { cookie: SESSION_COOKIE + "=" + token },
+    query
+  };
+}
+
+function makeResponse() {
+  return {
+    statusCode: 0, body: null, headers: {},
+    status(code) { this.statusCode = code; return this; },
+    json(value) { this.body = value; return this; },
+    setHeader(name, value) { this.headers[name] = value; }
+  };
+}
+
+const header = {
+  id: 77,
+  snapshot_date: "2026-12-17",
+  captured_at: "2026-12-17T22:45:00.000Z",
+  base_currency: "EUR",
+  reported_invested_value: "230.0000",
+  positions_value_sum: "230.0000",
+  position_count: 1,
+  data_status: "complete",
+  reconciliation_status: "matched",
+  reconciliation_difference: "0.0000",
+  source: "trading212_positions",
+  error_message: null
+};
+
+describe("API privada — historial diario de posiciones", () => {
+  it("devuelve el historial y el detalle de una fecha sin revelar la identidad de cuenta", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null,
+      CRON_SECRET: null,
+      APP_TOKEN: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const sqlCalls = [];
+      globalThis.fetch = async (url, options = {}) => {
+        assert.equal(String(url), "https://ep-example.neon.tech/sql");
+        const query = JSON.parse(options.body).query;
+        sqlCalls.push(query);
+
+        let rows = [];
+        if (query.includes("to_regclass")) {
+          rows = [{
+            header_table: "portfolio_position_snapshots",
+            items_table: "portfolio_position_snapshot_items"
+          }];
+        } else if (query.includes("DISTINCT ON (snapshot_date)")) {
+          rows = [header];
+        } else if (query.includes("AND snapshot_date =")) {
+          rows = [header];
+        } else if (query.includes("FROM portfolio_position_snapshot_items")) {
+          rows = [{
+            t212_ticker: "AAPL_US_EQ",
+            isin: "US0378331005",
+            instrument_type: "STOCK",
+            instrument_name: "Apple Inc.",
+            quantity: "1.25",
+            average_price_paid: "150",
+            current_price: "200",
+            instrument_currency: "USD",
+            wallet_currency: "EUR",
+            position_value_account: "230",
+            total_cost_account: "172.5",
+            unrealized_pnl_account: "57.5",
+            fx_impact_account: "2",
+            quantity_available_for_trading: "1",
+            quantity_in_pies: "0.25"
+          }];
+        }
+        return { ok: true, status: 200, json: async () => ({ rows }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest({ snapshotDate: "2026-12-17" }), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ready, true);
+        assert.equal(res.body.selectedSnapshot.snapshotDate, "2026-12-17");
+        assert.equal(res.body.selectedSnapshot.positionCount, 1);
+        assert.equal(res.body.selectedSnapshot.positionsValueSum, 230);
+        assert.equal(res.body.positions.length, 1);
+        assert.equal(res.body.positions[0].t212Ticker, "AAPL_US_EQ");
+        assert.equal(res.body.positions[0].positionValueAccount, 230);
+        assert.equal(res.body.positions[0].quantityAvailable, 1);
+        assert.equal(JSON.stringify(res.body).includes("unit-test-key"), false);
+        assert.ok(sqlCalls.some((sql) => sql.includes("DISTINCT ON (snapshot_date)")));
+        assert.ok(sqlCalls.some((sql) => sql.includes("FROM portfolio_position_snapshot_items")));
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  it("devuelve estado vacío sin crear tablas cuando el cron aún no ha generado capturas", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const sqlCalls = [];
+      globalThis.fetch = async (_url, options = {}) => {
+        const query = JSON.parse(options.body).query;
+        sqlCalls.push(query);
+        return {
+          ok: true, status: 200,
+          json: async () => ({ rows: [{ header_table: null, items_table: null }] })
+        };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ready, false);
+        assert.deepEqual(res.body.snapshots, []);
+        assert.equal(sqlCalls.length, 1);
+        assert.equal(sqlCalls.some((sql) => /CREATE TABLE|INSERT INTO|UPDATE /i.test(sql)), false);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  it("rechaza métodos que podrían modificar el histórico", async () => {
+    await withEnv({}, async () => {
+      const res = makeResponse();
+      await positionSnapshotsHandler({ method: "POST", headers: {}, query: {} }, res);
+      assert.equal(res.statusCode, 405);
+      assert.equal(res.headers.Allow, "GET");
+    });
+  });
+});
