@@ -677,3 +677,10 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 ### Configuración externa pendiente
 
 - Cuando se cree la aplicación Auth0, habrá que añadir la URL completa `https://<dominio-preview-o-producción>/logged-out.html` a Allowed Logout URLs para cada entorno. No se ha modificado Auth0 ni Vercel.
+
+
+### Validación CI del flujo de cierre de sesión — 17 de diciembre de 2026
+
+- El cierre de sesión termina ahora en `/logged-out.html`, ruta pública que no requiere sesión ni vuelve a iniciar automáticamente la autenticación.
+- GitHub Actions en el commit `8b27acc5f9543fc3dfd398eb18257bf190c8717e`: **93 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades** (push run 482 y PR run 483).
+- La prueba verifica el `returnTo` enviado a Auth0, las cookies borradas y la publicación pública del HTML/CSS de salida. Queda pendiente comprobarlo con un tenant Auth0 real y añadir la URL exacta de cada entorno a Allowed Logout URLs.
