@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.7-flash"];
 
 const BUNDLE_RESPONSE_SCHEMA = {
   type: "OBJECT",
