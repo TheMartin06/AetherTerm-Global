@@ -446,6 +446,7 @@ describe("Snapshots — identidad estable independiente de Trading 212", () => {
     const live = resolveSnapshotIdentity(stableEnv);
     const demo = resolveSnapshotIdentity({ ...stableEnv, T212_ENV: "demo" });
     assert.notEqual(live.canonicalAccountId, demo.canonicalAccountId);
+    assert.equal(resolveSnapshotIdentity({ ...stableEnv, T212_ENV: "" }).reason, "invalid_t212_environment");
     assert.equal(resolveSnapshotIdentity({
       ...stableEnv,
       SNAPSHOTS_ACCOUNT_SALT: ""
