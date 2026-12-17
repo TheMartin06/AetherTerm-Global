@@ -109,3 +109,15 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
   assert.match(serviceWorker, /\["script", "style", "image", "font"\]\.includes\(request\.destination\)/);
   assert.match(serviceWorker, /url\.pathname\s*===\s*"\/manifest\.json"/);
 });
+
+
+test("Las dependencias CDN versionables usan versiones exactas", () => {
+  const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.match(indexHtml, /https:\/\/cdn\.tailwindcss\.com\/3\.4\.17/);
+  assert.match(indexHtml, /topojson-client@3\.1\.0/);
+  assert.match(appSource, /world-atlas@2\.0\.2/);
+  assert.doesNotMatch(indexHtml, /topojson-client@3(?:\/|\?)/);
+  assert.doesNotMatch(appSource, /world-atlas@2(?:\/|\?)/);
+});
