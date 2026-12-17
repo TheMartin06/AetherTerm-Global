@@ -173,6 +173,56 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+
+  it("consulta aliases estables existentes sin crearlos ni modificarlos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-stable-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: "aetherterm-owner-account-identity",
+      SNAPSHOTS_ACCOUNT_SALT: "stable-snapshot-salt-with-at-least-32-characters",
+      CRON_SECRET: null,
+      APP_TOKEN: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const sqlCalls = [];
+      globalThis.fetch = async (_url, options = {}) => {
+        const query = JSON.parse(options.body).query;
+        sqlCalls.push(query);
+        let rows = [];
+        if (query.includes("portfolio_snapshot_account_aliases")) {
+          if (query.includes("to_regclass")) {
+            rows = [{ alias_table: "portfolio_snapshot_account_aliases" }];
+          } else {
+            rows = [{ legacy_account_id: "legacy-read-only-alias" }];
+          }
+        } else if (query.includes("to_regclass('public.portfolio_position_snapshots')")) {
+          rows = [{ header_table: null, items_table: null }];
+        }
+        return { ok: true, status: 200, json: async () => ({ rows }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ready, false);
+        assert.equal(res.body.identityMode, "stable");
+        assert.ok(sqlCalls.some((sql) =>
+          sql.includes("SELECT legacy_account_id FROM portfolio_snapshot_account_aliases")
+        ));
+        assert.equal(
+          sqlCalls.some((sql) => /CREATE TABLE|INSERT INTO|UPDATE |DELETE FROM/i.test(sql)),
+          false
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza métodos que podrían modificar el histórico", async () => {
     await withEnv({}, async () => {
       const res = makeResponse();
