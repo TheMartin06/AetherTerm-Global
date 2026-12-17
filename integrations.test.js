@@ -258,6 +258,20 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+  it("distingue la clave Gemini configurada de la disponibilidad real del servicio", async () => {
+    const fs = await import("node:fs");
+    const analyze = fs.readFileSync(new URL("./api/analyze.js", import.meta.url), "utf8");
+    const news = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
+    const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+    assert.match(analyze, /gemini-3\.5-flash-lite.*gemini-3\.8-flash/);
+    assert.match(analyze, /\[403, 404, 429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
+    assert.match(news, /geminiErrorNotice/);
+    assert.match(news, /serverRes\.status/);
+    assert.match(app, /label\.textContent = 'IA Config\.'/);
+    assert.doesNotMatch(app, /label\.textContent = 'IA Activa'/);
+  });
+
   it("no revela valores secretos en el endpoint de estado de integraciones", async () => {
     await withEnv({
       ...env,
