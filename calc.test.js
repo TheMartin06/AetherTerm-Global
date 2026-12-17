@@ -176,9 +176,10 @@ describe("Historial — integridad de persistencia local", () => {
     ingestTrading212HistoryPayload({
       history: { orders: [], dividends: [], transactions: [], truncated: false }
     });
-    assert.equal(state.pendingConversionCount, 3);
-    assert.equal(state.lastError, "Límite de peticiones T212 (HTTP 429)");
-    assert.equal(state.updatedAt, previousUpdatedAt);
+    const after = getHistoryState();
+    assert.equal(after.pendingConversionCount, 3);
+    assert.equal(after.lastError, "Límite de peticiones T212 (HTTP 429)");
+    assert.equal(after.updatedAt, previousUpdatedAt);
   });
 
   it("vuelve a solicitar el historial cuando vence la caché de diez minutos", () => {
