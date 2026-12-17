@@ -6,7 +6,9 @@ const PUBLIC_AUTH_PATHS = new Set([
   "/api/auth/callback",
   "/api/auth/logout",
   "/api/auth/session",
-  "/api/cron-snapshots"
+  "/api/cron-snapshots",
+  "/logged-out.html",
+  "/logged-out.css"
 ]);
 
 export const config = {
