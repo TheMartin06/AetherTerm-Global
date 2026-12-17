@@ -3243,6 +3243,281 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
     }
 
+
+    let portfolioIntelligenceState = {
+      data: null,
+      loadedAt: 0,
+      inFlight: null
+    };
+
+    function formatPortfolioIntelligenceMoney(value, currency) {
+      const amount = Number(value);
+      const code = String(currency || '').trim().toUpperCase();
+      if (!Number.isFinite(amount) || !/^[A-Z]{3}$/.test(code)) return '—';
+      try {
+        return new Intl.NumberFormat('es-ES', {
+          style: 'currency',
+          currency: code,
+          maximumFractionDigits: 2
+        }).format(amount);
+      } catch (error) {
+        return `${amount.toFixed(2)} ${code}`;
+      }
+    }
+
+    function formatPortfolioIntelligencePercent(value) {
+      const number = Number(value);
+      return Number.isFinite(number) ? `${number.toFixed(1)} %` : '—';
+    }
+
+    function portfolioIntelligenceBarClass(value) {
+      const number = Number(value);
+      if (!Number.isFinite(number)) return 'bar-width-0';
+      return `bar-width-${Math.max(0, Math.min(100, Math.round(number)))}`;
+    }
+
+    function setPortfolioIntelligenceStatus(message, tone = 'neutral') {
+      const status = document.getElementById('portfolio-intelligence-status');
+      const badge = document.getElementById('portfolio-intelligence-badge');
+      if (status) {
+        status.textContent = message;
+        status.className = 'rounded-xl border px-3 py-3 text-xs ' + (
+          tone === 'error'
+            ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+            : tone === 'warning'
+              ? 'border-amber-500/30 bg-amber-950/20 text-amber-200'
+              : tone === 'success'
+                ? 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200'
+                : 'border-term-border bg-term-bg text-slate-300'
+        );
+      }
+      if (badge) {
+        badge.textContent = tone === 'error'
+          ? 'Error'
+          : tone === 'warning'
+            ? 'Parcial'
+            : tone === 'success'
+              ? 'Actualizado'
+              : 'Pendiente';
+      }
+    }
+
+    function renderPortfolioIntelligenceBreakdown(containerId, groups, currency) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      if (!Array.isArray(groups) || !groups.length) {
+        container.innerHTML = '<p class="text-xs text-slate-500">Sin datos de composición.</p>';
+        return;
+      }
+
+      container.innerHTML = groups.map((group) => {
+        const label = escapeHtml(group.label || 'Sin clasificar');
+        const pct = Number.isFinite(Number(group.weightPct)) ? Number(group.weightPct) : null;
+        const value = Number.isFinite(Number(group.value)) ? Number(group.value) : null;
+        const weightLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
+        const valueLabel = value === null ? 'Valor no comparable' : formatPortfolioIntelligenceMoney(value, currency);
+        const barClass = portfolioIntelligenceBarClass(pct);
+        const count = Number.isFinite(Number(group.positions)) ? Number(group.positions) : 0;
+        return `
+          <div class="portfolio-intel-breakdown-row">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="min-w-0 truncate text-slate-200">${label}</span>
+              <span class="shrink-0 font-mono font-semibold text-amber-300">${weightLabel}</span>
+            </div>
+            <div class="portfolio-intel-bar-track mt-1.5">
+              <div class="portfolio-intel-bar-fill ${barClass}"></div>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span>${valueLabel}</span>
+              <span>${count} pos.</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPortfolioIntelligenceTopHoldings(holdings, currency) {
+      const container = document.getElementById('portfolio-intel-top-holdings');
+      const meta = document.getElementById('portfolio-intel-list-meta');
+      if (!container) return;
+      if (!Array.isArray(holdings) || !holdings.length) {
+        container.innerHTML = '<p class="text-xs text-slate-500">No hay posiciones valoradas para mostrar.</p>';
+        if (meta) meta.textContent = '';
+        return;
+      }
+      if (meta) meta.textContent = `${holdings.length} de las mayores posiciones`;
+
+      container.innerHTML = holdings.map((holding, index) => {
+        const name = escapeHtml(holding.name || holding.t212Ticker || 'Instrumento');
+        const ticker = escapeHtml(holding.t212Ticker || '');
+        const value = Number.isFinite(Number(holding.value))
+          ? formatPortfolioIntelligenceMoney(holding.value, currency)
+          : '—';
+        const pct = Number.isFinite(Number(holding.weightPct))
+          ? Number(holding.weightPct)
+          : null;
+        const pctLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
+        return `
+          <div class="portfolio-intel-holding-row">
+            <div class="flex items-start gap-3">
+              <span class="w-5 shrink-0 pt-0.5 text-[10px] font-mono text-slate-500">${index + 1}.</span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <div class="min-w-0">
+                    <span class="text-xs font-semibold text-white">${name}</span>
+                    <span class="ml-1 text-[10px] font-mono text-slate-500">${ticker}</span>
+                  </div>
+                  <span class="shrink-0 text-xs font-mono font-semibold text-slate-200">${pctLabel}</span>
+                </div>
+                <div class="portfolio-intel-bar-track mt-1.5">
+                  <div class="portfolio-intel-bar-fill ${portfolioIntelligenceBarClass(pct)}"></div>
+                </div>
+                <div class="mt-1 text-[10px] text-slate-500">${value}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPortfolioIntelligence(data) {
+      if (!data || !data.composition || !data.account) return;
+      const content = document.getElementById('portfolio-intelligence-content');
+      if (content) content.classList.remove('hidden');
+
+      const composition = data.composition;
+      const account = data.account;
+      const currency = account.currency || composition.baseCurrency || '';
+      const concentration = composition.concentration || null;
+      const valuationComplete = composition.valuationStatus === 'complete';
+      const el = (id) => document.getElementById(id);
+      const write = (id, value) => {
+        const node = el(id);
+        if (node) node.textContent = value;
+      };
+
+      write('portfolio-intel-invested', formatPortfolioIntelligenceMoney(composition.investedValue, currency));
+      write('portfolio-intel-cash', formatPortfolioIntelligenceMoney(account.availableToTrade, currency));
+      write('portfolio-intel-count', Number.isFinite(Number(composition.positionCount))
+        ? String(composition.positionCount)
+        : '—');
+      write('portfolio-intel-top1', formatPortfolioIntelligencePercent(concentration?.top1WeightPct));
+      write('portfolio-intel-top5', formatPortfolioIntelligencePercent(concentration?.top5WeightPct));
+      write('portfolio-intel-effective', concentration
+        ? `${concentration.effectiveHoldings.toFixed(1)}`
+        : '—');
+      write('portfolio-intel-hhi', concentration
+        ? `HHI: ${Math.round(concentration.hhi).toLocaleString('es-ES')}`
+        : 'HHI: no disponible');
+
+      renderPortfolioIntelligenceBreakdown(
+        'portfolio-intel-currency-breakdown',
+        composition.exposures?.byQuoteCurrency,
+        currency
+      );
+      renderPortfolioIntelligenceBreakdown(
+        'portfolio-intel-type-breakdown',
+        composition.exposures?.byAssetType,
+        currency
+      );
+      renderPortfolioIntelligenceTopHoldings(composition.topHoldings, currency);
+
+      const reasons = [
+        ...(Array.isArray(account.missingFields) ? account.missingFields : []),
+        ...(Array.isArray(data.positionMissingFields) ? data.positionMissingFields : [])
+      ];
+      if (!valuationComplete && !reasons.length) {
+        reasons.push('valoraciones o divisas no comparables');
+      }
+
+      if (data.dataStatus === 'complete' && valuationComplete) {
+        setPortfolioIntelligenceStatus(
+          'Análisis actualizado con datos completos de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
+          'success'
+        );
+      } else {
+        const summary = reasons.length
+          ? reasons.slice(0, 4).map(escapeHtml).join(' · ')
+          : 'Faltan datos para calcular todas las métricas.';
+        setPortfolioIntelligenceStatus(
+          `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
+          'warning'
+        );
+      }
+
+      const updated = el('portfolio-intel-updated');
+      if (updated) {
+        const fetchedAt = Date.parse(String(data.fetchedAt || ''));
+        const timeLabel = Number.isFinite(fetchedAt)
+          ? new Date(fetchedAt).toLocaleString('es-ES', {
+              day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+            })
+          : 'hora desconocida';
+        updated.textContent = `Consulta: ${timeLabel}${data.cached ? ' · respuesta servida desde caché de servidor' : ' · consulta directa a T212'}.`;
+      }
+
+      const method = el('portfolio-intelligence-method');
+      if (method) {
+        method.textContent = valuationComplete
+          ? `El HHI es la suma de los pesos de cada posición elevados al cuadrado (escala 0–10.000). ${concentration ? `Tu cartera equivale a ${concentration.effectiveHoldings.toFixed(1)} posiciones del mismo peso.` : ''}`
+          : 'La valoración no está completa o no está expresada en una única divisa de cuenta; no se publican porcentajes ni concentración.';
+      }
+    }
+
+    async function loadPortfolioIntelligence(force = false) {
+      if (portfolioIntelligenceState.inFlight) return portfolioIntelligenceState.inFlight;
+      if (!force && portfolioIntelligenceState.data &&
+          Date.now() - portfolioIntelligenceState.loadedAt < 45000) {
+        renderPortfolioIntelligence(portfolioIntelligenceState.data);
+        return portfolioIntelligenceState.data;
+      }
+
+      const button = document.getElementById('portfolio-intelligence-refresh');
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Consultando…';
+      }
+      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
+
+      portfolioIntelligenceState.inFlight = (async () => {
+        try {
+          const response = await fetch('/api/portfolio-intelligence', {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+          });
+          let payload = {};
+          try {
+            payload = await response.json();
+          } catch (error) {
+            throw new Error('El servidor devolvió una respuesta no válida.');
+          }
+          if (!response.ok || !payload.connected) {
+            throw new Error(payload.error || `No se pudo consultar la cartera (HTTP ${response.status}).`);
+          }
+
+          portfolioIntelligenceState.data = payload;
+          portfolioIntelligenceState.loadedAt = Date.now();
+          renderPortfolioIntelligence(payload);
+          return payload;
+        } catch (error) {
+          setPortfolioIntelligenceStatus(
+            error?.message || 'No se pudo actualizar la inteligencia de cartera.',
+            'error'
+          );
+          return null;
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = portfolioIntelligenceState.data ? 'Actualizar análisis' : 'Reintentar análisis';
+          }
+          portfolioIntelligenceState.inFlight = null;
+        }
+      })();
+
+      return portfolioIntelligenceState.inFlight;
+    }
+
+
     function renderPortfolioSectionCards(positions, currency) {
       const grid = document.getElementById('portfolio-positions-grid');
       if (!grid) return;
@@ -4493,20 +4768,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         CHART: 'pane-center-col',
         NEWS: 'pane-news-col',
         GLOBE: 'pane-globe-col',
-        PORTFOLIO: 'portfolio-section'
+        PORTFOLIO: 'portfolio-section',
+        ANALYSIS: 'portfolio-intelligence-section'
       };
       Object.entries(mapPane).forEach(([key, elId]) => {
         const el = document.getElementById(elId);
         if (!el) return;
         el.classList.toggle('mobile-hidden-pane', key !== tab);
       });
-      ['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO'].forEach(key => {
+      ['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO', 'ANALYSIS'].forEach(key => {
         const btn = document.getElementById(`mtab-${key.toLowerCase()}`);
         if (!btn) return;
         btn.className = (key === tab)
           ? 'px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap'
           : 'px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap';
       });
+      if (tab === 'ANALYSIS') loadPortfolioIntelligence(false);
       if (tab === 'GLOBE' && typeof renderer !== 'undefined' && renderer && camera) {
         const gc = document.getElementById('globe-container');
         if (gc) {
