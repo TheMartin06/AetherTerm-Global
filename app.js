@@ -331,9 +331,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             dividends: !Boolean(h.truncatedSections.dividends),
             transactions: !Boolean(h.truncatedSections.transactions)
           }
-        : (typeof h.truncated === 'boolean'
-          ? { orders: !h.truncated, dividends: !h.truncated, transactions: !h.truncated }
-          : prevDone);
+        : prevDone;
 
       const mOrders = mergeHistoryItemsUnique(t212ActivityState.orders, hasHistoryObj ? h.orders : []);
       const mDivs = mergeHistoryItemsUnique(t212ActivityState.dividends, hasHistoryObj ? h.dividends : []);
@@ -359,9 +357,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
         lastError: null,
-        updatedAt: hasSectionStatus || Array.isArray(h.transactions) || Array.isArray(h.dividends) || Array.isArray(h.orders)
-          ? Date.now()
-          : (t212ActivityState.updatedAt || 0)
+        updatedAt: hasSectionStatus ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
       window.t212ActivityState = t212ActivityState;
