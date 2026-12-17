@@ -57,6 +57,7 @@ function loadAppHelpers(customFxMap = {}) {
         isTransactionHistoryIncomplete,
         isHistoryCacheFresh,
         ingestTrading212HistoryPayload,
+        mergeTrading212HistoryBatch,
         getHistoryState: () => t212ActivityState,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
@@ -138,6 +139,13 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.doneSections.transactions, true);
     assert.equal(state.transactionsTruncated, false);
     assert.equal(state.truncated, true);
+  });
+
+  it("conserva las páginas válidas de un lote antes de un error posterior", () => {
+    const { mergeTrading212HistoryBatch, getHistoryState } = loadAppHelpers();
+    mergeTrading212HistoryBatch("transactions", [{ id: "tx-before-429" }]);
+    assert.equal(getHistoryState().transactions.length, 1);
+    assert.equal(getHistoryState().transactions[0].id, "tx-before-429");
   });
 
   it("no marca como completo un paquete de cartera que no ha solicitado historial", () => {
@@ -597,6 +605,48 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
       assert.equal(result.retryAfterSeconds, 30);
       assert.equal(result.nextCursor, "/api/v0/equity/history/transactions?limit=50");
       assert.match(result.error, /HTTP 429/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("devuelve las páginas ya obtenidas y el cursor fallido si aparece un 429 a mitad del lote", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async (url) => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            items: [{ id: "tx-page-one" }],
+            nextPagePath: "/api/v0/equity/history/transactions?cursor=next"
+          })
+        };
+      }
+      return {
+        ok: false,
+        status: 429,
+        headers: { get: (name) => name.toLowerCase() === "retry-after" ? "20" : null }
+      };
+    };
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/transactions",
+        { Authorization: "Basic test-secret" },
+        null,
+        3
+      );
+      assert.equal(calls, 2);
+      assert.equal(result.items.length, 1);
+      assert.equal(result.items[0].id, "tx-page-one");
+      assert.equal(result.nextCursor, "/api/v0/equity/history/transactions?cursor=next");
+      assert.equal(result.done, false);
+      assert.equal(result.statusCode, 429);
+      assert.equal(result.retryAfterSeconds, 20);
     } finally {
       globalThis.fetch = originalFetch;
     }
