@@ -380,10 +380,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           transactions: !nextDone.transactions
         },
         duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
-        pendingConversionCount: hasHistoryObj ? Number(h.pendingConversionCount || 0) : Number(t212ActivityState.pendingConversionCount || 0),
+        pendingConversionCount: hasSectionStatus
+          ? Number(h.pendingConversionCount || 0)
+          : Number(t212ActivityState.pendingConversionCount || 0),
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
-        lastError: null,
+        lastError: hasSectionStatus ? null : (t212ActivityState.lastError || null),
         updatedAt: hasSectionStatus ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
