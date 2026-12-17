@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.11.0-auth-session";
+const CACHE_NAME = "aetherterm-v1.11.0-static-assets-only";
 const ASSETS_TO_CACHE = [
   "./tailwind.config.js",
   "./styles.css",
