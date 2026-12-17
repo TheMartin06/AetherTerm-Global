@@ -707,6 +707,18 @@ export default async function handler(req, res) {
       return res.status(401).json({ connected: false, error: "Credenciales de Trading 212 rechazadas o sin permisos." });
     }
 
+    // Un fallo al leer la cartera no equivale a una cuenta sin posiciones.
+    // No devolver connected:true con positions:[] si T212 ha rechazado o limitado esta petición.
+    if (!portfolioRes.ok) {
+      const rateLimited = portfolioRes.status === 429;
+      return res.status(rateLimited ? 429 : 502).json({
+        connected: false,
+        error: rateLimited
+          ? "Trading 212 ha limitado la lectura de la cartera (HTTP 429). Se conservan los datos anteriores."
+          : `No se pudo leer la cartera de Trading 212 (HTTP ${portfolioRes.status}). Se conservan los datos anteriores.`
+      });
+    }
+
     let summaryData = null;
     if (summaryRes.ok) {
       summaryData = await summaryRes.json();
@@ -719,7 +731,13 @@ export default async function handler(req, res) {
       summaryData = { cash: cashObj, currency: String(cashObj?.currency || "EUR"), investments: {} };
     }
 
-    const rawPortfolio = portfolioRes.ok ? await portfolioRes.json() : [];
+    const rawPortfolio = await portfolioRes.json();
+    if (!Array.isArray(rawPortfolio)) {
+      return res.status(502).json({
+        connected: false,
+        error: "Trading 212 devolvió una respuesta de cartera no válida. Se conservan los datos anteriores."
+      });
+    }
     const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
 
     const cash = summaryData?.cash || {};
