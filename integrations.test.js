@@ -264,7 +264,7 @@ describe("Integraciones — credenciales solo en servidor", () => {
     const news = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
     const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 
-    assert.match(analyze, /gemini-3\.5-flash-lite.*gemini-3\.8-flash/);
+    assert.match(analyze, /gemini-3\.5-flash-lite.*gemini-3\.7-flash/);
     assert.match(analyze, /\[403, 404, 429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
     assert.match(analyze, /AbortSignal\.timeout\(12000\)/);
     assert.match(news, /geminiErrorNotice/);
