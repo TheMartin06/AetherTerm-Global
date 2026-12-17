@@ -3310,7 +3310,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function renderPortfolioIntelligenceBreakdown(containerId, groups, currency) {
       const container = document.getElementById(containerId);
-      if (!container) return;
+      if (container == null) return;
       if (!Array.isArray(groups) || !groups.length) {
         container.innerHTML = '<p class="text-xs text-slate-500">Sin datos de composición.</p>';
         return;
@@ -3345,7 +3345,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function renderPortfolioIntelligenceTopHoldings(holdings, currency) {
       const container = document.getElementById('portfolio-intel-top-holdings');
       const meta = document.getElementById('portfolio-intel-list-meta');
-      if (!container) return;
+      if (container == null) return;
       if (!Array.isArray(holdings) || !holdings.length) {
         container.innerHTML = '<p class="text-xs text-slate-500">No hay posiciones valoradas para mostrar.</p>';
         if (meta) meta.textContent = '';
