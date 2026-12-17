@@ -713,6 +713,34 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     }
   });
 
+  it("anula un cursor repetido para que la interfaz no quede atrapada reintentándolo", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        items: [{ id: "one-page" }],
+        nextPagePath: "/api/v0/equity/history/orders?limit=50"
+      })
+    });
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/orders",
+        { Authorization: "Basic test-secret" },
+        null,
+        3
+      );
+      assert.equal(result.done, false);
+      assert.equal(result.retryable, false);
+      assert.equal(result.nextCursor, null);
+      assert.match(result.error, /Cursor repetido/);
+      assert.equal(result.items.length, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("rechaza cursores externos y solo permite rutas del API de T212", () => {
     const host = "https://live.trading212.com";
     assert.equal(
