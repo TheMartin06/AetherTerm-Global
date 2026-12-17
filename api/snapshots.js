@@ -1,5 +1,7 @@
 import { requireOwnerSession } from "../lib/auth.js";
 import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
+import { computeSnapshotBucketIso as computeBucketIso } from "../lib/snapshot-time.js";
+export { computeBucketIso };
 import { createHash, timingSafeEqual } from "node:crypto";
 
 // Migración / esquema SQL de referencia para Neon PostgreSQL:
@@ -31,17 +33,6 @@ export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accoun
     .slice(0, 32);
 }
 
-
-function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {
-  const ms = capturedAtDate.getTime();
-  const stepMs = cadenceMode === "weekend_2h"
-    ? 2 * 60 * 60 * 1000
-    : cadenceMode === "intraday_30m"
-      ? 30 * 60 * 1000
-      : 15 * 60 * 1000;
-  const bucketMs = Math.floor(ms / stepMs) * stepMs;
-  return new Date(bucketMs).toISOString();
-}
 
 function getPeriodStartIso(period) {
   const now = Date.now();
