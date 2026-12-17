@@ -770,3 +770,20 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 
 - El commit `a36e6a8cd2f3cf86e80ca3cf80a0d5e1faa887ca` ha pasado en push run 529 y PR run 530: **96 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades**.
 - El Preview READY conocido (`48db1400f79e4a237b1338135924ae619f250224`) también es anterior a esta comprobación de `azp` y a la exigencia de `T212_ENV`; no contiene esas dos últimas protecciones.
+
+## Migración de Tailwind a CSS compilado local — 17 de diciembre de 2026
+
+- Se elimina Tailwind Play CDN del HTML y se deja de ejecutar la configuración de Tailwind en el navegador.
+- Se fija `tailwindcss` en la versión exacta `3.4.17` como dependencia de desarrollo. `package-lock.json` incluye el árbol de dependencias con versiones e integridades, manteniendo `@vercel/functions` como dependencia de ejecución.
+- Se añade `tailwind.config.cjs` compatible con la CLI y `tailwind.input.css` como entrada de compilación. El CSS generado se conserva como `tailwind.css`, de modo que el despliegue estático puede servirlo sin depender de un CDN ni requerir una compilación durante el despliegue.
+- `index.html` carga `tailwind.css` antes de `styles.css`, preservando la precedencia de los estilos propios de AetherTerm.
+- El service worker precarga el CSS compilado y cambia el nombre de caché para invalidar los recursos anteriores.
+- Se retira el origen de Tailwind CDN de `script-src` en CSP. La política continúa en `Report-Only`; no se ha activado todavía el bloqueo estricto.
+- CI ejecuta `npm ci`, reconstruye el CSS y comprueba que el resultado coincide con el archivo versionado. También audita dependencias de producción y desarrollo.
+- GitHub Actions en el commit `e876ece9217bf41cbe7f14e717f1eb10df44ecc3`: **96 pruebas correctas, 0 fallidas**, CSS reproducible y auditoría npm con **0 vulnerabilidades** (push run 50002516381 y PR run 50002523408).
+
+### Validación todavía pendiente
+
+- No se ha hecho una comprobación visual en navegador tras retirar el CDN. Debe revisarse en la futura Preview, especialmente el diseño responsive, los modales, los gráficos y los componentes que se renderizan dinámicamente.
+- No se ha activado CSP en modo enforcement. Antes hay que recopilar y revisar los reportes de scripts, fuentes, estilos, conexiones y widgets de terceros.
+- No se ha usado Vercel para esta migración; la validación de despliegue queda reservada para la versión candidata final.
