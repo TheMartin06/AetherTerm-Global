@@ -177,7 +177,8 @@ describe("Auth0 — protección de rutas y caché", () => {
       "api/snapshots.js",
       "api/quote.js",
       "api/resolve.js",
-      "api/news.js"
+      "api/news.js",
+      "api/integrations/status.js"
     ]) {
       assert.match(fs.readFileSync(new URL("./" + path, import.meta.url), "utf8"), /requireOwnerSession\(req, res\)/);
     }
