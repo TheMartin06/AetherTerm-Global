@@ -159,11 +159,24 @@ test("La página de cierre de sesión es pública y no introduce scripts ni esti
 });
 
 
-test("El workflow CI fija acciones externas y limita los permisos del token", () => {
+test("El workflow CI fija acciones externas, limita permisos y valida el build CSS", () => {
   const workflow = readFileSync(new URL("./.github/workflows/tests.yml", import.meta.url), "utf8");
 
   assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
   assert.match(workflow, /actions\/checkout@[0-9a-f]{40}/);
   assert.match(workflow, /actions\/setup-node@[0-9a-f]{40}/);
   assert.match(workflow, /timeout-minutes:\s*10/);
+  assert.match(workflow, /npm run build:css/);
+  assert.match(workflow, /git diff --exit-code -- tailwind\.css/);
+  assert.match(workflow, /npm audit --audit-level=high/);
+});
+
+test("Tailwind permanece fijado a la versión compilada y conserva dependencias de ejecución", () => {
+  const packageJson = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+  const packageLock = JSON.parse(readFileSync(new URL("./package-lock.json", import.meta.url), "utf8"));
+
+  assert.equal(packageJson.devDependencies.tailwindcss, "3.4.17");
+  assert.equal(packageJson.dependencies["@vercel/functions"], "3.13.0");
+  assert.equal(packageLock.packages["node_modules/tailwindcss"].version, "3.4.17");
+  assert.equal(packageLock.packages[""].dependencies["@vercel/functions"], "3.13.0");
 });
