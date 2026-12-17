@@ -3432,9 +3432,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         reasons.push('valoraciones o divisas no comparables');
       }
 
-      if (data.dataStatus === 'complete' && valuationComplete) {
+      if (data.reconciliationStatus === 'difference' &&
+          toPortfolioIntelligenceNumber(data.reconciliationDifference) !== null) {
+        const differenceLabel = formatPortfolioIntelligenceMoney(
+          data.reconciliationDifference,
+          currency
+        );
         setPortfolioIntelligenceStatus(
-          'Análisis actualizado con datos completos de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
+          `Datos recibidos, pero la suma de posiciones difiere del valor invertido de Trading 212 en ${differenceLabel}. Conviene revisar esa diferencia antes de interpretar el reparto.`,
+          'warning'
+        );
+      } else if (data.dataStatus === 'complete' && valuationComplete) {
+        setPortfolioIntelligenceStatus(
+          'Análisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
           'success'
         );
       } else {
