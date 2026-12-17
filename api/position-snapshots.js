@@ -122,10 +122,10 @@ export default async function handler(req, res) {
     const accountPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
     const tableRows = await queryNeonHttp(
       dbUrl,
-      "SELECT to_regclass('public.portfolio_position_snapshots') AS table_name"
+      "SELECT to_regclass('public.portfolio_position_snapshots') AS header_table, to_regclass('public.portfolio_position_snapshot_items') AS items_table"
     );
 
-    if (!tableRows[0]?.table_name) {
+    if (!tableRows[0]?.header_table || !tableRows[0]?.items_table) {
       return res.status(200).json({
         configured: true,
         ready: false,
