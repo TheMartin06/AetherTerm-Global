@@ -3289,11 +3289,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         status.textContent = message;
         status.className = 'rounded-xl border px-3 py-3 text-xs ' + (
           tone === 'error'
-            ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+            ? 'border-rose-500/30 bg-term-bg text-rose-200'
             : tone === 'warning'
-              ? 'border-amber-500/30 bg-amber-950/20 text-amber-200'
+              ? 'border-amber-500/30 bg-term-bg text-amber-200'
               : tone === 'success'
-                ? 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200'
+                ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
                 : 'border-term-border bg-term-bg text-slate-300'
         );
       }
