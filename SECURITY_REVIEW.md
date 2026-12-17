@@ -708,3 +708,5 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Esto demuestra que el Preview automático por Git funciona aunque un intento anterior de creación manual por API hubiese recibido HTTP 402. No se modificó configuración de Vercel ni se hizo una creación manual adicional.
 - La lectura de logs de runtime no devolvió registros durante la ventana consultada; por tanto, no hay una sesión de navegador o peticiones de usuario que podamos afirmar haber probado.
 - El Preview contiene el código actual, pero el flujo completo de la aplicación sigue condicionado a configurar Auth0 en el entorno Preview. No se han añadido secretos ni variables.
+
+- Tras el commit de documentación, Vercel ha generado un Preview READY más reciente para el head actual `48db1400f79e4a237b1338135924ae619f250224`: https://aetherterm-global-hvjhsi3n5-aether-term-global.vercel.app. Este es el enlace Preview más actualizado a fecha de esta revisión.
