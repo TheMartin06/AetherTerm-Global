@@ -11,7 +11,7 @@ export default function handler(req, res) {
   const geminiConfigured = Boolean(String(process.env.GEMINI_API_KEY || "").trim());
   const t212KeyConfigured = Boolean(String(process.env.T212_API_KEY || "").trim());
   const t212SecretConfigured = Boolean(String(process.env.T212_API_SECRET || "").trim());
-  const rawEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
+  const rawEnv = String(process.env.T212_ENV || "").trim().toLowerCase();
   const t212EnvValid = ["live", "demo"].includes(rawEnv);
   const stableSnapshotIdentityConfigured =
     String(process.env.SNAPSHOTS_ACCOUNT_ID || "").trim().length >= 16 &&
