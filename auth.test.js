@@ -146,6 +146,20 @@ describe("Auth0 — validación criptográfica de ID token", () => {
         email: "owner@example.com"
       });
       await assert.rejects(() => verifyAuth0IdToken(token, config, "wrong-nonce"));
+      const wrongAzpBody = Buffer.from(JSON.stringify({
+        iss: config.issuer,
+        aud: config.clientId,
+        azp: "different-client",
+        sub: "auth0|owner",
+        email: "owner@example.com",
+        email_verified: true,
+        nonce,
+        iat: now,
+        exp: now + 300
+      })).toString("base64url");
+      const wrongAzpInput = head + "." + wrongAzpBody;
+      const wrongAzpSignature = signJwt("RSA-SHA256", Buffer.from(wrongAzpInput), privateKey).toString("base64url");
+      await assert.rejects(() => verifyAuth0IdToken(wrongAzpInput + "." + wrongAzpSignature, config, nonce));
       await assert.rejects(() => verifyAuth0IdToken(token.slice(0, -2) + "xx", config, nonce));
     } finally {
       globalThis.fetch = originalFetch;
