@@ -764,3 +764,9 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - La revisión de la validación OIDC detectó que `azp` solo se comprobaba cuando el ID token contenía varias audiencias. Si Auth0 incluía `azp` con una sola audiencia y un valor distinto del Client ID, se aceptaba.
 - Ahora se rechaza cualquier `azp` presente que no coincida con el Client ID, además de seguir exigiéndolo cuando hay varias audiencias.
 - Se añade una prueba criptográfica RS256 con un token firmado válido en todo lo demás, pero con `azp` incorrecto y audiencia única; debe rechazarse.
+
+
+### Validación CI de la revisión Auth0 `azp` — 17 de diciembre de 2026
+
+- El commit `a36e6a8cd2f3cf86e80ca3cf80a0d5e1faa887ca` ha pasado en push run 529 y PR run 530: **96 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades**.
+- El Preview READY conocido (`48db1400f79e4a237b1338135924ae619f250224`) también es anterior a esta comprobación de `azp` y a la exigencia de `T212_ENV`; no contiene esas dos últimas protecciones.
