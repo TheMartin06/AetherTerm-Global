@@ -33,6 +33,9 @@ jobs:
         run: node --test
 
   tailwind-bootstrap:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt/v1-11-stabilization' && github.event.before == 'c6fa670ca02b6b9916a8deaec357cc7c3f4b7d80'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,13 +45,18 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Create isolated pinned dependency manifest
+      - name: Generate the exact Tailwind lockfile
         run: |
           mkdir -p .tailwind-bootstrap
           cat > .tailwind-bootstrap/package.json <<'EOF'
           {
-            "name": "aetherterm-tailwind-build",
+            "name": "aetherterm-global",
             "private": true,
+            "type": "module",
+            "scripts": {
+              "build:css": "tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify",
+              "build": "npm run build:css"
+            },
             "dependencies": {
               "@vercel/functions": "3.13.0"
             },
@@ -60,20 +68,25 @@ jobs:
           cd .tailwind-bootstrap
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
-      - name: Build CSS with Tailwind 3.4.17
+          cd ..
+          cp .tailwind-bootstrap/package.json ./package.json
+          cp .tailwind-bootstrap/package-lock.json ./package-lock.json
+      - name: Install locked dependencies and compile CSS
         run: |
-          node -p "require('./.tailwind-bootstrap/node_modules/tailwindcss/package.json').version"
-          ./.tailwind-bootstrap/node_modules/.bin/tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify --config ./tailwind.config.cjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$(node -p "require('./node_modules/tailwindcss/package.json').version")" = "3.4.17"
+          npm run build:css
           test -s ./tailwind.css
           grep -q '\.bg-term-bg' ./tailwind.css
           grep -q '\.md\\:flex' ./tailwind.css
-      - name: Upload lockfile and CSS artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: tailwind-bootstrap
-          path: |
-            .tailwind-bootstrap/package.json
-            .tailwind-bootstrap/package-lock.json
-            tailwind.css
-          if-no-files-found: error
-          retention-days: 3
+      - name: Commit reproducible build inputs and CSS
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json tailwind.css
+          if git diff --cached --quiet; then
+            echo "No generated files changed."
+          else
+            git commit -m "build(tailwind): pin CLI and add compiled stylesheet"
+            git push origin HEAD:refs/heads/chatgpt/v1-11-stabilization
+          fi
