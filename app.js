@@ -3250,10 +3250,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       inFlight: null
     };
 
+    function toPortfolioIntelligenceNumber(value) {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+
     function formatPortfolioIntelligenceMoney(value, currency) {
-      const amount = Number(value);
+      const amount = toPortfolioIntelligenceNumber(value);
       const code = String(currency || '').trim().toUpperCase();
-      if (!Number.isFinite(amount) || !/^[A-Z]{3}$/.test(code)) return '—';
+      if (amount === null || !/^[A-Z]{3}$/.test(code)) return '—';
       try {
         return new Intl.NumberFormat('es-ES', {
           style: 'currency',
@@ -3266,13 +3272,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function formatPortfolioIntelligencePercent(value) {
-      const number = Number(value);
-      return Number.isFinite(number) ? `${number.toFixed(1)} %` : '—';
+      const number = toPortfolioIntelligenceNumber(value);
+      return number !== null ? `${number.toFixed(1)} %` : '—';
     }
 
     function portfolioIntelligenceBarClass(value) {
-      const number = Number(value);
-      if (!Number.isFinite(number)) return 'bar-width-0';
+      const number = toPortfolioIntelligenceNumber(value);
+      if (number === null) return 'bar-width-0';
       return `bar-width-${Math.max(0, Math.min(100, Math.round(number)))}`;
     }
 
@@ -3312,12 +3318,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       container.innerHTML = groups.map((group) => {
         const label = escapeHtml(group.label || 'Sin clasificar');
-        const pct = Number.isFinite(Number(group.weightPct)) ? Number(group.weightPct) : null;
-        const value = Number.isFinite(Number(group.value)) ? Number(group.value) : null;
+        const pct = toPortfolioIntelligenceNumber(group.weightPct);
+        const value = toPortfolioIntelligenceNumber(group.value);
         const weightLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
         const valueLabel = value === null ? 'Valor no comparable' : formatPortfolioIntelligenceMoney(value, currency);
         const barClass = portfolioIntelligenceBarClass(pct);
-        const count = Number.isFinite(Number(group.positions)) ? Number(group.positions) : 0;
+        const count = toPortfolioIntelligenceNumber(group.positions) ?? 0;
         return `
           <div class="portfolio-intel-breakdown-row">
             <div class="flex items-center justify-between gap-2 text-xs">
@@ -3350,12 +3356,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       container.innerHTML = holdings.map((holding, index) => {
         const name = escapeHtml(holding.name || holding.t212Ticker || 'Instrumento');
         const ticker = escapeHtml(holding.t212Ticker || '');
-        const value = Number.isFinite(Number(holding.value))
-          ? formatPortfolioIntelligenceMoney(holding.value, currency)
-          : '—';
-        const pct = Number.isFinite(Number(holding.weightPct))
-          ? Number(holding.weightPct)
-          : null;
+        const value = formatPortfolioIntelligenceMoney(holding.value, currency);
+        const pct = toPortfolioIntelligenceNumber(holding.weightPct);
         const pctLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
         return `
           <div class="portfolio-intel-holding-row">
@@ -3398,7 +3400,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       write('portfolio-intel-invested', formatPortfolioIntelligenceMoney(composition.investedValue, currency));
       write('portfolio-intel-cash', formatPortfolioIntelligenceMoney(account.availableToTrade, currency));
-      write('portfolio-intel-count', Number.isFinite(Number(composition.positionCount))
+      write('portfolio-intel-count', toPortfolioIntelligenceNumber(composition.positionCount) !== null
         ? String(composition.positionCount)
         : '—');
       write('portfolio-intel-top1', formatPortfolioIntelligencePercent(concentration?.top1WeightPct));
@@ -3437,7 +3439,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         );
       } else {
         const summary = reasons.length
-          ? reasons.slice(0, 4).map(escapeHtml).join(' · ')
+          ? reasons.slice(0, 4).join(' · ')
           : 'Faltan datos para calcular todas las métricas.';
         setPortfolioIntelligenceStatus(
           `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
