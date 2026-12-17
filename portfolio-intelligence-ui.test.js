@@ -43,6 +43,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app.slice(app.indexOf("DOMContentLoaded")), /loadPortfolioIntelligence\(true\)/);
   });
 
+  it("muestra por separado las diferencias de conciliación frente al resumen de T212", () => {
+    assert.match(app, /data\.reconciliationStatus === 'difference'/);
+    assert.match(app, /data\.reconciliationDifference/);
+    assert.match(app, /difiere del valor invertido de Trading 212/);
+  });
+
   it("no presenta campos ausentes como cero y escapa los nombres de instrumentos", () => {
     assert.match(app, /function toPortfolioIntelligenceNumber\(value\)[\s\S]*value === null \|\| value === undefined/);
     assert.match(app, /const name = escapeHtml\(holding\.name/);
