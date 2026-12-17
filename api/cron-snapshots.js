@@ -127,7 +127,7 @@ export default async function handler(req, res) {
   const dbUrl = getDatabaseUrl();
   const t212Key = (process.env.T212_API_KEY || "").trim();
   const t212Secret = (process.env.T212_API_SECRET || "").trim();
-  const t212Env = (process.env.T212_ENV || "live").toLowerCase();
+  const t212Env = String(process.env.T212_ENV || "").trim().toLowerCase();
 
   if (!dbUrl || !t212Key) {
     return res.status(503).json({
