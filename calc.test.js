@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { deriveCanonicalAccountId } from "./api/snapshots.js";
+import { deriveCanonicalAccountId, computeBucketIso as computeManualSnapshotBucketIso } from "./api/snapshots.js";
 import { getMadridParts, shouldRunNow, computeBucketIso, mapSummaryToSnapshot } from "./api/cron-snapshots.js";
 import { mapDividends, mapTransactions, resolveT212PageUrl, fetchPaginatedBatch } from "./api/t212.js";
 
@@ -667,6 +667,24 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.equal(firstTwo, "2026-10-25T00:00:00.000Z");
     assert.equal(secondTwo, "2026-10-25T01:00:00.000Z");
     assert.notEqual(firstTwo, secondTwo);
+  });
+
+  it("mantiene los mismos buckets de Madrid en capturas manuales y programadas", () => {
+    const cases = [
+      ["2026-01-10T07:07:00.000Z", "weekend_2h", "2026-01-10T07:00:00.000Z"],
+      ["2026-07-11T06:07:00.000Z", "weekend_2h", "2026-07-11T06:00:00.000Z"],
+      ["2026-10-25T00:15:00.000Z", "weekend_2h", "2026-10-25T00:00:00.000Z"],
+      ["2026-10-25T01:15:00.000Z", "weekend_2h", "2026-10-25T01:00:00.000Z"],
+      ["2026-01-05T07:07:00.000Z", "weekday_15m", "2026-01-05T07:00:00.000Z"]
+    ];
+
+    for (const [timestamp, cadence, expected] of cases) {
+      const capturedAt = new Date(timestamp);
+      const manualBucket = computeManualSnapshotBucketIso(capturedAt, cadence);
+      const scheduledBucket = computeBucketIso(capturedAt, cadence);
+      assert.equal(manualBucket, expected, `bucket manual incorrecto para ${timestamp}`);
+      assert.equal(manualBucket, scheduledBucket, `la API manual y el cron divergen para ${timestamp}`);
+    }
   });
 
   it("marca como parcial un resumen sin P&L, efectivo o inversión en lugar de fabricar ceros", () => {
