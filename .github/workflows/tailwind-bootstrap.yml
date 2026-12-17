@@ -1,0 +1,54 @@
+name: Tailwind bootstrap artifact
+
+on:
+  push:
+    branches:
+      - chatgpt/v1-11-stabilization
+
+permissions:
+  contents: read
+
+jobs:
+  build-tailwind-bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Create isolated pinned dependency manifest
+        run: |
+          mkdir -p .tailwind-bootstrap
+          cat > .tailwind-bootstrap/package.json <<'EOF'
+          {
+            "name": "aetherterm-tailwind-build",
+            "private": true,
+            "devDependencies": {
+              "@vercel/functions": "3.13.0",
+              "tailwindcss": "3.4.17"
+            }
+          }
+          EOF
+          cd .tailwind-bootstrap
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build CSS with Tailwind 3.4.17
+        run: |
+          ./.tailwind-bootstrap/node_modules/.bin/tailwindcss --version
+          ./.tailwind-bootstrap/node_modules/.bin/tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify --config ./tailwind.config.cjs
+          test -s ./tailwind.css
+          grep -q '\.bg-term-bg' ./tailwind.css
+          grep -q '\.md\\:flex' ./tailwind.css
+      - name: Upload lockfile and CSS artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tailwind-bootstrap
+          path: |
+            .tailwind-bootstrap/package.json
+            .tailwind-bootstrap/package-lock.json
+            tailwind.css
+          if-no-files-found: error
+          retention-days: 3
