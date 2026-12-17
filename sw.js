@@ -30,13 +30,29 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+function isCacheableStaticAsset(request, url) {
+  // Nunca guardar documentos HTML: pueden estar protegidos por sesión.
+  if (request.mode === "navigate" || request.destination === "document") return false;
+
+  if (["script", "style", "image", "font"].includes(request.destination)) {
+    return true;
+  }
+
+  // El manifiesto suele tener destination vacío en algunos navegadores.
+  return url.pathname === "/manifest.json" || url.pathname.endsWith("/manifest.json");
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Nunca cachear respuestas de API ni peticiones externas de terceros
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+  // Nunca cachear documentos, respuestas de API ni peticiones externas.
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    !isCacheableStaticAsset(req, url)
+  ) {
     return;
   }
 
