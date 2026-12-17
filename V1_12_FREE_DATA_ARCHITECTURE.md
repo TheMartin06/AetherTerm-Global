@@ -129,9 +129,11 @@ No se puede deducir sólo de la divisa de cotización:
 - Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico y prioridad de calidad.
 - Tests de persistencia/calendario: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; probada con mocks en `cron-position-snapshots.integration.test.js`.
-- Endpoint privado de lectura: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. No crea tablas desde GET.
+- Endpoint privado de lectura histórica: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. No crea tablas desde GET.
+- Endpoint de inteligencia actual: `api/portfolio-intelligence.js`; consulta resumen y posiciones de T212 bajo demanda, calcula composición en servidor y aplica una caché interna de 60 segundos por credenciales de cuenta. No escribe datos.
 - Tests de ventana del cron: `cron-position-snapshots.test.js` (2 casos).
-- Tests del endpoint privado: `position-snapshot-api.test.js` (3 casos).
+- Tests del endpoint histórico privado: `position-snapshot-api.test.js` (3 casos).
+- Tests de inteligencia actual: `portfolio-intelligence-api.test.js` (4 casos).
 - Migración real en Neon y cambios de UI: pendientes de revisión y fase posterior.
 - Las pruebas usan mocks. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
 - El PR sigue en borrador y no se ha fusionado; no se ha desplegado en Vercel.
