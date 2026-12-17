@@ -699,3 +699,12 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Se conserva el tratamiento de la hora repetida en el cambio otoñal: las dos 02:00 locales corresponden a buckets UTC distintos.
 - Se añade una regresión que compara capturas manuales y programadas en invierno, verano, ambos tramos de la hora repetida de otoño y un tramo laborable de 15 minutos.
 - La migración no modifica filas existentes ni el esquema de Neon; solo unifica el identificador de bucket calculado para nuevas capturas.
+
+
+## Preview de la rama actualizado — 17 de diciembre de 2026
+
+- Vercel Git Integration ha generado automáticamente un Preview READY para el head `e2e5b4c969b23f8942b6e42602336420bf630ab0` (rama `chatgpt/v1-11-stabilization`): https://aetherterm-global-3cfpn776g-aether-term-global.vercel.app
+- El build de Vercel finalizó correctamente: clonación, instalación de dependencias, `vercel build`, despliegue y caché de build completados. El único aviso observado fue `npm warn Unknown env config "cache-dir"`, sin fallo de build.
+- Esto demuestra que el Preview automático por Git funciona aunque un intento anterior de creación manual por API hubiese recibido HTTP 402. No se modificó configuración de Vercel ni se hizo una creación manual adicional.
+- La lectura de logs de runtime no devolvió registros durante la ventana consultada; por tanto, no hay una sesión de navegador o peticiones de usuario que podamos afirmar haber probado.
+- El Preview contiene el código actual, pero el flujo completo de la aplicación sigue condicionado a configurar Auth0 en el entorno Preview. No se han añadido secretos ni variables.
