@@ -624,3 +624,18 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Se han sustituido por clases CSS locales `bar-width-0` a `bar-width-100`, con anchuras enteras acotadas entre 0 % y 100 %. La pequeña cuantización de la barra visual no altera los porcentajes numéricos mostrados.
 - Se amplía `security-config.test.js` para detectar la reintroducción de atributos `style` en el HTML generado por `app.js` y comprobar que las clases de anchura existen en `styles.css`.
 - Los cambios eliminan esos dos atributos inline concretos; no demuestran por sí solos que Tailwind Play CDN o todos los widgets de terceros sean compatibles con una CSP estricta. La política permanece Report-Only y requiere comprobación en navegador/Preview antes de cualquier endurecimiento.
+
+
+## Service worker: exclusión de documentos HTML autenticados — 17 de diciembre de 2026
+
+### Hallazgo y corrección
+
+- La revisión de la estrategia offline detectó que el service worker había retirado `index.html` de la lista de precarga, pero su manejador general de peticiones seguía almacenando cualquier respuesta GET del mismo origen. Por tanto, una navegación HTML recibida tras autenticarse podía acabar guardada en caché aunque la página no figurase en la precarga.
+- Se ha limitado el almacenamiento dinámico a recursos estáticos identificados por `request.destination`: scripts, hojas de estilo, imágenes y fuentes. Se permite también el manifiesto por su ruta exacta.
+- Las navegaciones/documentos, las rutas `/api/`, las peticiones externas y cualquier otro tipo de petición quedan fuera de la caché. Si el usuario está offline, la página protegida no se recupera de una copia local potencialmente antigua.
+- Se añade una prueba de regresión para impedir que el service worker vuelva a cachear documentos HTML.
+
+### Impacto y validación
+
+- Los assets estáticos esenciales continúan precargándose en instalación; la experiencia offline de la aplicación HTML deja de estar disponible deliberadamente. Es preferible pedir conexión/autenticación antes que servir una página protegida desde caché.
+- La corrección está validada por análisis estático y CI; falta comprobar el ciclo login/logout/offline en un navegador real cuando se disponga de un Preview actualizado.
