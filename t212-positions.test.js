@@ -128,6 +128,28 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.reconciliationStatus, "not_comparable");
   });
 
+
+  it("no suma valores cuando una posición carece de divisa wallet", () => {
+    const incompleteCurrency = position({
+      walletImpact: {
+        currency: null,
+        currentValue: 100,
+        fxImpact: 0,
+        totalCost: 90,
+        unrealizedProfitLoss: 10
+      }
+    });
+    const result = parseT212PositionsResponse(
+      [position(), incompleteCurrency],
+      { baseCurrency: "EUR", reportedInvestedValue: 468 }
+    );
+    assert.equal(result.dataStatus, "partial");
+    assert.equal(result.positionsValueSum, null);
+    assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
+    assert.ok(result.missingFields.includes("positions[1].walletImpact.currency"));
+  });
+
   it("rechaza tickers ausentes o duplicados", () => {
     const missingTicker = position({
       instrument: { currency: "USD", isin: "US0378331005", name: "Apple" }
