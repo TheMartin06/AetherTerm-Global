@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
 const BUNDLE_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -98,7 +98,7 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
       lastErrorText = "";
     }
 
-    if (response.status === 404 || response.status === 403) {
+    if ([403, 404, 429, 500, 502, 503, 504].includes(response.status)) {
       continue;
     }
 
