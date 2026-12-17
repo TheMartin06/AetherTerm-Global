@@ -45,7 +45,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       orders: [],
       dividends: [],
       transactions: [],
+      cursors: { transactions: null, dividends: null, orders: null },
+      doneSections: { transactions: false, dividends: false, orders: false },
+      duplicatesRemoved: 0,
       truncated: false,
+      transactionsTruncated: true,
+      truncatedSections: { transactions: true, dividends: true, orders: true },
       updatedAt: 0
     };
     let historyFetchInFlight = null;
@@ -369,6 +374,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     async function fetchTrading212HistoryIfNeeded(force = false) {
       loadHistoryProgressFromStorage();
+      t212ActivityState.cursors ||= { transactions: null, dividends: null, orders: null };
+      t212ActivityState.doneSections ||= { transactions: false, dividends: false, orders: false };
       const now = Date.now();
       const allDone = Boolean(
         t212ActivityState.doneSections?.transactions &&
@@ -393,6 +400,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       historyFetchInFlight = (async () => {
         t212ActivityState.loadingInProgress = true;
+        t212ActivityState.lastError = null;
         renderPerformanceDashboard();
         try {
           for (const secName of HISTORY_SECTION_ORDER) {
@@ -462,6 +470,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 await sleepMs(1000);
               }
             }
+            if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
           }
           return true;
         } catch (e) {
