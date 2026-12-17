@@ -729,3 +729,9 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Producción Allowed Callback URL: `https://aetherterm-global.vercel.app/api/auth/callback`.
 - Producción Allowed Logout URL: `https://aetherterm-global.vercel.app/logged-out.html`.
 - Estos valores son referencias de configuración, no se han aplicado en Auth0 ni en Vercel. No incluir aquí client secret ni `AUTH_SESSION_SECRET`.
+
+
+### Validación CI tras fijar las acciones — 17 de diciembre de 2026
+
+- El workflow endurecido, con acciones fijadas por SHA, permisos `contents: read` y timeout de 10 minutos, ha pasado tanto en push como en pull request.
+- Commit `9ce801fbb3dfde0e5b4c42534b28f345d771ae57`: **95 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades** (push run 506 y PR run 507).
