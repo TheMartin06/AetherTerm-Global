@@ -650,3 +650,11 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Three.js ya tenía versión explícita (r128); no se ha actualizado porque es una biblioteca integrada en el globo 3D y cualquier salto de versión requiere regresión visual/funcional. TradingView mantiene su script oficial externo y dinámico, que no ofrece el mismo mecanismo de versionado controlado por el proyecto.
 - Se añaden pruebas para impedir que vuelvan a introducirse referencias flotantes de las dependencias CDN versionables.
 - El uso de Tailwind Play CDN sigue siendo una deuda técnica: la documentación oficial lo califica como una herramienta de desarrollo, no de producción. La migración a CSS compilado queda condicionada a preparar un proceso de build reproducible y validar todas las clases dinámicas en Preview, sin cambiar a ciegas el comportamiento de Vercel.
+
+
+### Validación CI tras las correcciones de service worker y versionado CDN — 17 de diciembre de 2026
+
+- El primer intento de CI tras cambiar el nombre de caché falló únicamente porque una prueba heredada de `auth.test.js` esperaba el nombre anterior `aetherterm-v1.11.0-auth-session`. El código nuevo y la prueba específica de exclusión de documentos pasaban.
+- Se actualizó esa prueba heredada para comprobar el nuevo nombre de caché, la exclusión de navegaciones/documentos y el filtro de recursos estáticos.
+- En el commit `d8ff751a810f6392ae7527881e39a106399078a4`, las ejecuciones push **465** y pull request **466** finalizaron correctamente: sintaxis JavaScript correcta, **91 pruebas correctas, 0 fallidas** y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades**.
+- La validación sigue siendo automatizada/estática. No sustituye una prueba de navegador ni una ejecución de Preview, y no demuestra todavía la integración real con Auth0, Trading 212 o Neon.
