@@ -787,3 +787,13 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - No se ha hecho una comprobación visual en navegador tras retirar el CDN. Debe revisarse en la futura Preview, especialmente el diseño responsive, los modales, los gráficos y los componentes que se renderizan dinámicamente.
 - No se ha activado CSP en modo enforcement. Antes hay que recopilar y revisar los reportes de scripts, fuentes, estilos, conexiones y widgets de terceros.
 - No se ha usado Vercel para esta migración; la validación de despliegue queda reservada para la versión candidata final.
+
+## Inventario estático de orígenes CSP tras retirar Tailwind CDN — 17 de diciembre de 2026
+
+- Se ha contrastado el inventario de recursos del cliente con la CSP actual:
+  - Scripts: Three.js desde cdnjs, TopoJSON desde jsDelivr y widgets TradingView desde `s3.tradingview.com`.
+  - Datos geográficos: dataset World Atlas desde jsDelivr mediante `connect-src`.
+  - Tipografías: hoja de estilos desde Google Fonts y fuentes desde `fonts.gstatic.com`.
+  - TradingView utiliza además frames, imágenes y conexiones a sus dominios de widgets.
+- Los orígenes identificados están contemplados en las directivas correspondientes de la política Report-Only. Se añade una prueba de regresión para evitar que futuros cambios de recursos externos queden fuera del inventario estático.
+- Esta comprobación no acredita el comportamiento de red de todos los widgets en ejecución: TradingView puede utilizar subdominios o recursos adicionales. La CSP permanece deliberadamente en Report-Only hasta revisar informes reales de navegador.
