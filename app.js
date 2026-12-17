@@ -1994,13 +1994,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const statusText = document.getElementById('gemini-server-status');
       if (statusText) statusText.textContent = keyConfigured
-        ? 'Configurada en el servidor. La clave no se envía al navegador.'
+        ? 'Clave configurada en el servidor. La disponibilidad de Gemini se comprueba al solicitar un análisis.'
         : 'No configurada en el servidor.';
 
       if (keyConfigured) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        label.textContent = 'IA Activa';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'IA Config.';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-950/30 hover:bg-amber-900/40 border border-amber-500/40 text-xs font-semibold text-amber-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         label.textContent = 'IA';
