@@ -60,7 +60,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Build CSS with Tailwind 3.4.17
         run: |
-          ./.tailwind-bootstrap/node_modules/.bin/tailwindcss --version
+          node -p "require('./.tailwind-bootstrap/node_modules/tailwindcss/package.json').version"
           ./.tailwind-bootstrap/node_modules/.bin/tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify --config ./tailwind.config.cjs
           test -s ./tailwind.css
           grep -q '\.bg-term-bg' ./tailwind.css
