@@ -82,6 +82,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.ok, true);
     assert.equal(result.dataStatus, "partial");
     assert.ok(result.missingFields.some((field) => field.includes("lista vacía")));
+    assert.equal(result.positionsValueSum, null);
     assert.equal(result.reconciliationDifference, null);
     assert.equal(result.reconciliationStatus, "not_comparable");
   });
@@ -103,9 +104,22 @@ describe("Trading 212 — parser aislado de posiciones", () => {
       baseCurrency: "USD", reportedInvestedValue: 368
     });
     assert.equal(result.dataStatus, "partial");
+    assert.equal(result.positionsValueSum, null);
     assert.equal(result.reconciliationDifference, null);
     assert.equal(result.reconciliationStatus, "not_comparable");
     assert.ok(result.missingFields.some((field) => field.startsWith("currency_mismatch:")));
+  });
+
+
+  it("no suma valores cuando se desconoce la divisa base de la cuenta", () => {
+    const result = parseT212PositionsResponse([position()], {
+      baseCurrency: null,
+      reportedInvestedValue: 368
+    });
+    assert.equal(result.dataStatus, "partial");
+    assert.equal(result.positionsValueSum, null);
+    assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
   });
 
   it("no agrega valores si las posiciones tienen divisas wallet mezcladas", () => {
