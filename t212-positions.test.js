@@ -131,6 +131,10 @@ describe("Trading 212 — parser aislado de posiciones", () => {
 
   it("no suma valores cuando una posición carece de divisa wallet", () => {
     const incompleteCurrency = position({
+      instrument: {
+        ...position().instrument,
+        ticker: "MISSING_CURRENCY_US_EQ"
+      },
       walletImpact: {
         currency: null,
         currentValue: 100,
