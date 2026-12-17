@@ -170,6 +170,94 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+  it("no confunde un fallo temporal al leer la cartera con cero posiciones", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      try {
+        for (const [upstreamStatus, expectedStatus] of [[503, 502], [429, 429]]) {
+          globalThis.fetch = async (url) => {
+            const requestedUrl = String(url);
+            if (requestedUrl.endsWith("/equity/account/summary")) {
+              return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                  currency: "EUR",
+                  cash: { availableToTrade: 100 },
+                  investments: {}
+                })
+              };
+            }
+            if (requestedUrl.endsWith("/equity/portfolio")) {
+              return { ok: false, status: upstreamStatus, json: async () => ({}) };
+            }
+            throw new Error("Petición Trading 212 inesperada en la prueba.");
+          };
+
+          const req = makeOwnerRequest("GET");
+          req.query = { section: "portfolio", history: "0" };
+          const res = makeResponse();
+          await t212Handler(req, res);
+
+          assert.equal(res.statusCode, expectedStatus);
+          assert.equal(res.body.connected, false);
+          assert.equal(Object.prototype.hasOwnProperty.call(res.body, "positions"), false);
+          assert.match(res.body.error, new RegExp(`HTTP ${upstreamStatus}`));
+        }
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  it("rechaza respuestas de cartera que no sean una lista de posiciones", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        const requestedUrl = String(url);
+        if (requestedUrl.endsWith("/equity/account/summary")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              currency: "EUR",
+              cash: { availableToTrade: 100 },
+              investments: {}
+            })
+          };
+        }
+        if (requestedUrl.endsWith("/equity/portfolio")) {
+          return { ok: true, status: 200, json: async () => ({ positions: [] }) };
+        }
+        throw new Error("Petición Trading 212 inesperada en la prueba.");
+      };
+
+      try {
+        const req = makeOwnerRequest("GET");
+        req.query = { section: "portfolio", history: "0" };
+        const res = makeResponse();
+        await t212Handler(req, res);
+
+        assert.equal(res.statusCode, 502);
+        assert.equal(res.body.connected, false);
+        assert.equal(Object.prototype.hasOwnProperty.call(res.body, "positions"), false);
+        assert.match(res.body.error, /respuesta de cartera no válida/i);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("no revela valores secretos en el endpoint de estado de integraciones", async () => {
     await withEnv({
       ...env,
