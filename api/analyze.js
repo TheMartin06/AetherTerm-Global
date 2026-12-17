@@ -63,6 +63,7 @@ export function normalizeAnalysisArticles(value) {
 async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
   let lastStatus = 502;
   let lastErrorText = "";
+  const attemptErrors = [];
 
   for (const model of GEMINI_MODELS) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -93,6 +94,7 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
       lastErrorText = error?.name === "TimeoutError"
         ? `Tiempo de espera agotado al consultar ${model}.`
         : `No se pudo contactar con Gemini (${error?.name || "error de red"}).`;
+      attemptErrors.push(`${model}: HTTP 504 — ${lastErrorText}`);
       // Try the fallback model after a network error or timeout.
       continue;
     }
@@ -109,6 +111,8 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
     } catch (e) {
       lastErrorText = "";
     }
+    const safeAttemptDetail = lastErrorText.replace(/\s+/g, " ").trim().slice(0, 120);
+    attemptErrors.push(`${model}: HTTP ${response.status}${safeAttemptDetail ? ` — ${safeAttemptDetail}` : ""}`);
 
     if ([403, 404, 429, 500, 502, 503, 504].includes(response.status)) {
       continue;
@@ -120,7 +124,7 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
   return {
     ok: false,
     status: lastStatus,
-    error: `Gemini HTTP ${lastStatus}${lastErrorText ? `: ${lastErrorText.slice(0, 180)}` : ""}`
+    error: `Gemini no disponible. Intentos: ${attemptErrors.join(" | ").slice(0, 420) || `HTTP ${lastStatus}`}`
   };
 }
 
