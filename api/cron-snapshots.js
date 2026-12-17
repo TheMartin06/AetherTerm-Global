@@ -351,7 +351,7 @@ export default async function handler(req, res) {
       );
 
       let dailyPositionsSnapshot = null;
-      if (isDailyPositionSnapshotSlot(scheduledAt)) {
+      if (isDailyPositionSnapshotSlot(scheduledAt, gate.cadenceMode)) {
         dailyPositionsSnapshot = await captureDailyPositionSnapshot({
           dbUrl, accountId, host, t212Headers, scheduledAt, capturedAt: nowDate,
           summarySnapshot: { currency: null, investedValue: null }
@@ -370,7 +370,7 @@ export default async function handler(req, res) {
     const summary = await sumRes.json();
     const snapshot = mapSummaryToSnapshot(summary);
     let dailyPositionsSnapshot = null;
-    if (isDailyPositionSnapshotSlot(scheduledAt)) {
+    if (isDailyPositionSnapshotSlot(scheduledAt, gate.cadenceMode)) {
       dailyPositionsSnapshot = await captureDailyPositionSnapshot({
         dbUrl,
         accountId,
