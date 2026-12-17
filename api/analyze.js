@@ -73,17 +73,29 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
       generationConfig.responseSchema = responseSchema;
     }
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig
-      })
-    });
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig
+        }),
+        // Avoid leaving the UI indefinitely in "loading" if Google's API stalls.
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (error) {
+      lastStatus = 504;
+      lastErrorText = error?.name === "TimeoutError"
+        ? `Tiempo de espera agotado al consultar ${model}.`
+        : `No se pudo contactar con Gemini (${error?.name || "error de red"}).`;
+      // Try the fallback model after a network error or timeout.
+      continue;
+    }
 
     if (response.ok) {
       const data = await response.json();
