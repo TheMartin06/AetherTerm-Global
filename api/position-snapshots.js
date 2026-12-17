@@ -1,0 +1,238 @@
+import { requireOwnerSession } from "../lib/auth.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
+
+function getDatabaseUrl() {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    ""
+  ).trim();
+}
+
+async function queryNeonHttp(dbUrl, queryText, params = []) {
+  const parsed = new URL(dbUrl);
+  const endpoint = `https://${parsed.hostname}/sql`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Neon-Connection-String": dbUrl
+    },
+    body: JSON.stringify({ query: queryText, params })
+  });
+  if (!response.ok) throw new Error(`Neon SQL HTTP ${response.status}`);
+  const json = await response.json();
+  return Array.isArray(json?.rows) ? json.rows : [];
+}
+
+function optionalNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function formatSnapshot(row) {
+  return {
+    id: row.id,
+    snapshotDate: row.snapshot_date,
+    capturedAt: row.captured_at,
+    baseCurrency: row.base_currency || null,
+    reportedInvestedValue: optionalNumber(row.reported_invested_value),
+    positionsValueSum: optionalNumber(row.positions_value_sum),
+    positionCount: Number(row.position_count ?? 0),
+    dataStatus: row.data_status || "partial",
+    reconciliationStatus: row.reconciliation_status || "not_comparable",
+    reconciliationDifference: optionalNumber(row.reconciliation_difference),
+    source: row.source || "trading212_positions",
+    errorMessage: row.error_message || null
+  };
+}
+
+function formatPosition(row) {
+  return {
+    t212Ticker: row.t212_ticker,
+    isin: row.isin || null,
+    instrumentType: row.instrument_type || null,
+    instrumentName: row.instrument_name || null,
+    quantity: optionalNumber(row.quantity),
+    averagePricePaid: optionalNumber(row.average_price_paid),
+    currentPrice: optionalNumber(row.current_price),
+    instrumentCurrency: row.instrument_currency || null,
+    walletCurrency: row.wallet_currency || null,
+    positionValueAccount: optionalNumber(row.position_value_account),
+    totalCostAccount: optionalNumber(row.total_cost_account),
+    unrealizedPnlAccount: optionalNumber(row.unrealized_pnl_account),
+    fxImpactAccount: optionalNumber(row.fx_impact_account),
+    quantityAvailable: optionalNumber(row.quantity_available_for_trading),
+    quantityInPies: optionalNumber(row.quantity_in_pies)
+  };
+}
+
+function readBoundedInteger(value, fallback, maximum) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0
+    ? Math.min(maximum, Math.floor(parsed))
+    : fallback;
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ configured: false, error: "Método no permitido." });
+  }
+  if (!requireOwnerSession(req, res)) return;
+
+  if (!String(process.env.T212_API_KEY || "").trim()) {
+    return res.status(503).json({
+      configured: false,
+      error: "El historial de posiciones requiere T212_API_KEY en el servidor."
+    });
+  }
+  const serverEnv = String(process.env.T212_ENV || "").trim().toLowerCase();
+  if (!["live", "demo"].includes(serverEnv)) {
+    return res.status(503).json({
+      configured: false,
+      error: "T212_ENV debe ser live o demo."
+    });
+  }
+
+  const dbUrl = getDatabaseUrl();
+  if (!dbUrl) {
+    return res.status(503).json({
+      configured: false,
+      error: "Base de datos Neon no configurada en el servidor."
+    });
+  }
+
+  const identity = resolveSnapshotIdentity();
+  if (!identity.ok) {
+    return res.status(503).json({
+      configured: false,
+      error: identity.reason === "invalid_stable_identity_config"
+        ? "La identidad estable de snapshots no está configurada correctamente."
+        : "No se pudo resolver una identidad de snapshots válida."
+    });
+  }
+
+  try {
+    const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
+    const accountPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
+    const tableRows = await queryNeonHttp(
+      dbUrl,
+      "SELECT to_regclass('public.portfolio_position_snapshots') AS table_name"
+    );
+
+    if (!tableRows[0]?.table_name) {
+      return res.status(200).json({
+        configured: true,
+        ready: false,
+        identityMode: identity.mode,
+        stableIdentityConfigured: identity.mode === "stable",
+        snapshots: [],
+        selectedSnapshot: null,
+        positions: [],
+        message: "Todavía no hay capturas diarias de posiciones."
+      });
+    }
+
+    const requestedLimit = readBoundedInteger(req.query?.limit, 90, 365);
+    const offsetValue = Number(req.query?.offset ?? 0);
+    const offset = Number.isFinite(offsetValue) && offsetValue >= 0
+      ? Math.floor(offsetValue)
+      : 0;
+
+    const historyRows = await queryNeonHttp(
+      dbUrl,
+      `SELECT id, snapshot_date::text AS snapshot_date, captured_at,
+              base_currency, reported_invested_value, positions_value_sum,
+              position_count, data_status, reconciliation_status,
+              reconciliation_difference, source, error_message
+       FROM (
+         SELECT DISTINCT ON (snapshot_date)
+                id, snapshot_date, captured_at, base_currency,
+                reported_invested_value, positions_value_sum, position_count,
+                data_status, reconciliation_status, reconciliation_difference,
+                source, error_message, account_id
+         FROM portfolio_position_snapshots
+         WHERE account_id IN (${accountPlaceholders})
+         ORDER BY snapshot_date,
+           CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+           (account_id = $${accountIds.length + 1}) DESC,
+           captured_at DESC
+       ) AS account_position_snapshots
+       ORDER BY snapshot_date DESC
+       LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
+      [...accountIds, identity.canonicalAccountId, requestedLimit, offset]
+    );
+
+    let selectedRow = historyRows[0] || null;
+    const requestedDate = String(req.query?.snapshotDate || "").trim();
+    if (requestedDate) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        return res.status(400).json({ configured: true, error: "snapshotDate debe tener formato YYYY-MM-DD." });
+      }
+      const parsedDate = new Date(`${requestedDate}T00:00:00.000Z`);
+      if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== requestedDate) {
+        return res.status(400).json({ configured: true, error: "snapshotDate no es una fecha válida." });
+      }
+      const selectedRows = await queryNeonHttp(
+        dbUrl,
+        `SELECT id, snapshot_date::text AS snapshot_date, captured_at,
+                base_currency, reported_invested_value, positions_value_sum,
+                position_count, data_status, reconciliation_status,
+                reconciliation_difference, source, error_message
+         FROM portfolio_position_snapshots
+         WHERE account_id IN (${accountPlaceholders}) AND snapshot_date = $${accountIds.length + 1}
+         ORDER BY CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                  (account_id = $${accountIds.length + 2}) DESC,
+                  captured_at DESC
+         LIMIT 1`,
+        [...accountIds, requestedDate, identity.canonicalAccountId]
+      );
+      selectedRow = selectedRows[0] || null;
+      if (!selectedRow) {
+        return res.status(404).json({
+          configured: true,
+          error: "No existe una captura de posiciones para esa fecha."
+        });
+      }
+    }
+
+    let positionRows = [];
+    if (selectedRow) {
+      positionRows = await queryNeonHttp(
+        dbUrl,
+        `SELECT t212_ticker, isin, instrument_type, instrument_name,
+                quantity, average_price_paid, current_price,
+                instrument_currency, wallet_currency, position_value_account,
+                total_cost_account, unrealized_pnl_account, fx_impact_account,
+                quantity_available_for_trading, quantity_in_pies
+         FROM portfolio_position_snapshot_items
+         WHERE snapshot_id = $1
+         ORDER BY position_value_account DESC NULLS LAST, t212_ticker ASC`,
+        [selectedRow.id]
+      );
+    }
+
+    return res.status(200).json({
+      configured: true,
+      ready: true,
+      identityMode: identity.mode,
+      stableIdentityConfigured: identity.mode === "stable",
+      limit: requestedLimit,
+      offset,
+      hasMore: historyRows.length === requestedLimit,
+      snapshots: historyRows.map(formatSnapshot),
+      selectedSnapshot: selectedRow ? formatSnapshot(selectedRow) : null,
+      positions: positionRows.map(formatPosition)
+    });
+  } catch (error) {
+    return res.status(500).json({
+      configured: true,
+      error: error?.message || "Error leyendo el historial diario de posiciones."
+    });
+  }
+}
