@@ -718,3 +718,14 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Se limita explícitamente el token de GitHub Actions a `contents: read` y se añade un límite de ejecución de 10 minutos.
 - Se añade una prueba de regresión para verificar las referencias SHA, el permiso mínimo y el timeout.
 - El workflow no recibe secretos de Vercel/Neon ni tiene permisos de escritura en el repositorio.
+
+
+### Datos de URL para la futura configuración Auth0 (sin secretos)
+
+- Dominio estable de Preview para esta rama: `https://aetherterm-global-git-chatpt-v1-11-s-34ed16-aether-term-global.vercel.app`. Es preferible usar este alias de rama en `AUTH0_BASE_URL` del entorno Preview, en vez de la URL única de cada despliegue, que cambia con cada commit.
+- Preview Allowed Callback URL: `https://aetherterm-global-git-chatpt-v1-11-s-34ed16-aether-term-global.vercel.app/api/auth/callback`.
+- Preview Allowed Logout URL: `https://aetherterm-global-git-chatpt-v1-11-s-34ed16-aether-term-global.vercel.app/logged-out.html`.
+- Producción `AUTH0_BASE_URL`: `https://aetherterm-global.vercel.app`.
+- Producción Allowed Callback URL: `https://aetherterm-global.vercel.app/api/auth/callback`.
+- Producción Allowed Logout URL: `https://aetherterm-global.vercel.app/logged-out.html`.
+- Estos valores son referencias de configuración, no se han aplicado en Auth0 ni en Vercel. No incluir aquí client secret ni `AUTH_SESSION_SECRET`.
