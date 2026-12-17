@@ -466,7 +466,7 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
       const errorText = typeof data?.error === "string" && data.error.trim()
         ? data.error.trim()
         : `Gemini no respondió correctamente (HTTP ${serverRes.status}).`;
-      return { authorized: false, items: [], situation: null, error: errorText.slice(0, 240) };
+      return { authorized: false, items: [], situation: null, error: errorText.slice(0, 480) };
     }
 
     return {
@@ -700,7 +700,7 @@ async function fetchFreshNews() {
     } else if (!bundle?.authorized) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
-      geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 240);
+      geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 480);
     } else {
       currentGeminiCard = null;
       noGeminiKeyNotice = false;
