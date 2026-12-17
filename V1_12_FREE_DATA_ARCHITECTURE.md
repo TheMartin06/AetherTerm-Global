@@ -122,8 +122,10 @@ No se puede deducir sólo de la divisa de cotización:
 ## Estado de código
 
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
-- Parser tests: `t212-positions.test.js`.
+- Parser tests: `t212-positions.test.js` (12 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
-- Tests de composición/concentración: `portfolio-analytics.test.js`.
-- Integración con API/cron, creación de tablas, cambios de UI y migración Neon: pendientes de revisión y fase posterior.
+- Tests de composición/concentración: `portfolio-analytics.test.js` (8 casos).
+- Persistencia diaria aislada: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico, prioridad de calidad y cálculo de fecha/ventana horaria de Madrid.
+- Tests de persistencia/calendario: `position-snapshots.test.js` (10 casos).
+- Integración con `api/cron-snapshots.js`, migración real en Neon, endpoint de lectura y cambios de UI: pendientes de revisión y fase posterior.
 - Ninguna escritura en Neon ni operación de Trading 212 forma parte de este PR.
