@@ -641,3 +641,12 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - La corrección está validada por análisis estático y CI; falta comprobar el ciclo login/logout/offline en un navegador real cuando se disponga de un Preview actualizado.
 
 - Se ha cambiado también el nombre de caché del service worker a `aetherterm-v1.11.0-static-assets-only`. Esto fuerza la instalación de una caché nueva y permite que la activación elimine la caché anterior, que pudo contener documentos HTML bajo la regla amplia anterior; no basta con dejar de servirlos si siguen almacenados.
+
+
+## Versionado de dependencias CDN — 17 de diciembre de 2026
+
+- Se fija Tailwind Play CDN en `3.4.17`, que es el destino versionado que actualmente sirve el endpoint sin versión. La documentación oficial de Tailwind advierte que Play CDN está pensado para desarrollo y no para producción; por tanto, esto reduce el riesgo de cambios silenciosos, pero no sustituye la migración futura a CSS compilado local.
+- Se fija `topojson-client` en `3.1.0` y el dataset `world-atlas` en `2.0.2`, evitando que los alias de versión mayor puedan resolver en el futuro a contenidos distintos.
+- Three.js ya tenía versión explícita (r128); no se ha actualizado porque es una biblioteca integrada en el globo 3D y cualquier salto de versión requiere regresión visual/funcional. TradingView mantiene su script oficial externo y dinámico, que no ofrece el mismo mecanismo de versionado controlado por el proyecto.
+- Se añaden pruebas para impedir que vuelvan a introducirse referencias flotantes de las dependencias CDN versionables.
+- El uso de Tailwind Play CDN sigue siendo una deuda técnica: la documentación oficial lo califica como una herramienta de desarrollo, no de producción. La migración a CSS compilado queda condicionada a preparar un proceso de build reproducible y validar todas las clases dinámicas en Preview, sin cambiar a ciegas el comportamiento de Vercel.
