@@ -33,7 +33,7 @@ jobs:
         run: node --test
 
   tailwind-bootstrap:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt/v1-11-stabilization' && github.event.before == 'c6fa670ca02b6b9916a8deaec357cc7c3f4b7d80'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt/v1-11-stabilization' && github.event.before == '9620184db5d09ff11b69a5bac0acfd02667b37c4'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -54,7 +54,7 @@ jobs:
             "private": true,
             "type": "module",
             "scripts": {
-              "build:css": "tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify",
+              "build:css": "tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify --config ./tailwind.config.cjs",
               "build": "npm run build:css"
             },
             "dependencies": {
