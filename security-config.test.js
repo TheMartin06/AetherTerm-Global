@@ -44,6 +44,30 @@ test("CSP se entrega solo en Report-Only y no bloquea la aplicación durante la 
 });
 
 
+test("La CSP contempla los orígenes externos que usa la aplicación", () => {
+  const globalRule = vercelConfig.headers.find((rule) => rule.source === "/(.*)");
+  const headers = Object.fromEntries(
+    globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value])
+  );
+  const policy = headers["content-security-policy-report-only"];
+  const directive = (name) => policy.split(";").map((part) => part.trim()).find((part) => part.startsWith(name + " ")) || "";
+
+  for (const host of [
+    "https://cdnjs.cloudflare.com",
+    "https://cdn.jsdelivr.net",
+    "https://s3.tradingview.com"
+  ]) {
+    assert.ok(directive("script-src").includes(host), "script-src debe permitir " + host);
+  }
+  assert.ok(directive("style-src").includes("https://fonts.googleapis.com"));
+  assert.ok(directive("font-src").includes("https://fonts.gstatic.com"));
+  assert.ok(directive("connect-src").includes("https://cdn.jsdelivr.net"));
+  assert.ok(directive("connect-src").includes("https://*.tradingview.com"));
+  assert.ok(directive("frame-src").includes("https://*.tradingview.com"));
+  assert.ok(directive("img-src").includes("https://*.tradingview-widget.com"));
+  assert.doesNotMatch(policy, /https:\/\/cdn\.tailwindcss\.com/);
+});
+
 test("Los renderizadores dinámicos de cartera y noticias no generan manejadores inline", () => {
   const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
   const newsSource = readFileSync(new URL("./news.js", import.meta.url), "utf8");
