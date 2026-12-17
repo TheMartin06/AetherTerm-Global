@@ -85,9 +85,10 @@ No se ejecuta este SQL automáticamente. Debe convertirse en migración idempote
 
 ## Regla de captura
 
-- Una captura diaria tras el cierre de los principales mercados, aprovechando el cron existente (sin crear una frecuencia nueva).
-- No capturar en cada ejecución intradía de 15 minutos.
-- Si no hay snapshot diario, se permite una captura de recuperación sólo después de la ventana prevista de cierre.
+- La integración del PR aprovecha el cron existente: 23:45 Madrid entre semana en modo de 15 minutos, 23:30 entre semana en modo de 30 minutos y 22:00 los fines de semana.
+- No se capturan posiciones en cada ejecución intradía ordinaria.
+- La cabecera diaria y el detalle se escriben en una sentencia SQL atómica; la identidad se resuelve con el resolver existente.
+- Esta integración todavía no está desplegada ni aplicada en Neon: el Preview está desactivado temporalmente y no se ha ejecutado ninguna migración real.
 - Una captura `partial` o `error` nunca puede reemplazar una captura `complete`.
 - Si aparece una captura `complete` después de otra `partial`, puede sustituirla junto con sus items mediante una operación atómica.
 - Usar la misma identidad canónica y aliases del sistema actual; nunca generar otra identidad de cuenta.
@@ -122,10 +123,13 @@ No se puede deducir sólo de la divisa de cotización:
 ## Estado de código
 
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
-- Parser tests: `t212-positions.test.js` (12 casos).
+- Parser tests: `t212-positions.test.js` (13 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
 - Tests de composición/concentración: `portfolio-analytics.test.js` (8 casos).
-- Persistencia diaria aislada: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico, prioridad de calidad y cálculo de fecha/ventana horaria de Madrid.
-- Tests de persistencia/calendario: `position-snapshots.test.js` (10 casos).
-- Integración con `api/cron-snapshots.js`, migración real en Neon, endpoint de lectura y cambios de UI: pendientes de revisión y fase posterior.
-- Ninguna escritura en Neon ni operación de Trading 212 forma parte de este PR.
+- Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico y prioridad de calidad.
+- Tests de persistencia/calendario: `position-snapshots.test.js` (11 casos).
+- Integración del cron existente: `api/cron-snapshots.js`; probada con mocks en `cron-position-snapshots.integration.test.js`.
+- Tests de la selección de ventana: `cron-position-snapshots.test.js`.
+- Migración real en Neon, endpoint de lectura y cambios de UI: pendientes de revisión y fase posterior.
+- Las pruebas usan mocks. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
+- El PR sigue en borrador y no se ha fusionado; no se ha desplegado en Vercel.
