@@ -1,0 +1,129 @@
+# AetherTerm GLOBAL v1.12 — arquitectura gratuita de datos y análisis
+
+## Restricción de coste
+
+- Nuevos proveedores de datos: 0 €.
+- No se añaden suscripciones ni claves API externas.
+- Fuente principal de posiciones y cuenta: Trading 212 API ya configurada.
+- La fuente de cotizaciones actual se conserva para gráficos; no se presume que ofrezca una API con SLA ni se convierte en base automática de rentabilidad ajustada por dividendos.
+- No se habilita ningún servicio nuevo de pago.
+
+## Estado de Preview y producción
+
+- Las nuevas modificaciones se trabajan en la rama `chatgpt/v1-12-free-position-parser` y su PR.
+- Los despliegues de Preview se han desactivado temporalmente en la configuración del proyecto para evitar que cada push genere un Preview.
+- La producción no se ha pausado ni se ha cambiado `main`.
+- Reactivar Preview o hacer pruebas en Vercel requiere decisión expresa cuando la fase esté lista.
+
+## Fuentes gratuitas y alcance verificado
+
+### Trading 212 `GET /equity/positions`
+
+La respuesta documentada incluye:
+- `instrument.ticker`, `instrument.name`, `instrument.isin`, `instrument.currency`.
+- `quantity`, `quantityAvailableForTrading`, `quantityInPies`.
+- `averagePricePaid`, `currentPrice`.
+- `walletImpact.currency`, `walletImpact.currentValue`, `walletImpact.totalCost`, `walletImpact.unrealizedProfitLoss`, `walletImpact.fxImpact`.
+
+El precio unitario y el coste medio están en divisa del instrumento. `walletImpact.currentValue` representa el valor de la posición en la divisa wallet que devuelve Trading 212. El valor de cartera no debe convertirse por segunda vez con FX.
+
+Referencias oficiales:
+- https://docs.trading212.com/api/positions/getpositions
+- https://docs.trading212.com/api/accounts
+
+### Metadatos de instrumentos
+
+Trading 212 `GET /equity/metadata/instruments` proporciona metadatos de los instrumentos, entre ellos ticker/ISIN/tipo/divisa según los campos disponibles. No se debe asumir que contiene sector, industria, país de ingresos o composición completa de ETFs.
+
+## Modelo de captura diaria propuesto (no aplicado)
+
+Conservar `portfolio_snapshots` actual sin migrarla ni cambiar su cadencia.
+
+Añadir, cuando la fase de persistencia esté aprobada, dos tablas:
+1. `portfolio_position_snapshots`: cabecera diaria por cuenta y fecha.
+2. `portfolio_position_snapshot_items`: detalle por instrumento de esa captura.
+
+### Cabecera — campos propuestos
+
+- `id BIGSERIAL PRIMARY KEY`
+- `account_id TEXT NOT NULL` (resolver mediante `resolveSnapshotIdentity()`)
+- `snapshot_date DATE NOT NULL`
+- `captured_at TIMESTAMPTZ NOT NULL`
+- `base_currency TEXT`
+- `reported_invested_value NUMERIC(18, 4)`
+- `positions_value_sum NUMERIC(18, 4)`
+- `position_count INTEGER NOT NULL`
+- `data_status TEXT NOT NULL` (`complete`, `partial`, `error`)
+- `reconciliation_status TEXT NOT NULL` (`matched`, `difference`, `not_comparable`)
+- `reconciliation_difference NUMERIC(18, 4)`
+- `source TEXT NOT NULL DEFAULT 'trading212_positions'`
+- `error_message TEXT`
+- `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- Restricción única: `UNIQUE(account_id, snapshot_date)`
+
+### Detalle — campos propuestos
+
+- `snapshot_id BIGINT NOT NULL REFERENCES portfolio_position_snapshots(id)`
+- `t212_ticker TEXT NOT NULL`
+- `isin TEXT`
+- `instrument_type TEXT`
+- `instrument_name TEXT`
+- `quantity NUMERIC(28, 12)`
+- `average_price_paid NUMERIC(24, 10)`
+- `current_price NUMERIC(24, 10)`
+- `instrument_currency TEXT`
+- `wallet_currency TEXT`
+- `position_value_account NUMERIC(18, 4)`
+- `total_cost_account NUMERIC(18, 4)`
+- `unrealized_pnl_account NUMERIC(18, 4)`
+- `fx_impact_account NUMERIC(18, 4)`
+- `quantity_available_for_trading NUMERIC(28, 12)`
+- `quantity_in_pies NUMERIC(28, 12)`
+- Restricción única: `UNIQUE(snapshot_id, t212_ticker)`
+
+No se ejecuta este SQL automáticamente. Debe convertirse en migración idempotente y probarse antes de aplicarlo a Neon.
+
+## Regla de captura
+
+- Una captura diaria tras el cierre de los principales mercados, aprovechando el cron existente (sin crear una frecuencia nueva).
+- No capturar en cada ejecución intradía de 15 minutos.
+- Si no hay snapshot diario, se permite una captura de recuperación sólo después de la ventana prevista de cierre.
+- Una captura `partial` o `error` nunca puede reemplazar una captura `complete`.
+- Si aparece una captura `complete` después de otra `partial`, puede sustituirla junto con sus items mediante una operación atómica.
+- Usar la misma identidad canónica y aliases del sistema actual; nunca generar otra identidad de cuenta.
+
+## Métricas que se pueden construir
+
+Con valores de posición en la misma divisa de cuenta:
+- Peso por instrumento.
+- Top 1 / Top 5 / Top 10.
+- Índice Herfindahl-Hirschman (HHI) y número efectivo de posiciones.
+- Distribución por tipo de instrumento.
+- Distribución por divisa de cotización (no equivale a exposición económica real).
+- Posiciones sin clasificar en un bucket explícito.
+
+No se puede deducir sólo de la divisa de cotización:
+- Domicilio del emisor.
+- Países donde la empresa genera ingresos.
+- Exposición geográfica real del negocio.
+- Sector/industria si el metadato no está disponible y verificado.
+- Componentes internos de ETFs.
+
+## Calidad e integridad
+
+1. No convertir campos ausentes en cero.
+2. No sumar valores wallet con divisas distintas.
+3. No duplicar FX si Trading 212 ya devuelve `walletImpact.currentValue` en la divisa de wallet.
+4. No mezclar ETF e instrumentos subyacentes ni duplicar exposiciones.
+5. Conservar cada posición desconocida; no ocultarla.
+6. Mostrar diferencias con `investments.currentValue`, no inventar una tolerancia hasta observar datos reales.
+7. Si la captura no es completa, no publicar HHI ni porcentajes que parezcan completos.
+
+## Estado de código
+
+- Parser puro de posiciones: implementado en `lib/t212-positions.js`.
+- Parser tests: `t212-positions.test.js`.
+- Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
+- Tests de composición/concentración: `portfolio-analytics.test.js`.
+- Integración con API/cron, creación de tablas, cambios de UI y migración Neon: pendientes de revisión y fase posterior.
+- Ninguna escritura en Neon ni operación de Trading 212 forma parte de este PR.
