@@ -710,3 +710,11 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - El Preview contiene el código actual, pero el flujo completo de la aplicación sigue condicionado a configurar Auth0 en el entorno Preview. No se han añadido secretos ni variables.
 
 - Tras el commit de documentación, Vercel ha generado un Preview READY más reciente para el head actual `48db1400f79e4a237b1338135924ae619f250224`: https://aetherterm-global-hvjhsi3n5-aether-term-global.vercel.app. Este es el enlace Preview más actualizado a fecha de esta revisión.
+
+
+## Endurecimiento del workflow CI — 17 de diciembre de 2026
+
+- Las acciones externas `actions/checkout` y `actions/setup-node` se fijan a los SHA inmutables que ya aparecían en los registros de ejecución de GitHub Actions, evitando depender de tags móviles.
+- Se limita explícitamente el token de GitHub Actions a `contents: read` y se añade un límite de ejecución de 10 minutos.
+- Se añade una prueba de regresión para verificar las referencias SHA, el permiso mínimo y el timeout.
+- El workflow no recibe secretos de Vercel/Neon ni tiene permisos de escritura en el repositorio.
