@@ -38,7 +38,9 @@ export function shouldRunNow(nowDate, forceMode = "", exactSchedule = false) {
   }
   const inWeekdayWindow = hr >= 8 && hr <= 23;
   if (configuredMode === "intraday_30m") {
-    const isHalfHourSlot = (min < 15) || (min >= 30 && min < 45);
+    const isHalfHourSlot = exactSchedule
+      ? (min === 0 || min === 30)
+      : ((min < 15) || (min >= 30 && min < 45));
     return { allowed: inWeekdayWindow && isHalfHourSlot, cadenceMode: "intraday_30m" };
   }
   return { allowed: inWeekdayWindow, cadenceMode: "weekday_15m" };
