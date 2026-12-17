@@ -1385,13 +1385,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
         el.innerHTML = sorted.map(([name, val]) => {
           const pct = (val / totalValAll) * 100;
+          const widthClass = Math.round(Math.max(0, Math.min(100, pct)));
           return `<div class="space-y-1">
             <div class="flex items-center justify-between">
               <span class="text-slate-200">${escapeHtml(name)}</span>
               <span class="text-amber-300 font-bold">${pct.toFixed(1)}% (~${val.toFixed(1)} ${safeAcc})</span>
             </div>
             <div class="w-full h-1.5 bg-term-card rounded-full overflow-hidden">
-              <div class="h-full bg-amber-400 rounded-full" style="width: ${Math.min(100, pct).toFixed(1)}%"></div>
+              <div class="h-full bg-amber-400 rounded-full bar-width-${widthClass}"></div>
             </div>
           </div>`;
         }).join('');
@@ -3247,6 +3248,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const barWidth = (m.hasValidValuation && m.weight !== null)
           ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
           : '0';
+        const barWidthClass = Math.round(Number(barWidth));
 
         const qtyClean = formatCleanQty(m.qty);
         return `
@@ -3279,7 +3281,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
               <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
-                <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
+                <div class="h-full ${barCls} rounded-full bar-width-${barWidthClass}"></div>
               </div>
             </div>
           </div>
