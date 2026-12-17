@@ -873,6 +873,8 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
       assert.equal(shouldRunNow(new Date("2026-01-05T07:15:00.000Z")).allowed, false); // 08:15
       assert.equal(shouldRunNow(new Date("2026-01-05T07:30:00.000Z")).allowed, true);  // 08:30
       assert.equal(shouldRunNow(new Date("2026-01-05T07:45:00.000Z")).allowed, false); // 08:45
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:15:00.000Z"), "", true).allowed, false);
+      assert.equal(shouldRunNow(new Date("2026-01-05T07:30:00.000Z"), "", true).allowed, true);
     } finally {
       if (previous === undefined) delete process.env.SNAPSHOT_CADENCE_MODE;
       else process.env.SNAPSHOT_CADENCE_MODE = previous;
