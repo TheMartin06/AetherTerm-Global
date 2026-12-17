@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
-import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
+import { resolveSnapshotIdentity } from "../lib/snapshot-identity.js";
 
 function getDatabaseUrl() {
   return (
@@ -69,6 +69,30 @@ function formatPosition(row) {
   };
 }
 
+
+async function resolveReadableSnapshotAccountIds(queryNeonHttp, dbUrl, identity) {
+  const accountIds = [identity.canonicalAccountId];
+  if (identity.mode !== "stable") return accountIds;
+
+  const tableRows = await queryNeonHttp(
+    dbUrl,
+    "SELECT to_regclass('public.portfolio_snapshot_account_aliases') AS alias_table"
+  );
+  if (!tableRows[0]?.alias_table) return accountIds;
+
+  const aliases = await queryNeonHttp(
+    dbUrl,
+    "SELECT legacy_account_id FROM portfolio_snapshot_account_aliases WHERE canonical_account_id = $1",
+    [identity.canonicalAccountId]
+  );
+
+  for (const row of aliases) {
+    const legacyId = String(row.legacy_account_id || "").trim();
+    if (legacyId && !accountIds.includes(legacyId)) accountIds.push(legacyId);
+  }
+  return accountIds;
+}
+
 function readBoundedInteger(value, fallback, maximum) {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0
@@ -118,8 +142,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
-    const accountPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
+    // La ruta GET solo consulta tablas existentes; el cron es quien registra aliases y crea tablas.
+    const accountIds = await resolveReadableSnapshotAccountIds(queryNeonHttp, dbUrl, identity);
+    const accountPlaceholders = accountIds.map((_, index) => `${index + 1}`).join(", ");
     const tableRows = await queryNeonHttp(
       dbUrl,
       "SELECT to_regclass('public.portfolio_position_snapshots') AS header_table, to_regclass('public.portfolio_position_snapshot_items') AS items_table"
