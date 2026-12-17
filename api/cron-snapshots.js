@@ -2,6 +2,13 @@ import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/sn
 import { getMadridParts, computeSnapshotBucketIso as computeBucketIso } from "../lib/snapshot-time.js";
 export { getMadridParts, computeBucketIso };
 import { timingSafeEqual } from "node:crypto";
+import { parseT212PositionsResponse } from "../lib/t212-positions.js";
+import {
+  ensurePositionSnapshotTables,
+  getMadridSnapshotDate,
+  isDailyPositionSnapshotSlot,
+  upsertDailyPositionSnapshot
+} from "../lib/position-snapshots.js";
 
 function getDatabaseUrl() {
   return (
@@ -117,6 +124,122 @@ function buildAuthHeader(apiKey, apiSecret) {
   return key.startsWith("Basic ") ? key : key;
 }
 
+
+async function captureDailyPositionSnapshot({
+  dbUrl,
+  accountId,
+  host,
+  t212Headers,
+  scheduledAt,
+  capturedAt,
+  summarySnapshot
+}) {
+  const snapshotDate = getMadridSnapshotDate(scheduledAt);
+  const base = {
+    accountId,
+    snapshotDate,
+    capturedAt,
+    baseCurrency: summarySnapshot?.currency ?? null,
+    reportedInvestedValue: summarySnapshot?.investedValue ?? null,
+    source: "trading212_positions"
+  };
+
+  const persistError = async (message) => {
+    const saved = await upsertDailyPositionSnapshot(queryNeonHttp, dbUrl, {
+      ...base,
+      dataStatus: "error",
+      reconciliationStatus: "not_comparable",
+      positions: [],
+      errorMessage: message
+    });
+    return {
+      attempted: true,
+      stored: saved.stored,
+      dataStatus: "error",
+      reason: message,
+      snapshotDate
+    };
+  };
+
+  try {
+    await ensurePositionSnapshotTables(queryNeonHttp, dbUrl);
+
+    const existing = await queryNeonHttp(
+      dbUrl,
+      `SELECT data_status
+       FROM portfolio_position_snapshots
+       WHERE account_id = $1 AND snapshot_date = $2
+       LIMIT 1`,
+      [accountId, snapshotDate]
+    );
+    if (existing.some((row) => row.data_status === "complete")) {
+      return {
+        attempted: false,
+        skipped: true,
+        reason: "already_complete",
+        snapshotDate
+      };
+    }
+
+    const positionsRes = await fetch(`${host}/api/v0/equity/positions`, {
+      headers: t212Headers,
+      cache: "no-store"
+    });
+    if (!positionsRes.ok) {
+      return await persistError(`Trading 212 positions HTTP ${positionsRes.status}`);
+    }
+
+    let rawPositions;
+    try {
+      rawPositions = await positionsRes.json();
+    } catch (error) {
+      return await persistError("Trading 212 devolvió JSON inválido en /equity/positions.");
+    }
+
+    const parsed = parseT212PositionsResponse(rawPositions, {
+      baseCurrency: summarySnapshot?.currency ?? null,
+      reportedInvestedValue: summarySnapshot?.investedValue ?? null
+    });
+
+    if (!parsed.ok) {
+      return await persistError(parsed.errors.join("; ") || "Respuesta de posiciones no válida.");
+    }
+
+    const saved = await upsertDailyPositionSnapshot(queryNeonHttp, dbUrl, {
+      ...base,
+      positionsValueSum: parsed.positionsValueSum,
+      positionCount: parsed.positionCount,
+      dataStatus: parsed.dataStatus,
+      reconciliationStatus: parsed.reconciliationStatus,
+      reconciliationDifference: parsed.reconciliationDifference,
+      positions: parsed.positions,
+      errorMessage: parsed.missingFields.length
+        ? `Datos parciales: ${parsed.missingFields.join(", ")}`
+        : null
+    });
+
+    return {
+      attempted: true,
+      stored: saved.stored,
+      skipped: !saved.stored,
+      reason: saved.reason || null,
+      dataStatus: parsed.dataStatus,
+      reconciliationStatus: parsed.reconciliationStatus,
+      positionCount: parsed.positionCount,
+      snapshotDate
+    };
+  } catch (error) {
+    // La captura detallada nunca debe interrumpir el snapshot agregado existente.
+    return {
+      attempted: true,
+      stored: false,
+      dataStatus: "error",
+      snapshotDate,
+      error: error?.message || "Error guardando la captura diaria de posiciones."
+    };
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   if (req.method !== "GET") {
@@ -215,7 +338,7 @@ export default async function handler(req, res) {
 
     const sumRes = await fetch(`${host}/api/v0/equity/account/summary`, { headers: t212Headers, cache: "no-store" });
     if (!sumRes.ok) {
-      // No fabricar ceros ante fallo o 429; registrar estado de error sin pisar último dato bueno
+      // No fabricar ceros ante fallo o 429; registrar estado de error sin pisar último dato bueno.
       await queryNeonHttp(
         dbUrl,
         `INSERT INTO portfolio_snapshots (
@@ -226,23 +349,47 @@ export default async function handler(req, res) {
         ON CONFLICT (account_id, bucket_at) DO NOTHING`,
         [accountId, nowDate.toISOString(), bucketAt, gate.cadenceMode, `T212 HTTP ${sumRes.status}`]
       );
+
+      let dailyPositionsSnapshot = null;
+      if (isDailyPositionSnapshotSlot(scheduledAt)) {
+        dailyPositionsSnapshot = await captureDailyPositionSnapshot({
+          dbUrl, accountId, host, t212Headers, scheduledAt, capturedAt: nowDate,
+          summarySnapshot: { currency: null, investedValue: null }
+        });
+      }
+
       return res.status(200).json({
         ok: false,
         dataStatus: "error",
         error: `Trading 212 HTTP ${sumRes.status}`,
-        bucketAt
+        bucketAt,
+        dailyPositionsSnapshot
       });
     }
 
     const summary = await sumRes.json();
     const snapshot = mapSummaryToSnapshot(summary);
+    let dailyPositionsSnapshot = null;
+    if (isDailyPositionSnapshotSlot(scheduledAt)) {
+      dailyPositionsSnapshot = await captureDailyPositionSnapshot({
+        dbUrl,
+        accountId,
+        host,
+        t212Headers,
+        scheduledAt,
+        capturedAt: nowDate,
+        summarySnapshot: snapshot
+      });
+    }
+
     if (snapshot.totalValue === null || !snapshot.currency) {
       return res.status(200).json({
         ok: false,
         dataStatus: "partial",
         reason: "Valoración o divisa de cuenta no disponibles; se conserva la última fotografía válida.",
         missingFields: snapshot.missingFields,
-        bucketAt
+        bucketAt,
+        dailyPositionsSnapshot
       });
     }
     const totalVal = snapshot.totalValue;
@@ -296,7 +443,8 @@ export default async function handler(req, res) {
       capturedAt: nowDate.toISOString(),
       bucketAt,
       portfolioValue: Number(totalVal.toFixed(2)),
-      currency
+      currency,
+      dailyPositionsSnapshot
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Error en ejecución programada." });
