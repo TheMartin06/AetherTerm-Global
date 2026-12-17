@@ -1,0 +1,193 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
+import portfolioIntelligenceHandler from "./api/portfolio-intelligence.js";
+
+const authEnv = {
+  AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
+  AUTH0_CLIENT_ID: "test-client-id",
+  AUTH0_CLIENT_SECRET: "test-client-secret",
+  AUTH0_BASE_URL: "https://aetherterm-preview.example",
+  AUTH0_ALLOWED_EMAIL: "owner@example.com",
+  AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
+};
+
+async function withEnv(values, callback) {
+  const keys = new Set([...Object.keys(authEnv), ...Object.keys(values)]);
+  const previous = Object.fromEntries([...keys].map((key) => [key, process.env[key]]));
+  for (const [key, value] of Object.entries({ ...authEnv, ...values })) {
+    if (value === null) delete process.env[key];
+    else process.env[key] = String(value);
+  }
+  try { await callback(); }
+  finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function makeRequest(authenticated = true) {
+  const headers = {};
+  if (authenticated) {
+    const token = createSessionToken({
+      sub: "auth0|owner",
+      email: "owner@example.com"
+    }, authEnv.AUTH_SESSION_SECRET);
+    headers.cookie = SESSION_COOKIE + "=" + token;
+  }
+  return { method: "GET", headers, query: {} };
+}
+
+function makeResponse() {
+  return {
+    statusCode: 0, body: null, headers: {},
+    status(code) { this.statusCode = code; return this; },
+    json(value) { this.body = value; return this; },
+    setHeader(name, value) { this.headers[name] = value; }
+  };
+}
+
+function samplePositions() {
+  return [
+    {
+      instrument: { ticker: "AAA_US_EQ", isin: "US0000000001", type: "STOCK", name: "Alpha", currency: "USD" },
+      quantity: 1, averagePricePaid: 100, currentPrice: 200,
+      quantityAvailableForTrading: 1, quantityInPies: 0,
+      walletImpact: { currency: "EUR", currentValue: 200, totalCost: 100, unrealizedProfitLoss: 100, fxImpact: 0 }
+    },
+    {
+      instrument: { ticker: "BBB_US_EQ", isin: "US0000000002", type: "ETF", name: "Beta Fund", currency: "USD" },
+      quantity: 1, averagePricePaid: 100, currentPrice: 200,
+      quantityAvailableForTrading: 1, quantityInPies: 0,
+      walletImpact: { currency: "EUR", currentValue: 200, totalCost: 100, unrealizedProfitLoss: 100, fxImpact: 0 }
+    }
+  ];
+}
+
+async function runWithFetch(fetchMock, callback) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = fetchMock;
+  try { await callback(); }
+  finally { globalThis.fetch = originalFetch; }
+}
+
+describe("API privada — inteligencia actual de cartera", () => {
+  it("calcula composición desde Trading 212 y reutiliza caché durante 60 segundos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      let summaryCalls = 0;
+      let positionCalls = 0;
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          summaryCalls += 1;
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 500,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+            })
+          };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          positionCalls += 1;
+          return { ok: true, status: 200, json: async () => samplePositions() };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const first = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), first);
+        assert.equal(first.statusCode, 200);
+        assert.equal(first.body.dataStatus, "complete");
+        assert.equal(first.body.account.availableToTrade, 100);
+        assert.equal(first.body.composition.investedValue, 400);
+        assert.equal(first.body.composition.concentration.hhi, 5000);
+        assert.equal(first.body.composition.concentration.top1WeightPct, 50);
+        assert.equal(first.body.positions.length, 2);
+        assert.equal(first.body.cached, false);
+
+        const second = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), second);
+        assert.equal(second.statusCode, 200);
+        assert.equal(second.body.cached, true);
+        assert.equal(second.body.composition.concentration.hhi, 5000);
+        assert.equal(summaryCalls, 1);
+        assert.equal(positionCalls, 1);
+      });
+    });
+  });
+
+  it("devuelve análisis parcial si el resumen falla y no inventa la divisa base", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          return { ok: false, status: 503 };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          return { ok: true, status: 200, json: async () => samplePositions() };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.dataStatus, "partial");
+        assert.equal(res.body.account.currency, null);
+        assert.equal(res.body.composition.investedValue, null);
+        assert.equal(res.body.composition.concentrationStatus, "unavailable");
+      });
+    });
+  });
+
+  it("propaga el límite de Trading 212 sin tratarlo como una cartera vacía", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          return { ok: true, status: 200, json: async () => ({ currency: "EUR" }) };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          return { ok: false, status: 429 };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 429);
+        assert.equal(res.body.connected, false);
+        assert.doesNotMatch(JSON.stringify(res.body), /positions:\s*\[\]/);
+      });
+    });
+  });
+
+  it("exige sesión de propietario antes de consultar Trading 212", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      let calls = 0;
+      await runWithFetch(async () => {
+        calls += 1;
+        throw new Error("No debe realizarse ninguna consulta.");
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(false), res);
+        assert.equal(res.statusCode, 401);
+        assert.equal(calls, 0);
+      });
+    });
+  });
+});
