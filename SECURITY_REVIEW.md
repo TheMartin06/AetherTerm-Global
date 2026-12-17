@@ -684,3 +684,18 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - El cierre de sesión termina ahora en `/logged-out.html`, ruta pública que no requiere sesión ni vuelve a iniciar automáticamente la autenticación.
 - GitHub Actions en el commit `8b27acc5f9543fc3dfd398eb18257bf190c8717e`: **93 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades** (push run 482 y PR run 483).
 - La prueba verifica el `returnTo` enviado a Auth0, las cookies borradas y la publicación pública del HTML/CSS de salida. Queda pendiente comprobarlo con un tenant Auth0 real y añadir la URL exacta de cada entorno a Allowed Logout URLs.
+
+
+## Unificación de buckets de snapshots manuales y programados — 17 de diciembre de 2026
+
+### Hallazgo
+
+- La revisión cruzada de la API de snapshots y el cron encontró dos implementaciones distintas de `computeBucketIso`. El cron alineaba los tramos de dos horas a `Europe/Madrid`, mientras que la API de capturas manuales los redondeaba a múltiplos UTC.
+- En fines de semana de invierno, por ejemplo, una captura a las 08:07 de Madrid podía acabar en el bucket UTC de las 06:00, mientras el cron la guardaba en el bucket de las 07:00. Esto podía generar dos filas para el mismo tramo local y dificultar la deduplicación del histórico.
+
+### Corrección
+
+- Se extrae la lógica de calendario a `lib/snapshot-time.js` y ambas rutas usan ahora la misma función y zona horaria `Europe/Madrid`.
+- Se conserva el tratamiento de la hora repetida en el cambio otoñal: las dos 02:00 locales corresponden a buckets UTC distintos.
+- Se añade una regresión que compara capturas manuales y programadas en invierno, verano, ambos tramos de la hora repetida de otoño y un tramo laborable de 15 minutos.
+- La migración no modifica filas existentes ni el esquema de Neon; solo unifica el identificador de bucket calculado para nuevas capturas.
