@@ -639,3 +639,5 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 
 - Los assets estáticos esenciales continúan precargándose en instalación; la experiencia offline de la aplicación HTML deja de estar disponible deliberadamente. Es preferible pedir conexión/autenticación antes que servir una página protegida desde caché.
 - La corrección está validada por análisis estático y CI; falta comprobar el ciclo login/logout/offline en un navegador real cuando se disponga de un Preview actualizado.
+
+- Se ha cambiado también el nombre de caché del service worker a `aetherterm-v1.11.0-static-assets-only`. Esto fuerza la instalación de una caché nueva y permite que la activación elimine la caché anterior, que pudo contener documentos HTML bajo la regla amplia anterior; no basta con dejar de servirlos si siguen almacenados.
