@@ -264,6 +264,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
   while (nextPath) {
     if (seenCursors.has(nextPath)) {
       error = "Cursor repetido detectado";
+      nextPath = null;
       break;
     }
     seenCursors.add(nextPath);
