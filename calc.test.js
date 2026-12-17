@@ -364,6 +364,21 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.ok(Math.abs(monthlyPayout.finalCapitalNoReinv - expectedMonthlyContributions) < 0.02);
     assert.ok(Math.abs(monthlyQuarterly.finalCapitalNoReinv - monthlyPayout.finalCapitalNoReinv) < 0.01);
 
+    const separateGrowthAndPrice = computeDividendCompoundSimulation({
+      initial: 1000, monthly: 0, yieldPct: 10, growthPct: 0,
+      appreciationPct: 10, freq: 1, reinvestPct: 0, years: 1, taxPct: 0
+    });
+    assert.equal(separateGrowthAndPrice.finalAnnualDividend, 100);
+    assert.equal(separateGrowthAndPrice.finalCapitalNoReinv, 1100);
+    assert.equal(separateGrowthAndPrice.cashAccumulated, 100);
+
+    const dividendGrowthOnly = computeDividendCompoundSimulation({
+      initial: 1000, monthly: 0, yieldPct: 10, growthPct: 5,
+      appreciationPct: 0, freq: 1, reinvestPct: 0, years: 2, taxPct: 0
+    });
+    assert.equal(dividendGrowthOnly.yearlyRows[0].annualDivNet, 100);
+    assert.equal(dividendGrowthOnly.yearlyRows[1].annualDivNet, 105);
+
     const fullReinv = computeDividendCompoundSimulation({
       initial: 5000,
       monthly: 0,
