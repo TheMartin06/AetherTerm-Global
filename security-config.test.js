@@ -135,3 +135,13 @@ test("La página de cierre de sesión es pública y no introduce scripts ni esti
   assert.match(middleware, /"\/logged-out\.css"/);
   assert.doesNotMatch(loggedOutCss, /url\(\s*https?:/i);
 });
+
+
+test("El workflow CI fija acciones externas y limita los permisos del token", () => {
+  const workflow = readFileSync(new URL("./.github/workflows/tests.yml", import.meta.url), "utf8");
+
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+  assert.match(workflow, /actions\/checkout@[0-9a-f]{40}/);
+  assert.match(workflow, /actions\/setup-node@[0-9a-f]{40}/);
+  assert.match(workflow, /timeout-minutes:\s*10/);
+});
