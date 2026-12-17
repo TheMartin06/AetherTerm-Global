@@ -36,7 +36,7 @@ test("CSP se entrega solo en Report-Only y no bloquea la aplicación durante la 
   assert.match(policy, /object-src 'none'/);
   assert.match(policy, /base-uri 'self'/);
   assert.match(policy, /frame-ancestors 'none'/);
-  assert.match(policy, /https:\/\/cdn\.tailwindcss\.com/);
+  assert.doesNotMatch(policy, /https:\/\/cdn\.tailwindcss\.com/);
   assert.match(policy, /https:\/\/s3\.tradingview\.com/);
   assert.match(policy, /https:\/\/fonts\.googleapis\.com/);
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
@@ -54,16 +54,37 @@ test("Los renderizadores dinámicos de cartera y noticias no generan manejadores
   }
 });
 
-test("La configuración de Tailwind se carga desde un archivo del mismo origen", () => {
+test("Tailwind se compila localmente y la aplicación no depende de su CDN", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-  const tailwindConfig = readFileSync(new URL("./tailwind.config.js", import.meta.url), "utf8");
+  const tailwindConfig = readFileSync(new URL("./tailwind.config.cjs", import.meta.url), "utf8");
+  const tailwindInput = readFileSync(new URL("./tailwind.input.css", import.meta.url), "utf8");
+  const compiledStyles = readFileSync(new URL("./tailwind.css", import.meta.url), "utf8");
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
-  assert.match(indexHtml, /<script src="tailwind\.config\.js"><\/script>/);
-  assert.ok(indexHtml.indexOf('src="tailwind.config.js"') < indexHtml.indexOf('src="https://cdn.tailwindcss.com/3.4.17"'), "La configuración debe cargarse antes del CDN de Tailwind");
-  assert.doesNotMatch(indexHtml, /tailwind\.config\s*=/);
-  assert.match(tailwindConfig, /^tailwind\.config\s*=/);
-  assert.match(serviceWorker, /"\.\/tailwind\.config\.js"/);
+  assert.match(indexHtml, /<link rel="stylesheet" href="tailwind\.css" \/>/);
+  assert.ok(indexHtml.indexOf('href="tailwind.css"') < indexHtml.indexOf('href="styles.css"'), "Los estilos propios deben conservar prioridad sobre Tailwind");
+  assert.doesNotMatch(indexHtml, /cdn\.tailwindcss\.com|tailwind\.config\.js/);
+  assert.match(tailwindConfig, /darkMode:\s*"class"/);
+  assert.match(tailwindConfig, /fontFamily:/);
+  assert.match(tailwindConfig, /term:\s*\{/);
+  assert.match(tailwindInput, /@tailwind base;/);
+  assert.match(tailwindInput, /@tailwind components;/);
+  assert.match(tailwindInput, /@tailwind utilities;/);
+  assert.ok(compiledStyles.length > 10000, "El CSS compilado no debe estar vacío ni ser un stub");
+  for (const selector of [
+    ".bg-term-bg",
+    ".md\\:flex",
+    ".text-emerald-400",
+    ".text-rose-400",
+    ".bg-emerald-400",
+    ".bg-rose-400",
+    ".bg-slate-600",
+    ".bg-emerald-950\\/40"
+  ]) {
+    assert.ok(compiledStyles.includes(selector), "Falta una utilidad necesaria en el CSS: " + selector);
+  }
+  assert.match(serviceWorker, /"\.\/tailwind\.css"/);
+  assert.doesNotMatch(serviceWorker, /tailwind\.config\.js/);
 });
 
 test("El HTML estático no contiene manejadores inline y todas sus acciones están registradas externamente", () => {
@@ -105,7 +126,7 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
   assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
   assert.match(serviceWorker, /request\.destination\s*===\s*"document"/);
   assert.match(serviceWorker, /function isCacheableStaticAsset\(request, url\)/);
-  assert.match(serviceWorker, /aetherterm-v1\.11\.0-static-assets-only/);
+  assert.match(serviceWorker, /aetherterm-v1.11.0-compiled-tailwind-static-assets-only/);
   assert.match(serviceWorker, /!isCacheableStaticAsset\(req, url\)/);
   assert.match(serviceWorker, /\["script", "style", "image", "font"\]\.includes\(request\.destination\)/);
   assert.match(serviceWorker, /url\.pathname\s*===\s*"\/manifest\.json"/);
@@ -116,7 +137,7 @@ test("Las dependencias CDN versionables usan versiones exactas", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
 
-  assert.match(indexHtml, /https:\/\/cdn\.tailwindcss\.com\/3\.4\.17/);
+  assert.doesNotMatch(indexHtml, /cdn\.tailwindcss\.com/);
   assert.match(indexHtml, /topojson-client@3\.1\.0/);
   assert.match(appSource, /world-atlas@2\.0\.2/);
   assert.doesNotMatch(indexHtml, /topojson-client@3(?:\/|\?)/);
