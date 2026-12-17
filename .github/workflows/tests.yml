@@ -25,68 +25,14 @@ jobs:
           node-version: 22
       - name: Install runtime dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Build compiled Tailwind stylesheet
+        run: npm run build:css
+      - name: Verify committed stylesheet is reproducible
+        run: git diff --exit-code -- tailwind.css
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
       - name: Check JavaScript syntax
         run: find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Run test suite
         run: node --test
 
-  tailwind-bootstrap:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt/v1-11-stabilization' && github.event.before == '9620184db5d09ff11b69a5bac0acfd02667b37c4'
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-      - name: Generate the exact Tailwind lockfile
-        run: |
-          mkdir -p .tailwind-bootstrap
-          cat > .tailwind-bootstrap/package.json <<'EOF'
-          {
-            "name": "aetherterm-global",
-            "private": true,
-            "type": "module",
-            "scripts": {
-              "build:css": "tailwindcss -i ./tailwind.input.css -o ./tailwind.css --minify --config ./tailwind.config.cjs",
-              "build": "npm run build:css"
-            },
-            "dependencies": {
-              "@vercel/functions": "3.13.0"
-            },
-            "devDependencies": {
-              "tailwindcss": "3.4.17"
-            }
-          }
-          EOF
-          cd .tailwind-bootstrap
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
-          cd ..
-          cp .tailwind-bootstrap/package.json ./package.json
-          cp .tailwind-bootstrap/package-lock.json ./package-lock.json
-      - name: Install locked dependencies and compile CSS
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          test "$(node -p "require('./node_modules/tailwindcss/package.json').version")" = "3.4.17"
-          npm run build:css
-          test -s ./tailwind.css
-          grep -q '\.bg-term-bg' ./tailwind.css
-          grep -q '\.md\\:flex' ./tailwind.css
-      - name: Commit reproducible build inputs and CSS
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json tailwind.css
-          if git diff --cached --quiet; then
-            echo "No generated files changed."
-          else
-            git commit -m "build(tailwind): pin CLI and add compiled stylesheet"
-            git push origin HEAD:refs/heads/chatgpt/v1-11-stabilization
-          fi
