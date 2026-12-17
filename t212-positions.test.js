@@ -40,6 +40,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.positions[0].fxImpactAccount, 8);
     assert.equal(result.positionsValueSum, 368);
     assert.equal(result.reconciliationDifference, 0);
+    assert.equal(result.reconciliationStatus, "matched");
   });
 
   it("conserva ISIN, tipo y cantidades disponibles/Pies", () => {
@@ -82,6 +83,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.dataStatus, "partial");
     assert.ok(result.missingFields.some((field) => field.includes("lista vacía")));
     assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
   });
 
   it("acepta una lista vacía cuando el resumen confirma valor invertido cero", () => {
@@ -93,6 +95,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.positionCount, 0);
     assert.equal(result.positionsValueSum, 0);
     assert.equal(result.reconciliationDifference, 0);
+    assert.equal(result.reconciliationStatus, "matched");
   });
 
   it("marca como parcial una divisa wallet distinta de la divisa base", () => {
@@ -101,6 +104,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     });
     assert.equal(result.dataStatus, "partial");
     assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
     assert.ok(result.missingFields.some((field) => field.startsWith("currency_mismatch:")));
   });
 
@@ -121,6 +125,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.dataStatus, "partial");
     assert.equal(result.positionsValueSum, null);
     assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
   });
 
   it("rechaza tickers ausentes o duplicados", () => {
@@ -145,6 +150,7 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     });
     assert.equal(result.dataStatus, "complete");
     assert.equal(result.reconciliationDifference, -2);
+    assert.equal(result.reconciliationStatus, "difference");
   });
 
   it("distingue cero explícito de dato ausente", () => {
