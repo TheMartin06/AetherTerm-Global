@@ -39,6 +39,17 @@ describe("Snapshots diarios de posiciones — calendario de Madrid", () => {
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-17T22:30:00.000Z")), false);
   });
 
+  it("respeta el último tramo de la cadencia intradía de 30 minutos", () => {
+    assert.equal(
+      isDailyPositionSnapshotSlot(new Date("2026-12-17T22:30:00.000Z"), "intraday_30m"),
+      true
+    );
+    assert.equal(
+      isDailyPositionSnapshotSlot(new Date("2026-12-17T22:45:00.000Z"), "intraday_30m"),
+      false
+    );
+  });
+
   it("captura a las 22:00 durante el fin de semana", () => {
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-19T21:00:00.000Z")), true);
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-19T20:00:00.000Z")), false);
