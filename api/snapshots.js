@@ -107,7 +107,7 @@ export default async function handler(req, res) {
       error: "Snapshots requiere T212_API_KEY en el servidor para identificar de forma estable la cuenta."
     });
   }
-  const serverEnv = String(process.env.T212_ENV || "live").trim().toLowerCase();
+  const serverEnv = String(process.env.T212_ENV || "").trim().toLowerCase();
   if (!["live", "demo"].includes(serverEnv)) {
     return res.status(503).json({ configured: false, error: "T212_ENV debe ser live o demo." });
   }
