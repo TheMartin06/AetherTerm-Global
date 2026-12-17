@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 const KNOWN_EXCHANGES = {
   "OANDA:XAUUSD": { tvSymbol: "OANDA:XAUUSD", yahooTicker: "GC=F", currency: "USD" },
   "OANDA:XAGUSD": { tvSymbol: "OANDA:XAGUSD", yahooTicker: "SI=F", currency: "USD" },
@@ -110,8 +111,20 @@ async function searchYahooSymbol(query) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+
+  if (!requireOwnerSession(req, res)) return;
+
   const rawInput = (req.query.q || req.query.symbol || "").toString().trim();
   const nameHint = (req.query.name || "").toString().trim();
+
+  if (rawInput.length > 100 || nameHint.length > 120) {
+    return res.status(400).json({ error: "Consulta de activo demasiado larga." });
+  }
 
   if (!rawInput) {
     return res.status(400).json({ error: "Falta parámetro q o symbol" });

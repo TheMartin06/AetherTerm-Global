@@ -1,3 +1,7 @@
+import { requireOwnerSession } from "../lib/auth.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
+import { computeSnapshotBucketIso as computeBucketIso } from "../lib/snapshot-time.js";
+export { computeBucketIso };
 import { createHash, timingSafeEqual } from "node:crypto";
 
 // Migración / esquema SQL de referencia para Neon PostgreSQL:
@@ -10,37 +14,6 @@ function getDatabaseUrl() {
     process.env.NEON_DATABASE_URL ||
     ""
   ).trim();
-}
-
-function safeTokenEquals(a, b) {
-  if (!a || !b) return false;
-  const ba = Buffer.from(String(a), "utf8");
-  const bb = Buffer.from(String(b), "utf8");
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
-}
-
-function isWriteAuthorized(req) {
-  const expectedAppToken = (process.env.APP_TOKEN || "").trim();
-  const expectedWriteToken = (process.env.SNAPSHOTS_WRITE_TOKEN || "").trim();
-  const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
-
-  const sentAppToken = String(req.headers["x-app-token"] || "").trim();
-  const sentWriteToken = String(req.headers["x-snapshots-token"] || "").trim();
-  const authHeader = String(req.headers["authorization"] || "").trim();
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-
-  // La mera presencia de x-t212-key NUNCA autoriza escrituras.
-  if (expectedWriteToken && (safeTokenEquals(sentWriteToken, expectedWriteToken) || safeTokenEquals(bearerToken, expectedWriteToken))) {
-    return true;
-  }
-  if (expectedAppToken && (safeTokenEquals(sentAppToken, expectedAppToken) || safeTokenEquals(bearerToken, expectedAppToken))) {
-    return true;
-  }
-  if (cronSecret && (safeTokenEquals(bearerToken, cronSecret) || safeTokenEquals(sentWriteToken, cronSecret))) {
-    return true;
-  }
-  return false;
 }
 
 export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accountScope = "", serverSecret = "", fallbackApiKey = "" } = {}) {
@@ -60,33 +33,6 @@ export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accoun
     .slice(0, 32);
 }
 
-function resolveIsolatedAccountId(req) {
-  const serverSecret = (
-    process.env.SNAPSHOTS_ACCOUNT_SALT ||
-    process.env.APP_TOKEN ||
-    process.env.CRON_SECRET ||
-    ""
-  ).trim();
-
-  return deriveCanonicalAccountId({
-    apiKey: req.headers["x-t212-key"] || "",
-    envMode: req.headers["x-t212-env"] || req.query?.env || process.env.T212_ENV || "live",
-    accountScope: req.headers["x-account-scope"] || "",
-    serverSecret,
-    fallbackApiKey: process.env.T212_API_KEY || ""
-  });
-}
-
-function computeBucketIso(capturedAtDate, cadenceMode = "weekday_15m") {
-  const ms = capturedAtDate.getTime();
-  const stepMs = cadenceMode === "weekend_2h"
-    ? 2 * 60 * 60 * 1000
-    : cadenceMode === "intraday_30m"
-      ? 30 * 60 * 1000
-      : 15 * 60 * 1000;
-  const bucketMs = Math.floor(ms / stepMs) * stepMs;
-  return new Date(bucketMs).toISOString();
-}
 
 function getPeriodStartIso(period) {
   const now = Date.now();
@@ -149,6 +95,23 @@ async function ensureSnapshotsTable(dbUrl) {
 }
 
 export default async function handler(req, res) {
+  // El histórico de cartera es información financiera privada: nunca debe almacenarse en caché.
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+
+  if (!requireOwnerSession(req, res)) return;
+
+  if (!String(process.env.T212_API_KEY || "").trim()) {
+    return res.status(503).json({
+      configured: false,
+      error: "Snapshots requiere T212_API_KEY en el servidor para identificar de forma estable la cuenta."
+    });
+  }
+  const serverEnv = String(process.env.T212_ENV || "").trim().toLowerCase();
+  if (!["live", "demo"].includes(serverEnv)) {
+    return res.status(503).json({ configured: false, error: "T212_ENV debe ser live o demo." });
+  }
+
   const dbUrl = getDatabaseUrl();
   if (!dbUrl) {
     return res.status(503).json({
@@ -157,30 +120,22 @@ export default async function handler(req, res) {
     });
   }
 
-  const accountId = resolveIsolatedAccountId(req);
+  const identity = resolveSnapshotIdentity();
+  if (!identity.ok) {
+    return res.status(503).json({
+      configured: false,
+      error: identity.reason === "invalid_stable_identity_config"
+        ? "La identidad estable de snapshots requiere SNAPSHOTS_ACCOUNT_ID (16-128 caracteres alfanuméricos) y SNAPSHOTS_ACCOUNT_SALT (al menos 32 caracteres)."
+        : "No se pudo resolver una identidad de snapshots válida."
+    });
+  }
+  const accountId = identity.canonicalAccountId;
 
   try {
     await ensureSnapshotsTable(dbUrl);
+    const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
     if (req.method === "GET") {
-      // GET exige token de acceso si APP_TOKEN o SNAPSHOTS_READ_TOKEN está configurado
-      const readToken = (process.env.SNAPSHOTS_READ_TOKEN || process.env.APP_TOKEN || "").trim();
-      const sentClientKey = String(req.headers["x-t212-key"] || "").trim();
-      // Sin token configurado solo se permite leer con la propia clave T212 del navegador
-      // (la cuenta se deriva de esa clave); nunca el histórico de la cuenta del servidor.
-      if (!readToken && !sentClientKey) {
-        return res.status(401).json({ error: "No autorizado: configura APP_TOKEN o envía tu clave de Trading 212." });
-      }
-      if (readToken && !sentClientKey) {
-        const sentApp = String(req.headers["x-app-token"] || "").trim();
-        const sentRead = String(req.headers["x-snapshots-token"] || "").trim();
-        const authH = String(req.headers["authorization"] || "").trim();
-        const bearer = authH.startsWith("Bearer ") ? authH.slice(7).trim() : "";
-        if (!safeTokenEquals(sentApp, readToken) && !safeTokenEquals(sentRead, readToken) && !safeTokenEquals(bearer, readToken)) {
-          return res.status(401).json({ error: "No autorizado para consultar el histórico." });
-        }
-      }
-
       const period = String(req.query?.period || "1M").toUpperCase();
       const sinceIso = getPeriodStartIso(period);
       const requestedLimit = Number(req.query?.limit || 2500);
@@ -190,28 +145,49 @@ export default async function handler(req, res) {
       const offsetRaw = Number(req.query?.offset || 0);
       const safeOffset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.floor(offsetRaw) : 0;
 
+      const accountIdPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
       const rows = sinceIso
         ? await queryNeonHttp(
             dbUrl,
             `SELECT id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value, cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
-             FROM portfolio_snapshots
-             WHERE account_id = $1 AND captured_at >= $2
+             FROM (
+               SELECT DISTINCT ON (bucket_at)
+                 id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value,
+                 cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
+               FROM portfolio_snapshots
+               WHERE account_id IN (${accountIdPlaceholders}) AND captured_at >= $${accountIds.length + 1}
+               ORDER BY bucket_at,
+                 CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                 (account_id = $${accountIds.length + 2}) DESC,
+                 captured_at DESC
+             ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT $3 OFFSET $4`,
-            [accountId, sinceIso, safeLimit, safeOffset]
+             LIMIT $${accountIds.length + 3} OFFSET $${accountIds.length + 4}`,
+            [...accountIds, sinceIso, accountId, safeLimit, safeOffset]
           )
         : await queryNeonHttp(
             dbUrl,
             `SELECT id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value, cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
-             FROM portfolio_snapshots
-             WHERE account_id = $1
+             FROM (
+               SELECT DISTINCT ON (bucket_at)
+                 id, captured_at, bucket_at, cadence_mode, base_currency, portfolio_value,
+                 cash_balance, invested_value, unrealized_pnl, data_status, source, error_message
+               FROM portfolio_snapshots
+               WHERE account_id IN (${accountIdPlaceholders})
+               ORDER BY bucket_at,
+                 CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                 (account_id = $${accountIds.length + 1}) DESC,
+                 captured_at DESC
+             ) AS account_snapshots
              ORDER BY captured_at ASC
-             LIMIT $2 OFFSET $3`,
-            [accountId, safeLimit, safeOffset]
+             LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
+            [...accountIds, accountId, safeLimit, safeOffset]
           );
 
       return res.status(200).json({
         configured: true,
+        identityMode: identity.mode,
+        stableIdentityConfigured: identity.mode === "stable",
         period,
         limit: safeLimit,
         offset: safeOffset,
@@ -225,7 +201,7 @@ export default async function handler(req, res) {
           total: Number(r.portfolio_value),
           free: Number(r.cash_balance ?? 0),
           invested: Number(r.invested_value ?? 0),
-          ppl: Number(r.unrealized_pnl ?? 0),
+          ppl: r.data_status === "partial" ? null : Number(r.unrealized_pnl ?? 0),
           dataStatus: r.data_status || "complete",
           source: r.source || "sync",
           errorMessage: r.error_message || null
@@ -234,9 +210,8 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "POST") {
-      if (!isWriteAuthorized(req)) {
-        return res.status(401).json({ error: "No autorizado para escribir fotografías en Neon." });
-      }
+      // La sesión de propietario ya se ha validado al inicio del handler.
+      // Las escrituras del cron usan su endpoint y secreto independientes.
 
       let body = {};
       try {
@@ -263,12 +238,20 @@ export default async function handler(req, res) {
         : "weekday_15m";
       const bucketAt = computeBucketIso(nowDate, cadenceMode);
 
-      const cashBalance = Number.isFinite(Number(body.cashBalance ?? body.free)) ? Number(body.cashBalance ?? body.free) : 0;
-      const investedValue = Number.isFinite(Number(body.investedValue)) ? Number(body.investedValue) : 0;
-      const unrealizedPnl = Number.isFinite(Number(body.unrealizedPnl ?? body.ppl)) ? Number(body.unrealizedPnl ?? body.ppl) : 0;
-      const dataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
+      const rawCashBalance = body.cashBalance ?? body.free;
+      const rawInvestedValue = body.investedValue;
+      const rawUnrealizedPnl = body.unrealizedPnl ?? body.ppl;
+      const cashBalance = Number.isFinite(Number(rawCashBalance)) && rawCashBalance !== null && rawCashBalance !== "" ? Number(rawCashBalance) : 0;
+      const investedValue = Number.isFinite(Number(rawInvestedValue)) && rawInvestedValue !== null && rawInvestedValue !== "" ? Number(rawInvestedValue) : 0;
+      const unrealizedPnl = Number.isFinite(Number(rawUnrealizedPnl)) && rawUnrealizedPnl !== null && rawUnrealizedPnl !== "" ? Number(rawUnrealizedPnl) : 0;
+      const missingSnapshotFields = [];
+      if (rawCashBalance === null || rawCashBalance === undefined || rawCashBalance === "" || !Number.isFinite(Number(rawCashBalance))) missingSnapshotFields.push("efectivo disponible");
+      if (rawInvestedValue === null || rawInvestedValue === undefined || rawInvestedValue === "" || !Number.isFinite(Number(rawInvestedValue))) missingSnapshotFields.push("valor invertido");
+      if (rawUnrealizedPnl === null || rawUnrealizedPnl === undefined || rawUnrealizedPnl === "" || !Number.isFinite(Number(rawUnrealizedPnl))) missingSnapshotFields.push("P&L no realizado");
+      const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
+      const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
-      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : null;
+      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : (missingSnapshotFields.length ? `Datos incompletos: ${missingSnapshotFields.join(", ")}` : null);
 
       // Regla de integridad: una fotografía parcial o errónea NUNCA sobrescribe una completa del mismo tramo.
       if (dataStatus === "complete") {

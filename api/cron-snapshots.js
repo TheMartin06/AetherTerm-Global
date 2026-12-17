@@ -1,6 +1,7 @@
-import { deriveCanonicalAccountId } from "./snapshots.js";
+import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "../lib/snapshot-identity.js";
+import { getMadridParts, computeSnapshotBucketIso as computeBucketIso } from "../lib/snapshot-time.js";
+export { getMadridParts, computeBucketIso };
 import { timingSafeEqual } from "node:crypto";
-import { createHash } from "node:crypto";
 
 function getDatabaseUrl() {
   return (
@@ -11,23 +12,20 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-function getMadridParts(dateObj = new Date()) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Madrid",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  });
-  const parts = formatter.formatToParts(dateObj);
-  const wd = parts.find((p) => p.type === "weekday")?.value || "Mon";
-  const hr = Number(parts.find((p) => p.type === "hour")?.value || 0);
-  const min = Number(parts.find((p) => p.type === "minute")?.value || 0);
-  const isWeekend = wd === "Sat" || wd === "Sun" || wd === "sáb." || wd === "dom.";
-  return { isWeekend, hr, min };
+export function resolveScheduledAt(headers = {}, fallbackDate = new Date()) {
+  const rawHeader = headers?.["ce-vsscheduledat"] ?? headers?.["Ce-Vsscheduledat"];
+  if (rawHeader === undefined || rawHeader === null || rawHeader === "") {
+    return { scheduledAt: fallbackDate, isScheduled: false, error: null };
+  }
+  const rawValue = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  const timestamp = Date.parse(String(rawValue));
+  if (!Number.isFinite(timestamp)) {
+    return { scheduledAt: null, isScheduled: true, error: "El encabezado ce-vsscheduledat no contiene una fecha válida." };
+  }
+  return { scheduledAt: new Date(timestamp), isScheduled: true, error: null };
 }
 
-function shouldRunNow(nowDate, forceMode = "") {
+export function shouldRunNow(nowDate, forceMode = "", exactSchedule = false) {
   if (forceMode === "weekday_15m" || forceMode === "intraday_30m" || forceMode === "weekend_2h") {
     return { allowed: true, cadenceMode: forceMode };
   }
@@ -35,25 +33,60 @@ function shouldRunNow(nowDate, forceMode = "") {
   const { isWeekend, hr, min } = getMadridParts(nowDate);
   if (isWeekend) {
     const inWindow = hr >= 8 && hr <= 22;
-    const isEvenTwoHourSlot = (hr % 2 === 0) && min < 20;
+    const isEvenTwoHourSlot = (hr % 2 === 0) && (exactSchedule ? min === 0 : min <= 15);
     return { allowed: inWindow && isEvenTwoHourSlot, cadenceMode: "weekend_2h" };
   }
   const inWeekdayWindow = hr >= 8 && hr <= 23;
   if (configuredMode === "intraday_30m") {
-    const isHalfHourSlot = (min < 15) || (min >= 30 && min < 45);
+    const isHalfHourSlot = exactSchedule
+      ? (min === 0 || min === 30)
+      : ((min < 15) || (min >= 30 && min < 45));
     return { allowed: inWeekdayWindow && isHalfHourSlot, cadenceMode: "intraday_30m" };
   }
   return { allowed: inWeekdayWindow, cadenceMode: "weekday_15m" };
 }
 
-function computeBucketIso(capturedAtDate, cadenceMode) {
-  const stepMs = cadenceMode === "weekend_2h"
-    ? 2 * 60 * 60 * 1000
-    : cadenceMode === "intraday_30m"
-      ? 30 * 60 * 1000
-      : 15 * 60 * 1000;
-  const bucketMs = Math.floor(capturedAtDate.getTime() / stepMs) * stepMs;
-  return new Date(bucketMs).toISOString();
+export function toOptionalFiniteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function firstOptionalFiniteNumber(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
+export function mapSummaryToSnapshot(summary = {}) {
+  const cash = summary?.cash || {};
+  const investments = summary?.investments || {};
+  const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
+  const investedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
+  // No sumar efectivo disponible e inversión para reconstruir el total:
+  // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
+  const totalValue = [summary?.totalValue, cash.total]
+    .map(toOptionalFiniteNumber)
+    .find((value) => value !== null && value > 0) ?? null;
+  const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
+  const currency = /^[A-Z]{3,5}$/.test(rawCurrency) ? rawCurrency : null;
+  const missingFields = [];
+  if (freeCash === null) missingFields.push("efectivo disponible");
+  if (investedValue === null) missingFields.push("valor invertido");
+  if (unrealizedPnl === null) missingFields.push("P&L no realizado");
+  if (!currency) missingFields.push("divisa de cuenta");
+  return {
+    totalValue: Number.isFinite(totalValue) && totalValue > 0 ? totalValue : null,
+    cashBalance: freeCash,
+    investedValue,
+    unrealizedPnl,
+    currency,
+    missingFields,
+    dataStatus: missingFields.length ? "partial" : "complete"
+  };
 }
 
 async function queryNeonHttp(dbUrl, queryText, params = []) {
@@ -85,6 +118,11 @@ function buildAuthHeader(apiKey, apiSecret) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  if (req.method !== "GET") {
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+
   // Protección obligatoria para tareas programadas (comparación en tiempo constante)
   const cronSecret = (process.env.CRON_SECRET || process.env.SCHEDULE_SECRET || "").trim();
   const authHeader = String(req.headers["authorization"] || "").trim();
@@ -97,14 +135,14 @@ export default async function handler(req, res) {
     if (ba.length !== bb.length) return false;
     return timingSafeEqual(ba, bb);
   };
-  if (!cronSecret || (!eqSafe(bearerToken, cronSecret) && !eqSafe(customSecret, cronSecret))) {
+  if (cronSecret.length < 16 || (!eqSafe(bearerToken, cronSecret) && !eqSafe(customSecret, cronSecret))) {
     return res.status(401).json({ error: "No autorizado para tarea programada." });
   }
 
   const dbUrl = getDatabaseUrl();
   const t212Key = (process.env.T212_API_KEY || "").trim();
   const t212Secret = (process.env.T212_API_SECRET || "").trim();
-  const t212Env = (process.env.T212_ENV || "live").toLowerCase();
+  const t212Env = String(process.env.T212_ENV || "").trim().toLowerCase();
 
   if (!dbUrl || !t212Key) {
     return res.status(503).json({
@@ -112,33 +150,43 @@ export default async function handler(req, res) {
       error: "Falta DATABASE_URL o T212_API_KEY en el entorno del servidor."
     });
   }
+  if (!["live", "demo"].includes(t212Env)) {
+    return res.status(503).json({
+      ok: false,
+      error: "T212_ENV debe ser live o demo."
+    });
+  }
 
   const nowDate = new Date();
+  const scheduleTime = resolveScheduledAt(req.headers || {}, nowDate);
+  if (scheduleTime.error) {
+    return res.status(400).json({ ok: false, error: scheduleTime.error });
+  }
+  const scheduledAt = scheduleTime.scheduledAt;
   const forceMode = String(req.query?.mode || "").trim();
-  const gate = shouldRunNow(nowDate, forceMode);
+  const gate = shouldRunNow(scheduledAt, forceMode, scheduleTime.isScheduled);
   if (!gate.allowed) {
     return res.status(200).json({
       ok: true,
       skipped: true,
       reason: "Fuera de ventana horaria o tramo de cadencia",
       cadenceMode: gate.cadenceMode,
+      scheduledAt: scheduledAt.toISOString(),
       checkedAt: nowDate.toISOString()
     });
   }
 
-  const serverSecret = (
-    process.env.SNAPSHOTS_ACCOUNT_SALT ||
-    process.env.APP_TOKEN ||
-    process.env.CRON_SECRET ||
-    ""
-  ).trim();
-  const accountId = deriveCanonicalAccountId({
-    apiKey: t212Key,
-    envMode: t212Env,
-    serverSecret,
-    fallbackApiKey: t212Key
-  });
-  const bucketAt = computeBucketIso(nowDate, gate.cadenceMode);
+  const identity = resolveSnapshotIdentity();
+  if (!identity.ok) {
+    return res.status(503).json({
+      ok: false,
+      error: identity.reason === "invalid_stable_identity_config"
+        ? "La identidad estable de snapshots requiere SNAPSHOTS_ACCOUNT_ID (16-128 caracteres alfanuméricos) y SNAPSHOTS_ACCOUNT_SALT (al menos 32 caracteres)."
+        : "No se pudo resolver una identidad de snapshots válida."
+    });
+  }
+  const accountId = identity.canonicalAccountId;
+  const bucketAt = computeBucketIso(scheduledAt, gate.cadenceMode);
   const t212Headers = { Authorization: buildAuthHeader(t212Key, t212Secret), Accept: "application/json" };
   const host = t212Env === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
 
@@ -163,6 +211,8 @@ export default async function handler(req, res) {
       );
     `);
 
+    await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
+
     const sumRes = await fetch(`${host}/api/v0/equity/account/summary`, { headers: t212Headers, cache: "no-store" });
     if (!sumRes.ok) {
       // No fabricar ceros ante fallo o 429; registrar estado de error sin pisar último dato bueno
@@ -185,22 +235,23 @@ export default async function handler(req, res) {
     }
 
     const summary = await sumRes.json();
-    const cash = summary?.cash || {};
-    const inv = summary?.investments || {};
-    const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
-    const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
-    const totalVal = Number(summary?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const pplVal = Number(inv.unrealizedProfitLoss ?? cash.ppl ?? 0);
-    const currency = String(summary?.currency || cash.currency || "EUR").toUpperCase();
-
-    if (!Number.isFinite(totalVal) || totalVal <= 0) {
+    const snapshot = mapSummaryToSnapshot(summary);
+    if (snapshot.totalValue === null || !snapshot.currency) {
       return res.status(200).json({
         ok: false,
         dataStatus: "partial",
-        reason: "Valoración no válida o cero; se conserva la última fotografía válida.",
+        reason: "Valoración o divisa de cuenta no disponibles; se conserva la última fotografía válida.",
+        missingFields: snapshot.missingFields,
         bucketAt
       });
     }
+    const totalVal = snapshot.totalValue;
+    // La columna histórica es NOT NULL; el cero almacenado es solo un marcador técnico.
+    // La API de lectura devuelve null cuando data_status=partial, para no presentarlo como un P&L real.
+    const freeCash = snapshot.cashBalance ?? 0;
+    const investedCash = snapshot.investedValue ?? 0;
+    const pplVal = snapshot.unrealizedPnl ?? 0;
+    const currency = snapshot.currency;
 
     await queryNeonHttp(
       dbUrl,
@@ -208,8 +259,19 @@ export default async function handler(req, res) {
         account_id, captured_at, bucket_at, cadence_mode, base_currency,
         portfolio_value, cash_balance, invested_value, unrealized_pnl,
         data_status, source, error_message
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'complete', 'schedule', NULL)
-      ON CONFLICT (account_id, bucket_at) DO NOTHING`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'schedule', $11)
+      ON CONFLICT (account_id, bucket_at) DO UPDATE SET
+        captured_at = EXCLUDED.captured_at,
+        cadence_mode = EXCLUDED.cadence_mode,
+        base_currency = EXCLUDED.base_currency,
+        portfolio_value = EXCLUDED.portfolio_value,
+        cash_balance = EXCLUDED.cash_balance,
+        invested_value = EXCLUDED.invested_value,
+        unrealized_pnl = EXCLUDED.unrealized_pnl,
+        data_status = EXCLUDED.data_status,
+        source = 'schedule',
+        error_message = EXCLUDED.error_message
+      WHERE portfolio_snapshots.data_status <> 'complete'`,
       [
         accountId,
         nowDate.toISOString(),
@@ -219,14 +281,19 @@ export default async function handler(req, res) {
         Number(totalVal.toFixed(2)),
         Number(freeCash.toFixed(2)),
         Number(investedCash.toFixed(2)),
-        Number(pplVal.toFixed(2))
+        Number(pplVal.toFixed(2)),
+        snapshot.dataStatus,
+        snapshot.missingFields.length ? `Datos incompletos: ${snapshot.missingFields.join(", ")}` : null
       ]
     );
 
     return res.status(200).json({
       ok: true,
-      dataStatus: "complete",
+      dataStatus: snapshot.dataStatus,
+      missingFields: snapshot.missingFields,
       cadenceMode: gate.cadenceMode,
+      scheduledAt: scheduledAt.toISOString(),
+      capturedAt: nowDate.toISOString(),
       bucketAt,
       portfolioValue: Number(totalVal.toFixed(2)),
       currency

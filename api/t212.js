@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 import { createHash } from "node:crypto";
 
 function buildAuthHeader(apiKey, apiSecret) {
@@ -229,6 +230,26 @@ function deduplicateHistoryRecords(rawItems) {
   return { deduped, duplicatesRemoved };
 }
 
+export function resolveT212PageUrl(host, nextPath, expectedPath) {
+  try {
+    const base = new URL(host);
+    const target = new URL(String(nextPath || ""), base);
+    const expected = new URL(String(expectedPath || ""), base);
+    const allowedPaths = new Set([
+      "/api/v0/equity/history/orders",
+      "/api/v0/equity/history/dividends",
+      "/api/v0/equity/history/transactions"
+    ]);
+    if (target.protocol !== "https:" || target.origin !== base.origin) return null;
+    if (target.username || target.password) return null;
+    // El cursor solo puede continuar la misma sección de historial solicitada.
+    if (!allowedPaths.has(expected.pathname) || target.pathname !== expected.pathname) return null;
+    return target.toString();
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function fetchPaginatedBatch(host, path, headers, startCursor = null, maxPagesPerCall = PROGRESSIVE_PAGES_PER_CALL) {
   const rawItems = [];
   const rawCursor = typeof startCursor === "string" && startCursor.trim() ? startCursor.trim() : null;
@@ -236,11 +257,14 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
   let pages = 0;
   let error = null;
   let statusCode = null;
+  let retryable = false;
+  let retryAfterSeconds = null;
   const seenCursors = new Set();
 
   while (nextPath) {
     if (seenCursors.has(nextPath)) {
       error = "Cursor repetido detectado";
+      nextPath = null;
       break;
     }
     seenCursors.add(nextPath);
@@ -250,16 +274,31 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     pages += 1;
 
-    const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
+    const fullUrl = resolveT212PageUrl(host, nextPath, path);
+    if (!fullUrl) {
+      error = "Ruta de paginación de Trading 212 no válida";
+      nextPath = null;
+      break;
+    }
     let res;
     try {
-      res = await fetch(fullUrl, { headers, cache: "no-store" });
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
+      retryable = true;
       break;
     }
     statusCode = res.status;
     if (!res.ok) {
+      retryable = res.status === 429 || res.status >= 500;
+      const retryAfter = res.headers?.get?.("retry-after");
+      if (retryAfter) {
+        const seconds = Number(retryAfter);
+        const dateDelay = Date.parse(retryAfter) - Date.now();
+        retryAfterSeconds = Number.isFinite(seconds) && seconds >= 0
+          ? Math.min(3600, Math.ceil(seconds))
+          : (Number.isFinite(dateDelay) && dateDelay > 0 ? Math.min(3600, Math.ceil(dateDelay / 1000)) : null);
+      }
       error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
       break;
     }
@@ -289,6 +328,8 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     oldestRecordAt: extractOldestTimestamp(deduped),
     truncated: Boolean(error) || (!done && pages >= maxPagesPerCall),
     statusCode,
+    retryable,
+    retryAfterSeconds,
     error
   };
 }
@@ -315,10 +356,15 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     pages += 1;
 
-    const fullUrl = nextPath.startsWith("http") ? nextPath : `${host}${nextPath}`;
+    const fullUrl = resolveT212PageUrl(host, nextPath, path);
+    if (!fullUrl) {
+      error = "Ruta de paginación de Trading 212 no válida";
+      truncated = true;
+      break;
+    }
     let res;
     try {
-      res = await fetch(fullUrl, { headers, cache: "no-store" });
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
       truncated = true;
@@ -398,24 +444,33 @@ function mapOrdersHistory(items, accountCurrency) {
   });
 }
 
-function mapDividends(items, accountCurrency) {
+export function mapDividends(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
     const ccy = String(d?.currency || accCcy).toUpperCase();
+    const tickerCcy = String(d?.tickerCurrency || d?.instrument?.currency || ccy).toUpperCase();
     const netAmt = Number(d?.amount ?? 0);
-    const grossAmt = d?.grossAmount !== undefined && d?.grossAmount !== null
+    const hasExplicitGrossAmount = d?.grossAmount !== undefined && d?.grossAmount !== null && Number.isFinite(Number(d.grossAmount));
+    const hasGrossAmountPerShare = d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null &&
+      Number.isFinite(Number(d.grossAmountPerShare)) && Number(d.grossAmountPerShare) > 0;
+    const grossCurrency = String(
+      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy))
+    ).toUpperCase();
+    const grossAmt = hasExplicitGrossAmount
       ? Number(d.grossAmount)
-      : (d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null && Number(d?.quantity || 0) > 0
+      : (hasGrossAmountPerShare && Number(d?.quantity || 0) > 0
         ? Number((Number(d.grossAmountPerShare) * Number(d.quantity)).toFixed(4))
         : null);
     const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
       ? Number(d.withholdingTax)
-      : (grossAmt !== null && Number.isFinite(grossAmt) && Number.isFinite(netAmt) && grossAmt >= netAmt
+      : (grossAmt !== null && grossCurrency === ccy && Number.isFinite(netAmt) && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
-    const convAmt = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro))
+    // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
+    const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
+    const convAmt = accCcy === "EUR" && hasEuroConversion
       ? Number(d.amountInEuro)
       : (ccy === accCcy && Number.isFinite(netAmt) ? netAmt : null);
     const fxUsed = convAmt !== null && Number.isFinite(netAmt) && netAmt !== 0
@@ -430,13 +485,15 @@ function mapDividends(items, accountCurrency) {
       amount: netAmt,
       netAmount: netAmt,
       grossAmount: grossAmt,
+      grossCurrency,
+      tickerCurrency: tickerCcy,
       withholding: taxAmt,
       amountInEuro: convAmt,
       convertedAmount: convAmt,
       baseCurrency: accCcy,
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
-      grossAmountPerShare: d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null ? Number(d.grossAmountPerShare) : null,
+      grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
       quantity: Number(d?.quantity ?? 0),
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
@@ -445,15 +502,23 @@ function mapDividends(items, accountCurrency) {
   });
 }
 
-function mapTransactions(items, accountCurrency) {
+export function toOptionalFiniteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function mapTransactions(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((t) => {
     const origCcy = String(t?.currency || accCcy).toUpperCase();
     const origAmt = Number(t?.amount ?? 0);
-    const hasExplicitConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
-    const convertedAmt = hasExplicitConv
+    // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
+    const hasExplicitEuroConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
+    const convertedAmt = accCcy === "EUR" && hasExplicitEuroConv
       ? Number(t.amountInEuro)
       : (origCcy === accCcy && Number.isFinite(origAmt) ? origAmt : null);
+    const hasExplicitConv = accCcy === "EUR" && hasExplicitEuroConv;
     const fxRate = convertedAmt !== null && Number.isFinite(origAmt) && origAmt !== 0
       ? Number((convertedAmt / origAmt).toFixed(6))
       : (origCcy === accCcy ? 1 : null);
@@ -552,28 +617,31 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
 }
 
 export default async function handler(req, res) {
-  const envMode = (req.headers["x-t212-env"] || req.query.env || process.env.T212_ENV || "live").toString().toLowerCase();
-  const host = envMode === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
-  const baseUrl = `${host}/api/v0`;
-
-  const clientKey = (req.headers["x-t212-key"] || "").toString().trim();
-  const clientSecret = (req.headers["x-t212-secret"] || "").toString().trim();
-  const usingServerKey = !clientKey;
-
-  // Modo clave del servidor: exige APP_TOKEN (si no, 401)
-  if (usingServerKey) {
-    const expectedToken = (process.env.APP_TOKEN || "").trim();
-    const sentToken = (req.headers["x-app-token"] || "").toString().trim();
-    if (!expectedToken || sentToken !== expectedToken) {
-      return res.status(401).json({ error: "No autorizado: token de aplicación inválido o ausente." });
-    }
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ connected: false, error: "Método no permitido." });
   }
 
-  const headerKey = clientKey || (process.env.T212_API_KEY || "").trim();
-  const headerSecret = clientSecret || (process.env.T212_API_SECRET || "").trim();
+  if (!requireOwnerSession(req, res)) return;
+
+  // Las credenciales y el entorno de Trading 212 proceden exclusivamente del servidor.
+  // Rechazar cabeceras antiguas evita que el navegador vuelva a enviar secretos.
+  if (req.headers["x-t212-key"] || req.headers["x-t212-secret"] || req.headers["x-t212-env"]) {
+    return res.status(400).json({ connected: false, error: "No se aceptan credenciales Trading 212 desde el navegador. Configúralas en el servidor." });
+  }
+
+  const envMode = String(process.env.T212_ENV || "").trim().toLowerCase();
+  if (!["live", "demo"].includes(envMode)) {
+    return res.status(503).json({ connected: false, error: "T212_ENV debe ser live o demo." });
+  }
+  const host = envMode === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
+  const baseUrl = `${host}/api/v0`;
+  const headerKey = (process.env.T212_API_KEY || "").trim();
+  const headerSecret = (process.env.T212_API_SECRET || "").trim();
   const authHeader = buildAuthHeader(headerKey, headerSecret);
   if (!authHeader) {
-    return res.status(401).json({ error: "Falta API Key de Trading 212." });
+    return res.status(503).json({ connected: false, error: "Trading 212 no está configurado en las variables privadas del servidor." });
   }
 
   const headers = { Authorization: authHeader, Accept: "application/json" };
@@ -589,13 +657,23 @@ export default async function handler(req, res) {
         const cfg = HISTORY_SECTIONS[histName];
         const cursor = req.query?.cursor ? String(req.query.cursor) : null;
         const batch = await fetchPaginatedBatch(host, `/api/v0${cfg.path}`, headers, cursor, PROGRESSIVE_PAGES_PER_CALL);
+        const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
+        const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
         const mappedItems = histName === "orders"
-          ? mapOrdersHistory(batch.items, "EUR")
+          ? mapOrdersHistory(batch.items, historyCurrency)
           : histName === "dividends"
-            ? mapDividends(batch.items, "EUR")
-            : mapTransactions(batch.items, "EUR");
+            ? mapDividends(batch.items, historyCurrency)
+            : mapTransactions(batch.items, historyCurrency);
         res.setHeader("Cache-Control", "no-store, max-age=0");
-        return res.status(200).json({
+        const responseStatus = batch.statusCode === 429 ? 429
+          : batch.retryable ? 502
+            : (Number(batch.statusCode) >= 400 && Number(batch.statusCode) < 500
+              ? Number(batch.statusCode)
+              : (batch.error ? 400 : 200));
+        if (batch.retryAfterSeconds !== null) {
+          res.setHeader("Retry-After", String(batch.retryAfterSeconds));
+        }
+        return res.status(responseStatus).json({
           connected: true,
           env: envMode,
           name: histName,
@@ -606,11 +684,16 @@ export default async function handler(req, res) {
           duplicatesRemoved: batch.duplicatesRemoved,
           oldestRecordAt: batch.oldestRecordAt,
           truncated: batch.truncated,
+          statusCode: batch.statusCode,
+          retryable: batch.retryable,
+          retryAfterSeconds: batch.retryAfterSeconds,
           error: batch.error,
           syncedAt: new Date().toISOString()
         });
       }
-      const bundle = await loadHistoryBundle(host, headers, fp, "EUR");
+      const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
+      const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+      const bundle = await loadHistoryBundle(host, headers, fp, historyCurrency);
       res.setHeader("Cache-Control", "no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
     }
@@ -622,6 +705,18 @@ export default async function handler(req, res) {
 
     if (summaryRes.status === 401 || summaryRes.status === 403 || portfolioRes.status === 401 || portfolioRes.status === 403) {
       return res.status(401).json({ connected: false, error: "Credenciales de Trading 212 rechazadas o sin permisos." });
+    }
+
+    // Un fallo al leer la cartera no equivale a una cuenta sin posiciones.
+    // No devolver connected:true con positions:[] si T212 ha rechazado o limitado esta petición.
+    if (!portfolioRes.ok) {
+      const rateLimited = portfolioRes.status === 429;
+      return res.status(rateLimited ? 429 : 502).json({
+        connected: false,
+        error: rateLimited
+          ? "Trading 212 ha limitado la lectura de la cartera (HTTP 429). Se conservan los datos anteriores."
+          : `No se pudo leer la cartera de Trading 212 (HTTP ${portfolioRes.status}). Se conservan los datos anteriores.`
+      });
     }
 
     let summaryData = null;
@@ -636,7 +731,13 @@ export default async function handler(req, res) {
       summaryData = { cash: cashObj, currency: String(cashObj?.currency || "EUR"), investments: {} };
     }
 
-    const rawPortfolio = portfolioRes.ok ? await portfolioRes.json() : [];
+    const rawPortfolio = await portfolioRes.json();
+    if (!Array.isArray(rawPortfolio)) {
+      return res.status(502).json({
+        connected: false,
+        error: "Trading 212 devolvió una respuesta de cartera no válida. Se conservan los datos anteriores."
+      });
+    }
     const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
 
     const cash = summaryData?.cash || {};
@@ -644,7 +745,7 @@ export default async function handler(req, res) {
     const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
     const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
     const totalValue = Number(summaryData?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const totalPpl = Number(inv.unrealizedProfitLoss ?? cash.ppl ?? 0);
+    const totalPpl = toOptionalFiniteNumber(inv.unrealizedProfitLoss ?? cash.ppl);
     const realized = inv.realizedProfitLoss ?? cash.result;
     const blocked = cash.reservedForOrders ?? cash.blocked;
     const currency = String(summaryData?.currency || cash.currency || "EUR").toUpperCase();
@@ -694,7 +795,7 @@ export default async function handler(req, res) {
         free: Number(freeCash.toFixed(2)),
         invested: Number(investedCash.toFixed(2)),
         total: Number(totalValue.toFixed(2)),
-        ppl: Number(totalPpl.toFixed(2)),
+        ppl: totalPpl !== null ? Number(totalPpl.toFixed(2)) : null,
         result: realized !== undefined && realized !== null ? Number(Number(realized).toFixed(2)) : null,
         blocked: blocked !== undefined && blocked !== null ? Number(Number(blocked).toFixed(2)) : null
       },

@@ -6,6 +6,7 @@ let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
 let noGeminiKeyNotice = false;
+let geminiErrorNotice = "";
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
@@ -89,8 +90,13 @@ function escapeHtml(str) {
 
 function sanitizeUrl(url) {
   const raw = String(url ?? "").trim();
-  if (/^https?:\/\//i.test(raw)) return raw;
-  return "#";
+  try {
+    const parsed = new URL(raw);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return "#";
+    return parsed.href;
+  } catch {
+    return "#";
+  }
 }
 
 function loadTopicLists() {
@@ -108,21 +114,11 @@ function saveTopicLists() {
   } catch (e) {}
 }
 
-function getGeminiKeySafe() {
-  try {
-    return (localStorage.getItem("aetherterm_gemini_api_key_v1") || "").trim();
-  } catch (e) {
-    return "";
-  }
-}
-
-function getSavedAppTokenSafe() {
-  try {
-    return (localStorage.getItem("aetherterm_app_token_v1") || "").trim();
-  } catch (e) {
-    return "";
-  }
-}
+// El token de aplicación heredado ya no se usa en el cliente.
+// Elimina cualquier copia antigua que pudiera quedar en este navegador.
+try {
+  localStorage.removeItem("aetherterm_app_token_v1");
+} catch (e) {}
 
 function computeHeadlinesHash(scopeKey, articles) {
   const input = `${scopeKey}|${articles.map(a => `${a.title}::${a.date}`).join("||")}`;
@@ -190,7 +186,7 @@ function renderNewsHeaderBar() {
   bar.innerHTML = `
     <div class="flex items-center justify-between gap-1.5">
       <div class="flex items-center gap-1.5 min-w-0">
-        <button type="button" onclick="setNewsViewMode('ACTIVE')"
+        <button type="button" data-news-view-mode="ACTIVE"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition truncate ${
             isActiveMode
               ? "bg-amber-500 text-stone-950 shadow"
@@ -198,7 +194,7 @@ function renderNewsHeaderBar() {
           }">
           ${currentLabel}
         </button>
-        <button type="button" onclick="setNewsViewMode('ALL')"
+        <button type="button" data-news-view-mode="ALL"
           class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition shrink-0 ${
             !isActiveMode
               ? "bg-amber-500 text-stone-950 shadow"
@@ -209,6 +205,11 @@ function renderNewsHeaderBar() {
       </div>
       <span class="text-[10px] font-mono text-slate-400 shrink-0">${isActiveMode ? "Sincronizado" : "Global"}</span>
     </div>`;
+  bar.querySelectorAll("[data-news-view-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      setNewsViewMode(button.getAttribute("data-news-view-mode") || "ACTIVE");
+    });
+  });
 }
 
 window.focusRadarOnAsset = function(_topicTerm, _addToTabs = false) {
@@ -429,42 +430,8 @@ const CLIENT_BUNDLE_SCHEMA = {
   required: ["items", "situation"]
 };
 
-async function callGeminiDirectBundle(key, prompt) {
-  for (const model of GEMINI_MODELS) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": key
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: CLIENT_BUNDLE_SCHEMA
-          }
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        return raw ? JSON.parse(raw) : null;
-      }
-      if (res.status === 404 || res.status === 403) {
-        continue;
-      }
-      break;
-    } catch (e) {}
-  }
-  return null;
-}
-
 async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, articles }) {
-  const key = getGeminiKeySafe();
-  const appToken = getSavedAppTokenSafe();
-  const headlinesText = articles.slice(0, 8).map(a => `- ${a.title} (${a.publisher})`).join("\n");
+  const headlinesText = articles.slice(0, 8).map(a => "- " + a.title + " (" + a.publisher + ")").join("\n");
   const payloadArticles = articles.map((a, idx) => ({
     idx,
     title: a.title,
@@ -472,18 +439,13 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
     desc: a.rawDesc
   }));
 
-  let serverUnauthorizedOrMissingKey = false;
-
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (appToken) headers["x-app-token"] = appToken;
-
     const serverRes = await fetch("/api/analyze", {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       body: JSON.stringify({
         mode: "bundle",
-        apiKey: key,
         assetContext: topicLabel,
         symbolContext: sym,
         marketData: priceText,
@@ -493,46 +455,30 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
       })
     });
 
-    if (serverRes.ok) {
-      const data = await serverRes.json();
-      return {
-        authorized: true,
-        items: Array.isArray(data.items) ? data.items : [],
-        situation: data.situation || null
-      };
+    let data = {};
+    try {
+      data = await serverRes.json();
+    } catch (e) {
+      data = {};
     }
 
-    if (serverRes.status === 401 || serverRes.status === 501) {
-      serverUnauthorizedOrMissingKey = true;
+    if (!serverRes.ok) {
+      const errorText = typeof data?.error === "string" && data.error.trim()
+        ? data.error.trim()
+        : `Gemini no respondió correctamente (HTTP ${serverRes.status}).`;
+      return { authorized: false, items: [], situation: null, error: errorText.slice(0, 480) };
     }
-  } catch (e) {}
 
-  if (!key) {
-    return {
-      authorized: !serverUnauthorizedOrMissingKey && false,
-      items: [],
-      situation: null
-    };
-  }
-
-  const prompt = `Eres un analista financiero objetivo. Responde en español claro y neutral. No des recomendaciones de compra ni venta.
-Fecha: ${dateStr}. Activo/Mercado: "${topicLabel}" (${sym}, cotización: ${priceText}).
-Titulares:
-${headlinesText || "(Sin titulares directos)"}
-Regla para "bias": describe contexto informativo/técnico (nunca recomendación de compra/venta), o "Sin datos suficientes" si faltan datos.
-Devuelve JSON con "items" (traduce y resume sin repetir el titular) y "situation".
-Noticias: ${JSON.stringify(payloadArticles)}`;
-
-  const directParsed = await callGeminiDirectBundle(key, prompt);
-  if (directParsed) {
     return {
       authorized: true,
-      items: Array.isArray(directParsed.items) ? directParsed.items : [],
-      situation: directParsed.situation || null
+      items: Array.isArray(data.items) ? data.items : [],
+      situation: data.situation || null,
+      error: null
     };
+  } catch (e) {
+    const errorText = String(e?.message || "No se pudo contactar con el servidor de análisis.");
+    return { authorized: false, items: [], situation: null, error: errorText.slice(0, 240) };
   }
-
-  return { authorized: true, items: [], situation: null };
 }
 
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
@@ -648,8 +594,7 @@ async function fetchFreshNews() {
     const geminiArticles = picked.slice(0, 8);
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
-    const hasClientKey = Boolean(getGeminiKeySafe());
-    const hasAppToken = Boolean(getSavedAppTokenSafe());
+
 
     let bundle = readGeminiSessionCache(cacheKey);
     if (!bundle) {
@@ -719,8 +664,11 @@ async function fetchFreshNews() {
     const hasInsufficientBias = !rawBias || /sin datos suficientes/i.test(rawBias);
     const hasRelevantHeadlines = currentNewsList.length > 0;
 
+    if (bundle?.authorized) geminiErrorNotice = "";
+
     if (sit && sit.situationSummary && !hasInsufficientBias && hasRelevantHeadlines && isWithin48h) {
       noGeminiKeyNotice = false;
+      geminiErrorNotice = "";
       const sumText = stripPictographics(decodeHtmlEntities(sit.situationSummary));
       const biasText = rawBias;
       const cleanDrivers = (Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym])
@@ -749,9 +697,10 @@ async function fetchFreshNews() {
           tvSymbol: window.appState?.activeSymbol || "OANDA:XAUUSD"
         }]
       };
-    } else if (!hasClientKey && !hasAppToken) {
+    } else if (!bundle?.authorized) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
+      geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 480);
     } else {
       currentGeminiCard = null;
       noGeminiKeyNotice = false;
@@ -799,7 +748,10 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
 function renderGeminiCardHtml() {
   if (!currentGeminiCard) {
     if (noGeminiKeyNotice) {
-      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">Conecta tu clave IA para ver el análisis</div>`;
+      const detail = geminiErrorNotice
+        ? `<span class="text-amber-300">${escapeHtml(geminiErrorNotice)}</span>`
+        : "El servicio de análisis no ha respondido.";
+      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">IA no disponible: ${detail}</div>`;
     }
     return "";
   }
@@ -826,7 +778,7 @@ function renderGeminiCardHtml() {
          <div class="text-[11px] font-mono font-bold text-amber-300 uppercase">Contexto y claves</div>
          <p class="text-xs text-stone-200 leading-relaxed">${safeContext}</p>
          <p class="text-xs text-stone-300 leading-relaxed">${safeDrivers}</p>
-         <button type="button" onclick="event.stopPropagation(); toggleExpandNews('${safeId}')" class="text-[11px] text-stone-400 hover:text-white">
+         <button type="button" data-toggle-expand-news="${safeId}" class="text-[11px] text-stone-400 hover:text-white">
            Cerrar análisis ▲
          </button>
        </div>`
@@ -837,7 +789,7 @@ function renderGeminiCardHtml() {
     : "";
 
   return `
-    <article id="real-news-${safeId}" onclick="toggleExpandNews('${safeId}')"
+    <article id="real-news-${safeId}" data-gemini-news-id="${safeId}"
       class="p-3.5 rounded-lg border space-y-2 cursor-pointer transition bg-term-card ${
         isSel
           ? "border-amber-400 bg-term-elevated"
@@ -872,7 +824,7 @@ function renderFilteredNews() {
     const safeTitle = escapeHtml(stripPictographics(it.title));
     const shortSummary = it.summary.length > 145 ? `${stripPictographics(it.summary).slice(0, 142)}...` : stripPictographics(it.summary);
     const safeSummary = escapeHtml(shortSummary);
-    const safeLink = sanitizeUrl(it.link);
+    const safeLink = escapeHtml(sanitizeUrl(it.link));
 
     const imp = (it.impacts && it.impacts[0]) || { label: "Mercado", direction: "neutral" };
     const cleanImpLabel = truncateAtWordBoundary(imp.label, 24);
@@ -883,7 +835,7 @@ function renderFilteredNews() {
         : "bg-slate-800 text-slate-300 border-slate-700";
 
     return `
-      <article id="real-news-${safeId}" onclick="if (typeof window.selectRealNewsItem === 'function') window.selectRealNewsItem('${safeId}', true, false)"
+      <article id="real-news-${safeId}" data-real-news-id="${safeId}"
         class="p-3.5 rounded-xl border space-y-2 cursor-pointer transition ${
           isSel
             ? "bg-term-elevated border-amber-400/75"
@@ -897,7 +849,7 @@ function renderFilteredNews() {
         <p class="text-xs text-slate-300 leading-relaxed">${safeSummary}</p>
         <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-term-border/70">
           <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${tagCls}">${escapeHtml(cleanImpLabel)}</span>
-          <a href="${safeLink}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+          <a href="${safeLink}" target="_blank" rel="noopener noreferrer"
             class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline">Enlace ↗</a>
         </div>
       </article>`;
@@ -908,6 +860,27 @@ function renderFilteredNews() {
     : "";
 
   feedEl.innerHTML = geminiHtml + newsHtml + endNoticeHtml;
+
+  feedEl.querySelectorAll("[data-gemini-news-id]").forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("[data-toggle-expand-news]")) return;
+      toggleExpandNews(card.getAttribute("data-gemini-news-id") || "");
+    });
+  });
+  feedEl.querySelectorAll("[data-toggle-expand-news]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleExpandNews(button.getAttribute("data-toggle-expand-news") || "");
+    });
+  });
+  feedEl.querySelectorAll("[data-real-news-id]").forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("a")) return;
+      if (typeof window.selectRealNewsItem === "function") {
+        window.selectRealNewsItem(card.getAttribute("data-real-news-id") || "", true, false);
+      }
+    });
+  });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -917,10 +890,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const aiBtn = document.getElementById("btn-ai-refresh");
   if (aiBtn) {
-    aiBtn.onclick = (ev) => {
+    aiBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       fetchFreshNews();
-    };
+    });
   }
 });

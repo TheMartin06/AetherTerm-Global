@@ -10,12 +10,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png" />
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
   <!-- Three.js r128 para el Globo Terráqueo 3D -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <!-- TopoJSON Client para silueta mundial real -->
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
@@ -24,32 +22,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            term: {
-              bg: '#121210',
-              panel: '#181715',
-              card: '#1f1e1b',
-              elevated: '#272521',
-              border: '#2f2d28',
-              accent: '#d49b42',
-              gold: '#d49b42',
-              silver: '#a69f93'
-            }
-          }
-        }
-      }
-    }
-  </script>
-
+  <link rel="stylesheet" href="tailwind.css" />
   <link rel="stylesheet" href="styles.css" />
 
 </head>
@@ -62,11 +35,11 @@
   <div class="bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
-      <button type="button" onclick="syncTickerWithPortfolio()" title="Cargar tus posiciones de Trading 212 en la tira superior"
+      <button type="button" data-csp-action="1" title="Cargar tus posiciones de Trading 212 en la tira superior"
         class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[10px] font-mono text-emerald-300 transition whitespace-nowrap">
         T212 a tira
       </button>
-      <button type="button" onclick="openTickerManagerModal()" title="Añadir o quitar activos de la tira superior"
+      <button type="button" data-csp-action="2" title="Añadir o quitar activos de la tira superior"
         class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-xs font-mono font-bold text-amber-300 transition whitespace-nowrap">
         Añadir a tira
       </button>
@@ -116,7 +89,7 @@
           </div>
           <div class="flex items-center gap-1.5">
             <span id="strip-auto-badge" class="text-[10px] font-mono text-slate-400">Auto</span>
-            <button type="button" onclick="syncTrading212Account(true)" title="Refrescar cartera T212 ahora"
+            <button type="button" data-csp-action="3" title="Refrescar cartera T212 ahora"
               class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-medium text-amber-300 transition whitespace-nowrap">
               Actualizar
             </button>
@@ -126,7 +99,7 @@
 
       <!-- Buscador limpio -->
       <div class="flex-1 max-w-lg min-w-[220px] relative">
-        <form onsubmit="handleUniversalSearch(event)" class="relative flex items-center">
+        <form data-csp-action="4" class="relative flex items-center">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
@@ -144,19 +117,24 @@
 
       <!-- Estado, conexión y reloj -->
       <div class="flex items-center gap-2 flex-wrap shrink-0">
-        <button onclick="openT212Modal()" id="header-t212-btn"
+        <button data-csp-action="5" id="header-t212-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="t212-btn-label">Trading 212</span>
         </button>
 
-        <button onclick="openApiKeyModal()" id="header-apikey-btn"
+        <button data-csp-action="6" id="header-apikey-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="apikey-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="apikey-btn-label">IA</span>
         </button>
 
-        <button onclick="openChangelogModal()" title="Ver historial de versiones"
+        <button type="button" data-csp-action="7" title="Cerrar sesión"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-300 transition whitespace-nowrap">
+          Cerrar sesión
+        </button>
+
+        <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
           <span>v1.11.0</span>
         </button>
@@ -179,23 +157,23 @@
           <span id="quick-assets-count" class="text-[10px] font-mono text-slate-400"></span>
 
           <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
-            <button type="button" id="qtab-all" onclick="setQuickAssetsTab('ALL')"
+            <button type="button" id="qtab-all" data-csp-action="9"
               class="px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950">Todos</button>
-            <button type="button" id="qtab-fav" onclick="setQuickAssetsTab('FAV')"
+            <button type="button" id="qtab-fav" data-csp-action="10"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Favorito activos</button>
-            <button type="button" id="qtab-t212" onclick="setQuickAssetsTab('T212')"
+            <button type="button" id="qtab-t212" data-csp-action="11"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Cartera T212</button>
-            <button type="button" id="qtab-cfd" onclick="setQuickAssetsTab('CFD')"
+            <button type="button" id="qtab-cfd" data-csp-action="12"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Índices / CFD</button>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <input id="quick-filter-input" type="text" oninput="renderQuickAssetsBar()"
+          <input id="quick-filter-input" type="text" data-csp-action="13"
             placeholder="Filtrar entre tus activos (ej. SAN, O, Plata, IBEX)..."
             class="bg-term-bg border border-term-border focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-white placeholder-slate-500 outline-none w-52 sm:w-64 font-sans" />
 
-          <button type="button" onclick="toggleQuickBarExpand()" id="btn-expand-quick"
+          <button type="button" data-csp-action="14" id="btn-expand-quick"
             class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-amber-300 transition whitespace-nowrap">
             Expandir lista ▼
           </button>
@@ -208,10 +186,10 @@
 
   <!-- BARRA DE PESTAÑAS MÓVIL (<1024px) -->
   <nav aria-label="Secciones en móvil" class="lg:hidden mobile-tab-bar px-3 py-2 flex items-center justify-between gap-1.5 overflow-x-auto">
-    <button type="button" id="mtab-chart" onclick="setMobileTab('CHART')" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap">Gráfico</button>
-    <button type="button" id="mtab-news" onclick="setMobileTab('NEWS')" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Noticias</button>
-    <button type="button" id="mtab-globe" onclick="setMobileTab('GLOBE')" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Mapa 3D</button>
-    <button type="button" id="mtab-portfolio" onclick="setMobileTab('PORTFOLIO')" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Cartera</button>
+    <button type="button" id="mtab-chart" data-csp-action="15" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap">Gráfico</button>
+    <button type="button" id="mtab-news" data-csp-action="16" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Noticias</button>
+    <button type="button" id="mtab-globe" data-csp-action="17" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Mapa 3D</button>
+    <button type="button" id="mtab-portfolio" data-csp-action="18" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Cartera</button>
   </nav>
 
   <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
@@ -231,11 +209,11 @@
             <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
           </div>
           <div class="flex items-center gap-1.5">
-            <button onclick="toggleGlobeAutoRotate()" id="btn-autorotate"
+            <button data-csp-action="19" id="btn-autorotate"
               class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition">
               Auto
             </button>
-            <button onclick="resetGlobeView()"
+            <button data-csp-action="20"
               class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
               Reset
             </button>
@@ -283,7 +261,7 @@
                 <a id="focus-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-slate-200 transition">
                   Fuente
                 </a>
-                <button onclick="loadFocusedAssetChart()" class="px-2.5 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200 transition">
+                <button data-csp-action="21" class="px-2.5 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200 transition">
                   Ver gráfico
                 </button>
               </div>
@@ -308,11 +286,11 @@
               <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border">
                 Precio: --
               </span>
-              <button type="button" onclick="openExchangeFixModal()" title="Ajustar símbolo de TradingView o probar candidatos"
+              <button type="button" data-csp-action="22" title="Ajustar símbolo de TradingView o probar candidatos"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 Símbolo
               </button>
-              <button type="button" id="btn-toggle-fallback-chart" onclick="toggleChartRendererMode()" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
+              <button type="button" id="btn-toggle-fallback-chart" data-csp-action="23" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 Respaldo
               </button>
@@ -323,15 +301,15 @@
             </div>
 
             <div class="flex items-center gap-0.5 bg-term-bg p-1 rounded-lg border border-term-border flex-wrap" id="timeframe-selector">
-              <button type="button" data-tf="5" onclick="changeTimeframe('5')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">5m</button>
-              <button type="button" data-tf="15" onclick="changeTimeframe('15')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-stone-950 transition">15m</button>
-              <button type="button" data-tf="60" onclick="changeTimeframe('60')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1h</button>
-              <button type="button" data-tf="D" onclick="changeTimeframe('D')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1D</button>
-              <button type="button" data-tf="1M" onclick="changeTimeframe('1M')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1M</button>
-              <button type="button" data-tf="6M" onclick="changeTimeframe('6M')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">6M</button>
-              <button type="button" data-tf="YTD" onclick="changeTimeframe('YTD')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">YTD</button>
-              <button type="button" data-tf="1Y" onclick="changeTimeframe('1Y')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1Y</button>
-              <button type="button" data-tf="5Y" onclick="changeTimeframe('5Y')" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">5Y</button>
+              <button type="button" data-tf="5" data-csp-action="24" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">5m</button>
+              <button type="button" data-tf="15" data-csp-action="25" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500 text-stone-950 transition">15m</button>
+              <button type="button" data-tf="60" data-csp-action="26" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1h</button>
+              <button type="button" data-tf="D" data-csp-action="27" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1D</button>
+              <button type="button" data-tf="1M" data-csp-action="28" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1M</button>
+              <button type="button" data-tf="6M" data-csp-action="29" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">6M</button>
+              <button type="button" data-tf="YTD" data-csp-action="30" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">YTD</button>
+              <button type="button" data-tf="1Y" data-csp-action="31" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">1Y</button>
+              <button type="button" data-tf="5Y" data-csp-action="32" class="tf-btn px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">5Y</button>
             </div>
           </div>
 
@@ -363,15 +341,15 @@
               <span id="dossier-source-badge" class="px-1.5 py-0.5 rounded text-[11px] font-mono bg-term-bg text-slate-300 border border-term-border">CFD / Mercado</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" id="btn-toggle-favorite" onclick="toggleFavoriteActiveAsset()" title="Fijar o quitar de favoritos"
+              <button type="button" id="btn-toggle-favorite" data-csp-action="33" title="Fijar o quitar de favoritos"
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
                 Favorito
               </button>
-              <button type="button" onclick="addActiveAssetToTickerTape()" title="Añadir activo actual a la tira superior"
+              <button type="button" data-csp-action="34" title="Añadir activo actual a la tira superior"
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
                 Añadir a tira
               </button>
-              <button type="button" id="btn-toggle-dossier-details" onclick="toggleDossierDetails()"
+              <button type="button" id="btn-toggle-dossier-details" data-csp-action="35"
                 class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-mono font-bold text-amber-200 transition">
                 Detalle
               </button>
@@ -406,11 +384,11 @@
           <div id="dossier-details-drawer" class="hidden pt-2 border-t border-term-border/80 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
-                <button type="button" id="dtab-pos" onclick="setDossierTab('POS')"
+                <button type="button" id="dtab-pos" data-csp-action="36"
                   class="px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950">Posición & Riesgo</button>
-                <button type="button" id="dtab-notes" onclick="setDossierTab('NOTES')"
+                <button type="button" id="dtab-notes" data-csp-action="37"
                   class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Notas & Vigilancia</button>
-                <button type="button" id="dtab-cat" onclick="setDossierTab('CAT')"
+                <button type="button" id="dtab-cat" data-csp-action="38"
                   class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Catalizadores</button>
               </div>
               <span id="dossier-alert-pill" class="hidden px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
@@ -428,7 +406,7 @@
                   <span id="dossier-fx-info" class="font-bold text-amber-300">--</span>
                 </div>
                 <div class="flex items-center sm:justify-end">
-                  <button type="button" onclick="document.getElementById('t212-sl').focus()"
+                  <button type="button" data-csp-action="39"
                     class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 transition">
                     Ajustar Riesgo ↓
                   </button>
@@ -453,7 +431,7 @@
                   <div class="flex gap-1.5">
                     <input id="dossier-note-text" type="text" placeholder="Ej. Vigilar soporte tras resultados o dividendo..."
                       class="flex-1 bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" />
-                    <button type="button" onclick="saveActiveAssetNote()"
+                    <button type="button" data-csp-action="40"
                       class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0">
                       Guardar
                     </button>
@@ -466,7 +444,7 @@
             <div id="dossier-pane-cat" class="hidden bg-term-bg/80 p-3 rounded-xl border border-term-border flex flex-wrap items-center justify-between gap-2 text-xs">
               <span id="dossier-cat-summary" class="text-slate-300">Consulta los titulares y focos geográficos sincronizados con este activo.</span>
               <div class="flex items-center gap-1.5">
-                <button type="button" onclick="if (typeof window.focusRadarOnAsset === 'function') window.focusRadarOnAsset(appState.activeNewsQuery, false)"
+                <button type="button" data-csp-action="41"
                   class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
                   Refrescar Noticias
                 </button>
@@ -484,11 +462,11 @@
             </div>
 
             <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border">
-              <button type="button" id="mode-invest-btn" onclick="setAccountMode('INVEST')"
+              <button type="button" id="mode-invest-btn" data-csp-action="42"
                 class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition">
                 Invest (1:1)
               </button>
-              <button type="button" id="mode-cfd-btn" onclick="setAccountMode('CFD')"
+              <button type="button" id="mode-cfd-btn" data-csp-action="43"
                 class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition">
                 CFD (Margen)
               </button>
@@ -502,14 +480,14 @@
             </div>
             <div class="flex items-center gap-1.5">
               <span class="text-slate-400">Dist. SL auto:</span>
-              <select id="auto-sl-pct" onchange="applyAutoStopLossFromEntry(true)"
+              <select id="auto-sl-pct" data-csp-action="44"
                 class="bg-term-card border border-term-border rounded px-1.5 py-0.5 font-mono text-[10px] text-amber-300 outline-none">
                 <option value="0.003">0,3 % (Scalp)</option>
                 <option value="0.006" selected>0,6 % (Intradía)</option>
                 <option value="0.012">1,2 % (Swing)</option>
                 <option value="0.025">2,5 % (Invest)</option>
               </select>
-              <button type="button" onclick="refreshLiveQuoteForActiveAsset(true)" title="Traer precio actual ahora"
+              <button type="button" data-csp-action="45" title="Traer precio actual ahora"
                 class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-200 transition">
                 Precio vivo
               </button>
@@ -520,14 +498,14 @@
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between gap-1 mb-1">
                 <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
-                <select id="t212-capital-source" onchange="handleCapitalSourceChange()"
+                <select id="t212-capital-source" data-csp-action="46"
                   class="bg-term-card border border-term-border rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-300 outline-none">
                   <option value="FREE" selected>Libre</option>
                   <option value="TOTAL">Total</option>
                   <option value="MANUAL">Manual</option>
                 </select>
               </div>
-              <input id="t212-capital" type="number" min="0" step="0.01" value="22" oninput="handleManualCapitalInput()"
+              <input id="t212-capital" type="number" min="0" step="0.01" value="22" data-csp-action="47"
                 class="w-full bg-transparent font-mono text-sm font-bold text-white outline-none" />
               <div id="capital-source-tag" class="text-[11px] font-mono text-slate-400 mt-0.5">Libre</div>
             </div>
@@ -535,11 +513,11 @@
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
                 <label for="t212-entry" class="text-[10px] font-semibold text-slate-300">Entrada (Vivo)</label>
-                <button type="button" onclick="userEditedEntry = false; refreshLiveQuoteForActiveAsset(true)" title="Volver a seguir precio en vivo"
+                <button type="button" data-csp-action="48" title="Volver a seguir precio en vivo"
                   class="text-[11px] font-mono text-amber-400 hover:underline">Auto</button>
               </div>
               <input id="t212-entry" type="number" step="any" value="3728.00"
-                oninput="userEditedEntry = true; if (!userEditedSL) applyAutoStopLossFromEntry(false); calculateT212Risk();"
+                data-csp-action="49"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
 
@@ -549,7 +527,7 @@
                 <span id="t212-dir-badge" class="text-[11px] font-mono font-bold text-emerald-400">COMPRA</span>
               </div>
               <input id="t212-sl" type="number" step="any" value="3705.63"
-                oninput="userEditedSL = true; calculateT212Risk();"
+                data-csp-action="50"
                 class="w-full bg-transparent font-mono text-sm font-bold text-rose-400 outline-none" />
             </div>
 
@@ -558,7 +536,7 @@
                 <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa → EUR</label>
                 <span id="t212-ccy-label" class="text-[11px] font-mono text-slate-400">USD</span>
               </div>
-              <input id="t212-fx" type="number" step="0.0001" min="0.0001" placeholder="—" oninput="fxRateInvalid = false; updateFxWarningBanner(); calculateT212Risk()"
+              <input id="t212-fx" type="number" step="0.0001" min="0.0001" placeholder="—" data-csp-action="51"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
           </div>
@@ -634,17 +612,17 @@
           <span id="portfolio-last-sync" class="text-[11px] font-mono text-slate-400"></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <select id="portfolio-sort-select" onchange="rerenderPortfolioFromState()"
+          <select id="portfolio-sort-select" data-csp-action="52"
             class="bg-term-bg border border-term-border rounded-lg px-2.5 py-1 text-xs font-mono text-slate-200 outline-none">
             <option value="WEIGHT_DESC">Orden: Mayor peso %</option>
             <option value="PPL_DESC">Orden: Mayor beneficio €</option>
             <option value="PPL_ASC">Orden: Mayor pérdida €</option>
             <option value="PCT_DESC">Orden: Mayor % rentab.</option>
           </select>
-          <button type="button" onclick="syncTrading212Account(true)" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
+          <button type="button" data-csp-action="3" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
             Sincronizar ahora
           </button>
-          <button type="button" onclick="openT212Modal()" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
+          <button type="button" data-csp-action="5" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition">
             Credenciales
           </button>
         </div>
@@ -666,13 +644,13 @@
         </div>
 
         <div class="flex items-center gap-1 bg-term-bg p-1 rounded-lg border border-term-border text-xs font-mono flex-wrap">
-          <button type="button" id="ptab-summary" onclick="setPerformanceTab('SUMMARY')"
+          <button type="button" id="ptab-summary" data-csp-action="53"
             class="px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950">Capital & Realizado</button>
-          <button type="button" id="ptab-dividends" onclick="setPerformanceTab('DIVIDENDS')"
+          <button type="button" id="ptab-dividends" data-csp-action="54"
             class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Dividendos</button>
-          <button type="button" id="ptab-allocation" onclick="setPerformanceTab('ALLOCATION')"
+          <button type="button" id="ptab-allocation" data-csp-action="55"
             class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Divisa & Mercado</button>
-          <button type="button" id="ptab-orders" onclick="setPerformanceTab('ORDERS')"
+          <button type="button" id="ptab-orders" data-csp-action="56"
             class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Diario Órdenes</button>
         </div>
       </div>
@@ -794,15 +772,15 @@
               <span class="block text-[10px] text-slate-400">Basada en calendario/cadencia histórica recurrente; no son ingresos garantizados.</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <select id="div-filter-ticker" onchange="renderDividendsAdvancedModule()"
+              <select id="div-filter-ticker" data-csp-action="57"
                 class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
                 <option value="ALL">Todas las empresas</option>
               </select>
-              <select id="div-filter-currency" onchange="renderDividendsAdvancedModule()"
+              <select id="div-filter-currency" data-csp-action="57"
                 class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
                 <option value="ALL">Todas las divisas</option>
               </select>
-              <select id="div-tax-mode" onchange="renderDividendsAdvancedModule()"
+              <select id="div-tax-mode" data-csp-action="57"
                 class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-amber-300 outline-none">
                 <option value="NET">Importe Neto</option>
                 <option value="GROSS">Importe Bruto</option>
@@ -836,13 +814,13 @@
               <span class="font-bold text-amber-300">Calendario de Dividendos y Eventos</span>
               <span class="block text-[10px] text-slate-400">Trading 212 solo envía cobros pasados; los próximos eventos se estiman o se añaden manualmente.</span>
             </div>
-            <button type="button" onclick="toggleDividendManualForm()"
+            <button type="button" data-csp-action="58"
               class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[11px] transition">
               + Añadir dividendo previsto
             </button>
           </div>
 
-          <form id="div-manual-form" onsubmit="handleAddManualDividendEvent(event)" class="hidden grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 p-2.5 rounded-lg bg-term-card border border-term-border">
+          <form id="div-manual-form" data-csp-action="59" class="hidden grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 p-2.5 rounded-lg bg-term-card border border-term-border">
             <input id="div-m-company" type="text" placeholder="Empresa" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
             <input id="div-m-ticker" type="text" placeholder="Ticker (ej. SAN)" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-amber-300 uppercase outline-none" />
             <input id="div-m-exdate" type="date" title="Fecha Ex-Dividendo" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-slate-200 outline-none" />
@@ -868,7 +846,7 @@
               <span class="font-bold text-amber-300">Calculadora de Reinversión de Dividendos (Simulación)</span>
               <span class="block text-[10px] text-slate-400">Simulación aislada: no modifica tus datos reales de cartera. No confunde dividend yield con rentabilidad total.</span>
             </div>
-            <button type="button" onclick="prefillDividendCalculatorFromPortfolio()"
+            <button type="button" data-csp-action="60"
               class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] text-amber-300 transition">
               Usar capital actual
             </button>
@@ -877,27 +855,27 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Capital inicial (€)</label>
-              <input id="dcalc-initial" type="number" min="0" step="100" value="5000" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+              <input id="dcalc-initial" type="number" min="0" step="100" value="5000" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Aporte mensual (€)</label>
-              <input id="dcalc-monthly" type="number" min="0" step="10" value="150" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+              <input id="dcalc-monthly" type="number" min="0" step="10" value="150" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Yield div. (%)</label>
-              <input id="dcalc-yield" type="number" min="0" max="50" step="0.1" value="4.5" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-300 outline-none" />
+              <input id="dcalc-yield" type="number" min="0" max="50" step="0.1" value="4.5" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-300 outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Crec. div/año (%)</label>
-              <input id="dcalc-growth" type="number" min="-20" max="50" step="0.5" value="4.0" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+              <input id="dcalc-growth" type="number" min="-20" max="50" step="0.5" value="4.0" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Revaloriz. acción (%/año)</label>
-              <input id="dcalc-appreciation" type="number" min="-20" max="50" step="0.5" value="2.0" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-200 outline-none" />
+              <input id="dcalc-appreciation" type="number" min="-20" max="50" step="0.5" value="2.0" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-200 outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Frecuencia</label>
-              <select id="dcalc-freq" onchange="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none">
+              <select id="dcalc-freq" data-csp-action="62" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none">
                 <option value="12">Mensual (12)</option>
                 <option value="4" selected>Trimestral (4)</option>
                 <option value="2">Semestral (2)</option>
@@ -906,17 +884,18 @@
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Reinversión (%)</label>
-              <input id="dcalc-reinvest-pct" type="number" min="0" max="100" step="5" value="100" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-emerald-300 outline-none" />
+              <input id="dcalc-reinvest-pct" type="number" min="0" max="100" step="5" value="100" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-emerald-300 outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Años</label>
-              <input id="dcalc-years" type="number" min="1" max="100" step="1" value="10" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
+              <input id="dcalc-years" type="number" min="1" max="70" step="1" value="10" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
               <label class="block text-[10px] text-slate-400 mb-0.5">Retención (%)</label>
-              <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" oninput="runDividendReinvestSimulation()" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
+              <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
             </div>
-          </div>
+          </div
+          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
@@ -974,15 +953,15 @@
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
           <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
-            <input id="orders-filter-ticker" type="text" oninput="renderOrdersDiaryPane()" placeholder="Filtrar ticker..."
+            <input id="orders-filter-ticker" type="text" data-csp-action="63" placeholder="Filtrar ticker..."
               class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-white outline-none w-28" />
-            <select id="orders-filter-side" onchange="renderOrdersDiaryPane()"
+            <select id="orders-filter-side" data-csp-action="64"
               class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none">
               <option value="ALL">Compra y Venta</option>
               <option value="BUY">Solo Compras</option>
               <option value="SELL">Solo Ventas</option>
             </select>
-            <select id="orders-filter-status" onchange="renderOrdersDiaryPane()"
+            <select id="orders-filter-status" data-csp-action="64"
               class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-amber-300 outline-none">
               <option value="ALL">Todos los estados</option>
               <option value="FILLED">Ejecutadas (FILLED)</option>
@@ -1003,11 +982,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="captureDailyPortfolioSnapshot(true)"
+          <button type="button" data-csp-action="65"
             class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold transition">
             Guardar foto diaria
           </button>
-          <button type="button" onclick="requestBrowserNotificationsPermission()"
+          <button type="button" data-csp-action="66"
             class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
             Avisos navegador
           </button>
@@ -1031,13 +1010,13 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-bold text-amber-300">Evolución de Cartera (Neon + Local)</span>
             <div class="flex items-center gap-1 bg-term-card p-0.5 rounded-lg border border-term-border text-[10px]" id="evolution-period-bar">
-              <button type="button" data-evo-period="1D" onclick="setEvolutionPeriod('1D')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1D</button>
-              <button type="button" data-evo-period="1W" onclick="setEvolutionPeriod('1W')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1W</button>
-              <button type="button" data-evo-period="1M" onclick="setEvolutionPeriod('1M')" class="evo-p-btn px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950">1M</button>
-              <button type="button" data-evo-period="3M" onclick="setEvolutionPeriod('3M')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">3M</button>
-              <button type="button" data-evo-period="6M" onclick="setEvolutionPeriod('6M')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">6M</button>
-              <button type="button" data-evo-period="1Y" onclick="setEvolutionPeriod('1Y')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1Y</button>
-              <button type="button" data-evo-period="TODO" onclick="setEvolutionPeriod('TODO')" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">TODO</button>
+              <button type="button" data-evo-period="1D" data-csp-action="67" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1D</button>
+              <button type="button" data-evo-period="1W" data-csp-action="68" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1W</button>
+              <button type="button" data-evo-period="1M" data-csp-action="69" class="evo-p-btn px-2 py-0.5 rounded font-bold bg-amber-500 text-stone-950">1M</button>
+              <button type="button" data-evo-period="3M" data-csp-action="70" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">3M</button>
+              <button type="button" data-evo-period="6M" data-csp-action="71" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">6M</button>
+              <button type="button" data-evo-period="1Y" data-csp-action="72" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1Y</button>
+              <button type="button" data-evo-period="TODO" data-csp-action="73" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">TODO</button>
             </div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
@@ -1079,23 +1058,23 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <button type="button" onclick="exportBackupJson()"
+          <button type="button" data-csp-action="74"
             class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold transition">
             Exportar JSON
           </button>
           <label class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-amber-300 cursor-pointer transition">
             Importar JSON
-            <input id="import-backup-file" type="file" accept="application/json,.json" onchange="handleImportBackupJson(event)" class="hidden" />
+            <input id="import-backup-file" type="file" accept="application/json,.json" data-csp-action="75" class="hidden" />
           </label>
-          <button type="button" onclick="exportPositionsCsv()"
+          <button type="button" data-csp-action="76"
             class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-slate-200 hover:text-white transition">
             CSV Cartera
           </button>
-          <button type="button" onclick="exportDividendsCsv()"
+          <button type="button" data-csp-action="77"
             class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-slate-200 hover:text-white transition">
             CSV Dividendos
           </button>
-          <button type="button" onclick="exportOrdersCsv()"
+          <button type="button" data-csp-action="78"
             class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-slate-200 hover:text-white transition">
             CSV Órdenes
           </button>
@@ -1125,13 +1104,13 @@
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-base sm:text-lg font-bold text-white">Configurar Tira Superior (Ticker Tape)</h3>
-        <button onclick="closeModal('ticker-manager-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <button data-csp-action="79" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
         Añade cualquier activo o índice (ej. <strong>IBEX 35</strong> → <code>TVC:IBEX</code>) o sincroniza tus posiciones de Trading 212.
       </p>
 
-      <form onsubmit="handleAddTickerItem(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+      <form data-csp-action="80" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
         <input id="new-ticker-label" type="text" placeholder="Nombre (ej. IBEX 35)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none" />
         <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. TVC:IBEX)" required
@@ -1144,10 +1123,10 @@
       <div id="ticker-items-list" class="space-y-1.5 mb-4 max-h-60 overflow-y-auto"></div>
 
       <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="resetDefaultTickerItems()" class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs text-slate-300">
+        <button type="button" data-csp-action="81" class="px-3 py-2 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs text-slate-300">
           Restaurar base (+ IBEX)
         </button>
-        <button type="button" onclick="closeModal('ticker-manager-modal')" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">
+        <button type="button" data-csp-action="79" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">
           Listo
         </button>
       </div>
@@ -1159,7 +1138,7 @@
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-md w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-base font-bold text-white">Ajustar Símbolo de Gráfico</h3>
-        <button onclick="closeModal('exchange-fix-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <button data-csp-action="82" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
         Si TradingView muestra aviso en el símbolo actual, prueba con uno de los candidatos o ajusta el prefijo:
@@ -1175,69 +1154,40 @@
           <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div class="flex flex-wrap gap-1.5 pt-1">
-          <button type="button" onclick="setPrefixOnFix('NYSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NYSE:</button>
-          <button type="button" onclick="setPrefixOnFix('NASDAQ:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NASDAQ:</button>
-          <button type="button" onclick="setPrefixOnFix('BME:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">BME:</button>
-          <button type="button" onclick="setPrefixOnFix('LSE:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">LSE:</button>
-          <button type="button" onclick="setPrefixOnFix('SIX:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">SIX:</button>
-          <button type="button" onclick="setPrefixOnFix('XETR:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">XETR:</button>
-          <button type="button" onclick="setPrefixOnFix('TVC:')" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">TVC:</button>
+          <button type="button" data-csp-action="83" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NYSE:</button>
+          <button type="button" data-csp-action="84" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">NASDAQ:</button>
+          <button type="button" data-csp-action="85" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">BME:</button>
+          <button type="button" data-csp-action="86" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">LSE:</button>
+          <button type="button" data-csp-action="87" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">SIX:</button>
+          <button type="button" data-csp-action="88" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">XETR:</button>
+          <button type="button" data-csp-action="89" class="px-2 py-1 rounded bg-term-bg border border-term-border text-[10px] font-mono text-amber-300">TVC:</button>
         </div>
       </div>
       <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeModal('exchange-fix-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs text-slate-300 border border-term-border">Cancelar</button>
-        <button type="button" onclick="applyExchangeFix()" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">Aplicar</button>
+        <button type="button" data-csp-action="82" class="px-4 py-2 rounded-xl bg-term-card text-xs text-slate-300 border border-term-border">Cancelar</button>
+        <button type="button" data-csp-action="90" class="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold">Aplicar</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL CREDENCIALES TRADING 212 -->
   <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <h3 class="text-base sm:text-lg font-bold text-white">Credenciales Trading 212</h3>
-        </div>
-        <button onclick="closeModal('t212-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <h3 class="text-base sm:text-lg font-bold text-white">Trading 212 · Conexión segura</h3>
+        <button data-csp-action="91" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
-        Conecta tu cuenta <strong>Trading 212 Invest</strong> en modo <strong>solo lectura</strong>. Tus posiciones abiertas aparecerán en la sección inferior de la página con actualización automática.
+        La conexión utiliza credenciales privadas del servidor. Por seguridad, ya no se pueden introducir ni guardar claves Trading 212 desde este navegador.
       </p>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-        <div>
-          <label for="t212-api-key-input" class="block text-xs font-semibold text-slate-300 mb-1">API Key de Trading 212</label>
-          <input id="t212-api-key-input" type="password" placeholder="Pega tu API Key..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
-        </div>
-        <div>
-          <label for="t212-api-secret-input" class="block text-xs font-semibold text-slate-300 mb-1">API Secret (opcional)</label>
-          <input id="t212-api-secret-input" type="password" placeholder="Solo si T212 te dio Secret..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 font-mono text-xs text-white outline-none" />
-        </div>
+      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
+        <div class="font-semibold text-white mb-1">Estado de configuración</div>
+        <p id="t212-server-status">Comprobando configuración del servidor…</p>
+        <p class="mt-2 text-slate-400">Cuando terminemos la revisión, te indicaré cómo añadir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquí esos valores.</p>
       </div>
-
-      <div class="mb-4">
-        <label for="t212-env-select" class="block text-xs font-semibold text-slate-300 mb-1">Entorno de cuenta</label>
-        <select id="t212-env-select" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none">
-          <option value="live">Cuenta Real (Live)</option>
-          <option value="demo">Cuenta Práctica (Demo)</option>
-        </select>
-      </div>
-
-      <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="disconnectTrading212()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">
-          Desconectar
-        </button>
-        <div class="flex gap-2">
-          <button type="button" onclick="closeModal('t212-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">
-            Cerrar
-          </button>
-          <button type="button" onclick="saveAndSyncTrading212()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-            Conectar y Sincronizar
-          </button>
-        </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-csp-action="91" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+        <button type="button" data-csp-action="92" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Sincronizar ahora</button>
       </div>
     </div>
   </div>
@@ -1247,7 +1197,7 @@
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
         <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.11.0</h3>
-        <button onclick="closeModal('changelog-modal')" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
+        <button data-csp-action="93" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
@@ -1265,30 +1215,23 @@
   <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-base sm:text-lg font-bold text-white">Configurar Clave IA (Gemini)</h3>
-        <button onclick="closeModal('apikey-modal')" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <h3 class="text-base sm:text-lg font-bold text-white">Gemini · Conexión segura</h3>
+        <button data-csp-action="94" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-      <div class="mb-3">
-        <label for="gemini-key-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Tu API Key de Google AI Studio</label>
-        <input id="gemini-key-input" type="password" placeholder="AIzaSy..."
-          class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white outline-none" />
+      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
+        <div class="font-semibold text-white mb-1">Estado de configuración</div>
+        <p id="gemini-server-status">Comprobando configuración del servidor…</p>
+        <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicación ni en el chat.</p>
       </div>
-      <div class="mb-4 px-3 py-2 rounded-xl bg-term-bg border border-term-border text-[11px] text-slate-400">
-        Las credenciales de servidor y tokens de acceso se gestionan exclusivamente en las variables de entorno de Vercel (nunca en el navegador).
-      </div>
-      <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="removeSavedApiKey()" class="px-3 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-xs font-semibold text-rose-300 transition">Borrar clave</button>
-        <div class="flex gap-2">
-          <button type="button" onclick="closeModal('apikey-modal')" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
-          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">Guardar Clave</button>
-        </div>
+      <div class="flex justify-end">
+        <button type="button" data-csp-action="94" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
       </div>
     </div>
   </div>
 
-  
-  <script src="app.js"></script>
+    <script src="app.js"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
+<script src="index-events.js"></script>
 </body>
 </html>

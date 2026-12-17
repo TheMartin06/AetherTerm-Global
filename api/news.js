@@ -1,3 +1,4 @@
+import { requireOwnerSession } from "../lib/auth.js";
 function decodeEntities(str) {
   let out = String(str ?? "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -113,8 +114,19 @@ function isNoiseHeadline(title, description = "") {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Método no permitido.", items: [] });
+  }
+
+  if (!requireOwnerSession(req, res)) return;
+
   const rawQ = decodeEntities((req.query.q || "bolsa mercados").toString()).replace(/when:\S+/gi, "").trim();
   const ticker = decodeEntities((req.query.ticker || "").toString()).trim();
+  if (rawQ.length > 120 || ticker.length > 80) {
+    return res.status(400).json({ error: "Consulta de noticias demasiado larga.", items: [] });
+  }
   const mode = (req.query.mode || "single").toString().toLowerCase();
   const when = (req.query.when || "2d").toString().toLowerCase() === "7d" ? "7d" : "2d";
 
@@ -191,7 +203,6 @@ export default async function handler(req, res) {
 
     items = items.slice(0, 20);
 
-    res.setHeader("Cache-Control", "no-store, max-age=0");
     return res.status(200).json({ items });
   } catch (err) {
     return res.status(500).json({ error: err.message || "Error obteniendo noticias", items: [] });

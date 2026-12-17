@@ -1,5 +1,14 @@
-const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
-    const T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
+    const LEGACY_T212_CREDS_STORAGE = 'aetherterm_t212_creds_v1';
+    try {
+      localStorage.removeItem(LEGACY_API_KEY_STORAGE);
+      localStorage.removeItem(LEGACY_T212_CREDS_STORAGE);
+      localStorage.removeItem('aetherterm_app_token_v1');
+    } catch (e) {}
+    let serverIntegrationStatus = {
+      gemini: { configured: false },
+      trading212: { configured: false, environment: null }
+    };
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
     // APP_TOKEN no se guarda en localStorage del navegador para evitar exponer secretos en cliente.
@@ -36,7 +45,12 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       orders: [],
       dividends: [],
       transactions: [],
+      cursors: { transactions: null, dividends: null, orders: null },
+      doneSections: { transactions: false, dividends: false, orders: false },
+      duplicatesRemoved: 0,
       truncated: false,
+      transactionsTruncated: true,
+      truncatedSections: { transactions: true, dividends: true, orders: true },
       updatedAt: 0
     };
     let historyFetchInFlight = null;
@@ -61,27 +75,74 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         amount: f.amount,
         years: Math.max(0, (f.ms - t0) / (365.25 * 24 * 3600 * 1000))
       }));
-      if (!(hasNeg || hasPos) || dated[dated.length - 1].years <= 0.002) return null;
+      const maxYears = Math.max(...dated.map(item => item.years));
+      if (!(hasNeg || hasPos) || maxYears <= 0.002) return null;
+
+      // Con más de un cambio de signo en los flujos ordenados pueden existir
+      // varias XIRR (o raíces tangentes). En ese caso no se elige una al azar.
+      const orderedFlows = allFlows
+        .map(item => ({ amount: item.amount, ms: item.ms }))
+        .sort((a, b) => a.ms - b.ms);
+      const groupedFlows = [];
+      for (const item of orderedFlows) {
+        const last = groupedFlows[groupedFlows.length - 1];
+        if (last && last.ms === item.ms) last.amount += item.amount;
+        else groupedFlows.push({ ...item });
+      }
+      const signs = groupedFlows
+        .map(item => Math.abs(item.amount) < 1e-10 ? 0 : (item.amount > 0 ? 1 : -1))
+        .filter(Boolean);
+      let signChanges = 0;
+      for (let i = 1; i < signs.length; i++) {
+        if (signs[i] !== signs[i - 1]) signChanges += 1;
+      }
+      if (signChanges !== 1) return null;
 
       const npv = (rate) => {
         if (rate <= -0.95) return Infinity;
         return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
       };
 
-      let low = -0.8;
-      let high = 2.0;
-      let fLow = npv(low);
-      let fHigh = npv(high);
-      if (!Number.isFinite(fLow) || !Number.isFinite(fHigh) || fLow * fHigh > 0) return null;
+      // Buscar todas las raíces detectables en el intervalo admitido. Si hay más
+      // de una, la rentabilidad no es única y no debemos escoger una arbitrariamente.
+      const minRate = -0.8;
+      const maxRate = 2.0;
+      const scanSteps = 2048;
+      const brackets = [];
+      let previousRate = minRate;
+      let previousValue = npv(previousRate);
+      if (!Number.isFinite(previousValue)) return null;
 
-      for (let i = 0; i < 60; i++) {
+      for (let i = 1; i <= scanSteps; i++) {
+        const rate = minRate + ((maxRate - minRate) * i / scanSteps);
+        const value = npv(rate);
+        if (!Number.isFinite(value)) return null;
+
+        if (value === 0) {
+          if (previousValue !== 0) brackets.push({ exact: rate });
+        } else if (previousValue !== 0 &&
+          ((previousValue < 0 && value > 0) || (previousValue > 0 && value < 0))) {
+          brackets.push({ low: previousRate, high: rate, fLow: previousValue });
+        }
+
+        previousRate = rate;
+        previousValue = value;
+      }
+
+      if (brackets.length !== 1) return null;
+      const only = brackets[0];
+      if (only.exact !== undefined) return only.exact * 100;
+
+      let low = only.low;
+      let high = only.high;
+      let fLow = only.fLow;
+      for (let i = 0; i < 80; i++) {
         const mid = (low + high) / 2;
         const fMid = npv(mid);
         if (!Number.isFinite(fMid)) return null;
-        if (Math.abs(fMid) < 1e-6 || (high - low) < 1e-6) return mid * 100;
-        if (fLow * fMid <= 0) {
+        if (Math.abs(fMid) < 1e-8 || (high - low) < 1e-8) return mid * 100;
+        if ((fLow < 0 && fMid > 0) || (fLow > 0 && fMid < 0)) {
           high = mid;
-          fHigh = fMid;
         } else {
           low = mid;
           fLow = fMid;
@@ -126,11 +187,16 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         statusLabel = 'Parcial';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
-        if (t212ActivityState.truncated || t212ActivityState.transactionsTruncated) reasons.push('páginas/límite pendientes en historial');
+        if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
+        if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
+        if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (hasError) reasons.push('aviso en última petición');
-        summaryText = `Historial incompleto (${reasons.join(' · ')}). Capital neto y rentabilidad porcentual bloqueados.`;
+        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta.unconvertedTxCount)
+          ? 'Capital neto y TIR pendientes de completar transacciones.'
+          : 'Capital neto y TIR disponibles con las transacciones completas.';
+        summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
@@ -188,18 +254,81 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { merged, dupes };
     }
 
+    function mergeTrading212HistoryBatch(section, batchItems) {
+      const items = Array.isArray(batchItems) ? batchItems : [];
+      if (section === 'orders') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
+        t212ActivityState.orders = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      } else if (section === 'dividends') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.dividends, items);
+        t212ActivityState.dividends = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      } else if (section === 'transactions') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.transactions, items);
+        t212ActivityState.transactions = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      }
+    }
+
+    function buildHistoryProgressPayload(state = {}) {
+      const caps = { orders: 1000, dividends: 1000, transactions: 1500 };
+      const payload = {
+        orders: [],
+        dividends: [],
+        transactions: [],
+        cursors: { ...(state.cursors || {}) },
+        doneSections: { ...(state.doneSections || {}) },
+        updatedAt: Number(state.updatedAt || 0)
+      };
+      for (const section of Object.keys(caps)) {
+        const items = Array.isArray(state[section]) ? state[section] : [];
+        const wasTruncated = items.length > caps[section];
+        payload[section] = items.slice(-caps[section]);
+        if (wasTruncated) {
+          // El navegador no conserva todo el historial: no heredar una marca de completo
+          // ni un cursor final, porque al recargar faltarían los registros descartados.
+          payload.doneSections[section] = false;
+          payload.cursors[section] = null;
+        } else {
+          payload.doneSections[section] = Boolean(payload.doneSections[section]);
+          payload.cursors[section] = payload.cursors[section] || null;
+        }
+      }
+      return payload;
+    }
+
     function saveHistoryProgressToStorage() {
       try {
-        const payload = {
-          orders: (t212ActivityState.orders || []).slice(-1000),
-          dividends: (t212ActivityState.dividends || []).slice(-1000),
-          transactions: (t212ActivityState.transactions || []).slice(-1500),
-          cursors: t212ActivityState.cursors || { transactions: null, dividends: null, orders: null },
-          doneSections: t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false },
-          updatedAt: t212ActivityState.updatedAt || 0
-        };
+        const payload = buildHistoryProgressPayload(t212ActivityState);
         localStorage.setItem(T212_PROGRESS_STORAGE, JSON.stringify(payload));
       } catch (e) {}
+    }
+
+    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0) {
+      return !Boolean(state?.doneSections?.transactions) || Number(unconvertedTxCount || 0) > 0;
+    }
+
+    function isHistoryCacheFresh(state, now = Date.now()) {
+      const updatedAt = Number(state?.updatedAt || 0);
+      return updatedAt > 0 && now >= updatedAt && (now - updatedAt) < T212_HISTORY_CACHE_TTL_MS;
+    }
+
+    function getHistoryCompletionFlags(doneSections = {}) {
+      const done = {
+        orders: Boolean(doneSections.orders),
+        dividends: Boolean(doneSections.dividends),
+        transactions: Boolean(doneSections.transactions)
+      };
+      return {
+        truncated: !(done.orders && done.dividends && done.transactions),
+        transactionsTruncated: !done.transactions,
+        truncatedSections: {
+          orders: !done.orders,
+          dividends: !done.dividends,
+          transactions: !done.transactions
+        }
+      };
     }
 
     function loadHistoryProgressFromStorage() {
@@ -211,6 +340,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
         t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
       } catch (e) {}
     }
@@ -221,6 +351,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const hasHistoryObj = Boolean(data.history && typeof data.history === 'object');
       const prevCursors = t212ActivityState.cursors || { transactions: null, dividends: null, orders: null };
       const prevDone = t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false };
+      const hasSectionStatus = Boolean(h.truncatedSections && typeof h.truncatedSections === 'object');
+      const nextDone = hasSectionStatus
+        ? {
+            orders: !Boolean(h.truncatedSections.orders),
+            dividends: !Boolean(h.truncatedSections.dividends),
+            transactions: !Boolean(h.truncatedSections.transactions)
+          }
+        : prevDone;
 
       const mOrders = mergeHistoryItemsUnique(t212ActivityState.orders, hasHistoryObj ? h.orders : []);
       const mDivs = mergeHistoryItemsUnique(t212ActivityState.dividends, hasHistoryObj ? h.dividends : []);
@@ -232,21 +370,23 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         dividends: mDivs.merged,
         transactions: mTx.merged,
         cursors: prevCursors,
-        doneSections: prevDone,
+        doneSections: nextDone,
         loadingInProgress: Boolean(t212ActivityState.loadingInProgress),
-        truncated: !(prevDone.transactions && prevDone.dividends && prevDone.orders),
-        transactionsTruncated: !prevDone.transactions,
+        truncated: !(nextDone.transactions && nextDone.dividends && nextDone.orders),
+        transactionsTruncated: !nextDone.transactions,
         truncatedSections: {
-          orders: !prevDone.orders,
-          dividends: !prevDone.dividends,
-          transactions: !prevDone.transactions
+          orders: !nextDone.orders,
+          dividends: !nextDone.dividends,
+          transactions: !nextDone.transactions
         },
         duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
-        pendingConversionCount: hasHistoryObj ? Number(h.pendingConversionCount || 0) : Number(t212ActivityState.pendingConversionCount || 0),
+        pendingConversionCount: hasSectionStatus
+          ? Number(h.pendingConversionCount || 0)
+          : Number(t212ActivityState.pendingConversionCount || 0),
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
-        lastError: null,
-        updatedAt: hasHistoryObj ? Date.now() : (t212ActivityState.updatedAt || 0)
+        lastError: hasSectionStatus ? null : (t212ActivityState.lastError || null),
+        updatedAt: hasSectionStatus ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
       window.t212ActivityState = t212ActivityState;
@@ -258,13 +398,16 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     async function fetchTrading212HistoryIfNeeded(force = false) {
       loadHistoryProgressFromStorage();
+      t212ActivityState.cursors ||= { transactions: null, dividends: null, orders: null };
+      t212ActivityState.doneSections ||= { transactions: false, dividends: false, orders: false };
       const now = Date.now();
       const allDone = Boolean(
         t212ActivityState.doneSections?.transactions &&
         t212ActivityState.doneSections?.dividends &&
         t212ActivityState.doneSections?.orders
       );
-      if (!force && allDone && t212ActivityState.updatedAt > 0 && (now - t212ActivityState.updatedAt) < T212_HISTORY_CACHE_TTL_MS) {
+      const cacheFresh = isHistoryCacheFresh(t212ActivityState, now);
+      if (!force && allDone && cacheFresh) {
         renderPerformanceDashboard();
         renderDossierPendingOrders();
         return true;
@@ -273,21 +416,16 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return historyFetchInFlight;
       }
 
-      if (force) {
+      if (force || allDone) {
         t212ActivityState.cursors = { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
 
-      const creds = getSavedT212Creds();
       const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
 
       historyFetchInFlight = (async () => {
         t212ActivityState.loadingInProgress = true;
+        t212ActivityState.lastError = null;
         renderPerformanceDashboard();
         try {
           for (const secName of HISTORY_SECTION_ORDER) {
@@ -296,39 +434,43 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
-              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
+              const historyCurrency = t212AccountState?.currency || lastAccountCurrency || 'EUR';
+              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
-              if (res.status === 429) {
-                t212ActivityState.lastError = 'Límite de peticiones T212 (HTTP 429)';
-                renderPerformanceDashboard();
-                await sleepMs(16000);
-                continue;
+              let data = null;
+              try {
+                data = await res.json();
+              } catch (parseError) {
+                data = null;
               }
-              if (!res.ok) {
-                t212ActivityState.lastError = `HTTP ${res.status}`;
+              if (!res.ok || !data || data.error || data.connected === false) {
+                const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
+                t212ActivityState.lastError = res.status === 429
+                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Reintenta en ${Math.ceil(retryAfter)} s.` : '. Reintenta más tarde.'}`
+                  : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
+                // Un lote puede contener páginas válidas antes de que T212 devuelva 429.
+                // Guardarlas es esencial porque el cursor ya apunta a la página que falló.
+                const partialItems = Array.isArray(data?.items) ? data.items : [];
+                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
+                if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
+                else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
+                saveHistoryProgressToStorage();
+                renderPerformanceDashboard();
                 break;
               }
-              const data = await res.json();
-              if (!data || data.connected === false) break;
 
               const batchItems = Array.isArray(data.items) ? data.items : [];
-              if (secName === 'orders') {
-                const m = mergeHistoryItemsUnique(t212ActivityState.orders, batchItems);
-                t212ActivityState.orders = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              } else if (secName === 'dividends') {
-                const m = mergeHistoryItemsUnique(t212ActivityState.dividends, batchItems);
-                t212ActivityState.dividends = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              } else {
-                const m = mergeHistoryItemsUnique(t212ActivityState.transactions, batchItems);
-                t212ActivityState.transactions = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              }
+              mergeTrading212HistoryBatch(secName, batchItems);
 
-              t212ActivityState.cursors[secName] = data.nextCursor || null;
-              t212ActivityState.doneSections[secName] = Boolean(data.done) || !data.nextCursor;
+              t212ActivityState.doneSections[secName] = data.done === true;
+              t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
               t212ActivityState.updatedAt = Date.now();
+              if (data.done !== true && !data.nextCursor) {
+                t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
+                saveHistoryProgressToStorage();
+                renderPerformanceDashboard();
+                break;
+              }
               t212ActivityState.lastError = data.error || null;
               t212ActivityState.truncated = !(
                 t212ActivityState.doneSections.transactions &&
@@ -341,9 +483,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               if (!t212ActivityState.doneSections[secName]) {
-                await sleepMs(15000);
+                await sleepMs(1000);
               }
             }
+            if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
           }
           return true;
         } catch (e) {
@@ -533,7 +676,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           else if (diffDays >= 160 && diffDays <= 200) stepDays = 182;
         }
 
-        const dps = Number(latest.grossAmountPerShare) > 0
+        const hasGrossPerShare = Number(latest.grossAmountPerShare) > 0;
+        const dps = hasGrossPerShare
           ? Number(latest.grossAmountPerShare)
           : (Number(latest.quantity) > 0 ? Number(latest.netAmount ?? latest.amount ?? 0) / Number(latest.quantity) : 0);
         if (!(dps > 0)) continue;
@@ -544,7 +688,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
 
         const nextIso = new Date(nextMs).toISOString().slice(0, 10);
-        const ccy = normalizeCurrencyCode(latest.currency || acc) || acc;
+        const ccy = normalizeCurrencyCode(
+          hasGrossPerShare
+            ? (latest.grossCurrency || latest.tickerCurrency || latest.currency || acc)
+            : (latest.currency || acc)
+        ) || acc;
         events.push({
           id: `proj_${sh}_${nextIso}`,
           company: latest.company || sh,
@@ -573,40 +721,48 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const appreciationPct = Math.max(-0.9, Math.min(0.5, Number(params.appreciationPct ?? 0) / 100));
       const freq = Math.max(1, Math.min(12, Math.floor(Number(params.freq || 4))));
       const reinvestRatio = Math.min(1, Math.max(0, Number(params.reinvestPct ?? 100) / 100));
-      const years = Math.min(100, Math.max(1, Math.floor(Number(params.years || 10))));
+      const years = Math.min(70, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
+      // Modelo por acciones: el precio evoluciona con la revalorización y el
+      // dividendo por acción crece solo con growthPct. Así no se confunden ambos.
+      // Las aportaciones entran al cierre de mes y generan rendimiento desde el siguiente.
+      const monthlyAppreciation = Math.pow(1 + appreciationPct, 1 / 12) - 1;
+      const monthsPerPayout = 12 / freq;
+      let sharePrice = 1;
+      let sharesReinv = initial;
+      let sharesNoReinv = initial;
       let contributedCapital = initial;
-      let portfolioReinv = initial;
-      let portfolioNoReinv = initial;
       let cashAccumulated = 0;
       let cumDivNet = 0;
       const yearlyRows = [];
 
       for (let yr = 1; yr <= years; yr++) {
         const divGrowthFactor = Math.pow(1 + growthPct, yr - 1);
-        const priceAppreciationPeriod = Math.pow(1 + appreciationPct, 1 / freq) - 1;
-        const effectiveYield = yieldPct * divGrowthFactor;
-        const periodDivRate = (effectiveYield * (1 - taxRatio)) / freq;
-        const contribPerPeriod = (monthly * 12) / freq;
+        const netDividendPerSharePerPayout = (yieldPct * divGrowthFactor * (1 - taxRatio)) / freq;
         let yrDivNet = 0;
 
-        for (let p = 0; p < freq; p++) {
-          contributedCapital += contribPerPeriod;
-          portfolioReinv = portfolioReinv * (1 + priceAppreciationPeriod) + contribPerPeriod;
-          portfolioNoReinv = portfolioNoReinv * (1 + priceAppreciationPeriod) + contribPerPeriod;
+        for (let month = 1; month <= 12; month++) {
+          sharePrice *= 1 + monthlyAppreciation;
 
-          const divPeriod = portfolioReinv * periodDivRate;
-          const divNoReinvPeriod = portfolioNoReinv * periodDivRate;
-          yrDivNet += divPeriod;
-          cumDivNet += divPeriod;
+          if (month % monthsPerPayout === 0) {
+            const dividend = sharesReinv * netDividendPerSharePerPayout;
+            yrDivNet += dividend;
+            cumDivNet += dividend;
+            sharesReinv += (dividend * reinvestRatio) / sharePrice;
+            cashAccumulated += dividend * (1 - reinvestRatio);
+          }
 
-          portfolioReinv += divPeriod * reinvestRatio;
-          cashAccumulated += divNoReinvPeriod * (1 - reinvestRatio);
+          const purchasedShares = monthly / sharePrice;
+          sharesReinv += purchasedShares;
+          sharesNoReinv += purchasedShares;
+          contributedCapital += monthly;
         }
 
-        const safeCapReinv = Number.isFinite(portfolioReinv) ? Number(portfolioReinv.toFixed(2)) : 0;
-        const safeCapNoReinv = Number.isFinite(portfolioNoReinv) ? Number(portfolioNoReinv.toFixed(2)) : 0;
+        const capitalReinv = sharesReinv * sharePrice;
+        const capitalNoReinv = sharesNoReinv * sharePrice;
+        const safeCapReinv = Number.isFinite(capitalReinv) ? Number(capitalReinv.toFixed(2)) : 0;
+        const safeCapNoReinv = Number.isFinite(capitalNoReinv) ? Number(capitalNoReinv.toFixed(2)) : 0;
         const safeCashAcc = Number.isFinite(cashAccumulated) ? Number(cashAccumulated.toFixed(2)) : 0;
         const safeAnnDiv = Number.isFinite(yrDivNet) ? Number(yrDivNet.toFixed(2)) : 0;
         const safeCumDiv = Number.isFinite(cumDivNet) ? Number(cumDivNet.toFixed(2)) : 0;
@@ -696,39 +852,126 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const toCcy = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
       if (fromCcy === toCcy) return amt;
 
-      // Si el backend ya entrega conversión explícita a EUR y la cuenta es EUR, comprobar escala contra FX vivo
-      const getRateToEur = (code) => {
-        if (code === 'EUR') return 1.0;
-        const r = Number(liveFxToEurMap[code] || 0);
+      // liveFxToAccountMap contiene unidades de divisa de origen expresadas en la divisa de la cuenta.
+      const getRateToAccountCurrency = (code) => {
+        if (code === toCcy) return 1.0;
+        const r = Number(liveFxToAccountMap[code] || 0);
         if (r > 0) return r;
-        if (code === 'GBX' && Number(liveFxToEurMap.GBP) > 0) return Number(liveFxToEurMap.GBP) / 100;
-        if (code === 'GBP' && Number(liveFxToEurMap.GBX) > 0) return Number(liveFxToEurMap.GBX) * 100;
+        if (code === 'GBX' && Number(liveFxToAccountMap.GBP) > 0) return Number(liveFxToAccountMap.GBP) / 100;
+        if (code === 'GBP' && Number(liveFxToAccountMap.GBX) > 0) return Number(liveFxToAccountMap.GBX) * 100;
         return null;
       };
 
-      const fromEurRate = getRateToEur(fromCcy);
-      const toEurRate = getRateToEur(toCcy);
+      const fromRate = getRateToAccountCurrency(fromCcy);
 
       if (explicitConvertedBase !== null && explicitConvertedBase !== undefined && Number.isFinite(Number(explicitConvertedBase))) {
         const expVal = Number(explicitConvertedBase);
         if (toCcy === 'EUR') {
-          if (fromEurRate !== null && Math.abs(amt) > 0) {
-            const directEur = amt * fromEurRate;
-            const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directEur));
-            return (ratio > 4 || ratio < 0.25) ? directEur : expVal;
+          if (fromRate !== null && Math.abs(amt) > 0) {
+            const directBase = amt * fromRate;
+            const ratio = Math.abs(expVal) / Math.max(1e-9, Math.abs(directBase));
+            return (ratio > 4 || ratio < 0.25) ? directBase : expVal;
+          }
+
+          // Sin FX disponible (por ejemplo, un activo ya vendido), no aceptar importes
+          // absurdos de amountInEuro. Los rangos son deliberadamente amplios y solo
+          // sirven para detectar errores de escala; no sustituyen un tipo histórico.
+          const eurRateBounds = {
+            USD: [0.5, 2], GBP: [0.5, 2], GBX: [0.005, 0.02], CHF: [0.5, 2],
+            CAD: [0.3, 1.5], AUD: [0.3, 1.5], NZD: [0.3, 1.5], SGD: [0.5, 2],
+            JPY: [0.001, 0.02], CNY: [0.05, 0.5], HKD: [0.05, 0.5],
+            SEK: [0.05, 0.2], NOK: [0.05, 0.2], DKK: [0.05, 0.5],
+            PLN: [0.1, 0.5], CZK: [0.02, 0.2], HUF: [0.001, 0.02],
+            INR: [0.005, 0.05], ZAR: [0.02, 0.2], MXN: [0.02, 0.2],
+            BRL: [0.1, 0.5], TRY: [0.005, 0.2], ILS: [0.1, 0.5],
+            AED: [0.1, 0.5], SAR: [0.1, 0.5], THB: [0.01, 0.2],
+            IDR: [0.00001, 0.01], VND: [0.000001, 0.001]
+          };
+          const bounds = eurRateBounds[fromCcy];
+          const impliedRate = Math.abs(amt) > 1e-12 ? Math.abs(expVal / amt) : NaN;
+          if (!bounds || !Number.isFinite(impliedRate) || impliedRate < bounds[0] || impliedRate > bounds[1]) {
+            return null;
           }
           return expVal;
         }
-        if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
-          return (amt * fromEurRate) / toEurRate;
-        }
-        return null;
+        return fromRate !== null ? amt * fromRate : null;
       }
 
-      if (fromEurRate !== null && toEurRate !== null && toEurRate > 0) {
-        return (amt * fromEurRate) / toEurRate;
+      return fromRate !== null ? amt * fromRate : null;
+    }
+
+    function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
+      const realizedValue = realized !== null && realized !== undefined && Number.isFinite(Number(realized)) ? Number(realized) : null;
+      const unrealizedValue = unrealized !== null && unrealized !== undefined && Number.isFinite(Number(unrealized)) ? Number(unrealized) : null;
+      if (realizedValue === null || unrealizedValue === null) {
+        return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
       }
-      return null;
+      const dividendValue = Number(dividends);
+      if (!Number.isFinite(dividendValue)) {
+        return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
+      }
+      const incompleteReasons = [];
+      if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
+      if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
+      return {
+        value: realizedValue + unrealizedValue + dividendValue,
+        complete: incompleteReasons.length === 0,
+        reason: incompleteReasons.join(' · ')
+      };
+    }
+
+    function convertTransactionAmountToAccountCurrency(transaction, accountCurrency) {
+      const targetCurrency = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
+      const originalCurrency = normalizeCurrencyCode(
+        transaction?.originalCurrency ?? transaction?.currency ?? targetCurrency
+      ) || targetCurrency;
+      const originalAmount = Number(transaction?.originalAmount ?? transaction?.amount);
+      if (!Number.isFinite(originalAmount)) return null;
+
+      const explicitConverted = transaction?.convertedAmount;
+      const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || '') || '';
+      if (explicitConverted !== null && explicitConverted !== undefined &&
+        Number.isFinite(Number(explicitConverted)) && declaredBase === targetCurrency) {
+        return Number(explicitConverted);
+      }
+
+      // No usar el FX actual para revalorar un depósito/retirada histórico.
+      return originalCurrency === targetCurrency ? originalAmount : null;
+    }
+
+    function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
+      const netAmount = Number(dividend?.netAmount ?? dividend?.amount ?? 0);
+      const rawGrossAmount = dividend?.grossAmount;
+      const grossAmount = rawGrossAmount !== null && rawGrossAmount !== undefined && Number.isFinite(Number(rawGrossAmount))
+        ? Number(rawGrossAmount)
+        : null;
+      const useGross = String(amountType).toUpperCase() === 'GROSS';
+      if (useGross && grossAmount === null) return null;
+
+      const netCurrency = normalizeCurrencyCode(dividend?.currency || accountCurrency) || normalizeCurrencyCode(accountCurrency) || 'EUR';
+      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
+      const sourceAmount = useGross ? grossAmount : netAmount;
+      const sourceCurrency = useGross ? grossCurrency : netCurrency;
+
+      // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
+      const canScaleNetConversion = !useGross || grossCurrency === netCurrency;
+      const explicitRaw = canScaleNetConversion
+        ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
+        : null;
+      let explicitBase = explicitRaw !== null && explicitRaw !== undefined && Number.isFinite(Number(explicitRaw))
+        ? Number(explicitRaw)
+        : null;
+
+      if (explicitBase !== null && useGross && grossCurrency === netCurrency && Math.abs(netAmount) > 1e-12) {
+        explicitBase *= grossAmount / netAmount;
+      }
+
+      return convertAmountToAccountCurrency(
+        sourceAmount,
+        sourceCurrency,
+        accountCurrency,
+        explicitBase
+      );
     }
 
     function renderDividendsAdvancedModule() {
@@ -768,10 +1011,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const activeMonthsSet = new Set();
 
       for (const d of dividends) {
-        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
-        const val = (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)))
-          ? Number(d.amountInEuro)
-          : (ccy === acc ? Number(d.netAmount ?? d.amount ?? 0) : null);
+        const val = convertDividendAmountToAccountCurrency(d, acc, 'NET');
         if (val === null || !Number.isFinite(val) || !d.paidOn) continue;
         const dt = new Date(d.paidOn);
         if (Number.isNaN(dt.getTime())) continue;
@@ -792,7 +1032,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         })
         .reduce((sum, ev) => {
           const ccy = normalizeCurrencyCode(ev.currency || acc) || acc;
-          const fx = ccy === acc ? 1 : (Number(liveFxToEurMap[ccy]) || 0);
+          const fx = ccy === acc ? 1 : (Number(liveFxToAccountMap[ccy]) || 0);
           return fx > 0 ? sum + Number(ev.estimatedTotal || 0) * fx : sum;
         }, 0);
 
@@ -832,16 +1072,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       for (const d of filteredDivs) {
         const ms = Date.parse(String(d.paidOn || ''));
         if (!Number.isFinite(ms) || ms < cutoff12m) continue;
-        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
-        const rawNet = Number(d.netAmount ?? d.amount ?? 0);
-        const rawGross = Number(d.grossAmount ?? rawNet);
-        const chosen = taxMode === 'GROSS' && Number.isFinite(rawGross) ? rawGross : rawNet;
-        if (d.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro)) && rawNet > 0) {
-          trailing12mBase += Number(d.amountInEuro) * (chosen / rawNet);
-        } else if (ccy === acc) {
-          trailing12mBase += chosen;
-        } else if (Number(liveFxToEurMap[ccy]) > 0) {
-          trailing12mBase += chosen * Number(liveFxToEurMap[ccy]);
+        const convertedAmount = convertDividendAmountToAccountCurrency(
+          d,
+          acc,
+          taxMode === 'GROSS' ? 'GROSS' : 'NET'
+        );
+        if (convertedAmount !== null && Number.isFinite(convertedAmount)) {
+          trailing12mBase += convertedAmount;
         }
       }
 
@@ -877,7 +1114,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? calendarEvents.map((ev) => {
               const st = statusLabels[ev.status] || statusLabels.ESTIMATED;
               const delBtn = ev.origin === 'manual'
-                ? `<button type="button" onclick="removeManualDividendEvent('${escapeHtml(ev.id)}')" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
+                ? `<button type="button" data-remove-manual-dividend="${escapeHtml(ev.id)}" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
                 : '';
               const exPart = ev.exDate ? ` · Ex-div: ${escapeHtml(ev.exDate)}` : '';
               return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-card/70 border border-term-border/70">
@@ -898,6 +1135,9 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay eventos futuros estimados todavía. Puedes añadir uno manualmente arriba.</div>`;
+        calEl.querySelectorAll('[data-remove-manual-dividend]').forEach((button) => {
+          button.addEventListener('click', () => removeManualDividendEvent(button.getAttribute('data-remove-manual-dividend') || ''));
+        });
       }
 
       runDividendReinvestSimulation();
@@ -972,14 +1212,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!Number.isFinite(origAmt) || origAmt === 0) continue;
 
         txMatchedCount += 1;
-        let convAmt = null;
-        if (tx.convertedAmount !== null && tx.convertedAmount !== undefined && Number.isFinite(Number(tx.convertedAmount))) {
-          convAmt = Number(tx.convertedAmount);
-        } else if (origCcy === acc) {
-          convAmt = origAmt;
-        } else if (Number(liveFxToEurMap[origCcy]) > 0) {
-          convAmt = origAmt * Number(liveFxToEurMap[origCcy]);
-        }
+        const convAmt = convertTransactionAmountToAccountCurrency(tx, acc);
 
         if (convAmt === null || !Number.isFinite(convAmt)) {
           unconvertedTxCount += 1;
@@ -1010,29 +1243,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
         const netAmt = Number(d.netAmount ?? d.amount ?? 0);
-        const mappedFx = Number(liveFxToEurMap[ccy] || 0);
-        const explicitConv = (d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro)))
-          ? Number(d.amountInEuro)
-          : ((d.convertedAmount !== null && d.convertedAmount !== undefined && Number.isFinite(Number(d.convertedAmount)))
-            ? Number(d.convertedAmount)
-            : null);
-
-        let amtBase = null;
-        if (ccy === acc && Number.isFinite(netAmt)) {
-          amtBase = netAmt;
-        } else if (explicitConv !== null && Number.isFinite(explicitConv)) {
-          // Si existe tipo de cambio en vivo y el importe convertido se desvía > 4x del cálculo directo,
-          // priorizar el cálculo directo para evitar picos por escala/divisa.
-          if (mappedFx > 0 && Number.isFinite(netAmt) && Math.abs(netAmt) > 0) {
-            const direct = netAmt * mappedFx;
-            const ratio = Math.abs(explicitConv) / Math.abs(direct * 1 || 1);
-            amtBase = (ratio > 4 || ratio < 0.25) ? direct : explicitConv;
-          } else {
-            amtBase = explicitConv;
-          }
-        } else if (mappedFx > 0 && Number.isFinite(netAmt)) {
-          amtBase = netAmt * mappedFx;
-        }
+        const amtBase = convertDividendAmountToAccountCurrency(d, acc, 'NET');
 
         const k = d.short || d.ticker || 'OTRO';
         if (amtBase !== null && Number.isFinite(amtBase)) {
@@ -1047,9 +1258,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderIntegrityIndicator(acc, { unconvertedTxCount, unconvertedDivCount });
 
       const netDeposits = depositsSum - withdrawalsSum;
-      const isHistoryIncomplete = Boolean(t212ActivityState.truncated) ||
-        Boolean(t212ActivityState.transactionsTruncated) ||
-        unconvertedTxCount > 0;
+      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, unconvertedTxCount);
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
@@ -1065,14 +1274,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         retBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
-        if (isHistoryIncomplete || (txMatchedCount > 0 && netDeposits <= 0)) {
+        if (isHistoryIncomplete) {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           depDetEl.textContent = 'Historial incompleto';
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Historial incompleto';
-        } else if (txMatchedCount > 0 && netDeposits > 0) {
+        } else if (txMatchedCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
           depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
@@ -1133,8 +1342,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
               const origCcy = normalizeCurrencyCode(d.currency || acc) || acc;
               const origAmt = Number(d.netAmount ?? d.amount ?? 0);
-              const hasConv = d.amountInEuro !== null && d.amountInEuro !== undefined && Number.isFinite(Number(d.amountInEuro));
-              const convStr = hasConv ? ` (~${Number(d.amountInEuro).toFixed(2)} ${safeAcc})` : (origCcy !== acc ? ' · No sumado al total' : '');
+              const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
+              const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
+                ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
+                : (origCcy !== acc ? ' · No sumado al total' : '');
               const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
@@ -1191,18 +1402,21 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const knownTotalEl = document.getElementById('perf-known-total-result');
       const knownDetEl = document.getElementById('perf-known-total-detail');
       if (knownTotalEl && knownDetEl) {
-        const realVal = (apiRealized !== null && apiRealized !== undefined && Number.isFinite(Number(apiRealized)))
-          ? Number(apiRealized)
-          : 0;
-        const unrealVal = (apiUnrealized !== null && apiUnrealized !== undefined && Number.isFinite(Number(apiUnrealized)))
-          ? Number(apiUnrealized)
-          : 0;
         const divVal = dividends.length ? totalDivBase : 0;
-        const knownTotal = realVal + unrealVal + divVal;
-        const kSign = knownTotal >= 0 ? '+' : '';
-        knownTotalEl.textContent = `${kSign}${knownTotal.toFixed(2)} ${safeAcc}`;
-        knownTotalEl.className = knownTotal >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-        knownDetEl.textContent = `Realizado ${realVal.toFixed(2)} + No real. ${unrealVal.toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}`;
+        const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
+          unconvertedDividends: unconvertedDivCount,
+          dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends)
+        });
+        if (known.value === null) {
+          knownTotalEl.textContent = '—';
+          knownTotalEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+          knownDetEl.textContent = known.reason;
+        } else {
+          const kSign = known.value >= 0 ? '+' : '';
+          knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
+          knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
+          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
+        }
       }
 
       renderOrdersDiaryPane();
@@ -1231,13 +1445,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
         el.innerHTML = sorted.map(([name, val]) => {
           const pct = (val / totalValAll) * 100;
+          const widthClass = Math.round(Math.max(0, Math.min(100, pct)));
           return `<div class="space-y-1">
             <div class="flex items-center justify-between">
               <span class="text-slate-200">${escapeHtml(name)}</span>
               <span class="text-amber-300 font-bold">${pct.toFixed(1)}% (~${val.toFixed(1)} ${safeAcc})</span>
             </div>
             <div class="w-full h-1.5 bg-term-card rounded-full overflow-hidden">
-              <div class="h-full bg-amber-400 rounded-full" style="width: ${Math.min(100, pct).toFixed(1)}%"></div>
+              <div class="h-full bg-amber-400 rounded-full bar-width-${widthClass}"></div>
             </div>
           </div>`;
         }).join('');
@@ -1360,14 +1575,6 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         .replace(/'/g, '&#39;');
     }
 
-    function getSavedAppToken() {
-      return '';
-    }
-
-    function saveAppTokenFromInput() {
-      showToast('Configura APP_TOKEN en las variables de entorno de Vercel.', 'info');
-    }
-
     // -----------------------------------------------------------------------
     // TIRA SUPERIOR DINÁMICA Y EDITABLE
     // -----------------------------------------------------------------------
@@ -1408,13 +1615,13 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let lastQuoteHistory = [];
 
     function isRestrictedInFreeTvEmbed(sym) {
-      const s = String(sym || '').toUpperCase();
+      const s = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9._!^:-]/g, '').slice(0, 40);
       // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
       return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
     }
 
     function isAllowedInTickerTapeWidget(sym) {
-      const s = String(sym || '').toUpperCase();
+      const s = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9._!^:-]/g, '').slice(0, 40);
       if (!s || s.endsWith('D') && s.includes('EXV1D')) return false;
       if (s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX') return false;
       return true;
@@ -1604,9 +1811,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       listEl.innerHTML = tickerTapeItems.map((it, i) => `
         <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
           <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-amber-400">(${escapeHtml(it.proName)})</span></span>
-          <button type="button" onclick="removeTickerTapeItem(${i})" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
+          <button type="button" data-remove-ticker-index="${i}" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
         </div>
       `).join('');
+      listEl.querySelectorAll('[data-remove-ticker-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          removeTickerTapeItem(Number(button.getAttribute('data-remove-ticker-index')));
+        });
+      });
     }
 
     function handleAddTickerItem(e) {
@@ -1685,12 +1897,21 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const candidates = getSymbolCandidates(appState.activeSymbol, appState.activeTitle);
       const box = document.getElementById('candidate-symbols-box');
-      box.innerHTML = candidates.map(c => `
-        <button type="button" onclick="quickSelectCandidateSymbol('${c}')"
-          class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-amber-500/40 text-[10px] font-mono text-amber-200 transition">
-          Probar ${c}
-        </button>
-      `).join('');
+      if (!box) return;
+      box.innerHTML = candidates.map(c => {
+        const safeCandidate = escapeHtml(c);
+        return `
+          <button type="button" data-candidate-symbol="${safeCandidate}"
+            class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-amber-500/40 text-[10px] font-mono text-amber-200 transition">
+            Probar ${safeCandidate}
+          </button>
+        `;
+      }).join('');
+      box.querySelectorAll('[data-candidate-symbol]').forEach((button) => {
+        button.addEventListener('click', () => {
+          quickSelectCandidateSymbol(button.getAttribute('data-candidate-symbol') || '');
+        });
+      });
 
       const m = document.getElementById('exchange-fix-modal');
       m.classList.remove('hidden');
@@ -1745,24 +1966,41 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     // -----------------------------------------------------------------------
     // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
     // -----------------------------------------------------------------------
-    function getSavedApiKey() {
-      try { return (localStorage.getItem(API_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
-    }
-
-    function getSavedT212Creds() {
-      try { return JSON.parse(localStorage.getItem(T212_CREDS_STORAGE) || 'null'); } catch (e) { return null; }
+    async function refreshServerIntegrationStatus() {
+      try {
+        const response = await fetch('/api/integrations/status', { cache: 'no-store' });
+        if (!response.ok) return false;
+        const data = await response.json();
+        serverIntegrationStatus = {
+          gemini: data.gemini || { configured: false },
+          trading212: data.trading212 || { configured: false, environment: null }
+        };
+        updateApiKeyStatusUI();
+        updateT212StatusUI(Boolean(t212AccountState), t212AccountState?.positions?.length || 0);
+        if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
+          await syncTrading212Account(false);
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     function updateApiKeyStatusUI() {
-      const key = getSavedApiKey();
+      const keyConfigured = Boolean(serverIntegrationStatus.gemini?.configured);
       const dot = document.getElementById('apikey-status-dot');
       const label = document.getElementById('apikey-btn-label');
       const btn = document.getElementById('header-apikey-btn');
 
-      if (key.length > 10) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        label.textContent = 'IA Activa';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
+      const statusText = document.getElementById('gemini-server-status');
+      if (statusText) statusText.textContent = keyConfigured
+        ? 'Clave configurada en el servidor. La disponibilidad de Gemini se comprueba al solicitar un análisis.'
+        : 'No configurada en el servidor.';
+
+      if (keyConfigured) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'IA Config.';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         label.textContent = 'IA';
@@ -1771,6 +2009,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function updateT212StatusUI(connected, positionsCount = 0) {
+      const statusText = document.getElementById('t212-server-status');
+      if (statusText) statusText.textContent = serverIntegrationStatus.trading212?.configured
+        ? `Configurada en el servidor (${serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live'}). Las claves no se envían al navegador.`
+        : 'No configurada en el servidor.';
+
       const dot = document.getElementById('t212-status-dot');
       const label = document.getElementById('t212-btn-label');
       const btn = document.getElementById('header-t212-btn');
@@ -1781,52 +2024,26 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = 'Trading 212';
+        label.textContent = serverIntegrationStatus.trading212?.configured ? 'T212 listo' : 'T212 sin configurar';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
 
     function openT212Modal() {
-      const creds = getSavedT212Creds() || {};
-      document.getElementById('t212-api-key-input').value = creds.apiKey || '';
-      document.getElementById('t212-api-secret-input').value = creds.apiSecret || '';
-      document.getElementById('t212-env-select').value = creds.env || 'live';
+      refreshServerIntegrationStatus();
       const m = document.getElementById('t212-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
 
     async function saveAndSyncTrading212() {
-      const apiKey = document.getElementById('t212-api-key-input').value.trim();
-      const apiSecret = document.getElementById('t212-api-secret-input').value.trim();
-      const env = document.getElementById('t212-env-select').value;
-
-      if (!apiKey) {
-        showToast('Introduce tu API Key de Trading 212.', 'info');
+      await refreshServerIntegrationStatus();
+      if (!serverIntegrationStatus.trading212?.configured) {
+        showToast('Trading 212 aún no está configurado en el servidor. No introduzcas aquí tus claves.', 'info');
         return;
       }
-
-      try { localStorage.setItem(T212_CREDS_STORAGE, JSON.stringify({ apiKey, apiSecret, env })); } catch (e) {}
-      const ok = await syncTrading212Account(true);
+      const ok = Boolean(t212AccountState) || await syncTrading212Account(true);
       if (ok) closeModal('t212-modal');
-    }
-
-    function disconnectTrading212() {
-      try { localStorage.removeItem(T212_CREDS_STORAGE); } catch (e) {}
-      t212AccountState = null;
-      quickAssetsList = [...DEFAULT_QUICK_ASSETS];
-      updateT212StatusUI(false);
-      document.getElementById('t212-portfolio-strip').classList.add('hidden');
-      document.getElementById('portfolio-last-sync').textContent = '';
-      document.getElementById('portfolio-positions-grid').innerHTML = `
-        <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Cartera desconectada. Conecta tu clave desde <strong>Trading 212</strong> para ver tus posiciones.
-        </div>
-      `;
-      renderQuickAssetsBar();
-      setMobileTab('CHART');
-      closeModal('t212-modal');
-      showToast('Cartera Trading 212 desconectada.', 'info');
     }
 
     let favoriteSymbolsSet = new Set();
@@ -1974,7 +2191,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return `<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <button type="button" onclick="selectActiveAsset('${safeSym}', '${safeSym}')" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
+              <button type="button" data-vigilance-symbol="${safeSym}" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
               <span class="text-slate-300">Obj: ${target.toFixed(2)}</span>
             </div>
             ${noteSnippet}
@@ -1982,11 +2199,18 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
         </div>`;
       }).join('');
+      listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const symbol = button.getAttribute('data-vigilance-symbol') || '';
+          selectActiveAsset(symbol, symbol);
+        });
+      });
     }
 
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
     let neonServerConfigured = false;
+    let neonStableIdentityConfigured = false;
 
     function detectCadenceModeNow(dateObj = new Date()) {
       const parts = new Intl.DateTimeFormat('en-CA', {
@@ -2036,15 +2260,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function buildSnapshotClientHeaders() {
-      const creds = getSavedT212Creds();
-      const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) {
-        headers['x-t212-key'] = creds.apiKey;
-        headers['x-t212-env'] = creds.env || 'live';
-      }
-      return headers;
+      return { 'Content-Type': 'application/json' };
     }
 
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
@@ -2057,9 +2273,14 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         for (let page = 0; page < 5; page++) {
           const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
           const res = await fetch(url, { headers, cache: 'no-store' });
-          if (!res.ok) return;
+          if (!res.ok) {
+            neonServerConfigured = false;
+            neonStableIdentityConfigured = false;
+            return;
+          }
           const data = await res.json();
           neonServerConfigured = Boolean(data?.configured);
+          neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
           const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
           allRows.push(...batch);
           if (!data?.hasMore || batch.length < pageLimit) break;
@@ -2112,7 +2333,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const total = Number(t212AccountState.cash.total ?? 0);
       const free = Number(t212AccountState.cash.free ?? 0);
       const invested = Number(t212AccountState.cash.invested ?? 0);
-      const ppl = Number(t212AccountState.cash.ppl ?? 0);
+      const rawPpl = t212AccountState.cash.ppl;
+      const ppl = rawPpl !== null && rawPpl !== undefined && Number.isFinite(Number(rawPpl)) ? Number(rawPpl) : null;
       if (!Number.isFinite(total) || total <= 0) {
         if (notify) showToast('Valoración no disponible; no se guarda punto vacío.', 'info');
         return;
@@ -2127,8 +2349,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         total: Number(total.toFixed(2)),
         free: Number(free.toFixed(2)),
         invested: Number(invested.toFixed(2)),
-        ppl: Number(ppl.toFixed(2)),
-        dataStatus: 'complete',
+        ppl: ppl !== null ? Number(ppl.toFixed(2)) : null,
+        dataStatus: ppl === null ? 'partial' : 'complete',
         source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
       };
@@ -2194,9 +2416,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const ccy = escapeHtml(periodRows[periodRows.length - 1]?.currency || lastAccountCurrency || 'EUR');
 
       if (modeEl) {
+        const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
         modeEl.textContent = neonServerConfigured
-          ? `Neon activo · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`
-          : `Caché local · Cadencia: ${detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)'}`;
+          ? `Neon activo · ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} · Cadencia: ${cadenceLabel}`
+          : `Caché local · Cadencia: ${cadenceLabel}`;
       }
 
       if (!periodRows.length) {
@@ -2244,12 +2467,15 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (listEl) {
         listEl.innerHTML = periodRows.length
           ? [...periodRows].reverse().slice(0, 10).map((s) => {
-              const pSign = Number(s.ppl) >= 0 ? '+' : '';
+              const hasPpl = s.ppl !== null && s.ppl !== undefined && Number.isFinite(Number(s.ppl));
+              const pSign = hasPpl && Number(s.ppl) >= 0 ? '+' : '';
+              const pplClass = hasPpl ? (Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400';
+              const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L —';
               const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
                 <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
                 <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'EUR')}</span>
-                <span class="${Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">P&L ${pSign}${Number(s.ppl).toFixed(2)}</span>
+                <span class="${pplClass}">${pplLabel}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">Aún no hay fotografías registradas en este periodo.</div>`;
@@ -2527,15 +2753,20 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast('No hay dividendos en el historial para exportar.', 'info');
         return;
       }
-      const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteEUR'];
-      const rows = divs.map((d) => [
-        d.paidOn || '',
-        d.short || d.ticker || '',
-        d.quantity ?? '',
-        d.amount ?? '',
-        d.currency || '',
-        d.amountInEuro !== null && d.amountInEuro !== undefined ? Number(d.amountInEuro).toFixed(2) : ''
-      ].map(escapeCsvCell).join(';'));
+      const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
+      const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteDivisaCuenta', 'DivisaCuenta'];
+      const rows = divs.map((d) => {
+        const converted = convertDividendAmountToAccountCurrency(d, accountCcy, 'NET');
+        return [
+          d.paidOn || '',
+          d.short || d.ticker || '',
+          d.quantity ?? '',
+          d.amount ?? '',
+          d.currency || '',
+          converted !== null && Number.isFinite(converted) ? converted.toFixed(2) : '',
+          accountCcy
+        ].map(escapeCsvCell).join(';');
+      });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
       showToast('CSV de dividendos descargado.', 'success');
@@ -2661,7 +2892,19 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast(`Nota y vigilancia guardadas para ${sym}`, 'success');
     }
 
-    let liveFxToEurMap = { EUR: 1.0 };
+    let liveFxToAccountMap = {};
+    let liveFxAccountCurrency = '';
+
+    function ensureAccountFxMap(accountCurrency = 'EUR') {
+      const acc = normalizeCurrencyCode(accountCurrency) || 'EUR';
+      if (liveFxAccountCurrency !== acc) {
+        liveFxToAccountMap = { [acc]: 1.0 };
+        liveFxAccountCurrency = acc;
+      } else {
+        liveFxToAccountMap[acc] = 1.0;
+      }
+      return acc;
+    }
     let prevCloseByTickerMap = new Map();
     let lastTodayQuoteFetchTs = 0;
 
@@ -2684,8 +2927,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const hoyEl = document.getElementById('strip-today');
       if (!hoyEl) return;
 
-      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToEurMap[acc] = 1.0;
+      const acc = ensureAccountFxMap(accountCcy);
 
       // Primero respetar si la API ya envía todayPpl numérico explícito
       const apiToday = (t212AccountState?.cash && t212AccountState.cash.todayPpl !== undefined && t212AccountState.cash.todayPpl !== null && Number.isFinite(Number(t212AccountState.cash.todayPpl)))
@@ -2803,8 +3045,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (explicitCcy) {
         if (explicitCcy === accCcy) {
           fxRate = 1.0;
-        } else if (Object.prototype.hasOwnProperty.call(liveFxToEurMap, explicitCcy) && Number(liveFxToEurMap[explicitCcy]) > 0) {
-          fxRate = Number(liveFxToEurMap[explicitCcy]);
+        } else if (Object.prototype.hasOwnProperty.call(liveFxToAccountMap, explicitCcy) && Number(liveFxToAccountMap[explicitCcy]) > 0) {
+          fxRate = Number(liveFxToAccountMap[explicitCcy]);
         }
       }
 
@@ -3006,8 +3248,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!grid) return;
 
       lastDedupedPositions = Array.isArray(positions) ? positions : [];
-      lastAccountCurrency = normalizeCurrencyCode(currency) || 'EUR';
-      liveFxToEurMap[lastAccountCurrency] = 1.0;
+      lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
@@ -3044,7 +3285,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pSign = m.ppl >= 0 ? '+' : '';
         const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
         const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
-        const onClickAttr = idx >= 0 ? `onclick="selectQuickAssetByIndex(${idx})"` : '';
+        const onClickAttr = idx >= 0 ? `data-select-quick-asset-index="${idx}"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
         const safeUnitCcy = escapeHtml(m.unitCcy);
@@ -3067,6 +3308,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const barWidth = (m.hasValidValuation && m.weight !== null)
           ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
           : '0';
+        const barWidthClass = Math.round(Number(barWidth));
 
         const qtyClean = formatCleanQty(m.qty);
         return `
@@ -3099,21 +3341,25 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
               <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
-                <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
+                <div class="h-full ${barCls} rounded-full bar-width-${barWidthClass}"></div>
               </div>
             </div>
           </div>
         `;
       }).join('');
+      grid.querySelectorAll('[data-select-quick-asset-index]').forEach((card) => {
+        card.addEventListener('click', () => {
+          selectQuickAssetByIndex(Number(card.getAttribute('data-select-quick-asset-index')));
+        });
+      });
     }
 
         async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
-      const acc = normalizeCurrencyCode(accountCcy) || 'EUR';
-      liveFxToEurMap[acc] = 1.0;
+      const acc = ensureAccountFxMap(accountCcy);
       const needed = new Set();
       for (const p of (positions || [])) {
         const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
-        if (c && c !== acc && !(Number(liveFxToEurMap[c]) > 0)) {
+        if (c && c !== acc && !(Number(liveFxToAccountMap[c]) > 0)) {
           needed.add(c === 'GBX' ? 'GBP' : c);
         }
       }
@@ -3127,8 +3373,8 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const q = await res.json();
           const rate = Number(q.price || 0);
           if (rate > 0) {
-            liveFxToEurMap[ccy] = rate;
-            if (ccy === 'GBP') liveFxToEurMap.GBX = rate / 100;
+            liveFxToAccountMap[ccy] = rate;
+            if (ccy === 'GBP') liveFxToAccountMap.GBX = rate / 100;
             updated = true;
           }
         } catch (e) {}
@@ -3142,16 +3388,10 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     async function syncTrading212Account(notify = false) {
-      const creds = getSavedT212Creds();
       const headers = { 'Content-Type': 'application/json' };
-      const appToken = getSavedAppToken();
-      if (appToken) headers['x-app-token'] = appToken;
-      if (creds?.apiKey) headers['x-t212-key'] = creds.apiKey;
-      if (creds?.apiSecret) headers['x-t212-secret'] = creds.apiSecret;
-      if (creds?.env) headers['x-t212-env'] = creds.env;
 
       try {
-        const res = await fetch('/api/t212?section=portfolio', { headers, cache: 'no-store' });
+        const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
@@ -3191,9 +3431,11 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
         recomputeAndRenderTodayPortfolioPnl(positions, data.currency);
         const pplEl = document.getElementById('strip-ppl');
-        const sign = data.cash.ppl >= 0 ? '+' : '';
-        pplEl.textContent = `${sign}${data.cash.ppl.toFixed(2)} ${data.currency}`;
-        pplEl.className = data.cash.ppl >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap';
+        const hasPpl = data.cash.ppl !== null && data.cash.ppl !== undefined && Number.isFinite(Number(data.cash.ppl));
+        const pplValue = hasPpl ? Number(data.cash.ppl) : null;
+        const sign = hasPpl && pplValue >= 0 ? '+' : '';
+        pplEl.textContent = hasPpl ? `${sign}${pplValue.toFixed(2)} ${data.currency}` : '—';
+        pplEl.className = !hasPpl ? 'text-sm sm:text-base font-extrabold text-slate-400 leading-tight whitespace-nowrap' : (pplValue >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap');
 
         const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
@@ -3258,30 +3500,18 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function openApiKeyModal() {
-      document.getElementById('gemini-key-input').value = getSavedApiKey();
-      const tokInp = document.getElementById('app-token-input');
-      if (tokInp) tokInp.value = getSavedAppToken();
+      refreshServerIntegrationStatus();
       const m = document.getElementById('apikey-modal');
       m.classList.remove('hidden');
       m.classList.add('flex');
     }
 
     function saveApiKeyFromModal() {
-      const val = document.getElementById('gemini-key-input').value.trim();
-      if (!val) return;
-      try { localStorage.setItem(API_KEY_STORAGE, val); } catch (e) {}
-      updateApiKeyStatusUI();
-      closeModal('apikey-modal');
-      showToast('Clave IA guardada.', 'success');
-      if (typeof fetchFreshNews === 'function') fetchFreshNews();
+      showToast('La clave Gemini se gestiona exclusivamente en las variables privadas de Vercel.', 'info');
     }
 
     function removeSavedApiKey() {
-      try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
-      document.getElementById('gemini-key-input').value = '';
-      updateApiKeyStatusUI();
-      closeModal('apikey-modal');
-      showToast('Clave IA eliminada.', 'info');
+      showToast('Para retirar Gemini, elimina GEMINI_API_KEY de las variables de entorno de Vercel.', 'info');
     }
 
     function openChangelogModal() {
@@ -3395,7 +3625,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : `<span class="px-1 rounded text-[10px] font-mono ${isActive ? 'text-amber-200' : 'text-slate-400'}">${safeShort}</span>`;
 
         const removeBtn = a.source === 'CUSTOM'
-          ? `<button type="button" onclick="event.stopPropagation(); removeCustomQuickAsset(${realIdx})" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
+          ? `<button type="button" data-remove-quick-asset-index="${realIdx}" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
           : '';
 
         return `
@@ -3404,7 +3634,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               ? 'bg-amber-500 text-stone-950 font-bold shadow'
               : 'bg-term-card text-slate-200 hover:text-white border border-term-border'
           }">
-            <button type="button" onclick="selectQuickAssetByIndex(${realIdx})" title="${safeTitle}"
+            <button type="button" data-select-quick-asset-index="${realIdx}" title="${safeTitle}"
               class="inline-flex items-center gap-1 px-2.5 py-1">
               ${favStar}${badge}
               <span>${safeLabel}</span>
@@ -3413,6 +3643,16 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `;
       }).join('');
+      container.querySelectorAll('[data-select-quick-asset-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          selectQuickAssetByIndex(Number(button.getAttribute('data-select-quick-asset-index')));
+        });
+      });
+      container.querySelectorAll('[data-remove-quick-asset-index]').forEach((button) => {
+        button.addEventListener('click', () => {
+          removeCustomQuickAsset(Number(button.getAttribute('data-remove-quick-asset-index')));
+        });
+      });
     }
 
     function selectQuickAssetByIndex(idx) {
@@ -3606,16 +3846,6 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else {
           fxRateInvalid = false;
           document.getElementById('t212-fx').value = q.fxToEur;
-          const qCcy = normalizeCurrencyCode(q.currency);
-          if (qCcy === 'GBX') {
-            liveFxToEurMap.GBX = Number(q.fxToEur);
-            liveFxToEurMap.GBP = Number(q.fxToEur) * 100;
-          } else if (qCcy) {
-            liveFxToEurMap[qCcy] = Number(q.fxToEur);
-            if (qCcy === 'GBP') {
-              liveFxToEurMap.GBX = Number(q.fxToEur) / 100;
-            }
-          }
           if (lastDedupedPositions.length) {
             rerenderPortfolioFromState();
           }
@@ -3885,7 +4115,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
       try {
-        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
         if (!res.ok) throw new Error('Error atlas');
         const topology = await res.json();
         if (typeof topojson !== 'undefined' && topology.objects?.countries) {
@@ -4303,6 +4533,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
+      refreshServerIntegrationStatus();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
 
@@ -4328,7 +4559,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         if (!t212IntervalId) {
           t212IntervalId = setInterval(() => {
-            if (!document.hidden && (getSavedT212Creds()?.apiKey || t212AccountState)) {
+            if (!document.hidden && (serverIntegrationStatus.trading212?.configured || t212AccountState)) {
               syncTrading212Account(false);
             }
           }, 60000);
@@ -4351,7 +4582,7 @@ const API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           stopPollingIntervals();
         } else {
           refreshLiveQuoteForActiveAsset(false);
-          if (getSavedT212Creds()?.apiKey || t212AccountState) {
+          if (serverIntegrationStatus.trading212?.configured || t212AccountState) {
             syncTrading212Account(false);
           }
           startPollingIntervals();
