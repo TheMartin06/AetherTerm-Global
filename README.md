@@ -1,23 +1,57 @@
-# AetherTerm-Global
+# AetherTerm GLOBAL
 
-Terminal financiera personal desplegada en Vercel con integración de **Trading 212**, cotizaciones de mercado, globo terráqueo 3D con **Three.js**, radar de noticias y **PWA**.
+Terminal financiera personal, desplegada en Vercel, con integración de Trading 212, cotizaciones, cartera, dividendos, noticias, gráficos y PWA.
 
-## Arquitectura de la versión `v1.11.0`
-- **Frontend:** HTML (`index.html`), estilos editoriales (`styles.css`) y lógica de cliente (`app.js`, `news.js`, `calc.js`), con `localStorage` como caché/compatibilidad y **Neon PostgreSQL** para persistencia histórica de cartera (`portfolio_snapshots`).
-- **Funciones Serverless en Vercel:** `/api/quote`, `/api/t212`, `/api/analyze`, `/api/resolve`, `/api/news`, `/api/snapshots` y `/api/cron-snapshots`.
-- **Pruebas:** `calc.test.js` ejecutable mediante `node --test calc.test.js`.
-- **PWA:** `manifest.json` y `sw.js` con caché `aetherterm-v1.11.0-release-verified`, precarga resiliente (`Promise.allSettled`) y exclusión de `/api/`.
+## Versión actual: v1.11.0
 
-## Seguridad, identidad de cuenta y persistencia en Neon
-- **Identidad de cuenta unificada:** tanto el endpoint de consulta/escritura (`/api/snapshots`) como el proceso programado (`/api/cron-snapshots`) derivan el `account_id` mediante `deriveCanonicalAccountId` (hash SHA-256 salteado con secreto de servidor sobre entorno y clave), garantizando que navegador y automatización lean y escriban los mismos registros aislados sin permitir que el cliente elija libremente el identificador de otra cuenta.
-- **Protección de tokens y secretos:** no se persiste `APP_TOKEN` ni credenciales privadas en `localStorage` ni en el navegador; las escrituras en `/api/snapshots` y ejecuciones en `/api/cron-snapshots` exigen autenticación en servidor con comparación en tiempo constante (`timingSafeEqual`).
-- **Integridad de fotografías (`portfolio_snapshots`):** restricción `UNIQUE (account_id, bucket_at)`, soporte de cadencias `weekday_15m` (15 min entre semana), `intraday_30m` (30 min configurable) y `weekend_2h` (2 h en fin de semana), y regla estricta para que capturas parciales o con error nunca sobrescriban una captura completa del mismo tramo.
+Publicada en producción el 17 de diciembre de 2026 tras fusionar la PR #1.
 
-## Dividendos avanzados y calculadora de reinversión (`v1.11.0`)
-- **Conversión y divisas:** normalización de importes a la divisa de la cuenta (incluyendo soporte de `GBX`/`GBp` a escala de libra y contraste frente al tipo de cambio disponible), separando importes brutos, retenciones e importes netos.
-- **Calendario y previsión:** distingue entre *Confirmado*, *Anunciado*, *Estimación* y *Proyección propia*, conserva eventos manuales y desglosa estimaciones diaria, mensual, trimestral y anual con filtros por empresa, divisa y régimen bruto/neto.
-- **Calculadora de reinversión:** simulación de 1 a 70 años que separa capital aportado, cartera con reinversión, cartera sin reinversión y efectivo acumulado, permitiendo configurar porcentaje de reinversión, crecimiento del dividendo y revalorización anual de la acción.
+### Funcionalidad financiera
+- Integración de Trading 212 Live/Demo con selección explícita de entorno; las credenciales se mantienen en el servidor.
+- Cartera e historial con paginación progresiva, reanudación ante errores transitorios y tratamiento específico de HTTP 429.
+- Calendario y previsión de dividendos con distinción entre importes brutos, retenciones y netos, y soporte mult divisa.
+- Calculadora de reinversión de 1 a 70 años, con porcentaje de reinversión configurable, aportaciones, crecimiento del dividendo, revalorización del precio y retención fiscal.
+- Métricas que conservan como desconocidos los datos financieros ausentes; no se sustituyen por cero.
 
-## Variables de entorno y programación en Vercel / Neon
-- **Variables de entorno en servidor (Vercel):** `DATABASE_URL`, `APP_TOKEN` (o `SNAPSHOTS_WRITE_TOKEN` / `SNAPSHOTS_READ_TOKEN`), `CRON_SECRET` (o `SCHEDULE_SECRET`), `T212_API_KEY`, `T212_API_SECRET` (opcional), `T212_ENV` (`live` o `demo`) y `SNAPSHOT_CADENCE_MODE` (`weekday_15m` o `intraday_30m`).
-- **Programación en Vercel Schedules:** requiere configurar en tu proyecto de Vercel las programaciones hacia `/api/cron-snapshots` enviando la cabecera `Authorization: Bearer <CRON_SECRET>`, respetando los límites del plan en uso.
+### Seguridad e identidad
+- Acceso de propietario mediante Auth0 y sesión de servidor con cookie HttpOnly, Secure y SameSite.
+- Validación OIDC, PKCE, state, nonce, firma/JWKS, issuer, audience y correo autorizado.
+- Claves de Gemini y Trading 212 exclusivamente en variables de entorno de servidor; nunca se envían ni guardan en el navegador.
+- Trading 212 exige `T212_ENV=live` o `T212_ENV=demo`; no hay un valor predeterminado implícito.
+- Snapshots con identidad estable por entorno y propietario cuando están configurados `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT`; identidad y buckets compartidos entre API y cron.
+- Las respuestas privadas y las API financieras usan caché privada/no-store. El service worker almacena solo recursos estáticos, no documentos HTML protegidos ni respuestas API.
+- Cabeceras de seguridad en Vercel. La CSP se mantiene en modo Report-Only para permitir revisar compatibilidad antes de activar bloqueo.
+
+### Arquitectura
+- Frontend: HTML, CSS y JavaScript sin framework, con estilos Tailwind compilados localmente.
+- Funciones Node.js en Vercel para Auth0, Trading 212, cotizaciones, noticias, Gemini, snapshots y tareas programadas.
+- Persistencia histórica en Neon PostgreSQL mediante `DATABASE_URL`.
+- `vercel.json` configura las capturas programadas con zona horaria `Europe/Madrid`: cada 15 minutos entre semana y cada 2 horas durante el fin de semana. El endpoint `/api/cron-snapshots` exige `CRON_SECRET` o `SCHEDULE_SECRET`.
+
+### Variables de entorno principales
+- Auth0: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_BASE_URL`, `AUTH0_ALLOWED_EMAIL` y `AUTH_SESSION_SECRET`.
+- Trading 212: `T212_API_KEY`, `T212_API_SECRET` (cuando corresponda) y `T212_ENV`.
+- Gemini: `GEMINI_API_KEY`.
+- Snapshots: `DATABASE_URL`, `CRON_SECRET` o `SCHEDULE_SECRET`, `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT`.
+
+Los valores secretos no deben copiarse a archivos del repositorio ni compartirse en el navegador.
+
+### Validación del cierre v1.11.0
+- Login Auth0 real comprobado en Preview y producción.
+- Cartera Live de Trading 212 validada con 30 posiciones en Preview.
+- Noticias reales cargadas correctamente.
+- GitHub Actions en el head de la versión: **114 pruebas correctas, 0 fallidas**; sintaxis correcta, CSS reproducible y `npm audit` sin vulnerabilidades.
+- Despliegue de producción Vercel: READY.
+
+### Incidencia externa conocida: Gemini
+
+Durante la validación final, Google Gemini devolvió HTTP 503 por alta demanda tanto en `gemini-3.5-flash-lite` como en `gemini-3.7-flash`. La aplicación distingue la clave configurada de la disponibilidad efectiva, limita los tiempos de espera y muestra el motivo del error. No se debe interpretar el 503 como prueba de clave inválida ni de cuota agotada; la generación de análisis queda pendiente de la recuperación del proveedor.
+
+### Enlaces
+- Producción: https://aetherterm-global.vercel.app/
+- Repositorio: https://github.com/TheMartin06/AetherTerm-Global
+- PR de estabilización v1.11: https://github.com/TheMartin06/AetherTerm-Global/pull/1
+
+---
+
+v1.11.0 · 17 de diciembre de 2026
