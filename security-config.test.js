@@ -60,6 +60,7 @@ test("La configuración de Tailwind se carga desde un archivo del mismo origen",
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
   assert.match(indexHtml, /<script src="tailwind\.config\.js"><\/script>/);
+  assert.ok(indexHtml.indexOf('src="tailwind.config.js"') < indexHtml.indexOf('src="https://cdn.tailwindcss.com/3.4.17"'), "La configuración debe cargarse antes del CDN de Tailwind");
   assert.doesNotMatch(indexHtml, /tailwind\.config\s*=/);
   assert.match(tailwindConfig, /^tailwind\.config\s*=/);
   assert.match(serviceWorker, /"\.\/tailwind\.config\.js"/);
