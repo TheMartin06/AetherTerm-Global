@@ -735,3 +735,18 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 
 - El workflow endurecido, con acciones fijadas por SHA, permisos `contents: read` y timeout de 10 minutos, ha pasado tanto en push como en pull request.
 - Commit `9ce801fbb3dfde0e5b4c42534b28f345d771ae57`: **95 pruebas correctas, 0 fallidas**, sintaxis correcta y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades** (push run 506 y PR run 507).
+
+
+## Entorno Live/Demo explícito para Trading 212 — 17 de diciembre de 2026
+
+### Hallazgo
+
+- Las rutas de Trading 212, snapshots y cron interpretaban la ausencia de `T212_ENV` como `live`. Aunque la cadena era válida, podía dirigir accidentalmente las credenciales al entorno real si el propietario olvidaba declarar si la clave correspondía a Live o Demo.
+
+### Corrección
+
+- `api/t212.js`, `api/snapshots.js` y `api/cron-snapshots.js` ya no asumen Live cuando falta la variable. Solo aceptan `T212_ENV=live` o `T212_ENV=demo` explícitamente.
+- `lib/snapshot-identity.js` rechaza también un entorno ausente, para que la identidad histórica nunca se derive silenciosamente en el entorno equivocado.
+- `api/integrations/status.js` informa de Trading 212 como no configurado si falta `T212_ENV`; no muestra un falso estado Live.
+- Se mantiene el valor por defecto histórico de `deriveCanonicalAccountId` para compatibilidad con cálculos antiguos, pero los endpoints operativos ya validan el entorno antes de invocarlo.
+- Se añaden pruebas que verifican el rechazo de entorno ausente en conexión, snapshots, cron y resolver de identidad, sin realizar llamadas externas ni tocar Neon.
