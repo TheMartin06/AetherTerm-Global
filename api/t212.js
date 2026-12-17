@@ -666,7 +666,10 @@ export default async function handler(req, res) {
             : mapTransactions(batch.items, historyCurrency);
         res.setHeader("Cache-Control", "no-store, max-age=0");
         const responseStatus = batch.statusCode === 429 ? 429
-          : (batch.retryable ? 502 : (batch.error ? 400 : 200));
+          : batch.retryable ? 502
+            : (Number(batch.statusCode) >= 400 && Number(batch.statusCode) < 500
+              ? Number(batch.statusCode)
+              : (batch.error ? 400 : 200));
         if (batch.retryAfterSeconds !== null) {
           res.setHeader("Retry-After", String(batch.retryAfterSeconds));
         }
