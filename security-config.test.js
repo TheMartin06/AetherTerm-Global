@@ -96,3 +96,15 @@ test("Los renderizadores dinámicos no generan atributos style inline", () => {
   assert.match(styles, /\.bar-width-0\s*\{\s*width:\s*0%/);
   assert.match(styles, /\.bar-width-100\s*\{\s*width:\s*100%/);
 });
+
+
+test("El service worker nunca cachea documentos HTML protegidos por sesión", () => {
+  const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+
+  assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
+  assert.match(serviceWorker, /request\.destination\s*===\s*"document"/);
+  assert.match(serviceWorker, /function isCacheableStaticAsset\(request, url\)/);
+  assert.match(serviceWorker, /!isCacheableStaticAsset\(req, url\)/);
+  assert.match(serviceWorker, /\["script", "style", "image", "font"\]\.includes\(request\.destination\)/);
+  assert.match(serviceWorker, /url\.pathname\s*===\s*"\/manifest\.json"/);
+});
