@@ -1,0 +1,67 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
+const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+describe("UI v1.12 — inteligencia de cartera", () => {
+  it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
+    assert.match(html, /id="portfolio-intelligence-section"/);
+    assert.match(html, /id="portfolio-section"/);
+    assert.match(html, /id="portfolio-positions-grid"/);
+    assert.match(html, /id="globe-container"/);
+    assert.match(html, /TradingView Official Widget Script/);
+    assert.match(html, /id="portfolio-evolution-canvas"/);
+  });
+
+  it("expone los indicadores y gráficos que ya calcula el endpoint", () => {
+    for (const id of [
+      "portfolio-intel-invested",
+      "portfolio-intel-cash",
+      "portfolio-intel-count",
+      "portfolio-intel-top1",
+      "portfolio-intel-top5",
+      "portfolio-intel-effective",
+      "portfolio-intel-hhi",
+      "portfolio-intel-currency-breakdown",
+      "portfolio-intel-type-breakdown",
+      "portfolio-intel-top-holdings"
+    ]) {
+      assert.ok(html.includes(`id="${id}"`), `Falta el elemento ${id}`);
+    }
+  });
+
+  it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
+    assert.match(app, /fetch\('\/api\/portfolio-intelligence'/);
+    assert.match(app, /Date\.now\(\) - portfolioIntelligenceState\.loadedAt < 45000/);
+    assert.match(app, /if \(tab === 'ANALYSIS'\) loadPortfolioIntelligence\(false\)/);
+    assert.match(actions, /"95"[\s\S]*loadPortfolioIntelligence\(true\)/);
+    assert.match(actions, /"96"[\s\S]*setMobileTab\('ANALYSIS'\)/);
+    assert.doesNotMatch(app.slice(app.indexOf("DOMContentLoaded")), /loadPortfolioIntelligence\(true\)/);
+  });
+
+  it("no presenta campos ausentes como cero y escapa los nombres de instrumentos", () => {
+    assert.match(app, /function toPortfolioIntelligenceNumber\(value\)[\s\S]*value === null \|\| value === undefined/);
+    assert.match(app, /const name = escapeHtml\(holding\.name/);
+    assert.match(app, /const label = escapeHtml\(group\.label/);
+  });
+
+  it("usa barras CSS definidas sin insertar estilos en línea", () => {
+    assert.match(app, /portfolio-intel-bar-fill/);
+    assert.match(styles, /\.portfolio-intel-bar-track/);
+    assert.match(styles, /\.portfolio-intel-bar-fill/);
+    assert.doesNotMatch(app, /portfolio-intel-bar-fill[^\n]*style=/);
+  });
+
+  it("permite llegar a la sección desde la navegación móvil sin quitar los otros destinos", () => {
+    assert.match(html, /id="mtab-analysis" data-csp-action="96"/);
+    assert.match(app, /ANALYSIS: 'portfolio-intelligence-section'/);
+    assert.match(app, /\['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO', 'ANALYSIS'\]/);
+    for (const id of ["mtab-chart", "mtab-news", "mtab-globe", "mtab-portfolio"]) {
+      assert.ok(html.includes(`id="${id}"`), `Se perdió la navegación ${id}`);
+    }
+  });
+});
