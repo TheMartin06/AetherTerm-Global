@@ -616,7 +616,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ connected: false, error: "No se aceptan credenciales Trading 212 desde el navegador. Configúralas en el servidor." });
   }
 
-  const envMode = String(process.env.T212_ENV || "live").trim().toLowerCase();
+  const envMode = String(process.env.T212_ENV || "").trim().toLowerCase();
   if (!["live", "demo"].includes(envMode)) {
     return res.status(503).json({ connected: false, error: "T212_ENV debe ser live o demo." });
   }
