@@ -257,6 +257,8 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
   let pages = 0;
   let error = null;
   let statusCode = null;
+  let retryable = false;
+  let retryAfterSeconds = null;
   const seenCursors = new Set();
 
   while (nextPath) {
@@ -282,10 +284,20 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
       res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
+      retryable = true;
       break;
     }
     statusCode = res.status;
     if (!res.ok) {
+      retryable = res.status === 429 || res.status >= 500;
+      const retryAfter = res.headers?.get?.("retry-after");
+      if (retryAfter) {
+        const seconds = Number(retryAfter);
+        const dateDelay = Date.parse(retryAfter) - Date.now();
+        retryAfterSeconds = Number.isFinite(seconds) && seconds >= 0
+          ? Math.min(3600, Math.ceil(seconds))
+          : (Number.isFinite(dateDelay) && dateDelay > 0 ? Math.min(3600, Math.ceil(dateDelay / 1000)) : null);
+      }
       error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
       break;
     }
@@ -315,6 +327,8 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     oldestRecordAt: extractOldestTimestamp(deduped),
     truncated: Boolean(error) || (!done && pages >= maxPagesPerCall),
     statusCode,
+    retryable,
+    retryAfterSeconds,
     error
   };
 }
@@ -650,7 +664,12 @@ export default async function handler(req, res) {
             ? mapDividends(batch.items, historyCurrency)
             : mapTransactions(batch.items, historyCurrency);
         res.setHeader("Cache-Control", "no-store, max-age=0");
-        return res.status(200).json({
+        const responseStatus = batch.statusCode === 429 ? 429
+          : (batch.retryable ? 502 : (batch.error ? 400 : 200));
+        if (batch.retryAfterSeconds !== null) {
+          res.setHeader("Retry-After", String(batch.retryAfterSeconds));
+        }
+        return res.status(responseStatus).json({
           connected: true,
           env: envMode,
           name: histName,
@@ -661,6 +680,9 @@ export default async function handler(req, res) {
           duplicatesRemoved: batch.duplicatesRemoved,
           oldestRecordAt: batch.oldestRecordAt,
           truncated: batch.truncated,
+          statusCode: batch.statusCode,
+          retryable: batch.retryable,
+          retryAfterSeconds: batch.retryAfterSeconds,
           error: batch.error,
           syncedAt: new Date().toISOString()
         });
