@@ -292,6 +292,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return !Boolean(state?.doneSections?.transactions) || Number(unconvertedTxCount || 0) > 0;
     }
 
+    function isHistoryCacheFresh(state, now = Date.now()) {
+      const updatedAt = Number(state?.updatedAt || 0);
+      return updatedAt > 0 && now >= updatedAt && (now - updatedAt) < T212_HISTORY_CACHE_TTL_MS;
+    }
+
     function getHistoryCompletionFlags(doneSections = {}) {
       const done = {
         orders: Boolean(doneSections.orders),
@@ -382,7 +387,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections?.dividends &&
         t212ActivityState.doneSections?.orders
       );
-      if (!force && allDone && t212ActivityState.updatedAt > 0 && (now - t212ActivityState.updatedAt) < T212_HISTORY_CACHE_TTL_MS) {
+      const cacheFresh = isHistoryCacheFresh(t212ActivityState, now);
+      if (!force && allDone && cacheFresh) {
         renderPerformanceDashboard();
         renderDossierPendingOrders();
         return true;
@@ -391,7 +397,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return historyFetchInFlight;
       }
 
-      if (force) {
+      if (force || allDone) {
         t212ActivityState.cursors = { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
