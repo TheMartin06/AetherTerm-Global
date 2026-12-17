@@ -121,3 +121,17 @@ test("Las dependencias CDN versionables usan versiones exactas", () => {
   assert.doesNotMatch(indexHtml, /topojson-client@3(?:\/|\?)/);
   assert.doesNotMatch(appSource, /world-atlas@2(?:\/|\?)/);
 });
+
+
+test("La página de cierre de sesión es pública y no introduce scripts ni estilos inline", () => {
+  const loggedOutHtml = readFileSync(new URL("./logged-out.html", import.meta.url), "utf8");
+  const loggedOutCss = readFileSync(new URL("./logged-out.css", import.meta.url), "utf8");
+  const middleware = readFileSync(new URL("./middleware.js", import.meta.url), "utf8");
+
+  assert.match(loggedOutHtml, /href="\/logged-out\.css"/);
+  assert.match(loggedOutHtml, /href="\/api\/auth\/login"/);
+  assert.doesNotMatch(loggedOutHtml, /<script\\b|\\bon[a-z]+\\s*=|\\bstyle\\s*=/i);
+  assert.match(middleware, /"\/logged-out\.html"/);
+  assert.match(middleware, /"\/logged-out\.css"/);
+  assert.doesNotMatch(loggedOutCss, /url\\(\\s*https?:/i);
+});
