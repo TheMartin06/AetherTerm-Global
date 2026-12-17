@@ -130,8 +130,8 @@ test("La página de cierre de sesión es pública y no introduce scripts ni esti
 
   assert.match(loggedOutHtml, /href="\/logged-out\.css"/);
   assert.match(loggedOutHtml, /href="\/api\/auth\/login"/);
-  assert.doesNotMatch(loggedOutHtml, /<script\\b|\\bon[a-z]+\\s*=|\\bstyle\\s*=/i);
+  assert.doesNotMatch(loggedOutHtml, /<script\b|\bon[a-z]+\s*=|\bstyle\s*=/i);
   assert.match(middleware, /"\/logged-out\.html"/);
   assert.match(middleware, /"\/logged-out\.css"/);
-  assert.doesNotMatch(loggedOutCss, /url\\(\\s*https?:/i);
+  assert.doesNotMatch(loggedOutCss, /url\(\s*https?:/i);
 });
