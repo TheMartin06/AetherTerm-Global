@@ -3330,7 +3330,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               <span class="min-w-0 truncate text-slate-200">${label}</span>
               <span class="shrink-0 font-mono font-semibold text-amber-300">${weightLabel}</span>
             </div>
-            <div class="portfolio-intel-bar-track mt-1.5">
+            <div class="portfolio-intel-bar-track mt-2">
               <div class="portfolio-intel-bar-fill ${barClass}"></div>
             </div>
             <div class="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
@@ -3361,17 +3361,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pctLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
         return `
           <div class="portfolio-intel-holding-row">
-            <div class="flex items-start gap-3">
+            <div class="flex items-center gap-3">
               <span class="w-5 shrink-0 pt-0.5 text-[10px] font-mono text-slate-500">${index + 1}.</span>
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="min-w-0">
                     <span class="text-xs font-semibold text-white">${name}</span>
                     <span class="ml-1 text-[10px] font-mono text-slate-500">${ticker}</span>
                   </div>
                   <span class="shrink-0 text-xs font-mono font-semibold text-slate-200">${pctLabel}</span>
                 </div>
-                <div class="portfolio-intel-bar-track mt-1.5">
+                <div class="portfolio-intel-bar-track mt-2">
                   <div class="portfolio-intel-bar-fill ${portfolioIntelligenceBarClass(pct)}"></div>
                 </div>
                 <div class="mt-1 text-[10px] text-slate-500">${value}</div>
