@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { deriveCanonicalAccountId, computeBucketIso as computeManualSnapshotBucketIso } from "./api/snapshots.js";
-import { getMadridParts, shouldRunNow, computeBucketIso, mapSummaryToSnapshot } from "./api/cron-snapshots.js";
+import { getMadridParts, shouldRunNow, computeBucketIso, mapSummaryToSnapshot, resolveScheduledAt } from "./api/cron-snapshots.js";
 import { mapDividends, mapTransactions, resolveT212PageUrl, fetchPaginatedBatch } from "./api/t212.js";
 
 function loadAppHelpers(customFxMap = {}) {
@@ -54,6 +54,9 @@ function loadAppHelpers(customFxMap = {}) {
         computeKnownPerformanceTotal,
         buildHistoryProgressPayload,
         getHistoryCompletionFlags,
+        isTransactionHistoryIncomplete,
+        ingestTrading212HistoryPayload,
+        getHistoryState: () => t212ActivityState,
         convertDividendAmountToAccountCurrency,
         buildProjectedDividendCalendar,
         ensureAccountFxMap,
@@ -117,6 +120,38 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(flags.truncatedSections.dividends, true);
     assert.equal(flags.truncatedSections.orders, false);
   });
+  it("ingiere los indicadores de truncado por sección que devuelve el servidor", () => {
+    const { ingestTrading212HistoryPayload, getHistoryState } = loadAppHelpers();
+    ingestTrading212HistoryPayload({
+      history: {
+        orders: [{ id: "o1" }],
+        dividends: [{ id: "d1" }],
+        transactions: [{ id: "t1" }],
+        truncatedSections: { orders: false, dividends: true, transactions: false },
+        truncated: true
+      }
+    });
+    const state = getHistoryState();
+    assert.equal(state.doneSections.orders, true);
+    assert.equal(state.doneSections.dividends, false);
+    assert.equal(state.doneSections.transactions, true);
+    assert.equal(state.transactionsTruncated, false);
+    assert.equal(state.truncated, true);
+  });
+
+  it("el estado de órdenes o dividendos incompletos no bloquea el cálculo basado en transacciones", () => {
+    const { isTransactionHistoryIncomplete } = loadAppHelpers();
+    assert.equal(isTransactionHistoryIncomplete({
+      doneSections: { transactions: true, dividends: false, orders: false }
+    }), false);
+    assert.equal(isTransactionHistoryIncomplete({
+      doneSections: { transactions: false, dividends: true, orders: true }
+    }), true);
+    assert.equal(isTransactionHistoryIncomplete({
+      doneSections: { transactions: true, dividends: true, orders: true }
+    }, 1), true);
+  });
+
   it("mantiene completo un historial que cabe íntegro en el almacenamiento local", () => {
     const { buildHistoryProgressPayload } = loadAppHelpers();
     const payload = buildHistoryProgressPayload({
@@ -260,6 +295,22 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       assert.ok(Number.isFinite(res.cashAccumulated) && res.cashAccumulated > 0);
       assert.ok(res.finalCapitalReinv > res.finalCapitalNoReinv);
     }
+
+    const monthlyQuarterly = computeDividendCompoundSimulation({
+      initial: 0, monthly: 100, yieldPct: 0, growthPct: 0,
+      appreciationPct: 12, freq: 4, reinvestPct: 0, years: 1, taxPct: 0
+    });
+    const monthlyPayout = computeDividendCompoundSimulation({
+      initial: 0, monthly: 100, yieldPct: 0, growthPct: 0,
+      appreciationPct: 12, freq: 12, reinvestPct: 0, years: 1, taxPct: 0
+    });
+    const monthlyRate = Math.pow(1.12, 1 / 12) - 1;
+    const expectedMonthlyContributions = Array.from({ length: 12 }, (_, index) =>
+      100 * Math.pow(1 + monthlyRate, 11 - index)
+    ).reduce((sum, value) => sum + value, 0);
+    assert.ok(Math.abs(monthlyQuarterly.finalCapitalNoReinv - expectedMonthlyContributions) < 0.02);
+    assert.ok(Math.abs(monthlyPayout.finalCapitalNoReinv - expectedMonthlyContributions) < 0.02);
+    assert.ok(Math.abs(monthlyQuarterly.finalCapitalNoReinv - monthlyPayout.finalCapitalNoReinv) < 0.01);
 
     const fullReinv = computeDividendCompoundSimulation({
       initial: 5000,
@@ -503,6 +554,56 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     }
   });
 
+  it("conserva el cursor y comunica Retry-After cuando Trading 212 devuelve HTTP 429", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: (name) => name.toLowerCase() === "retry-after" ? "30" : null }
+    });
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/transactions",
+        { Authorization: "Basic test-secret" },
+        null,
+        3
+      );
+      assert.equal(result.done, false);
+      assert.equal(result.statusCode, 429);
+      assert.equal(result.retryable, true);
+      assert.equal(result.retryAfterSeconds, 30);
+      assert.equal(result.nextCursor, "/api/v0/equity/history/transactions?limit=50");
+      assert.match(result.error, /HTTP 429/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("clasifica los errores permanentes de T212 como no reintentables", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 403,
+      headers: { get: () => null }
+    });
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/orders",
+        { Authorization: "Basic test-secret" },
+        null,
+        3
+      );
+      assert.equal(result.done, false);
+      assert.equal(result.statusCode, 403);
+      assert.equal(result.retryable, false);
+      assert.equal(result.nextCursor, "/api/v0/equity/history/orders?limit=50");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("rechaza cursores externos y solo permite rutas del API de T212", () => {
     const host = "https://live.trading212.com";
     assert.equal(
@@ -610,6 +711,32 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     const summer = getMadridParts(new Date("2026-07-06T06:00:00.000Z"));
     assert.deepEqual(winter, { isWeekend: false, hr: 8, min: 0 });
     assert.deepEqual(summer, { isWeekend: false, hr: 8, min: 0 });
+  });
+
+  it("usa ce-vsscheduledat para fijar la ranura aunque la ejecución llegue con retraso", () => {
+    const fallback = new Date("2026-01-10T07:14:00.000Z");
+    const resolved = resolveScheduledAt({
+      "ce-vsscheduledat": "2026-01-10T07:00:00.000Z"
+    }, fallback);
+    assert.equal(resolved.error, null);
+    assert.equal(resolved.isScheduled, true);
+    assert.equal(resolved.scheduledAt.toISOString(), "2026-01-10T07:00:00.000Z");
+    assert.equal(shouldRunNow(resolved.scheduledAt, "", true).allowed, true);
+    assert.equal(
+      shouldRunNow(new Date("2026-01-10T07:15:00.000Z"), "", true).allowed,
+      false
+    );
+    assert.equal(
+      shouldRunNow(new Date("2026-01-10T07:15:00.000Z"), "", false).allowed,
+      true
+    );
+  });
+
+  it("rechaza un encabezado de hora programada que no sea una fecha válida", () => {
+    const resolved = resolveScheduledAt({ "ce-vsscheduledat": "not-a-date" }, new Date());
+    assert.equal(resolved.isScheduled, true);
+    assert.equal(resolved.scheduledAt, null);
+    assert.match(resolved.error, /fecha válida/);
   });
 
   it("respeta los límites de la ventana entre semana", () => {
