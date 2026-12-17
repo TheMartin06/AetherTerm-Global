@@ -182,11 +182,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         statusLabel = 'Parcial';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
-        if (t212ActivityState.truncated || t212ActivityState.transactionsTruncated) reasons.push('páginas/límite pendientes en historial');
+        if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
+        if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
+        if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (hasError) reasons.push('aviso en última petición');
-        summaryText = `Historial incompleto (${reasons.join(' · ')}). Capital neto y rentabilidad porcentual bloqueados.`;
+        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta.unconvertedTxCount)
+          ? 'Capital neto y TIR pendientes de completar transacciones.'
+          : 'Capital neto y TIR disponibles con las transacciones completas.';
+        summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
@@ -278,6 +283,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
+    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0) {
+      return !Boolean(state?.doneSections?.transactions) || Number(unconvertedTxCount || 0) > 0;
+    }
+
     function getHistoryCompletionFlags(doneSections = {}) {
       const done = {
         orders: Boolean(doneSections.orders),
@@ -315,6 +324,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const hasHistoryObj = Boolean(data.history && typeof data.history === 'object');
       const prevCursors = t212ActivityState.cursors || { transactions: null, dividends: null, orders: null };
       const prevDone = t212ActivityState.doneSections || { transactions: false, dividends: false, orders: false };
+      const hasSectionStatus = Boolean(h.truncatedSections && typeof h.truncatedSections === 'object');
+      const nextDone = hasSectionStatus
+        ? {
+            orders: !Boolean(h.truncatedSections.orders),
+            dividends: !Boolean(h.truncatedSections.dividends),
+            transactions: !Boolean(h.truncatedSections.transactions)
+          }
+        : (typeof h.truncated === 'boolean'
+          ? { orders: !h.truncated, dividends: !h.truncated, transactions: !h.truncated }
+          : prevDone);
 
       const mOrders = mergeHistoryItemsUnique(t212ActivityState.orders, hasHistoryObj ? h.orders : []);
       const mDivs = mergeHistoryItemsUnique(t212ActivityState.dividends, hasHistoryObj ? h.dividends : []);
@@ -326,21 +345,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         dividends: mDivs.merged,
         transactions: mTx.merged,
         cursors: prevCursors,
-        doneSections: prevDone,
+        doneSections: nextDone,
         loadingInProgress: Boolean(t212ActivityState.loadingInProgress),
-        truncated: !(prevDone.transactions && prevDone.dividends && prevDone.orders),
-        transactionsTruncated: !prevDone.transactions,
+        truncated: !(nextDone.transactions && nextDone.dividends && nextDone.orders),
+        transactionsTruncated: !nextDone.transactions,
         truncatedSections: {
-          orders: !prevDone.orders,
-          dividends: !prevDone.dividends,
-          transactions: !prevDone.transactions
+          orders: !nextDone.orders,
+          dividends: !nextDone.dividends,
+          transactions: !nextDone.transactions
         },
         duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
         pendingConversionCount: hasHistoryObj ? Number(h.pendingConversionCount || 0) : Number(t212ActivityState.pendingConversionCount || 0),
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
         lastError: null,
-        updatedAt: hasHistoryObj ? Date.now() : (t212ActivityState.updatedAt || 0)
+        updatedAt: hasSectionStatus || Array.isArray(h.transactions) || Array.isArray(h.dividends) || Array.isArray(h.orders)
+          ? Date.now()
+          : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
       window.t212ActivityState = t212ActivityState;
@@ -387,18 +408,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const historyCurrency = t212AccountState?.currency || lastAccountCurrency || 'EUR';
               const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
-              if (res.status === 429) {
-                t212ActivityState.lastError = 'Límite de peticiones T212 (HTTP 429)';
-                renderPerformanceDashboard();
-                await sleepMs(16000);
-                continue;
+              let data = null;
+              try {
+                data = await res.json();
+              } catch (parseError) {
+                data = null;
               }
-              if (!res.ok) {
-                t212ActivityState.lastError = `HTTP ${res.status}`;
+              if (!res.ok || !data || data.error || data.connected === false) {
+                const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
+                t212ActivityState.lastError = res.status === 429
+                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Reintenta en ${Math.ceil(retryAfter)} s.` : '. Reintenta más tarde.'}`
+                  : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
+                if (data?.retryable === false && data?.nextCursor === null) {
+                  t212ActivityState.cursors[secName] = null;
+                }
+                saveHistoryProgressToStorage();
+                renderPerformanceDashboard();
                 break;
               }
-              const data = await res.json();
-              if (!data || data.connected === false) break;
 
               const batchItems = Array.isArray(data.items) ? data.items : [];
               if (secName === 'orders') {
@@ -415,9 +442,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 t212ActivityState.duplicatesRemoved += m.dupes;
               }
 
-              t212ActivityState.cursors[secName] = data.nextCursor || null;
-              t212ActivityState.doneSections[secName] = Boolean(data.done) || !data.nextCursor;
+              t212ActivityState.doneSections[secName] = data.done === true;
+              t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
               t212ActivityState.updatedAt = Date.now();
+              if (data.done !== true && !data.nextCursor) {
+                t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
+                saveHistoryProgressToStorage();
+                renderPerformanceDashboard();
+                break;
+              }
               t212ActivityState.lastError = data.error || null;
               t212ActivityState.truncated = !(
                 t212ActivityState.doneSections.transactions &&
@@ -430,7 +463,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               if (!t212ActivityState.doneSections[secName]) {
-                await sleepMs(15000);
+                await sleepMs(1000);
               }
             }
           }
@@ -1196,9 +1229,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderIntegrityIndicator(acc, { unconvertedTxCount, unconvertedDivCount });
 
       const netDeposits = depositsSum - withdrawalsSum;
-      const isHistoryIncomplete = Boolean(t212ActivityState.truncated) ||
-        Boolean(t212ActivityState.transactionsTruncated) ||
-        unconvertedTxCount > 0;
+      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, unconvertedTxCount);
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
@@ -1214,14 +1245,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         retBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
-        if (isHistoryIncomplete || (txMatchedCount > 0 && netDeposits <= 0)) {
+        if (isHistoryIncomplete) {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           depDetEl.textContent = 'Historial incompleto';
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Historial incompleto';
-        } else if (txMatchedCount > 0 && netDeposits > 0) {
+        } else if (txMatchedCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
           depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
@@ -3331,7 +3362,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = { 'Content-Type': 'application/json' };
 
       try {
-        const res = await fetch('/api/t212?section=portfolio', { headers, cache: 'no-store' });
+        const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
