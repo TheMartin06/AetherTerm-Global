@@ -160,6 +160,27 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.updatedAt, 0);
   });
 
+  it("una sincronización de cartera sin historial no borra avisos ni conversiones pendientes", () => {
+    const { ingestTrading212HistoryPayload, getHistoryState } = loadAppHelpers();
+    ingestTrading212HistoryPayload({
+      history: {
+        orders: [], dividends: [], transactions: [],
+        truncatedSections: { orders: false, dividends: false, transactions: false },
+        pendingConversionCount: 3,
+        errors: ["fallo previo"]
+      }
+    });
+    const state = getHistoryState();
+    state.lastError = "Límite de peticiones T212 (HTTP 429)";
+    const previousUpdatedAt = state.updatedAt;
+    ingestTrading212HistoryPayload({
+      history: { orders: [], dividends: [], transactions: [], truncated: false }
+    });
+    assert.equal(state.pendingConversionCount, 3);
+    assert.equal(state.lastError, "Límite de peticiones T212 (HTTP 429)");
+    assert.equal(state.updatedAt, previousUpdatedAt);
+  });
+
   it("vuelve a solicitar el historial cuando vence la caché de diez minutos", () => {
     const { isHistoryCacheFresh } = loadAppHelpers();
     const now = 1_000_000;
