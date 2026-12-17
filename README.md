@@ -16,7 +16,7 @@ Terminal financiera personal desplegada en Vercel con integración de **Trading 
 ## Dividendos avanzados y calculadora de reinversión (`v1.11.0`)
 - **Conversión y divisas:** normalización de importes a la divisa de la cuenta (incluyendo soporte de `GBX`/`GBp` a escala de libra y contraste frente al tipo de cambio disponible), separando importes brutos, retenciones e importes netos.
 - **Calendario y previsión:** distingue entre *Confirmado*, *Anunciado*, *Estimación* y *Proyección propia*, conserva eventos manuales y desglosa estimaciones diaria, mensual, trimestral y anual con filtros por empresa, divisa y régimen bruto/neto.
-- **Calculadora de reinversión:** simulación de 1 a 100 años que separa capital aportado, cartera con reinversión, cartera sin reinversión y efectivo acumulado, permitiendo configurar porcentaje de reinversión, crecimiento del dividendo y revalorización anual de la acción.
+- **Calculadora de reinversión:** simulación de 1 a 70 años que separa capital aportado, cartera con reinversión, cartera sin reinversión y efectivo acumulado, permitiendo configurar porcentaje de reinversión, crecimiento del dividendo y revalorización anual de la acción.
 
 ## Variables de entorno y programación en Vercel / Neon
 - **Variables de entorno en servidor (Vercel):** `DATABASE_URL`, `APP_TOKEN` (o `SNAPSHOTS_WRITE_TOKEN` / `SNAPSHOTS_READ_TOKEN`), `CRON_SECRET` (o `SCHEDULE_SECRET`), `T212_API_KEY`, `T212_API_SECRET` (opcional), `T212_ENV` (`live` o `demo`) y `SNAPSHOT_CADENCE_MODE` (`weekday_15m` o `intraday_30m`).
