@@ -254,6 +254,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { merged, dupes };
     }
 
+    function mergeTrading212HistoryBatch(section, batchItems) {
+      const items = Array.isArray(batchItems) ? batchItems : [];
+      if (section === 'orders') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
+        t212ActivityState.orders = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      } else if (section === 'dividends') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.dividends, items);
+        t212ActivityState.dividends = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      } else if (section === 'transactions') {
+        const merged = mergeHistoryItemsUnique(t212ActivityState.transactions, items);
+        t212ActivityState.transactions = merged.merged;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+      }
+    }
+
     function buildHistoryProgressPayload(state = {}) {
       const caps = { orders: 1000, dividends: 1000, transactions: 1500 };
       const payload = {
@@ -429,28 +446,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 t212ActivityState.lastError = res.status === 429
                   ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Reintenta en ${Math.ceil(retryAfter)} s.` : '. Reintenta más tarde.'}`
                   : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
-                if (data?.retryable === false && data?.nextCursor === null) {
-                  t212ActivityState.cursors[secName] = null;
-                }
+                // Un lote puede contener páginas válidas antes de que T212 devuelva 429.
+                // Guardarlas es esencial porque el cursor ya apunta a la página que falló.
+                const partialItems = Array.isArray(data?.items) ? data.items : [];
+                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
+                if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
+                else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
                 saveHistoryProgressToStorage();
                 renderPerformanceDashboard();
                 break;
               }
 
               const batchItems = Array.isArray(data.items) ? data.items : [];
-              if (secName === 'orders') {
-                const m = mergeHistoryItemsUnique(t212ActivityState.orders, batchItems);
-                t212ActivityState.orders = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              } else if (secName === 'dividends') {
-                const m = mergeHistoryItemsUnique(t212ActivityState.dividends, batchItems);
-                t212ActivityState.dividends = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              } else {
-                const m = mergeHistoryItemsUnique(t212ActivityState.transactions, batchItems);
-                t212ActivityState.transactions = m.merged;
-                t212ActivityState.duplicatesRemoved += m.dupes;
-              }
+              mergeTrading212HistoryBatch(secName, batchItems);
 
               t212ActivityState.doneSections[secName] = data.done === true;
               t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
