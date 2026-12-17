@@ -381,6 +381,14 @@
   "94": {
     type: "click",
     run: (event) => { closeModal('apikey-modal') }
+  },
+  "95": {
+    type: "click",
+    run: (event) => { loadPortfolioIntelligence(true) }
+  },
+  "96": {
+    type: "click",
+    run: (event) => { setMobileTab('ANALYSIS') }
   }
   };
 
