@@ -76,7 +76,7 @@ async function runWithFetch(fetchMock, callback) {
 describe("API privada — inteligencia actual de cartera", () => {
   it("calcula composición desde Trading 212 y reutiliza caché durante 60 segundos", async () => {
     await withEnv({
-      T212_API_KEY: "unit-test-key",
+      T212_API_KEY: "unit-test-key",,
       T212_API_SECRET: "unit-test-secret",
       T212_ENV: "live"
     }, async () => {
@@ -124,7 +124,7 @@ describe("API privada — inteligencia actual de cartera", () => {
 
   it("devuelve análisis parcial si el resumen falla y no inventa la divisa base", async () => {
     await withEnv({
-      T212_API_KEY: "unit-test-key",
+      T212_API_KEY: "unit-test-partial-key",,
       T212_API_SECRET: "unit-test-secret",
       T212_ENV: "live"
     }, async () => {
@@ -150,7 +150,7 @@ describe("API privada — inteligencia actual de cartera", () => {
 
   it("propaga el límite de Trading 212 sin tratarlo como una cartera vacía", async () => {
     await withEnv({
-      T212_API_KEY: "unit-test-key",
+      T212_API_KEY: "unit-test-rate-limit-key",,
       T212_API_SECRET: "unit-test-secret",
       T212_ENV: "live"
     }, async () => {
@@ -174,7 +174,7 @@ describe("API privada — inteligencia actual de cartera", () => {
 
   it("exige sesión de propietario antes de consultar Trading 212", async () => {
     await withEnv({
-      T212_API_KEY: "unit-test-key",
+      T212_API_KEY: "unit-test-auth-key",,
       T212_API_SECRET: "unit-test-secret",
       T212_ENV: "live"
     }, async () => {
