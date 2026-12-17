@@ -6,6 +6,7 @@ let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
 let noGeminiKeyNotice = false;
+let geminiErrorNotice = "";
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
@@ -454,17 +455,29 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
       })
     });
 
-    if (!serverRes.ok) {
-      return { authorized: false, items: [], situation: null };
+    let data = {};
+    try {
+      data = await serverRes.json();
+    } catch (e) {
+      data = {};
     }
-    const data = await serverRes.json();
+
+    if (!serverRes.ok) {
+      const errorText = typeof data?.error === "string" && data.error.trim()
+        ? data.error.trim()
+        : `Gemini no respondió correctamente (HTTP ${serverRes.status}).`;
+      return { authorized: false, items: [], situation: null, error: errorText.slice(0, 240) };
+    }
+
     return {
       authorized: true,
       items: Array.isArray(data.items) ? data.items : [],
-      situation: data.situation || null
+      situation: data.situation || null,
+      error: null
     };
   } catch (e) {
-    return { authorized: false, items: [], situation: null };
+    const errorText = String(e?.message || "No se pudo contactar con el servidor de análisis.");
+    return { authorized: false, items: [], situation: null, error: errorText.slice(0, 240) };
   }
 }
 
@@ -651,8 +664,11 @@ async function fetchFreshNews() {
     const hasInsufficientBias = !rawBias || /sin datos suficientes/i.test(rawBias);
     const hasRelevantHeadlines = currentNewsList.length > 0;
 
+    if (bundle?.authorized) geminiErrorNotice = "";
+
     if (sit && sit.situationSummary && !hasInsufficientBias && hasRelevantHeadlines && isWithin48h) {
       noGeminiKeyNotice = false;
+      geminiErrorNotice = "";
       const sumText = stripPictographics(decodeHtmlEntities(sit.situationSummary));
       const biasText = rawBias;
       const cleanDrivers = (Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym])
@@ -684,6 +700,7 @@ async function fetchFreshNews() {
     } else if (!bundle?.authorized) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
+      geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 240);
     } else {
       currentGeminiCard = null;
       noGeminiKeyNotice = false;
@@ -731,7 +748,10 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
 function renderGeminiCardHtml() {
   if (!currentGeminiCard) {
     if (noGeminiKeyNotice) {
-      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">La IA no está disponible. Comprueba GEMINI_API_KEY en el servidor.</div>`;
+      const detail = geminiErrorNotice
+        ? `<span class="text-amber-300">${escapeHtml(geminiErrorNotice)}</span>`
+        : "El servicio de análisis no ha respondido.";
+      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">IA no disponible: ${detail}</div>`;
     }
     return "";
   }
