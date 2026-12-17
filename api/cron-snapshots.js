@@ -12,7 +12,20 @@ function getDatabaseUrl() {
   ).trim();
 }
 
-export function shouldRunNow(nowDate, forceMode = "") {
+export function resolveScheduledAt(headers = {}, fallbackDate = new Date()) {
+  const rawHeader = headers?.["ce-vsscheduledat"] ?? headers?.["Ce-Vsscheduledat"];
+  if (rawHeader === undefined || rawHeader === null || rawHeader === "") {
+    return { scheduledAt: fallbackDate, isScheduled: false, error: null };
+  }
+  const rawValue = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  const timestamp = Date.parse(String(rawValue));
+  if (!Number.isFinite(timestamp)) {
+    return { scheduledAt: null, isScheduled: true, error: "El encabezado ce-vsscheduledat no contiene una fecha válida." };
+  }
+  return { scheduledAt: new Date(timestamp), isScheduled: true, error: null };
+}
+
+export function shouldRunNow(nowDate, forceMode = "", exactSchedule = false) {
   if (forceMode === "weekday_15m" || forceMode === "intraday_30m" || forceMode === "weekend_2h") {
     return { allowed: true, cadenceMode: forceMode };
   }
@@ -20,7 +33,7 @@ export function shouldRunNow(nowDate, forceMode = "") {
   const { isWeekend, hr, min } = getMadridParts(nowDate);
   if (isWeekend) {
     const inWindow = hr >= 8 && hr <= 22;
-    const isEvenTwoHourSlot = (hr % 2 === 0) && min <= 15;
+    const isEvenTwoHourSlot = (hr % 2 === 0) && (exactSchedule ? min === 0 : min <= 15);
     return { allowed: inWindow && isEvenTwoHourSlot, cadenceMode: "weekend_2h" };
   }
   const inWeekdayWindow = hr >= 8 && hr <= 23;
@@ -143,14 +156,20 @@ export default async function handler(req, res) {
   }
 
   const nowDate = new Date();
+  const scheduleTime = resolveScheduledAt(req.headers || {}, nowDate);
+  if (scheduleTime.error) {
+    return res.status(400).json({ ok: false, error: scheduleTime.error });
+  }
+  const scheduledAt = scheduleTime.scheduledAt;
   const forceMode = String(req.query?.mode || "").trim();
-  const gate = shouldRunNow(nowDate, forceMode);
+  const gate = shouldRunNow(scheduledAt, forceMode, scheduleTime.isScheduled);
   if (!gate.allowed) {
     return res.status(200).json({
       ok: true,
       skipped: true,
       reason: "Fuera de ventana horaria o tramo de cadencia",
       cadenceMode: gate.cadenceMode,
+      scheduledAt: scheduledAt.toISOString(),
       checkedAt: nowDate.toISOString()
     });
   }
@@ -165,7 +184,7 @@ export default async function handler(req, res) {
     });
   }
   const accountId = identity.canonicalAccountId;
-  const bucketAt = computeBucketIso(nowDate, gate.cadenceMode);
+  const bucketAt = computeBucketIso(scheduledAt, gate.cadenceMode);
   const t212Headers = { Authorization: buildAuthHeader(t212Key, t212Secret), Accept: "application/json" };
   const host = t212Env === "demo" ? "https://demo.trading212.com" : "https://live.trading212.com";
 
@@ -271,6 +290,8 @@ export default async function handler(req, res) {
       dataStatus: snapshot.dataStatus,
       missingFields: snapshot.missingFields,
       cadenceMode: gate.cadenceMode,
+      scheduledAt: scheduledAt.toISOString(),
+      capturedAt: nowDate.toISOString(),
       bucketAt,
       portfolioValue: Number(totalVal.toFixed(2)),
       currency
