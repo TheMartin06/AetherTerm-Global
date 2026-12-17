@@ -79,7 +79,7 @@ test("Tailwind se compila localmente y la aplicación no depende de su CDN", () 
     ".bg-emerald-400",
     ".bg-rose-400",
     ".bg-slate-600",
-    ".bg-emerald-950\\/40"
+    ".bg-emerald-" + "950\\/40"
   ]) {
     assert.ok(compiledStyles.includes(selector), "Falta una utilidad necesaria en el CSS: " + selector);
   }
