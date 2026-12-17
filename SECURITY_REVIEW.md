@@ -616,3 +616,11 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Login, callback, logout, sesión y el router Auth0 consolidado establecen `private, no-store` desde el principio, incluidos los resultados de error.
 - GitHub Actions en el commit `3396f5f255207c7774cdd95e4f9709393272bdac`: **83 pruebas correctas, 0 fallidas**; `npm audit` informa de **0 vulnerabilidades** (push run 390 y PR run 391).
 - Estas pruebas validan el código criptográfico con claves simuladas; el flujo real sigue pendiente de configurar Auth0 y probarlo en Preview.
+
+
+### Hallazgo adicional: estilos inline en HTML generado dinámicamente — 17 de diciembre de 2026
+
+- La revisión de los renderizadores detectó dos atributos `style="width: …"` generados por `app.js` para las barras de reparto por divisa y peso de posiciones. La prueba anterior solo inspeccionaba el HTML estático y no detectaba estos atributos creados en tiempo de ejecución.
+- Se han sustituido por clases CSS locales `bar-width-0` a `bar-width-100`, con anchuras enteras acotadas entre 0 % y 100 %. La pequeña cuantización de la barra visual no altera los porcentajes numéricos mostrados.
+- Se amplía `security-config.test.js` para detectar la reintroducción de atributos `style` en el HTML generado por `app.js` y comprobar que las clases de anchura existen en `styles.css`.
+- Los cambios eliminan esos dos atributos inline concretos; no demuestran por sí solos que Tailwind Play CDN o todos los widgets de terceros sean compatibles con una CSP estricta. La política permanece Report-Only y requiere comprobación en navegador/Preview antes de cualquier endurecimiento.
