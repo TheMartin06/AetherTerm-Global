@@ -97,7 +97,10 @@ describe("Inteligencia de cartera — composición y concentración", () => {
     assert.equal(result.valuationStatus, "partial");
     assert.equal(result.concentrationStatus, "unavailable");
     assert.equal(result.investedValue, null);
+    assert.equal(result.knownValueSum, null);
     assert.equal(result.walletCurrencyMismatchCount, 1);
+    assert.ok(result.exposures.byQuoteCurrency.every((group) => group.value === null));
+    assert.ok(result.exposures.byAssetType.every((group) => group.value === null));
   });
 
   it("detecta ticker ausente y duplicados para evitar doble recuento", () => {
