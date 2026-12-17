@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import authRouteHandler from "./api/auth/[action].js";
+import { logoutHandler } from "./lib/auth-routes.js";
 import {
   AUTH_TTLS,
   SESSION_COOKIE,
@@ -172,6 +173,39 @@ describe("Auth0 — protección de rutas y caché", () => {
     assert.match(middleware, /getSessionFromCookie/);
     assert.match(middleware, /status: 503/);
     assert.match(middleware, /\/api\/cron-snapshots/);
+    assert.match(middleware, /\/logged-out\.html/);
+    assert.match(middleware, /\/logged-out\.css/);
+  });
+
+
+  it("finaliza el logout en una página pública en lugar de volver a iniciar sesión automáticamente", () => {
+    const keys = ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_BASE_URL", "AUTH0_ALLOWED_EMAIL", "AUTH_SESSION_SECRET"];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    for (const [key, value] of Object.entries(env)) process.env[key] = value;
+
+    const response = {
+      headers: {},
+      statusCode: 0,
+      location: "",
+      setHeader(name, value) { this.headers[name] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+      redirect(code, location) { this.statusCode = code; this.location = location; return this; }
+    };
+
+    try {
+      logoutHandler({ method: "GET" }, response);
+      const target = new URL(response.location);
+      assert.equal(response.statusCode, 302);
+      assert.equal(target.pathname, "/v2/logout");
+      assert.equal(target.searchParams.get("returnTo"), env.AUTH0_BASE_URL + "/logged-out.html");
+      assert.ok(Array.isArray(response.headers["Set-Cookie"]));
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
   });
 
   it("no incluye el HTML principal en la caché offline del service worker", async () => {
