@@ -658,3 +658,22 @@ Se han añadido `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Ref
 - Se actualizó esa prueba heredada para comprobar el nuevo nombre de caché, la exclusión de navegaciones/documentos y el filtro de recursos estáticos.
 - En el commit `d8ff751a810f6392ae7527881e39a106399078a4`, las ejecuciones push **465** y pull request **466** finalizaron correctamente: sintaxis JavaScript correcta, **91 pruebas correctas, 0 fallidas** y `npm audit --omit=dev --audit-level=high` con **0 vulnerabilidades**.
 - La validación sigue siendo automatizada/estática. No sustituye una prueba de navegador ni una ejecución de Preview, y no demuestra todavía la integración real con Auth0, Trading 212 o Neon.
+
+
+## Flujo de cierre de sesión Auth0 — 17 de diciembre de 2026
+
+### Hallazgo
+
+- La revisión del flujo de salida detectó que `logoutHandler` borraba la cookie y devolvía al usuario a `/`. Como el middleware protege la portada, esa redirección iniciaba automáticamente un nuevo login, haciendo que el cierre de sesión no terminara en una pantalla visible de sesión cerrada.
+
+### Corrección
+
+- Se añade `logged-out.html` con un mensaje sencillo y un enlace explícito para iniciar sesión de nuevo; no contiene JavaScript ni estilos inline.
+- Se añade `logged-out.css` propio para que la pantalla funcione sin depender de recursos protegidos por sesión.
+- El middleware permite únicamente esas dos rutas públicas adicionales. El resto de la aplicación y sus APIs siguen protegidos.
+- Auth0 recibe ahora como `returnTo` la ruta `/logged-out.html`, de modo que el logout termina en una página pública y no vuelve a disparar el login.
+- Se añaden pruebas para el destino de logout, el acceso público a la página y la ausencia de scripts/estilos inline.
+
+### Configuración externa pendiente
+
+- Cuando se cree la aplicación Auth0, habrá que añadir la URL completa `https://<dominio-preview-o-producción>/logged-out.html` a Allowed Logout URLs para cada entorno. No se ha modificado Auth0 ni Vercel.
