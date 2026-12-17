@@ -103,6 +103,25 @@ describe("Inteligencia de cartera — composición y concentración", () => {
     assert.ok(result.exposures.byAssetType.every((group) => group.value === null));
   });
 
+
+  it("rechaza códigos de divisa mal formados y los deja sin clasificar", () => {
+    const result = calculatePortfolioComposition({
+      positions: [
+        position("BAD", 500, {
+          walletCurrency: "EUR",
+          instrumentCurrency: "EURO"
+        })
+      ],
+      baseCurrency: "EURX"
+    });
+
+    assert.equal(result.valuationStatus, "partial");
+    assert.equal(result.concentrationStatus, "unavailable");
+    assert.equal(result.investedValue, null);
+    assert.equal(result.exposures.byQuoteCurrency[0].key, "UNCLASSIFIED");
+    assert.equal(result.walletCurrencyMismatchCount, 0);
+  });
+
   it("detecta ticker ausente y duplicados para evitar doble recuento", () => {
     const missingTicker = calculatePortfolioComposition({
       positions: [position("", 100)],
