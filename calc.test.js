@@ -55,6 +55,7 @@ function loadAppHelpers(customFxMap = {}) {
         buildHistoryProgressPayload,
         getHistoryCompletionFlags,
         isTransactionHistoryIncomplete,
+        isHistoryCacheFresh,
         ingestTrading212HistoryPayload,
         getHistoryState: () => t212ActivityState,
         convertDividendAmountToAccountCurrency,
@@ -137,6 +138,27 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.doneSections.transactions, true);
     assert.equal(state.transactionsTruncated, false);
     assert.equal(state.truncated, true);
+  });
+
+  it("no marca como completo un paquete de cartera que no ha solicitado historial", () => {
+    const { ingestTrading212HistoryPayload, getHistoryState } = loadAppHelpers();
+    ingestTrading212HistoryPayload({
+      history: { orders: [], dividends: [], transactions: [], truncated: false }
+    });
+    const state = getHistoryState();
+    assert.equal(state.doneSections.transactions, false);
+    assert.equal(state.doneSections.dividends, false);
+    assert.equal(state.doneSections.orders, false);
+    assert.equal(state.updatedAt, 0);
+  });
+
+  it("vuelve a solicitar el historial cuando vence la caché de diez minutos", () => {
+    const { isHistoryCacheFresh } = loadAppHelpers();
+    const now = 1_000_000;
+    assert.equal(isHistoryCacheFresh({ updatedAt: now - 9 * 60 * 1000 }, now), true);
+    assert.equal(isHistoryCacheFresh({ updatedAt: now - 11 * 60 * 1000 }, now), false);
+    assert.equal(isHistoryCacheFresh({ updatedAt: 0 }, now), false);
+    assert.equal(isHistoryCacheFresh({ updatedAt: now + 1000 }, now), false);
   });
 
   it("el estado de órdenes o dividendos incompletos no bloquea el cálculo basado en transacciones", () => {
