@@ -573,6 +573,31 @@ describe("Gemini — límites y tratamiento de titulares externos", () => {
 });
 
 
+
+describe("Vercel Schedules — programación de snapshots", () => {
+  it("define una única cadencia de 15 minutos entre semana y otra de 2 horas en fin de semana, con hora de Madrid", async () => {
+    const fs = await import("node:fs");
+    const config = JSON.parse(fs.readFileSync(new URL("./vercel.json", import.meta.url), "utf8"));
+    assert.equal(config.crons, undefined);
+
+    const weekdays = config.schedules?.["portfolio-snapshots-weekdays"];
+    const weekends = config.schedules?.["portfolio-snapshots-weekends"];
+
+    assert.deepEqual(weekdays, {
+      schedule: "*/15 8-23 * * 1-5",
+      path: "/api/cron-snapshots",
+      requestMethod: "GET",
+      timezone: "Europe/Madrid"
+    });
+    assert.deepEqual(weekends, {
+      schedule: "0 8-22/2 * * 6,0",
+      path: "/api/cron-snapshots",
+      requestMethod: "GET",
+      timezone: "Europe/Madrid"
+    });
+  });
+});
+
 describe("API privada — cabeceras anti-caché", () => {
   it("evita que CDN o cachés compartidas almacenen respuestas autenticadas o financieras", async () => {
     const fs = await import("node:fs");
