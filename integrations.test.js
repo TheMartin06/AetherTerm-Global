@@ -216,6 +216,53 @@ describe("Integraciones — credenciales solo en servidor", () => {
   });
 
 
+  it("no asume Live cuando falta T212_ENV en la conexión, snapshots o cron", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: null,
+      DATABASE_URL: null,
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null
+    }, async () => {
+      const t212Res = makeResponse();
+      await t212Handler(makeOwnerRequest("GET"), t212Res);
+      assert.equal(t212Res.statusCode, 503);
+      assert.match(t212Res.body.error, /T212_ENV debe ser live o demo/);
+
+      const snapshotsRes = makeResponse();
+      await snapshotsHandler(makeOwnerRequest("GET"), snapshotsRes);
+      assert.equal(snapshotsRes.statusCode, 503);
+      assert.match(snapshotsRes.body.error, /T212_ENV debe ser live o demo/);
+
+      const statusRes = makeResponse();
+      integrationStatusHandler(makeOwnerRequest("GET"), statusRes);
+      assert.equal(statusRes.statusCode, 200);
+      assert.equal(statusRes.body.trading212.configured, false);
+      assert.equal(statusRes.body.trading212.environment, null);
+      assert.equal(statusRes.body.trading212.environmentValid, false);
+    });
+
+    await withEnv({
+      ...env,
+      CRON_SECRET: "a-long-random-schedule-secret-12345",
+      DATABASE_URL: "postgresql://user:pass@ep-example.neon.tech/db",
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: null
+    }, async () => {
+      const cronRes = makeResponse();
+      await cronSnapshotsHandler({
+        method: "GET",
+        headers: { authorization: "Bearer a-long-random-schedule-secret-12345" },
+        query: {}
+      }, cronRes);
+      assert.equal(cronRes.statusCode, 503);
+      assert.match(cronRes.body.error, /T212_ENV debe ser live o demo/);
+    });
+  });
+
   it("rechaza un entorno T212 inválido antes de leer o escribir snapshots", async () => {
     await withEnv({
       ...env,
