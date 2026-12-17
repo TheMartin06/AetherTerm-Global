@@ -125,7 +125,7 @@ No se puede deducir sólo de la divisa de cotización:
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
 - Parser tests: `t212-positions.test.js` (13 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
-- Tests de composición/concentración: `portfolio-analytics.test.js` (8 casos).
+- Tests de composición/concentración: `portfolio-analytics.test.js` (9 casos).
 - Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico y prioridad de calidad.
 - Tests de persistencia/calendario: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; probada con mocks en `cron-position-snapshots.integration.test.js`.
