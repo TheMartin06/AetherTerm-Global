@@ -3700,7 +3700,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return '<option value="' + date + '">' + date + ' · ' + status + ' · ' + number + ' posiciones</option>';
       }).join('');
       select.value = String(selected.snapshotDate || '');
-      if (count) count.textContent = snapshots.length + ' capturas disponibles';
+      if (count) {
+        count.textContent = snapshots.length + ' capturas recientes' +
+          (payload.hasMore ? ' · hay más antiguas' : '');
+      }
       content.classList.remove('hidden');
 
       const baseCurrency = selected.baseCurrency || '';
@@ -3791,6 +3794,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
+            positionSnapshotHistoryState.snapshots = [];
+            positionSnapshotHistoryState.selectedSnapshot = null;
+            positionSnapshotHistoryState.positions = [];
             document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
             setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
             return payload;
