@@ -3573,7 +3573,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
           portfolioIntelligenceState.data = payload;
           if (!payload.refreshDeferred) {
-            portfolioIntelligenceState.loadedAt = Date.now();
+            const fetchedAtMs = Date.parse(String(payload.fetchedAt || ''));
+            portfolioIntelligenceState.loadedAt = Number.isFinite(fetchedAtMs)
+              ? fetchedAtMs
+              : Date.now();
           }
           renderPortfolioIntelligence(payload);
           if (payload.refreshDeferred) {
