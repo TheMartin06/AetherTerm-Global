@@ -65,7 +65,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
     }
-    assert.match(app, /\/api\/position-snapshots\?limit=90&offset=0/);
+    assert.match(app, /const endpoint = '\/api\/position-snapshots\?limit=90&offset=' \+ offset \+ suffix/);
     assert.match(app, /payload\.migrationRequired/);
     assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
     assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.snapshots\.length : 0/);
@@ -76,6 +76,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
     assert.match(actions, /"97"[\s\S]*loadPositionSnapshotHistory\(''\)/);
     assert.match(actions, /"98"[\s\S]*loadPositionSnapshotHistory\(event\.target\.value\)/);
+    assert.match(actions, /"99"[\s\S]*loadOlderPositionSnapshotHistory\(\)/);
   });
 
   it("muestra por separado las diferencias de conciliación frente al resumen de T212", () => {
