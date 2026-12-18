@@ -4,7 +4,6 @@ export { getMadridParts, computeBucketIso };
 import { timingSafeEqual } from "node:crypto";
 import { parseT212PositionsResponse } from "../lib/t212-positions.js";
 import {
-  ensurePositionSnapshotTables,
   getMadridSnapshotDate,
   isDailyPositionSnapshotSlot,
   upsertDailyPositionSnapshot
@@ -126,6 +125,19 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
   return Array.isArray(json?.rows) ? json.rows : [];
 }
 
+export async function dailyPositionSnapshotSchemaReady(queryNeonHttp, dbUrl) {
+  if (typeof queryNeonHttp !== "function") {
+    throw new TypeError("queryNeonHttp debe ser una función.");
+  }
+  const rows = await queryNeonHttp(
+    dbUrl,
+    `SELECT
+       to_regclass('public.portfolio_position_snapshots') IS NOT NULL AS header_exists,
+       to_regclass('public.portfolio_position_snapshot_items') IS NOT NULL AS items_exist`
+  );
+  return Boolean(rows[0]?.header_exists && rows[0]?.items_exist);
+}
+
 function buildAuthHeader(apiKey, apiSecret) {
   const key = (apiKey || "").trim();
   const secret = (apiSecret || "").trim();
@@ -185,7 +197,17 @@ async function captureDailyPositionSnapshot({
   };
 
   try {
-    await ensurePositionSnapshotTables(queryNeonHttp, dbUrl);
+    // El cron nunca ejecuta DDL de las tablas nuevas: la migración requiere aprobación explícita.
+    const schemaReady = await dailyPositionSnapshotSchemaReady(queryNeonHttp, dbUrl);
+    if (!schemaReady) {
+      return {
+        attempted: false,
+        skipped: true,
+        reason: "schema_not_initialized",
+        migrationRequired: true,
+        snapshotDate
+      };
+    }
 
     const existing = await queryNeonHttp(
       dbUrl,
