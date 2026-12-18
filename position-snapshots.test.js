@@ -178,6 +178,17 @@ describe("Snapshots diarios de posiciones — persistencia atómica", () => {
     });
     const row = JSON.parse(captured[12])[0];
     assert.equal(row.current_price, null);
+
+    await upsertDailyPositionSnapshot(query, "postgres://test", {
+      accountId: "canonical-account-id",
+      snapshotDate: "2026-12-17",
+      capturedAt: "2026-12-17T22:45:00.000Z",
+      dataStatus: "partial",
+      reconciliationStatus: "not_comparable",
+      positions: [samplePosition({ currentPrice: "   " })]
+    });
+    const blankRow = JSON.parse(captured[12])[0];
+    assert.equal(blankRow.current_price, null, "Una cadena en blanco no debe convertirse en cero.");
   });
 
   it("valida identidad, fecha y estado antes de consultar la base de datos", async () => {
