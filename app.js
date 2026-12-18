@@ -2263,6 +2263,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { 'Content-Type': 'application/json' };
     }
 
+    function hasUsableSnapshotTotal(snapshot = {}) {
+      if (!snapshot || snapshot.dataStatus === 'error') return false;
+      const rawTotal = snapshot.total;
+      if (rawTotal === null || rawTotal === undefined ||
+          (typeof rawTotal === 'string' && rawTotal.trim() === '')) return false;
+      const total = Number(rawTotal);
+      return Number.isFinite(total) && total >= 0;
+    }
+
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
@@ -2286,7 +2295,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (!data?.hasMore || batch.length < pageLimit) break;
           offset += batch.length;
         }
-        serverSnapshotsList = allRows.filter((s) => s.dataStatus !== 'error' && Number(s.total) > 0);
+        serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
         renderSnapshotsAndEvolutionChart();
       } catch (e) {}
     }
@@ -2375,7 +2384,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function filterSnapshotsByPeriod(list, period) {
       const sorted = [...list]
         .map(s => ({ ...s, _ms: getSnapshotMs(s) }))
-        .filter(s => Number.isFinite(s._ms) && Number.isFinite(Number(s.total)))
+        .filter(s => Number.isFinite(s._ms) && hasUsableSnapshotTotal(s))
         .sort((a, b) => a._ms - b._ms);
 
       const nowMs = Date.now();
