@@ -3765,6 +3765,95 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         legend + '</div>';
     }
 
+    function exportSelectedPositionSnapshotCsv() {
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      if (!selected || selected.dataStatus === 'error') {
+        showToast('No hay una captura válida para exportar.', 'info');
+        return;
+      }
+
+      const rows = Array.isArray(positionSnapshotHistoryState.positions)
+        ? positionSnapshotHistoryState.positions
+        : [];
+      if (selected.positionCount !== 0 && !rows.length) {
+        showToast('La captura no contiene detalle de posiciones para exportar.', 'info');
+        return;
+      }
+
+      const header = [
+        'FechaCaptura',
+        'FechaHora',
+        'EstadoDatos',
+        'DivisaBase',
+        'ValorInvertidoT212',
+        'SumaPosiciones',
+        'EstadoConciliacion',
+        'DiferenciaConciliacion',
+        'Ticker',
+        'Nombre',
+        'ISIN',
+        'TipoInstrumento',
+        'Cantidad',
+        'PrecioMedio',
+        'PrecioActual',
+        'DivisaInstrumento',
+        'DivisaWallet',
+        'ValorPosicionCuenta',
+        'CosteTotalCuenta',
+        'PnLNoRealizadoCuenta',
+        'ImpactoFXCuenta',
+        'CantidadDisponible',
+        'CantidadEnPies'
+      ];
+
+      const snapshotFields = [
+        selected.snapshotDate,
+        selected.capturedAt,
+        selected.dataStatus,
+        selected.baseCurrency,
+        selected.reportedInvestedValue,
+        selected.positionsValueSum,
+        selected.reconciliationStatus,
+        selected.reconciliationDifference
+      ];
+
+      const exportRows = (rows.length ? rows : [null]).map((position) => {
+        const positionFields = position ? [
+          position.t212Ticker,
+          position.instrumentName,
+          position.isin,
+          position.instrumentType,
+          position.quantity,
+          position.averagePricePaid,
+          position.currentPrice,
+          position.instrumentCurrency,
+          position.walletCurrency,
+          position.positionValueAccount,
+          position.totalCostAccount,
+          position.unrealizedPnlAccount,
+          position.fxImpactAccount,
+          position.quantityAvailable,
+          position.quantityInPies
+        ] : Array(15).fill(null);
+
+        return [...snapshotFields, ...positionFields]
+          .map(escapeCsvCell)
+          .join(';');
+      });
+
+      const csv = [
+        header.map(escapeCsvCell).join(';'),
+        ...exportRows
+      ].join('\n');
+      const date = String(selected.snapshotDate || getMadridDayKey());
+      triggerFileDownload(
+        'aetherterm-historico-posiciones-' + date + '.csv',
+        csv,
+        'text/csv;charset=utf-8;'
+      );
+      showToast('Captura histórica CSV descargada.', 'success');
+    }
+
     function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
       const status = document.getElementById('position-snapshot-history-comparison-status');
       if (!status) return;
@@ -4006,6 +4095,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       positionSnapshotHistoryState.hasMore = payload.hasMore === true;
       positionSnapshotHistoryState.comparison = null;
       const comparisonButton = document.getElementById('position-snapshot-history-compare');
+      const exportButton = document.getElementById('position-snapshot-history-export');
       const comparisonPanel = document.getElementById('position-snapshot-history-comparison');
       if (comparisonButton) {
         comparisonButton.hidden = !selected || selected.dataStatus === 'error';
@@ -4013,6 +4103,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         comparisonButton.textContent = 'Comparar con la captura anterior';
       }
       if (comparisonPanel) comparisonPanel.classList.add('hidden');
+      if (exportButton) {
+        exportButton.hidden = !selected || selected.dataStatus === 'error';
+        exportButton.disabled = selected?.dataStatus === 'error';
+      }
       const olderButton = document.getElementById('position-snapshot-history-older');
       if (olderButton) olderButton.hidden = !positionSnapshotHistoryState.hasMore;
 
