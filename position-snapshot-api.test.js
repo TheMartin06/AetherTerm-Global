@@ -312,6 +312,34 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+  it("exige sesión de propietario antes de consultar Neon", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-auth-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      let databaseCalls = 0;
+      globalThis.fetch = async () => {
+        databaseCalls += 1;
+        throw new Error("No debe consultarse Neon sin sesión.");
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler({ method: "GET", headers: {}, query: {} }, res);
+        assert.equal(res.statusCode, 401);
+        assert.equal(databaseCalls, 0);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza métodos que podrían modificar el histórico", async () => {
     await withEnv({}, async () => {
       const res = makeResponse();
