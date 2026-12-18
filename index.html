@@ -720,6 +720,16 @@
             El histórico detallado se consulta solo cuando pulses el botón.
           </div>
           <div id="position-snapshot-history-content" class="hidden space-y-3">
+            <section class="rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2" aria-labelledby="position-snapshot-history-trend-title">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 id="position-snapshot-history-trend-title" class="text-xs font-semibold text-white">Evolución del valor invertido</h4>
+                <span class="text-[10px] text-slate-500">Sin conversiones entre divisas</span>
+              </div>
+              <div id="position-snapshot-history-trend" role="img" aria-label="Evolución diaria del valor invertido y suma de posiciones">
+                <p class="text-xs text-slate-500">La curva aparecerá cuando existan capturas comparables.</p>
+              </div>
+              <p class="text-[10px] text-slate-500">Las líneas se interrumpen en días sin captura, errores o datos ausentes. Un hueco nunca se interpreta como cero.</p>
+            </section>
             <div class="flex flex-wrap items-center gap-2">
               <label for="position-snapshot-history-date" class="text-[10px] uppercase tracking-wide text-slate-400">Captura</label>
               <select id="position-snapshot-history-date" data-csp-action="98"
@@ -1369,6 +1379,7 @@
     </div>
   </div>
 
+    <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="app.js"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
