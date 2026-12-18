@@ -3293,6 +3293,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       selectedSnapshot: null,
       positions: [],
       hasMore: false,
+      pageOffset: 0,
       inFlight: null
     };
 
@@ -3757,7 +3758,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
 
       container.innerHTML = svgParts.join('') +
-        '<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">' + legend + '</div>';
+        '<div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">' +
+        '<span class="text-[10px] text-slate-500">Divisa: ' + escapeHtml(trend.currency) + '</span>' +
+        legend + '</div>';
     }
 
     function renderPositionSnapshotHistory(payload) {
@@ -3768,8 +3771,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const positionsContainer = document.getElementById('position-snapshot-history-positions');
       if (!content || !select || !summary || !positionsContainer) return;
 
-      const snapshots = Array.isArray(payload && payload.snapshots) ? payload.snapshots : [];
-      const selected = payload && payload.selectedSnapshot ? payload.selectedSnapshot : (snapshots[0] || null);
+      const pageSnapshots = Array.isArray(payload && payload.snapshots) ? payload.snapshots : [];
+      const selected = payload && payload.selectedSnapshot ? payload.selectedSnapshot : (pageSnapshots[0] || null);
+      const snapshots = pageSnapshots.slice();
+      if (selected && !snapshots.some((row) => row.snapshotDate === selected.snapshotDate)) {
+        snapshots.push(selected);
+      }
       positionSnapshotHistoryState.snapshots = snapshots;
       positionSnapshotHistoryState.selectedSnapshot = selected;
       positionSnapshotHistoryState.positions = Array.isArray(payload && payload.positions) ? payload.positions : [];
@@ -3888,7 +3895,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
-          const offset = appendOlder ? positionSnapshotHistoryState.snapshots.length : 0;
+          const offset = appendOlder ? positionSnapshotHistoryState.pageOffset : 0;
           const suffix = snapshotDate ? '&snapshotDate=' + encodeURIComponent(snapshotDate) : '';
           const endpoint = '/api/position-snapshots?limit=90&offset=' + offset + suffix;
           const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
@@ -3903,16 +3910,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             positionSnapshotHistoryState.selectedSnapshot = null;
             positionSnapshotHistoryState.positions = [];
             positionSnapshotHistoryState.hasMore = false;
+            positionSnapshotHistoryState.pageOffset = 0;
             document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
             setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
             return payload;
           }
+          const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
           if (appendOlder && payload.ready) {
             const previousSelected = positionSnapshotHistoryState.selectedSnapshot;
             const previousPositions = positionSnapshotHistoryState.positions;
-            const combined = positionSnapshotHistoryState.snapshots.concat(
-              Array.isArray(payload.snapshots) ? payload.snapshots : []
-            );
+            positionSnapshotHistoryState.pageOffset += fetchedPageRows.length;
+            const combined = positionSnapshotHistoryState.snapshots.concat(fetchedPageRows);
             const uniqueByDate = new Map();
             combined.forEach((row) => {
               if (row && row.snapshotDate) uniqueByDate.set(row.snapshotDate, row);
@@ -3920,6 +3928,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             payload.snapshots = Array.from(uniqueByDate.values());
             payload.selectedSnapshot = previousSelected || payload.selectedSnapshot;
             payload.positions = previousSelected ? previousPositions : payload.positions;
+          } else {
+            positionSnapshotHistoryState.pageOffset = fetchedPageRows.length;
           }
           renderPositionSnapshotHistory(payload);
           return payload;
