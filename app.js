@@ -3294,7 +3294,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       positions: [],
       hasMore: false,
       pageOffset: 0,
-      inFlight: null
+      inFlight: null,
+      comparisonInFlight: null,
+      comparison: null
     };
 
 
@@ -3763,6 +3765,149 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         legend + '</div>';
     }
 
+    function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
+      const status = document.getElementById('position-snapshot-history-comparison-status');
+      if (!status) return;
+      status.textContent = message;
+      status.className = 'text-[11px] leading-relaxed ' + (
+        tone === 'error'
+          ? 'text-rose-300'
+          : tone === 'warning'
+            ? 'text-amber-200'
+            : tone === 'success'
+              ? 'text-emerald-300'
+              : 'text-slate-300'
+      );
+    }
+
+    function renderPositionSnapshotComparison(comparison) {
+      const panel = document.getElementById('position-snapshot-history-comparison');
+      const table = document.getElementById('position-snapshot-history-comparison-table');
+      if (!panel || !table) return;
+      panel.classList.remove('hidden');
+
+      if (!comparison || !comparison.ok) {
+        const messages = {
+          missing_snapshot: 'No existe una captura anterior para comparar.',
+          snapshot_error: 'Una de las capturas terminó con error; no se puede comparar.',
+          currency_mismatch: 'Las capturas no comparten una misma divisa base; no se convierten importes.',
+          invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
+        };
+        table.textContent = '';
+        setPositionSnapshotComparisonStatus(
+          messages[comparison && comparison.reason] || 'No se puede realizar esta comparación.',
+          'warning'
+        );
+        return;
+      }
+
+      const changeLabel = formatPortfolioIntelligenceMoney(comparison.positionsValueSumChange, comparison.currency);
+      setPositionSnapshotComparisonStatus(
+        (comparison.completeComparison ? 'Comparación completa' : 'Comparación parcial') +
+        ' · ' + comparison.previousDate + ' → ' + comparison.currentDate +
+        ' · Cambio de la suma de posiciones: ' + changeLabel +
+        (comparison.completeComparison
+          ? '. Las aperturas y cierres se identifican porque ambas capturas son completas.'
+          : '. Solo se comparan tickers presentes en ambas capturas y con valores disponibles; las ausencias no se consideran cero.'),
+        comparison.completeComparison ? 'success' : 'warning'
+      );
+
+      if (!comparison.positions.length) {
+        table.textContent = 'No hay posiciones que comparar en estas capturas.';
+        return;
+      }
+
+      const statusLabels = { new: 'Nueva', closed: 'Cerrada', held: 'Se mantiene', not_comparable: 'No comparable' };
+      const rows = comparison.positions.map((position) => {
+        const name = escapeHtml(position.name || position.ticker);
+        const ticker = escapeHtml(position.ticker);
+        const previousValue = formatPortfolioIntelligenceMoney(position.previousValue, comparison.currency);
+        const currentValue = formatPortfolioIntelligenceMoney(position.currentValue, comparison.currency);
+        const delta = toOptionalSnapshotNumber(position.delta);
+        const deltaLabel = delta === null ? '—' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
+        const deltaClass = delta === null ? 'text-slate-500' : delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-slate-300';
+        const pct = position.deltaPct === null || position.deltaPct === undefined ? '—' : formatPortfolioIntelligencePercent(position.deltaPct);
+        const status = statusLabels[position.status] || 'No comparable';
+        return [
+          '<tr class="border-t border-term-border/70">',
+          '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div><div class="text-[10px] font-mono text-slate-500">' + ticker + '</div></td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousValue + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentValue + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + deltaLabel + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + pct + '</td>',
+          '<td class="py-2 pl-2 text-right text-[10px] text-slate-400">' + status + '</td>',
+          '</tr>'
+        ].join('');
+      }).join('');
+
+      table.innerHTML = [
+        '<div class="overflow-x-auto"><table class="w-full min-w-[760px] border-collapse">',
+        '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
+        '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Anterior</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Actual</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio valor</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">% cambio</th>',
+        '<th class="pb-2 pl-2 text-right font-semibold">Estado</th>',
+        '</tr></thead><tbody>', rows, '</tbody></table></div>'
+      ].join('');
+    }
+
+    async function loadPositionSnapshotComparison() {
+      if (positionSnapshotHistoryState.comparisonInFlight) return positionSnapshotHistoryState.comparisonInFlight;
+      if (positionSnapshotHistoryState.inFlight) return positionSnapshotHistoryState.inFlight;
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      if (!selected || !selected.snapshotDate) return null;
+
+      const button = document.getElementById('position-snapshot-history-compare');
+      const select = document.getElementById('position-snapshot-history-date');
+      const olderButton = document.getElementById('position-snapshot-history-older');
+      const panel = document.getElementById('position-snapshot-history-comparison');
+      if (button) { button.disabled = true; button.textContent = 'Comparando…'; }
+      if (select) select.disabled = true;
+      if (olderButton) olderButton.disabled = true;
+      if (panel) panel.classList.remove('hidden');
+      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212…');
+
+      positionSnapshotHistoryState.comparisonInFlight = (async () => {
+        try {
+          const endpoint = '/api/position-snapshots?limit=1&offset=0&snapshotDate=' + encodeURIComponent(selected.snapshotDate) + '&includePrevious=1';
+          const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+          let payload = {};
+          try { payload = await response.json(); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de comparación no válida.'); }
+          if (!response.ok || payload.configured === false) {
+            throw new Error(payload.error || 'No se pudo leer la captura anterior (HTTP ' + response.status + ').');
+          }
+          if (!payload.previousSnapshot) {
+            renderPositionSnapshotComparison({ ok: false, reason: 'missing_snapshot' });
+            return null;
+          }
+          const compare = window.comparePositionSnapshots;
+          if (typeof compare !== 'function') throw new Error('No se ha podido cargar el módulo de comparación de capturas.');
+          const result = compare(
+            payload.selectedSnapshot || selected,
+            Array.isArray(payload.positions) ? payload.positions : [],
+            payload.previousSnapshot,
+            Array.isArray(payload.previousPositions) ? payload.previousPositions : []
+          );
+          positionSnapshotHistoryState.comparison = result;
+          renderPositionSnapshotComparison(result);
+          return result;
+        } catch (error) {
+          renderPositionSnapshotComparison({ ok: false, reason: 'request_error' });
+          setPositionSnapshotComparisonStatus(error && error.message ? error.message : 'No se pudo comparar el histórico.', 'error');
+          return null;
+        } finally {
+          if (button) { button.disabled = false; button.textContent = 'Comparar con la captura anterior'; }
+          if (select) select.disabled = false;
+          if (olderButton) olderButton.disabled = false;
+          positionSnapshotHistoryState.comparisonInFlight = null;
+        }
+      })();
+      return positionSnapshotHistoryState.comparisonInFlight;
+    }
+
     function renderPositionSnapshotHistory(payload) {
       const content = document.getElementById('position-snapshot-history-content');
       const select = document.getElementById('position-snapshot-history-date');
@@ -3781,6 +3926,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       positionSnapshotHistoryState.selectedSnapshot = selected;
       positionSnapshotHistoryState.positions = Array.isArray(payload && payload.positions) ? payload.positions : [];
       positionSnapshotHistoryState.hasMore = payload.hasMore === true;
+      positionSnapshotHistoryState.comparison = null;
+      const comparisonButton = document.getElementById('position-snapshot-history-compare');
+      const comparisonPanel = document.getElementById('position-snapshot-history-comparison');
+      if (comparisonButton) {
+        comparisonButton.hidden = !selected || selected.dataStatus === 'error';
+        comparisonButton.disabled = false;
+        comparisonButton.textContent = 'Comparar con la captura anterior';
+      }
+      if (comparisonPanel) comparisonPanel.classList.add('hidden');
       const olderButton = document.getElementById('position-snapshot-history-older');
       if (olderButton) olderButton.hidden = !positionSnapshotHistoryState.hasMore;
 
