@@ -3,7 +3,11 @@ import { generateKeyPairSync, sign as signJwt } from "node:crypto";
 import assert from "node:assert/strict";
 import { createSessionToken, signPayload, getSessionFromCookie, requireOwnerSession, SESSION_COOKIE, verifyAuth0IdToken } from "./lib/auth.js";
 import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
-import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
+import t212Handler, {
+  mapTransactions,
+  mapT212AccountSummary,
+  toOptionalFiniteNumber
+} from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
 import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "./lib/snapshot-identity.js";
@@ -459,6 +463,51 @@ describe("Trading 212 — métricas opcionales de cuenta", () => {
     assert.equal(toOptionalFiniteNumber("12.34"), 12.34);
     assert.equal(toOptionalFiniteNumber("not-a-number"), null);
   });
+
+  it("mantiene null cuando faltan datos de efectivo, inversión, total o divisa", () => {
+    const mapped = mapT212AccountSummary({
+      cash: { availableToTrade: null, total: undefined },
+      investments: { currentValue: undefined, unrealizedProfitLoss: undefined }
+    });
+    assert.deepEqual(mapped.cash, {
+      free: null,
+      invested: null,
+      total: null,
+      ppl: null,
+      result: null,
+      blocked: null
+    });
+    assert.equal(mapped.currency, null);
+    assert.equal(mapped.dataStatus, "partial");
+    assert.ok(mapped.missingFields.includes("divisa de cuenta"));
+  });
+
+  it("conserva ceros confirmados y P&L negativo sin reconstruir el total", () => {
+    const mapped = mapT212AccountSummary({
+      currency: "EUR",
+      totalValue: 0,
+      cash: { availableToTrade: 0, total: 0 },
+      investments: { currentValue: 0, unrealizedProfitLoss: -4.25 }
+    });
+    assert.equal(mapped.currency, "EUR");
+    assert.equal(mapped.cash.free, 0);
+    assert.equal(mapped.cash.invested, 0);
+    assert.equal(mapped.cash.total, 0);
+    assert.equal(mapped.cash.ppl, -4.25);
+    assert.equal(mapped.dataStatus, "complete");
+  });
+
+  it("prioriza un total positivo disponible y descarta importes negativos de inversión", () => {
+    const mapped = mapT212AccountSummary({
+      currency: "USD",
+      totalValue: 250,
+      cash: { availableToTrade: 50, total: 240, invested: -1 },
+      investments: { currentValue: -1, unrealizedProfitLoss: 5 }
+    });
+    assert.equal(mapped.cash.total, 250);
+    assert.equal(mapped.cash.invested, null);
+    assert.equal(mapped.dataStatus, "partial");
+  });
 });
 
 
@@ -472,7 +521,8 @@ describe("Snapshots — métricas ausentes", () => {
     assert.match(snapshots, /invested: isUnavailable\("valor invertido"\)[\s\S]*?optionalSnapshotNumber\(row\.invested_value\)/);
     assert.match(app, /const hasPpl = s\.ppl !== null && s\.ppl !== undefined/);
     assert.match(app, /'P&L —'/);
-    assert.match(app, /dataStatus: ppl === null \? 'partial' : 'complete'/);
+    assert.match(app, /dataStatus: missingSnapshotFields\.length \? 'partial' : 'complete'/);
+    assert.match(app, /free: free !== null \? Number\(free\.toFixed\(2\)\) : null/);
   });
 
   it("no permite que una escritura marcada completa fabrique P&L, efectivo o inversión ausentes", async () => {
