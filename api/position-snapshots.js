@@ -166,12 +166,13 @@ export default async function handler(req, res) {
       return res.status(200).json({
         configured: true,
         ready: false,
+        migrationRequired: true,
         identityMode: identity.mode,
         stableIdentityConfigured: identity.mode === "stable",
         snapshots: [],
         selectedSnapshot: null,
         positions: [],
-        message: "Todavía no hay capturas diarias de posiciones."
+        message: "El histórico detallado todavía no está inicializado. Requiere aplicar manualmente migrations/001_portfolio_position_snapshots.sql cuando se autorice."
       });
     }
 
