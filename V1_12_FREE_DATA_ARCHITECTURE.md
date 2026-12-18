@@ -137,9 +137,9 @@ No se puede deducir sólo de la divisa de cotización:
 - Parser tests: `t212-positions.test.js` (15 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
 - Tests de composición/concentración: `portfolio-analytics.test.js` (10 casos).
-- Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente preparado para una migración manual aprobada, helper de upsert atómico y prioridad de calidad. Ninguna ruta del cron aplica ese DDL automáticamente.
-- Tests de persistencia/calendario: `position-snapshots.test.js` (11 casos).
-- Integración del cron existente: `api/cron-snapshots.js`; probada con mocks en `cron-position-snapshots.integration.test.js`.
+- Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; no hay ejecutor DDL en el código de runtime.
+- Tests de persistencia/calendario y contrato del SQL manual: `position-snapshots.test.js` (11 casos).
+- Integración del cron existente: `api/cron-snapshots.js`; comprueba que las dos tablas detalladas existan antes de consultar posiciones y no ejecuta la migración. Probada con mocks en `cron-position-snapshots.integration.test.js`.
 - Los totales de cuenta explícitos iguales a cero se conservan; los totales ausentes/negativos y las inversiones negativas se clasifican como parciales. Los P&L negativos siguen siendo válidos. El endpoint de inteligencia actual y el cron aplican la misma prioridad para `totalValue` y el alias heredado `cash.total`.
 - Endpoint privado de lectura histórica: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. La petición GET es estrictamente de solo lectura: consulta aliases estables existentes, pero no crea tablas ni los modifica. Los filtros de cuenta usan placeholders SQL enlazados, cubiertos por una prueba de regresión.
 - Histórico agregado existente: `api/snapshots.js` devuelve `null` para importes que eran marcadores técnicos en capturas parciales/erróneas; preserva los ceros reales de capturas completas y los campos válidos identificados en el detalle de datos ausentes.
