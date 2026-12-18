@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formatPortfolioSnapshotRow } from "./api/snapshots.js";
+import {
+  formatPortfolioSnapshotRow,
+  isValidPortfolioSnapshotTotal
+} from "./api/snapshots.js";
 
 function snapshot(overrides = {}) {
   return {
@@ -21,6 +24,20 @@ function snapshot(overrides = {}) {
 }
 
 describe("API de snapshots agregados — preservación de campos ausentes", () => {
+  it("acepta un total confirmado de cero y rechaza importes ausentes o fuera de rango", () => {
+    assert.equal(isValidPortfolioSnapshotTotal(0), true);
+    assert.equal(isValidPortfolioSnapshotTotal("0.00"), true);
+    assert.equal(isValidPortfolioSnapshotTotal(125.5), true);
+    assert.equal(isValidPortfolioSnapshotTotal(null), false);
+    assert.equal(isValidPortfolioSnapshotTotal(undefined), false);
+    assert.equal(isValidPortfolioSnapshotTotal(""), false);
+    assert.equal(isValidPortfolioSnapshotTotal("   "), false);
+    assert.equal(isValidPortfolioSnapshotTotal(true), false);
+    assert.equal(isValidPortfolioSnapshotTotal(-0.01), false);
+    assert.equal(isValidPortfolioSnapshotTotal(1e12 + 1), false);
+    assert.equal(isValidPortfolioSnapshotTotal(Number.NaN), false);
+  });
+
   it("conserva ceros reales cuando la captura es completa", () => {
     const result = formatPortfolioSnapshotRow(snapshot());
     assert.equal(result.dataStatus, "complete");
