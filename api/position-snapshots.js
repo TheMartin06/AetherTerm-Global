@@ -169,7 +169,7 @@ export default async function handler(req, res) {
       ? Math.floor(offsetValue)
       : 0;
 
-    const historyRows = await queryNeonHttp(
+    const historyRowsWithLookahead = await queryNeonHttp(
       dbUrl,
       `SELECT id, snapshot_date::text AS snapshot_date, captured_at,
               base_currency, reported_invested_value, positions_value_sum,
@@ -185,13 +185,15 @@ export default async function handler(req, res) {
          WHERE account_id IN (${accountPlaceholders})
          ORDER BY snapshot_date,
            CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-           (account_id = $${accountIds.length + 1}) DESC,
+           (account_id = ${accountIds.length + 1}) DESC,
            captured_at DESC
        ) AS account_position_snapshots
        ORDER BY snapshot_date DESC
-       LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
-      [...accountIds, identity.canonicalAccountId, requestedLimit, offset]
+       LIMIT ${accountIds.length + 2} OFFSET ${accountIds.length + 3}`,
+      [...accountIds, identity.canonicalAccountId, requestedLimit + 1, offset]
     );
+    const hasMore = historyRowsWithLookahead.length > requestedLimit;
+    const historyRows = historyRowsWithLookahead.slice(0, requestedLimit);
 
     let selectedRow = historyRows[0] || null;
     const requestedDate = String(req.query?.snapshotDate || "").trim();
@@ -249,7 +251,7 @@ export default async function handler(req, res) {
       stableIdentityConfigured: identity.mode === "stable",
       limit: requestedLimit,
       offset,
-      hasMore: historyRows.length === requestedLimit,
+      hasMore,
       snapshots: historyRows.map(formatSnapshot),
       selectedSnapshot: selectedRow ? formatSnapshot(selectedRow) : null,
       positions: positionRows.map(formatPosition)
