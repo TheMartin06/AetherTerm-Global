@@ -233,3 +233,20 @@ input[type="number"],
   border-top: 1px solid var(--border);
 }
 
+
+
+/* Serie de valor en el histórico de cartera v1.12. */
+.position-snapshot-trend-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.125rem;
+  border-radius: 9999px;
+}
+
+.position-snapshot-trend-swatch-invested {
+  background-color: #fbbf24;
+}
+
+.position-snapshot-trend-swatch-positions {
+  background-color: #38bdf8;
+}
