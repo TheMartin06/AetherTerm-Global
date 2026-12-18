@@ -131,8 +131,8 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 192 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
-- 78 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
+- Suite CI más reciente: 196 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. GitHub Actions push run #871 y pull-request run #872 completados correctamente.
+- 82 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`; los importes invertidos reportados negativos se consideran no disponibles para conciliar, sin falsear diferencias.
@@ -151,7 +151,8 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests del endpoint histórico privado: `position-snapshot-api.test.js` (7 casos; incluye placeholders dinámicos para alias y paginación, límite del offset y rechazo de GET sin sesión antes de consultar Neon).
 - Tests de inteligencia actual y refresco manual: `portfolio-intelligence-api.test.js` (7 casos).
 - Tests del mapper del histórico agregado y valores ausentes: `portfolio-snapshots-api.test.js` (6 casos).
-- Tests de integración de UI: `portfolio-intelligence-ui.test.js` (7 casos).
+- Tests del resumen de cuenta de Trading 212: suite «Trading 212 — métricas opcionales de cuenta» en `integrations.test.js` (4 casos; campos ausentes, ceros explícitos, prioridad del total y rechazo de inversión negativa).
+- Tests de integración de UI: `portfolio-intelligence-ui.test.js` (8 casos).
 - Migración real en Neon y revisión visual en Preview: pendientes de autorización; la interfaz no se ha probado en Vercel.
 - Las pruebas usan mocks y lectura estática de archivos. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
 - El PR sigue en borrador y no se ha fusionado; la rama actual no se ha desplegado en Vercel.
