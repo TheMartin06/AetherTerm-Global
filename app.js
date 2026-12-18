@@ -3711,7 +3711,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         '<line x1="' + axis.left + '" y1="' + axis.top + '" x2="' + axis.right + '" y2="' + axis.top + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
         '<line x1="' + axis.left + '" y1="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" x2="' + axis.right + '" y2="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
         '<line x1="' + axis.left + '" y1="' + axis.bottom + '" x2="' + axis.right + '" y2="' + axis.bottom + '" stroke="#71717a" stroke-width="1"></line>',
-        '<text x="2" y="' + (axis.top + 4) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(axis.maxValue / 1.08)) + '</text>',
+        '<text x="2" y="' + (axis.top + 4) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(axis.labelMaxValue)) + '</text>',
         '<text x="2" y="' + axis.bottom + '" fill="#a1a1aa" font-size="9">0</text>'
       ];
 
@@ -3749,7 +3749,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const hasData = trend.series[definition.key].length > 0;
         return '<span class="inline-flex items-center gap-1.5 text-[10px] ' +
           (hasData ? 'text-slate-300' : 'text-slate-600') + '">' +
-          '<span class="inline-block h-0.5 w-3 rounded" style="background-color:' + definition.color + '"></span>' +
+          '<span class="position-snapshot-trend-swatch ' +
+          (definition.key === 'reportedInvestedValue'
+            ? 'position-snapshot-trend-swatch-invested'
+            : 'position-snapshot-trend-swatch-positions') + '"></span>' +
           escapeHtml(definition.label) + '</span>';
       }).join('');
 
