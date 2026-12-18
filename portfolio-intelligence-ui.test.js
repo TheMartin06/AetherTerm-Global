@@ -63,7 +63,11 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-summary",
       "position-snapshot-history-positions",
       "position-snapshot-history-older",
-      "position-snapshot-history-trend"
+      "position-snapshot-history-trend",
+      "position-snapshot-history-compare",
+      "position-snapshot-history-comparison",
+      "position-snapshot-history-comparison-status",
+      "position-snapshot-history-comparison-table"
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
     }
@@ -77,6 +81,11 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /positionSnapshotHistoryState\.hasMore = payload\.hasMore === true/);
     assert.match(app, /Esta lectura no consulta Trading 212/);
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
+    assert.match(app, /function loadPositionSnapshotComparison\(\)/);
+    assert.match(app, /includePrevious=1/);
+    assert.match(app, /window\.comparePositionSnapshots/);
+    assert.match(app, /positionSnapshotHistoryState\.comparisonInFlight/);
+    assert.match(actions, /"100"[\s\S]*loadPositionSnapshotComparison\(\)/);
     assert.match(app, /function renderPositionSnapshotTrend\(containerId, snapshots, baseCurrency\)/);
     assert.match(app, /window\.buildPositionSnapshotTrend/);
     assert.match(app, /position-snapshot-trend-swatch-invested/);
