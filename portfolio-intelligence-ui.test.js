@@ -103,6 +103,11 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /safePositionFields/);
     assert.match(actions, /"101"[\s\S]*exportSelectedPositionSnapshotCsv\(\)/);
     assert.match(app, /includePrevious=1/);
+    assert.match(app, /position\.previousWeightPct/);
+    assert.match(app, /position\.currentWeightPct/);
+    assert.match(app, /position\.weightChangePp/);
+    assert.match(app, /PesoAnteriorPct/);
+    assert.match(app, /CambioPesoPuntosPorcentuales/);
     assert.match(app, /window\.comparePositionSnapshots/);
     assert.match(app, /positionSnapshotHistoryState\.comparisonInFlight/);
     assert.match(actions, /"100"[\s\S]*loadPositionSnapshotComparison\(\)/);
