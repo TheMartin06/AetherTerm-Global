@@ -35,6 +35,16 @@ function optionalNumber(value) {
 }
 
 function formatSnapshot(row) {
+  const validStatuses = new Set(["complete", "partial", "error"]);
+  const dataStatus = validStatuses.has(row.data_status) ? row.data_status : "partial";
+  const rawPositionCount = optionalNumber(row.position_count);
+  const positionCount = dataStatus === "error" ||
+    rawPositionCount === null ||
+    !Number.isInteger(rawPositionCount) ||
+    rawPositionCount < 0
+    ? null
+    : rawPositionCount;
+
   return {
     id: row.id,
     snapshotDate: row.snapshot_date,
@@ -42,8 +52,8 @@ function formatSnapshot(row) {
     baseCurrency: row.base_currency || null,
     reportedInvestedValue: optionalNumber(row.reported_invested_value),
     positionsValueSum: optionalNumber(row.positions_value_sum),
-    positionCount: Number(row.position_count ?? 0),
-    dataStatus: row.data_status || "partial",
+    positionCount,
+    dataStatus,
     reconciliationStatus: row.reconciliation_status || "not_comparable",
     reconciliationDifference: optionalNumber(row.reconciliation_difference),
     source: row.source || "trading212_positions",
