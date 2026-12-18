@@ -83,6 +83,25 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.ok(result.missingFields.includes("positions[0].quantity"));
   });
 
+  it("marca como parcial las cantidades y precios unitarios negativos", () => {
+    for (const field of ["quantity", "averagePricePaid", "currentPrice"]) {
+      const result = parseT212PositionsResponse([
+        position({ [field]: -1 })
+      ], {
+        baseCurrency: "EUR",
+        reportedInvestedValue: 368
+      });
+
+      assert.equal(result.ok, true);
+      assert.equal(result.dataStatus, "partial", field);
+      assert.equal(result.positions[0][field], null, field);
+      assert.ok(
+        result.missingFields.includes(`positions[0].${field}`),
+        `Debe señalar ${field} como ausente/inválido.`
+      );
+    }
+  });
+
   it("marca como incompletas las valoraciones monetarias negativas", () => {
     const rawPosition = position();
     rawPosition.walletImpact = {
