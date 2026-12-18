@@ -11,7 +11,7 @@ import t212Handler, {
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
 import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "./lib/snapshot-identity.js";
-import cronSnapshotsHandler from "./api/cron-snapshots.js";
+import cronSnapshotsHandler, { mapSummaryToSnapshot } from "./api/cron-snapshots.js";
 
 const env = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -489,9 +489,24 @@ describe("Trading 212 — métricas opcionales de cuenta", () => {
     assert.equal(toOptionalFiniteNumber(undefined), null);
     assert.equal(toOptionalFiniteNumber(null), null);
     assert.equal(toOptionalFiniteNumber(""), null);
+    assert.equal(toOptionalFiniteNumber("   "), null);
+    assert.equal(toOptionalFiniteNumber(false), null);
+    assert.equal(toOptionalFiniteNumber(true), null);
     assert.equal(toOptionalFiniteNumber(0), 0);
     assert.equal(toOptionalFiniteNumber("12.34"), 12.34);
     assert.equal(toOptionalFiniteNumber("not-a-number"), null);
+
+    const cronSummary = mapSummaryToSnapshot({
+      currency: "EUR",
+      totalValue: "   ",
+      cash: { availableToTrade: " ", total: " " },
+      investments: { currentValue: " ", unrealizedProfitLoss: " " }
+    });
+    assert.equal(cronSummary.totalValue, null);
+    assert.equal(cronSummary.cashBalance, null);
+    assert.equal(cronSummary.investedValue, null);
+    assert.equal(cronSummary.unrealizedPnl, null);
+    assert.equal(cronSummary.dataStatus, "partial");
   });
 
   it("mantiene null cuando faltan datos de efectivo, inversión, total o divisa", () => {
