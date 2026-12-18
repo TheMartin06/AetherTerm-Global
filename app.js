@@ -3288,6 +3288,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       inFlight: null
     };
 
+    let positionSnapshotHistoryState = {
+      snapshots: [],
+      selectedSnapshot: null,
+      positions: [],
+      inFlight: null
+    };
+
 
     const PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY = 'aetherterm:portfolio-intelligence:last-request';
     const PORTFOLIO_INTELLIGENCE_REQUEST_LOCK = 'aetherterm-portfolio-intelligence-request';
@@ -3638,7 +3645,171 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       })();
 
-      return portfolioIntelligenceState.inFlight;
+    function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
+      const status = document.getElementById('position-snapshot-history-status');
+      if (!status) return;
+      status.textContent = message;
+      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
+        tone === 'error'
+          ? 'border-rose-500/30 bg-term-bg text-rose-200'
+          : tone === 'warning'
+            ? 'border-amber-500/30 bg-term-bg text-amber-200'
+            : tone === 'success'
+              ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
+              : 'border-term-border bg-term-bg text-slate-300'
+      );
+    }
+
+    function formatPositionSnapshotQuantity(value) {
+      const number = toOptionalSnapshotNumber(value);
+      return number === null
+        ? '—'
+        : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 8 }).format(number);
+    }
+
+    function renderPositionSnapshotHistory(payload) {
+      const content = document.getElementById('position-snapshot-history-content');
+      const select = document.getElementById('position-snapshot-history-date');
+      const count = document.getElementById('position-snapshot-history-count');
+      const summary = document.getElementById('position-snapshot-history-summary');
+      const positionsContainer = document.getElementById('position-snapshot-history-positions');
+      if (!content || !select || !summary || !positionsContainer) return;
+
+      const snapshots = Array.isArray(payload && payload.snapshots) ? payload.snapshots : [];
+      const selected = payload && payload.selectedSnapshot ? payload.selectedSnapshot : (snapshots[0] || null);
+      positionSnapshotHistoryState.snapshots = snapshots;
+      positionSnapshotHistoryState.selectedSnapshot = selected;
+      positionSnapshotHistoryState.positions = Array.isArray(payload && payload.positions) ? payload.positions : [];
+
+      if (!selected) {
+        content.classList.add('hidden');
+        setPositionSnapshotHistoryStatus(
+          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
+          'warning'
+        );
+        return;
+      }
+
+      const statusLabels = { complete: 'Completa', partial: 'Parcial', error: 'Error' };
+      const selectRows = snapshots.slice();
+      if (!selectRows.some((row) => row.snapshotDate === selected.snapshotDate)) selectRows.unshift(selected);
+      select.innerHTML = selectRows.map((row) => {
+        const date = escapeHtml(row.snapshotDate || 'Fecha desconocida');
+        const status = statusLabels[row.dataStatus] || 'Parcial';
+        const number = row.positionCount === null || row.positionCount === undefined ? '—' : String(row.positionCount);
+        return '<option value="' + date + '">' + date + ' · ' + status + ' · ' + number + ' posiciones</option>';
+      }).join('');
+      select.value = String(selected.snapshotDate || '');
+      if (count) count.textContent = snapshots.length + ' capturas disponibles';
+      content.classList.remove('hidden');
+
+      const baseCurrency = selected.baseCurrency || '';
+      const countLabel = selected.positionCount === null || selected.positionCount === undefined
+        ? '—'
+        : String(selected.positionCount);
+      const capturedAt = Date.parse(String(selected.capturedAt || ''));
+      const capturedLabel = Number.isFinite(capturedAt)
+        ? new Date(capturedAt).toLocaleString('es-ES', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+          })
+        : 'hora desconocida';
+      const statusLabel = statusLabels[selected.dataStatus] || 'Parcial';
+      const summaryParts = [
+        'Captura ' + (selected.snapshotDate || '—') + ' · ' + statusLabel + ' · ' + countLabel + ' posiciones',
+        'Registrada: ' + capturedLabel,
+        'Invertido según T212: ' + formatPortfolioIntelligenceMoney(selected.reportedInvestedValue, baseCurrency),
+        'Suma de posiciones: ' + formatPortfolioIntelligenceMoney(selected.positionsValueSum, baseCurrency),
+        'Diferencia: ' + formatPortfolioIntelligenceMoney(selected.reconciliationDifference, baseCurrency)
+      ];
+      if (selected.errorMessage) summaryParts.push(String(selected.errorMessage));
+      summary.textContent = summaryParts.join(' · ');
+
+      const rows = positionSnapshotHistoryState.positions;
+      if (selected.dataStatus === 'error') {
+        positionsContainer.innerHTML = '<p class="text-xs text-rose-300">Esta captura terminó con error. No hay detalle de posiciones válido que mostrar.</p>';
+      } else if (!rows.length) {
+        positionsContainer.innerHTML = selected.dataStatus === 'complete' && selected.positionCount === 0
+          ? '<p class="text-xs text-slate-400">La captura confirma que no había posiciones abiertas ese día.</p>'
+          : '<p class="text-xs text-amber-200">Esta captura no contiene posiciones detalladas. Puede estar incompleta o no disponer de datos valorables.</p>';
+      } else {
+        const body = rows.map((position) => {
+          const name = escapeHtml(position.instrumentName || position.t212Ticker || 'Instrumento');
+          const ticker = escapeHtml(position.t212Ticker || '');
+          const type = escapeHtml(position.instrumentType || position.isin || '');
+          const pnl = toOptionalSnapshotNumber(position.unrealizedPnlAccount);
+          const pnlClass = pnl === null ? 'text-slate-500' : 'text-slate-300';
+          return [
+            '<tr class="border-t border-term-border/70">',
+            '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div>',
+            '<div class="text-[10px] font-mono text-slate-500">' + ticker + (type ? ' · ' + type : '') + '</div></td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPositionSnapshotQuantity(position.quantity) + '</td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPortfolioIntelligenceMoney(position.currentPrice, position.instrumentCurrency) + '</td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-white">' + formatPortfolioIntelligenceMoney(position.positionValueAccount, baseCurrency) + '</td>',
+            '<td class="py-2 pl-2 text-right text-xs font-mono ' + pnlClass + '">' + formatPortfolioIntelligenceMoney(position.unrealizedPnlAccount, baseCurrency) + '</td>',
+            '</tr>'
+          ].join('');
+        }).join('');
+        positionsContainer.innerHTML = [
+          '<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse">',
+          '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
+          '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Cantidad</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Precio</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Valor cuenta</th>',
+          '<th class="pb-2 pl-2 text-right font-semibold">P&amp;L</th>',
+          '</tr></thead><tbody>', body, '</tbody></table></div>'
+        ].join('');
+      }
+
+      setPositionSnapshotHistoryStatus(
+        selected.dataStatus === 'error'
+          ? 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.'
+          : selected.dataStatus === 'partial'
+            ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
+            : 'Captura completa del ' + selected.snapshotDate + '.',
+        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success'
+      );
+    }
+
+    async function loadPositionSnapshotHistory(snapshotDate = '') {
+      if (positionSnapshotHistoryState.inFlight) return positionSnapshotHistoryState.inFlight;
+      const button = document.getElementById('position-snapshot-history-load');
+      const select = document.getElementById('position-snapshot-history-date');
+      if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
+      if (select) select.disabled = true;
+      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
+
+      positionSnapshotHistoryState.inFlight = (async () => {
+        try {
+          const suffix = snapshotDate ? '&snapshotDate=' + encodeURIComponent(snapshotDate) : '';
+          const endpoint = '/api/position-snapshots?limit=90&offset=0' + suffix;
+          const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+          let payload = {};
+          try { payload = await response.json(); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
+          if (!response.ok || payload.configured === false) {
+            throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
+          }
+          if (payload.migrationRequired) {
+            document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
+            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
+            return payload;
+          }
+          renderPositionSnapshotHistory(payload);
+          return payload;
+        } catch (error) {
+          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
+          return null;
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = positionSnapshotHistoryState.snapshots.length ? 'Actualizar histórico' : 'Cargar histórico diario';
+          }
+          if (select) select.disabled = false;
+          positionSnapshotHistoryState.inFlight = null;
+        }
+      })();
+      return positionSnapshotHistoryState.inFlight;
     }
 
 
