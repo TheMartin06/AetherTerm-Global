@@ -65,6 +65,15 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /const label = escapeHtml\(group\.label/);
   });
 
+  it("no convierte campos ausentes del resumen T212 en capital cero ni asume EUR", () => {
+    assert.match(app, /const freeVal = toOptionalSnapshotNumber\(t212AccountState\.cash\.free\)/);
+    assert.match(app, /const totalVal = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
+    assert.match(app, /Total T212 no disponible/);
+    assert.match(app, /Libre T212 no disponible/);
+    assert.match(app, /if \(!\/\^\[A-Z\]\{3\}\$\/\.test\(accountCurrency\)\)/);
+    assert.match(app, /totalLabel === null[\s\S]*?strip-total-val/);
+  });
+
   it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
     assert.match(app, /function toOptionalSnapshotNumber\(value\)[\s\S]*?value === null \|\| value === undefined/);
     assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
