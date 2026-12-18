@@ -71,7 +71,10 @@ export function mapSummaryToSnapshot(summary = {}) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
   const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
-  const investedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const rawInvestedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const investedValue = rawInvestedValue !== null && rawInvestedValue >= 0
+    ? rawInvestedValue
+    : null;
   const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
   // No sumar efectivo disponible e inversión para reconstruir el total:
   // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
