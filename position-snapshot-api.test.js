@@ -155,6 +155,85 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+  it("devuelve la captura anterior y sus posiciones solo cuando se solicita la comparación", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const currentHeader = { ...header, id: 77, snapshot_date: "2026-12-18", reported_invested_value: "250", positions_value_sum: "250" };
+      const previousHeader = { ...header, id: 76, snapshot_date: "2026-12-17", reported_invested_value: "200", positions_value_sum: "200" };
+      const itemFor = (ticker, value) => ({
+        t212_ticker: ticker,
+        isin: "US0378331005",
+        instrument_type: "STOCK",
+        instrument_name: "Apple Inc.",
+        quantity: "1",
+        average_price_paid: "150",
+        current_price: "200",
+        instrument_currency: "USD",
+        wallet_currency: "EUR",
+        position_value_account: String(value),
+        total_cost_account: "150",
+        unrealized_pnl_account: String(value - 150),
+        fx_impact_account: "0",
+        quantity_available_for_trading: "1",
+        quantity_in_pies: "0"
+      });
+      const sqlCalls = [];
+      globalThis.fetch = async (_url, options = {}) => {
+        const body = JSON.parse(options.body);
+        const query = body.query;
+        sqlCalls.push({ query, params: body.params || [] });
+        let rows = [];
+        if (query.includes("to_regclass")) {
+          rows = [{
+            header_table: "portfolio_position_snapshots",
+            items_table: "portfolio_position_snapshot_items"
+          }];
+        } else if (query.includes("DISTINCT ON (snapshot_date)")) {
+          rows = [currentHeader];
+        } else if (query.includes("AND snapshot_date =")) {
+          rows = [currentHeader];
+        } else if (query.includes("snapshot_date <")) {
+          rows = [previousHeader];
+        } else if (query.includes("FROM portfolio_position_snapshot_items")) {
+          rows = body.params[0] === 76 ? [itemFor("AAPL_US_EQ", 200)] : [itemFor("AAPL_US_EQ", 250)];
+        }
+        return { ok: true, status: 200, json: async () => ({ rows }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest({
+          limit: 1,
+          snapshotDate: "2026-12-18",
+          includePrevious: "1"
+        }), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.selectedSnapshot.snapshotDate, "2026-12-18");
+        assert.equal(res.body.previousSnapshot.snapshotDate, "2026-12-17");
+        assert.equal(res.body.positions[0].positionValueAccount, 250);
+        assert.equal(res.body.previousPositions[0].positionValueAccount, 200);
+
+        const previousCall = sqlCalls.find((call) => call.query.includes("snapshot_date <"));
+        assert.ok(previousCall);
+        assert.match(previousCall.query, /account_id IN \(\$1\)/);
+        assert.match(previousCall.query, /snapshot_date < \$2/);
+        assert.match(previousCall.query, /account_id = \$3/);
+        assert.deepEqual(previousCall.params.slice(1), ["2026-12-18", previousCall.params[2]]);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("no presenta como cero el contador técnico de una captura errónea", async () => {
     await withEnv({
       T212_API_KEY: "unit-test-key",
