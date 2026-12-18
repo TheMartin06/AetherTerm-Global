@@ -164,6 +164,20 @@ describe("Inteligencia de cartera — composición y concentración", () => {
     }
   });
 
+  it("trata un valor invertido reportado negativo como no disponible para conciliación", () => {
+    const result = calculatePortfolioComposition({
+      positions: [position("AAA", 100)],
+      baseCurrency: "EUR",
+      reportedInvestedValue: -10
+    });
+
+    assert.equal(result.valuationStatus, "complete");
+    assert.equal(result.investedValue, 100);
+    assert.equal(result.reportedInvestedValue, null);
+    assert.equal(result.reconciliationDifference, null);
+    assert.equal(result.reconciliationStatus, "not_comparable");
+  });
+
   it("muestra la diferencia con el resumen sin ocultarla", () => {
     const result = calculatePortfolioComposition({
       positions: [position("AAA", 100)],
