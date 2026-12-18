@@ -87,7 +87,10 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /function loadPositionSnapshotComparison\(\)/);
     assert.match(app, /function exportSelectedPositionSnapshotCsv\(\)/);
     assert.match(app, /aetherterm-historico-posiciones-/);
-    assert.match(app, /map\(escapeCsvCell\)/);
+    assert.match(app, /function escapeCsvSpreadsheetTextCell\(value\)/);
+    assert.match(app, /escapeCsvSpreadsheetTextCell\(value\)/);
+    assert.match(app, /\^\\s\*\[=\+\\-@\]/);
+    assert.match(app, /safePositionFields/);
     assert.match(actions, /"101"[\s\S]*exportSelectedPositionSnapshotCsv\(\)/);
     assert.match(app, /includePrevious=1/);
     assert.match(app, /window\.comparePositionSnapshots/);
