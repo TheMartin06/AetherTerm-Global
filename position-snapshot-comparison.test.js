@@ -24,9 +24,9 @@ function position(ticker, value, overrides = {}) {
 describe("Histórico diario — comparación de posiciones", () => {
   it("calcula cambios de valor y variación porcentual para posiciones presentes en ambas capturas", () => {
     const result = comparePositionSnapshots(
-      snapshot("2026-12-18", { positionsValueSum: 650 }),
-      [position("AAA", 150), position("BBB", 250)],
-      snapshot("2026-12-17", { positionsValueSum: 600 }),
+      snapshot("2026-12-18", { positionsValueSum: 450 }),
+      [position("AAA", 150), position("BBB", 300)],
+      snapshot("2026-12-17", { positionsValueSum: 400 }),
       [position("AAA", 100), position("BBB", 300)]
     );
 
@@ -34,9 +34,12 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(result.currency, "EUR");
     assert.equal(result.completeComparison, true);
     assert.equal(result.positionsValueSumChange, 50);
-    assert.deepEqual(result.positions.map((row) => [row.ticker, row.delta, row.deltaPct]), [
-      ["AAA", 50, 50],
-      ["BBB", -50, -16.6667]
+    assert.deepEqual(result.positions.map((row) => [
+      row.ticker, row.delta, row.deltaPct,
+      row.previousWeightPct, row.currentWeightPct, row.weightChangePp
+    ]), [
+      ["AAA", 50, 50, 25, 33.3333, 8.3333],
+      ["BBB", 0, 0, 75, 66.6667, -8.3333]
     ]);
   });
 
@@ -70,7 +73,11 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(byTicker.get("NEW").status, "not_comparable");
     assert.equal(byTicker.get("NEW").previousValue, null);
     assert.equal(byTicker.get("NEW").delta, null);
+    assert.equal(byTicker.get("NEW").weightChangePp, null);
     assert.equal(byTicker.get("HELD").delta, 10);
+    assert.equal(byTicker.get("HELD").previousWeightPct, null);
+    assert.equal(byTicker.get("HELD").currentWeightPct, null);
+    assert.equal(byTicker.get("HELD").weightChangePp, null);
     assert.equal(result.positionsValueSumChange, null, "Una suma de captura parcial no debe presentarse como cambio completo.");
   });
 
