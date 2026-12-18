@@ -64,6 +64,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-positions",
       "position-snapshot-history-older",
       "position-snapshot-history-trend",
+      "position-snapshot-history-analytics",
+      "position-snapshot-history-analysis-top10",
       "position-snapshot-history-compare",
       "position-snapshot-history-comparison",
       "position-snapshot-history-comparison-status",
@@ -97,7 +99,11 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
+    const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+    assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
+    assert.match(app, /position-snapshot-history-analysis-top10/);
+    assert.match(app, /concentration\.top10WeightPct/);
     assert.match(app, /selected\.dataStatus !== 'complete'/);
     assert.match(app, /calculatePortfolioComposition/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
