@@ -36,13 +36,21 @@ function firstFinite(...values) {
   return null;
 }
 
+function firstNonNegativeFinite(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null && number >= 0) return number;
+  }
+  return null;
+}
+
 function mapAccountSummary(summary) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
   const currency = optionalCurrency(summary?.currency || cash.currency);
   const availableToTrade = firstFinite(cash.availableToTrade, cash.free);
-  const investedValue = firstFinite(investments.currentValue, cash.invested);
-  const totalValue = firstFinite(summary?.totalValue, cash.total);
+  const investedValue = firstNonNegativeFinite(investments.currentValue, cash.invested);
+  const totalValue = firstNonNegativeFinite(summary?.totalValue, cash.total);
   const unrealizedPnl = firstFinite(investments.unrealizedProfitLoss, cash.ppl);
   const missingFields = [];
   if (!currency) missingFields.push("divisa de cuenta");
