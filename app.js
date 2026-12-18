@@ -2716,16 +2716,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object') {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           showToast('Archivo JSON no válido.', 'info');
           return;
         }
 
+        // Intentionally do not gate on parsed.version: v1.11 and older backups
+        // remain restorable because the importer reads compatible fields individually.
         if (Array.isArray(parsed.favorites)) {
           favoriteSymbolsSet = new Set(parsed.favorites.map(s => String(s).toUpperCase()));
           saveFavoritesToStorage();
         }
-        if (parsed.assetNotes && typeof parsed.assetNotes === 'object') {
+        if (parsed.assetNotes && typeof parsed.assetNotes === 'object' && !Array.isArray(parsed.assetNotes)) {
           assetNotesMap = parsed.assetNotes;
           saveAssetNotesToStorage();
         }
@@ -2742,7 +2744,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           saveTickerTapeConfig();
           renderDynamicTickerTape();
         }
-        if (parsed.symbolOverrides && typeof parsed.symbolOverrides === 'object') {
+        if (parsed.symbolOverrides && typeof parsed.symbolOverrides === 'object' && !Array.isArray(parsed.symbolOverrides)) {
           symbolOverrides = parsed.symbolOverrides;
           try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
         }
