@@ -270,13 +270,15 @@ describe("API privada — historial diario de posiciones", () => {
           }];
         } else if (query.includes("DISTINCT ON (snapshot_date)")) {
           rows = [];
+        } else if (query.includes("AND snapshot_date =")) {
+          rows = [header];
         }
         return { ok: true, status: 200, json: async () => ({ rows }) };
       };
 
       try {
         const res = makeResponse();
-        await positionSnapshotsHandler(makeRequest({ limit: 90, offset: 0 }), res);
+        await positionSnapshotsHandler(makeRequest({ limit: 90, offset: 0, snapshotDate: "2026-12-17" }), res);
         assert.equal(res.statusCode, 200);
         assert.equal(res.body.ready, true);
         assert.deepEqual(res.body.snapshots, []);
@@ -293,6 +295,16 @@ describe("API privada — historial diario de posiciones", () => {
         assert.equal(historyCall.params[3], 91,
           "El endpoint pide una fila extra para calcular hasMore.");
         assert.equal(historyCall.params[4], 0);
+
+        const selectedCall = sqlCalls.find((call) => call.query.includes("AND snapshot_date ="));
+        assert.ok(selectedCall);
+        assert.ok(selectedCall.query.includes("WHERE account_id IN ($1, $2) AND snapshot_date = $3"));
+        assert.ok(selectedCall.query.includes("(account_id = $4) DESC"));
+        assert.equal(selectedCall.params.length, 4);
+        assert.equal(selectedCall.params[1], "legacy-read-only-alias");
+        assert.equal(selectedCall.params[2], "2026-12-17");
+        assert.equal(selectedCall.params[3], selectedCall.params[0]);
+
         assert.equal(sqlCalls.some((call) => /CREATE TABLE|INSERT INTO|UPDATE |DELETE FROM/i.test(call.query)), false);
       } finally {
         globalThis.fetch = originalFetch;
