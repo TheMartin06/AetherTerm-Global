@@ -122,6 +122,65 @@ describe("API privada — inteligencia actual de cartera", () => {
     });
   });
 
+  it("prioriza un total legacy positivo sobre un cero primario y conserva el cero legítimo", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-total-fallback-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 0,
+              cash: { total: 500, availableToTrade: 100 },
+              investments: { currentValue: 400, unrealizedProfitLoss: -5 }
+            })
+          };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          return { ok: true, status: 200, json: async () => samplePositions() };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.account.totalValue, 500);
+      });
+    });
+
+    await withEnv({
+      T212_API_KEY: "unit-test-total-zero-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 0,
+              cash: { availableToTrade: 0 },
+              investments: { currentValue: 0, unrealizedProfitLoss: 0 }
+            })
+          };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          return { ok: true, status: 200, json: async () => [] };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.dataStatus, "complete");
+        assert.equal(res.body.account.totalValue, 0);
+      });
+    });
+  });
+
   it("el refresco manual omite la caché solo tras respetar el intervalo mínimo de cinco segundos", async () => {
     await withEnv({
       T212_API_KEY: "unit-test-force-refresh-key",
