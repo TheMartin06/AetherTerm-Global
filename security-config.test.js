@@ -127,7 +127,7 @@ test("El HTML estático no contiene manejadores inline y todas sus acciones est�
   const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\d+)"/g)].map((match) => match[1]));
   const registryIds = new Set([...eventSource.matchAll(/^  "(\d+)": \{/gm)].map((match) => match[1]));
 
-  assert.equal(htmlIds.size, 100, "Debe conservar las 94 acciones originales, las 2 de Inteligencia, las 3 del histórico y la de comparación diaria");
+  assert.equal(htmlIds.size, 101, "Debe conservar las 94 acciones originales, las 2 de Inteligencia, las 3 del histórico, la comparación y la exportación CSV");
   assert.deepEqual([...htmlIds].sort((a, b) => Number(a) - Number(b)), [...registryIds].sort((a, b) => Number(a) - Number(b)));
 });
 
