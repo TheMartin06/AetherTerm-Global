@@ -3908,6 +3908,81 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return positionSnapshotHistoryState.comparisonInFlight;
     }
 
+    function renderPositionSnapshotAnalytics(selected, positions) {
+      const set = (id, value) => {
+        const node = document.getElementById(id);
+        if (node) node.textContent = value;
+      };
+      const currency = selected && selected.baseCurrency ? selected.baseCurrency : '';
+      set('position-snapshot-history-analytics-currency', currency || 'Divisa no disponible');
+      set('position-snapshot-history-analysis-count',
+        selected && selected.positionCount !== null && selected.positionCount !== undefined
+          ? String(selected.positionCount)
+          : '—');
+      set('position-snapshot-history-analysis-top1', '—');
+      set('position-snapshot-history-analysis-top5', '—');
+      set('position-snapshot-history-analysis-effective', '—');
+      set('position-snapshot-history-analysis-hhi', '—');
+
+      const partialMessage = 'Captura parcial o errónea: no se publican porcentajes ni métricas de concentración.';
+      if (!selected || selected.dataStatus !== 'complete') {
+        set('position-snapshot-history-analytics-status', partialMessage);
+        const unavailable = '<p class="text-xs text-slate-500">No disponible en una captura parcial.</p>';
+        const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
+        const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
+        if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
+        if (typeBreakdown) typeBreakdown.innerHTML = unavailable;
+        return;
+      }
+
+      const calculate = window.calculatePortfolioComposition;
+      if (typeof calculate !== 'function') {
+        set('position-snapshot-history-analytics-status', 'No se ha podido cargar el motor analítico histórico.');
+        return;
+      }
+
+      const result = calculate({
+        positions: Array.isArray(positions) ? positions : [],
+        baseCurrency: currency,
+        reportedInvestedValue: selected.reportedInvestedValue
+      });
+      if (!result || !result.ok || result.valuationStatus !== 'complete') {
+        set('position-snapshot-history-analytics-status',
+          'La captura figura como completa, pero su valoración histórica no es comparable; se ocultan las métricas.');
+        const unavailable = '<p class="text-xs text-slate-500">Valoración no comparable.</p>';
+        const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
+        const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
+        if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
+        if (typeBreakdown) typeBreakdown.innerHTML = unavailable;
+        return;
+      }
+
+      const concentration = result.concentration;
+      set('position-snapshot-history-analysis-top1',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top1WeightPct) : '—');
+      set('position-snapshot-history-analysis-top5',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top5WeightPct) : '—');
+      set('position-snapshot-history-analysis-effective',
+        concentration ? concentration.effectiveHoldings.toFixed(1) : '—');
+      set('position-snapshot-history-analysis-hhi',
+        concentration ? Math.round(concentration.hhi).toLocaleString('es-ES') : '—');
+      set('position-snapshot-history-analytics-status',
+        concentration
+          ? 'Análisis de la captura completa. La concentración se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
+          : 'Captura completa sin posiciones valoradas; no existe concentración que calcular.');
+
+      renderPortfolioIntelligenceBreakdown(
+        'position-snapshot-history-analysis-currency',
+        result.exposures && result.exposures.byQuoteCurrency,
+        currency
+      );
+      renderPortfolioIntelligenceBreakdown(
+        'position-snapshot-history-analysis-type',
+        result.exposures && result.exposures.byAssetType,
+        currency
+      );
+    }
+
     function renderPositionSnapshotHistory(payload) {
       const content = document.getElementById('position-snapshot-history-content');
       const select = document.getElementById('position-snapshot-history-date');
@@ -3989,6 +4064,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         snapshots,
         baseCurrency
       );
+      renderPositionSnapshotAnalytics(selected, positionSnapshotHistoryState.positions);
 
       const rows = positionSnapshotHistoryState.positions;
       if (selected.dataStatus === 'error') {
