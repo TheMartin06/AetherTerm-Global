@@ -77,16 +77,17 @@ export function mapSummaryToSnapshot(summary = {}) {
   // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
   const totalValue = [summary?.totalValue, cash.total]
     .map(toOptionalFiniteNumber)
-    .find((value) => value !== null && value > 0) ?? null;
+    .find((value) => value !== null && value >= 0) ?? null;
   const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
-  const currency = /^[A-Z]{3,5}$/.test(rawCurrency) ? rawCurrency : null;
+  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
   const missingFields = [];
   if (freeCash === null) missingFields.push("efectivo disponible");
   if (investedValue === null) missingFields.push("valor invertido");
   if (unrealizedPnl === null) missingFields.push("P&L no realizado");
+  if (totalValue === null) missingFields.push("valor total");
   if (!currency) missingFields.push("divisa de cuenta");
   return {
-    totalValue: Number.isFinite(totalValue) && totalValue > 0 ? totalValue : null,
+    totalValue: Number.isFinite(totalValue) && totalValue >= 0 ? totalValue : null,
     cashBalance: freeCash,
     investedValue,
     unrealizedPnl,
