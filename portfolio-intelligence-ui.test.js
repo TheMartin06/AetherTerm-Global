@@ -35,7 +35,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
   });
 
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
-    assert.match(app, /fetch\('\/api\/portfolio-intelligence'/);
+    assert.match(app, /fetch\(endpoint/);
+    assert.match(app, /'\/api\/portfolio-intelligence\?refresh=1'/);
+    assert.match(app, /elapsedSinceRequest < 5500/);
     assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
     assert.match(app, /45000[\s\S]*: 5000/);
     assert.match(app, /if \(tab === 'ANALYSIS'\) loadPortfolioIntelligence\(false\)/);
