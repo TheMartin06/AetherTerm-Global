@@ -4025,6 +4025,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       set('position-snapshot-history-analysis-top10', '—');
       set('position-snapshot-history-analysis-effective', '—');
       set('position-snapshot-history-analysis-hhi', '—');
+      const topHoldingsContainer = document.getElementById('position-snapshot-history-analysis-top-holdings');
+      if (topHoldingsContainer) {
+        topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No disponible para esta captura.</p>';
+      }
 
       const partialMessage = 'Captura parcial o errónea: no se publican porcentajes ni métricas de concentración.';
       if (!selected || selected.dataStatus !== 'complete') {
@@ -4070,6 +4074,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         concentration ? concentration.effectiveHoldings.toFixed(1) : '—');
       set('position-snapshot-history-analysis-hhi',
         concentration ? Math.round(concentration.hhi).toLocaleString('es-ES') : '—');
+      if (topHoldingsContainer) {
+        const topRows = Array.isArray(result.topHoldings) ? result.topHoldings.slice(0, 10) : [];
+        if (!topRows.length) {
+          topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No hay posiciones valoradas para ordenar.</p>';
+        } else {
+          topHoldingsContainer.innerHTML = topRows.map((holding, index) => {
+            const name = escapeHtml(holding.name || holding.t212Ticker || 'Instrumento');
+            const ticker = escapeHtml(holding.t212Ticker || '');
+            const value = formatPortfolioIntelligenceMoney(holding.value, currency);
+            const weight = formatPortfolioIntelligencePercent(holding.weightPct);
+            return [
+              '<div class="flex items-center justify-between gap-3 border-b border-term-border/60 py-2 last:border-b-0">',
+              '<div class="min-w-0 flex items-center gap-2">',
+              '<span class="w-5 shrink-0 text-[10px] font-mono text-slate-500">' + (index + 1) + '.</span>',
+              '<div class="min-w-0"><div class="truncate text-xs font-semibold text-white">' + name + '</div>',
+              '<div class="text-[10px] font-mono text-slate-500">' + ticker + '</div></div></div>',
+              '<div class="shrink-0 text-right"><div class="text-xs font-mono font-semibold text-amber-300">' + weight + '</div>',
+              '<div class="text-[10px] font-mono text-slate-500">' + value + '</div></div>',
+              '</div>'
+            ].join('');
+          }).join('');
+        }
+      }
       set('position-snapshot-history-analytics-status',
         concentration
           ? 'Análisis de la captura completa. La concentración se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
