@@ -185,11 +185,11 @@ export default async function handler(req, res) {
          WHERE account_id IN (${accountPlaceholders})
          ORDER BY snapshot_date,
            CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-           (account_id = ${accountIds.length + 1}) DESC,
+           (account_id = $${accountIds.length + 1}) DESC,
            captured_at DESC
        ) AS account_position_snapshots
        ORDER BY snapshot_date DESC
-       LIMIT ${accountIds.length + 2} OFFSET ${accountIds.length + 3}`,
+       LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
       [...accountIds, identity.canonicalAccountId, requestedLimit + 1, offset]
     );
     const hasMore = historyRowsWithLookahead.length > requestedLimit;
