@@ -1,6 +1,47 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isDailyPositionSnapshotSlot } from "./lib/position-snapshots.js";
+import { hasCompleteDailySnapshotAtOrAfter } from "./api/cron-snapshots.js";
+
+describe("Cron de posiciones — protección de capturas existentes", () => {
+  it("omite una captura completa si ya es igual o más reciente que el intento", () => {
+    const existing = [{ data_status: "complete", captured_at: "2026-12-17T22:45:00.000Z" }];
+    assert.equal(
+      hasCompleteDailySnapshotAtOrAfter(existing, "2026-12-17T22:45:00.000Z"),
+      true
+    );
+    assert.equal(
+      hasCompleteDailySnapshotAtOrAfter(existing, "2026-12-17T22:30:00.000Z"),
+      true
+    );
+  });
+
+  it("permite actualizar una captura completa anterior con una fotografía más reciente", () => {
+    const existing = [{ data_status: "complete", captured_at: "2026-12-17T22:30:00.000Z" }];
+    assert.equal(
+      hasCompleteDailySnapshotAtOrAfter(existing, "2026-12-17T22:45:00.000Z"),
+      false
+    );
+  });
+
+  it("no trata capturas parciales o fechas inválidas como completas recientes", () => {
+    assert.equal(
+      hasCompleteDailySnapshotAtOrAfter(
+        [{ data_status: "partial", captured_at: "2026-12-17T23:00:00.000Z" }],
+        "2026-12-17T22:45:00.000Z"
+      ),
+      false
+    );
+    assert.equal(
+      hasCompleteDailySnapshotAtOrAfter(
+        [{ data_status: "complete", captured_at: "fecha-invalid" }],
+        "2026-12-17T22:45:00.000Z"
+      ),
+      false
+    );
+    assert.equal(hasCompleteDailySnapshotAtOrAfter([], "2026-12-17T22:45:00.000Z"), false);
+  });
+});
 
 describe("Cron de posiciones — configuración", () => {
   it("usa el último tramo de la cadencia de 15 minutos", () => {
