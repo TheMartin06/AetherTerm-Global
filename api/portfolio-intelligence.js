@@ -198,6 +198,9 @@ export default async function handler(req, res) {
     positions: parsed.positions
   };
 
-  responseCache.set(fingerprint, { cachedAt: now, data });
+  // Do not cache a partial response caused by an unavailable account summary; let the next request retry it.
+  if (summaryResult.ok) {
+    responseCache.set(fingerprint, { cachedAt: now, data });
+  }
   return res.status(200).json(data);
 }
