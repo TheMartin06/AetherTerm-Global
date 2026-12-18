@@ -76,7 +76,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-export",
       "position-snapshot-history-comparison",
       "position-snapshot-history-comparison-status",
-      "position-snapshot-history-comparison-table"
+      "position-snapshot-history-comparison-table",
+      "position-snapshot-history-comparison-export"
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
     }
@@ -92,7 +93,10 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
     assert.match(app, /function loadPositionSnapshotComparison\(\)/);
     assert.match(app, /function exportSelectedPositionSnapshotCsv\(\)/);
+    assert.match(app, /function exportPositionSnapshotComparisonCsv\(\)/);
+    assert.match(app, /aetherterm-comparacion-posiciones-/);
     assert.match(app, /aetherterm-historico-posiciones-/);
+    assert.match(actions, /"102"[\s\S]*exportPositionSnapshotComparisonCsv\(\)/);
     assert.match(app, /function escapeCsvSpreadsheetTextCell\(value\)/);
     assert.match(app, /escapeCsvSpreadsheetTextCell\(value\)/);
     assert.match(app, /\^\\s\*\[=\+\\-@\]/);
