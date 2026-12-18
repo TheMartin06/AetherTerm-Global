@@ -155,6 +155,58 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+  it("no presenta como cero el contador técnico de una captura errónea", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const errorHeader = {
+        ...header,
+        id: 78,
+        reported_invested_value: null,
+        positions_value_sum: null,
+        position_count: 0,
+        data_status: "error",
+        reconciliation_status: "not_comparable",
+        reconciliation_difference: null,
+        error_message: "Trading 212 positions HTTP 503"
+      };
+      globalThis.fetch = async (_url, options = {}) => {
+        const query = JSON.parse(options.body).query;
+        let rows = [];
+        if (query.includes("to_regclass")) {
+          rows = [{
+            header_table: "portfolio_position_snapshots",
+            items_table: "portfolio_position_snapshot_items"
+          }];
+        } else if (query.includes("DISTINCT ON (snapshot_date)")) {
+          rows = [errorHeader];
+        } else if (query.includes("FROM portfolio_position_snapshot_items")) {
+          rows = [];
+        }
+        return { ok: true, status: 200, json: async () => ({ rows }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.selectedSnapshot.dataStatus, "error");
+        assert.equal(res.body.selectedSnapshot.positionCount, null);
+        assert.equal(res.body.selectedSnapshot.positionsValueSum, null);
+        assert.deepEqual(res.body.positions, []);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("devuelve estado vacío sin crear tablas cuando el cron aún no ha generado capturas", async () => {
     await withEnv({
       T212_API_KEY: "unit-test-key",
