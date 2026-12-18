@@ -66,6 +66,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-trend",
       "position-snapshot-history-analytics",
       "position-snapshot-history-analysis-top10",
+      "position-snapshot-history-analysis-top-holdings",
       "position-snapshot-history-compare",
       "position-snapshot-history-export",
       "position-snapshot-history-comparison",
@@ -112,6 +113,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
     assert.match(app, /position-snapshot-history-analysis-top10/);
     assert.match(app, /concentration\.top10WeightPct/);
+    assert.match(app, /Array\.isArray\(result\.topHoldings\)[\s\S]*?slice\(0, 10\)/);
+    assert.match(app, /position-snapshot-history-analysis-top-holdings/);
+    assert.match(app, /const name = escapeHtml\(holding\.name/);
     assert.match(app, /selected\.dataStatus !== 'complete'/);
     assert.match(app, /calculatePortfolioComposition/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
