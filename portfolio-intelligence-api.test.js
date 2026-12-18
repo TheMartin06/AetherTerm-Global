@@ -28,7 +28,7 @@ async function withEnv(values, callback) {
   }
 }
 
-function makeRequest(authenticated = true) {
+function makeRequest(authenticated = true, query = {}) {
   const headers = {};
   if (authenticated) {
     const token = createSessionToken({
@@ -37,7 +37,7 @@ function makeRequest(authenticated = true) {
     }, authEnv.AUTH_SESSION_SECRET);
     headers.cookie = SESSION_COOKIE + "=" + token;
   }
-  return { method: "GET", headers, query: {} };
+  return { method: "GET", headers, query };
 }
 
 function makeResponse() {
@@ -119,6 +119,66 @@ describe("API privada — inteligencia actual de cartera", () => {
         assert.equal(summaryCalls, 1);
         assert.equal(positionCalls, 1);
       });
+    });
+  });
+
+  it("el refresco manual omite la caché solo tras respetar el intervalo mínimo de cinco segundos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-force-refresh-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalNow = Date.now;
+      let fakeNow = originalNow();
+      let summaryCalls = 0;
+      let positionCalls = 0;
+      Date.now = () => fakeNow;
+      try {
+        await runWithFetch(async (url) => {
+          if (String(url).endsWith("/api/v0/equity/account/summary")) {
+            summaryCalls += 1;
+            return {
+              ok: true, status: 200,
+              json: async () => ({
+                currency: "EUR", totalValue: 500,
+                cash: { availableToTrade: 100 },
+                investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+              })
+            };
+          }
+          if (String(url).endsWith("/api/v0/equity/positions")) {
+            positionCalls += 1;
+            return { ok: true, status: 200, json: async () => samplePositions() };
+          }
+          throw new Error("URL inesperada: " + String(url));
+        }, async () => {
+          const first = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), first);
+          assert.equal(first.statusCode, 200);
+          assert.equal(first.body.cached, false);
+          assert.equal(summaryCalls, 1);
+          assert.equal(positionCalls, 1);
+
+          const earlyRefresh = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(true, { refresh: "1" }), earlyRefresh);
+          assert.equal(earlyRefresh.statusCode, 200);
+          assert.equal(earlyRefresh.body.cached, true);
+          assert.equal(earlyRefresh.body.refreshDeferred, true);
+          assert.equal(summaryCalls, 1);
+          assert.equal(positionCalls, 1);
+
+          fakeNow += 5500;
+          const refreshed = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(true, { refresh: "1" }), refreshed);
+          assert.equal(refreshed.statusCode, 200);
+          assert.equal(refreshed.body.cached, false);
+          assert.equal(refreshed.body.refreshDeferred, undefined);
+          assert.equal(summaryCalls, 2);
+          assert.equal(positionCalls, 2);
+        });
+      } finally {
+        Date.now = originalNow;
+      }
     });
   });
 
