@@ -52,13 +52,13 @@ function makeResponse() {
 function samplePositions() {
   return [
     {
-      instrument: { ticker: "AAA_US_EQ", isin: "US0000000001", type: "STOCK", name: "Alpha", currency: "USD" },
+      instrument: { ticker: "AAA_US_EQ", isin: "US0000000001", type: "STOCK", name: "Alpha", currencyCode: "USD" },
       quantity: 1, averagePricePaid: 100, currentPrice: 200,
       quantityAvailableForTrading: 1, quantityInPies: 0,
       walletImpact: { currency: "EUR", currentValue: 200, totalCost: 100, unrealizedProfitLoss: 100, fxImpact: 0 }
     },
     {
-      instrument: { ticker: "BBB_US_EQ", isin: "US0000000002", type: "ETF", name: "Beta Fund", currency: "USD" },
+      instrument: { ticker: "BBB_US_EQ", isin: "US0000000002", type: "ETF", name: "Beta Fund", currencyCode: "USD" },
       quantity: 1, averagePricePaid: 100, currentPrice: 200,
       quantityAvailableForTrading: 1, quantityInPies: 0,
       walletImpact: { currency: "EUR", currentValue: 200, totalCost: 100, unrealizedProfitLoss: 100, fxImpact: 0 }
@@ -118,6 +118,41 @@ describe("API privada — inteligencia actual de cartera", () => {
         assert.equal(second.body.composition.concentration.hhi, 5000);
         assert.equal(summaryCalls, 1);
         assert.equal(positionCalls, 1);
+      });
+    });
+  });
+
+  it("no acepta valores invertidos o totales negativos y conserva P&L negativo válido", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-negative-summary-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR",
+              totalValue: -1,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: -10, unrealizedProfitLoss: -5 }
+            })
+          };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          return { ok: true, status: 200, json: async () => samplePositions() };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.dataStatus, "partial");
+        assert.equal(res.body.account.totalValue, null);
+        assert.equal(res.body.account.investedValue, null);
+        assert.equal(res.body.account.unrealizedPnl, -5);
+        assert.equal(res.body.composition.investedValue, 400);
       });
     });
   });
