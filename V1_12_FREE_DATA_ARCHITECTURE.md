@@ -89,7 +89,7 @@ Añadir, cuando la fase de persistencia esté aprobada, dos tablas:
 - `quantity_in_pies NUMERIC(28, 12)`
 - Restricción única: `UNIQUE(snapshot_id, t212_ticker)`
 
-No se ejecuta este SQL automáticamente. Debe convertirse en migración idempotente y probarse antes de aplicarlo a Neon.
+La migración idempotente está versionada en `migrations/001_portfolio_position_snapshots.sql`; es estrictamente manual y no se ejecuta desde la aplicación. La guía `V1_12_NEON_MIGRATION_GUIDE.md` detalla la selección del destino y las comprobaciones posteriores.
 
 ## Regla de captura
 
@@ -138,7 +138,7 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests de curva histórica: `position-snapshot-trend.test.js` (9 casos; orden cronológico, moneda homogénea, valores cero, huecos, errores, días ausentes, fechas inválidas y cartera cero).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`; los importes invertidos reportados negativos se consideran no disponibles para conciliar, sin falsear diferencias.
 - Tests de composición/concentración: `portfolio-analytics.test.js` (11 casos; un valor invertido reportado negativo queda fuera de la conciliación).
-- Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; no hay ejecutor DDL en el código de runtime.
+- Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; `V1_12_NEON_MIGRATION_GUIDE.md` documenta los pasos y consultas de verificación, sin ejecutor DDL en el runtime.
 - Tests de persistencia/calendario y contrato del SQL manual: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; comprueba que las dos tablas detalladas existan antes de consultar posiciones y no ejecuta la migración. Probada con mocks en `cron-position-snapshots.integration.test.js`.
 - Los totales de cuenta explícitos iguales a cero se conservan; los totales ausentes/negativos, valores booleanos y cadenas en blanco no se convierten en cero; las inversiones negativas se clasifican como parciales. Los P&L negativos siguen siendo válidos. El endpoint de inteligencia actual y el cron aplican la misma prioridad para `totalValue` y el alias heredado `cash.total`. El historial de transacciones/dividendos exige la divisa base explícita y válida; no usa EUR como fallback ni consulta Trading 212 si falta esa divisa.
