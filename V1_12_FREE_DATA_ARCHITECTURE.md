@@ -131,8 +131,8 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 185 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
-- 71 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
+- Suite CI más reciente: 186 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
+- 72 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
 - Parser tests: `t212-positions.test.js` (15 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
@@ -141,14 +141,14 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests de persistencia/calendario y contrato del SQL manual: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; comprueba que las dos tablas detalladas existan antes de consultar posiciones y no ejecuta la migración. Probada con mocks en `cron-position-snapshots.integration.test.js`.
 - Los totales de cuenta explícitos iguales a cero se conservan; los totales ausentes/negativos y las inversiones negativas se clasifican como parciales. Los P&L negativos siguen siendo válidos. El endpoint de inteligencia actual y el cron aplican la misma prioridad para `totalValue` y el alias heredado `cash.total`.
-- Endpoint privado de lectura histórica: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. La petición GET es estrictamente de solo lectura: consulta aliases estables existentes, pero no crea tablas ni los modifica. Los filtros de cuenta usan placeholders SQL enlazados, cubiertos por una prueba de regresión.
+- Endpoint privado de lectura histórica: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. La petición GET es estrictamente de solo lectura: consulta aliases estables existentes, pero no crea tablas ni los modifica. Los filtros de cuenta, la prioridad de identidad canónica y los parámetros `LIMIT/OFFSET` usan placeholders SQL enlazados, cubiertos por pruebas de regresión.
 - Histórico agregado existente: `api/snapshots.js` devuelve `null` para importes que eran marcadores técnicos en capturas parciales/erróneas; preserva los ceros reales de capturas completas y los campos válidos identificados en el detalle de datos ausentes.
 - Endpoint de inteligencia actual: `api/portfolio-intelligence.js`; consulta resumen y posiciones de T212 bajo demanda y calcula composición en servidor. Solo almacena en caché lecturas completas durante 60 segundos. El refresco manual omite esa caché; el servidor impone un intervalo mínimo de 5 segundos por credenciales y puede aplazar una petición demasiado temprana. No escribe datos.
 - Vista de Inteligencia de cartera: sección propia en `index.html`, renderizado y carga bajo demanda en `app.js`, navegación móvil en `index-events.js` y barras de distribución en `styles.css`. Presenta importe invertido, efectivo disponible, número de posiciones, top 1/top 5, HHI, número efectivo de posiciones y reparto por divisa de cotización/tipo de activo.
 - La vista no realiza una consulta adicional al abrir la aplicación: carga bajo demanda al entrar en Análisis o pulsar «Analizar cartera». Usa caché local de 45 segundos para respuestas completas y 5 segundos para parciales, con un mínimo de 5,5 segundos entre solicitudes desde el navegador. El botón de actualización envía `refresh=1` para solicitar una lectura nueva; si aún no se ha cumplido el intervalo de Trading 212, se conserva la última lectura y se informa del aplazamiento. Las respuestas parciales no se almacenan en la caché del servidor. Mantiene el aviso de diferencias frente al resumen de T212 y oculta importes/porcentajes no comparables.
 - Tests de ventana, protección de capturas y comprobación del esquema: `cron-position-snapshots.test.js` (7 casos).
 - Tests de integración del cron: `cron-position-snapshots.integration.test.js` (2 casos; incluye la verificación de que no se aplica ninguna migración automática).
-- Tests del endpoint histórico privado: `position-snapshot-api.test.js` (4 casos).
+- Tests del endpoint histórico privado: `position-snapshot-api.test.js` (5 casos).
 - Tests de inteligencia actual y refresco manual: `portfolio-intelligence-api.test.js` (7 casos).
 - Tests del mapper del histórico agregado y valores ausentes: `portfolio-snapshots-api.test.js` (5 casos).
 - Tests de integración de UI: `portfolio-intelligence-ui.test.js` (7 casos).
