@@ -389,6 +389,14 @@
   "96": {
     type: "click",
     run: (event) => { setMobileTab('ANALYSIS') }
+  },
+  "97": {
+    type: "click",
+    run: (event) => { loadPositionSnapshotHistory('') }
+  },
+  "98": {
+    type: "change",
+    run: (event) => { loadPositionSnapshotHistory(event.target.value) }
   }
   };
 
