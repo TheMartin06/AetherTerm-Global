@@ -71,6 +71,19 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(byTicker.get("NEW").previousValue, null);
     assert.equal(byTicker.get("NEW").delta, null);
     assert.equal(byTicker.get("HELD").delta, 10);
+    assert.equal(result.positionsValueSumChange, null, "Una suma de captura parcial no debe presentarse como cambio completo.");
+  });
+
+  it("no etiqueta como nueva o cerrada una posición sin valoración válida", () => {
+    const result = comparePositionSnapshots(
+      snapshot("2026-12-18"),
+      [position("NEW", " ")],
+      snapshot("2026-12-17"),
+      []
+    );
+    assert.equal(result.positions[0].status, "not_comparable");
+    assert.equal(result.positions[0].currentValue, null);
+    assert.equal(result.positions[0].delta, null);
   });
 
   it("no calcula cambios cuando las divisas base son distintas", () => {
