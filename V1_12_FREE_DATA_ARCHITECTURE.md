@@ -122,8 +122,8 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Última CI completada antes de las últimas correcciones de validación: 166 tests aprobados, 0 fallos; `npm audit` sin vulnerabilidades, sintaxis correcta y CSS reproducible. Los commits posteriores requieren una nueva ejecución de CI.
-- 54 casos nuevos previstos respecto a la base v1.11; los últimos cambios deben validarse en CI.
+- Suite CI más reciente: 168 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
+- 54 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
 - Parser tests: `t212-positions.test.js` (15 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
