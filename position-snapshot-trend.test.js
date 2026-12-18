@@ -98,6 +98,15 @@ describe("Histórico diario — curva de valoración sin datos inventados", () =
     assert.deepEqual(result.series.reportedInvestedValue.map((segment) => segment.length), [1, 1]);
   });
 
+  it("etiqueta correctamente una cartera cuyo valor máximo confirmado es cero", () => {
+    const result = buildPositionSnapshotTrend([
+      snapshot("2026-12-18", { reportedInvestedValue: 0, positionsValueSum: 0 })
+    ], "EUR");
+    assert.equal(result.axis.labelMaxValue, 0);
+    assert.equal(result.axis.maxValue, 1);
+    assert.equal(result.series.reportedInvestedValue[0][0].y, result.axis.bottom);
+  });
+
   it("coloca una sola captura centrada en el eje temporal", () => {
     const result = buildPositionSnapshotTrend([snapshot("2026-12-18")], "EUR");
     assert.equal(result.series.reportedInvestedValue[0][0].x, 300);
