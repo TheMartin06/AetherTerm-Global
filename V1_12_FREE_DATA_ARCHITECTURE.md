@@ -20,7 +20,7 @@
 ### Trading 212 `GET /equity/positions`
 
 La respuesta documentada incluye:
-- `instrument.ticker`, `instrument.name`, `instrument.isin`, `instrument.currency`.
+- `instrument.ticker`, `instrument.name`, `instrument.isin` y `instrument.currencyCode` (el parser acepta también `instrument.currency` como compatibilidad).
 - `quantity`, `quantityAvailableForTrading`, `quantityInPies`.
 - `averagePricePaid`, `currentPrice`.
 - `walletImpact.currency`, `walletImpact.currentValue`, `walletImpact.totalCost`, `walletImpact.unrealizedProfitLoss`, `walletImpact.fxImpact`.
@@ -122,10 +122,10 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite de CI más reciente: 165 tests aprobados, 0 fallos; `npm audit` sin vulnerabilidades, sintaxis correcta y CSS reproducible.
-- 51 casos nuevos añadidos respecto a la base v1.11.
+- Última CI completada antes de las correcciones posteriores: 165 tests aprobados, 0 fallos; `npm audit` sin vulnerabilidades, sintaxis correcta y CSS reproducible. Los commits posteriores requieren una nueva ejecución de CI.
+- 52 casos nuevos previstos respecto a la base v1.11; el último caso añadido aún debe validarse en CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
-- Parser tests: `t212-positions.test.js` (13 casos).
+- Parser tests: `t212-positions.test.js` (14 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
 - Tests de composición/concentración: `portfolio-analytics.test.js` (9 casos).
 - Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico y prioridad de calidad.
