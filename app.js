@@ -3866,6 +3866,71 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast('Captura histórica CSV descargada.', 'success');
     }
 
+    function exportPositionSnapshotComparisonCsv() {
+      const comparison = positionSnapshotHistoryState.comparison;
+      if (!comparison || !comparison.ok || !Array.isArray(comparison.positions)) {
+        showToast('No hay una comparación válida para exportar.', 'info');
+        return;
+      }
+
+      const header = [
+        'FechaAnterior',
+        'FechaActual',
+        'DivisaBase',
+        'ComparacionCompleta',
+        'CambioSumaPosiciones',
+        'Ticker',
+        'Nombre',
+        'ValorAnterior',
+        'ValorActual',
+        'CambioValor',
+        'CambioPorcentual',
+        'Estado'
+      ];
+      const statusLabels = {
+        new: 'Nueva',
+        closed: 'Cerrada',
+        held: 'Se mantiene',
+        not_comparable: 'No comparable'
+      };
+      const rows = comparison.positions.map((position) => {
+        const fixedFields = [
+          comparison.previousDate,
+          comparison.currentDate,
+          comparison.currency,
+          comparison.completeComparison ? 'Sí' : 'No',
+          comparison.positionsValueSumChange
+        ];
+        const textFields = [
+          position.ticker,
+          position.name || position.ticker
+        ];
+        const numericFields = [
+          position.previousValue,
+          position.currentValue,
+          position.delta,
+          position.deltaPct
+        ];
+        const status = statusLabels[position.status] || 'No comparable';
+        return [
+          ...fixedFields.map(escapeCsvCell),
+          ...textFields.map(escapeCsvSpreadsheetTextCell),
+          ...numericFields.map(escapeCsvCell),
+          escapeCsvSpreadsheetTextCell(status)
+        ].join(';');
+      });
+
+      const csv = [
+        header.map(escapeCsvCell).join(';'),
+        ...rows
+      ].join('\n');
+      const filename = 'aetherterm-comparacion-posiciones-' +
+        String(comparison.previousDate || 'anterior') + '-' +
+        String(comparison.currentDate || 'actual') + '.csv';
+      triggerFileDownload(filename, csv, 'text/csv;charset=utf-8;');
+      showToast('Comparación histórica CSV descargada.', 'success');
+    }
+
     function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
       const status = document.getElementById('position-snapshot-history-comparison-status');
       if (!status) return;
@@ -3886,6 +3951,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const table = document.getElementById('position-snapshot-history-comparison-table');
       if (!panel || !table) return;
       panel.classList.remove('hidden');
+
+      const exportButton = document.getElementById('position-snapshot-history-comparison-export');
+      if (exportButton) exportButton.hidden = !comparison || !comparison.ok || !comparison.positions.length;
 
       if (!comparison || !comparison.ok) {
         const messages = {
