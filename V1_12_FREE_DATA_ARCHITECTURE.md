@@ -27,9 +27,17 @@ La respuesta documentada incluye:
 
 El precio unitario y el coste medio están en divisa del instrumento. `walletImpact.currentValue` representa el valor de la posición en la divisa wallet que devuelve Trading 212. El valor de cartera no debe convertirse por segunda vez con FX.
 
+Límites de consulta documentados:
+- `GET /equity/account/summary`: 1 solicitud cada 5 segundos.
+- `GET /equity/positions`: 1 solicitud cada segundo.
+- Los límites se aplican por cuenta, independientemente de la clave API o IP.
+- Las respuestas incluyen cabeceras `x-ratelimit-*` para conocer límite, consumo y momento de reinicio.
+- Por tanto, la inteligencia de cartera se carga bajo demanda y no realiza sondeos periódicos. Los resultados parciales por fallo del resumen no se cachean en servidor y expiran pronto en el cliente.
+
 Referencias oficiales:
 - https://docs.trading212.com/api/positions/getpositions
 - https://docs.trading212.com/api/accounts
+- https://docs.trading212.com/api/section/authentication
 
 ### Metadatos de instrumentos
 
