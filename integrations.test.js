@@ -467,7 +467,9 @@ describe("Snapshots — métricas ausentes", () => {
     const fs = await import("node:fs");
     const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
-    assert.match(snapshots, /ppl: r\.data_status === "partial" \? null : Number/);
+    assert.match(snapshots, /ppl: dataStatus === "complete"\s*\? optionalSnapshotNumber\(row\.unrealized_pnl\)\s*:\s*null/);
+    assert.match(snapshots, /free: isUnavailable\("efectivo disponible"\)[\s\S]*?optionalSnapshotNumber\(row\.cash_balance\)/);
+    assert.match(snapshots, /invested: isUnavailable\("valor invertido"\)[\s\S]*?optionalSnapshotNumber\(row\.invested_value\)/);
     assert.match(app, /const hasPpl = s\.ppl !== null && s\.ppl !== undefined/);
     assert.match(app, /'P&L —'/);
     assert.match(app, /dataStatus: ppl === null \? 'partial' : 'complete'/);
