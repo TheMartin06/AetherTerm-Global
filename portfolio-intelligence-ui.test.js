@@ -65,6 +65,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /const label = escapeHtml\(group\.label/);
   });
 
+  it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
+    assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?rawTotal === null \|\| rawTotal === undefined[\s\S]*?Number\.isFinite\(total\) && total >= 0/);
+    assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
+    assert.match(app, /filter\(s => Number\.isFinite\(s\._ms\) && hasUsableSnapshotTotal\(s\)\)/);
+  });
+
   it("usa barras CSS definidas sin insertar estilos en línea", () => {
     assert.match(app, /portfolio-intel-bar-fill/);
     assert.match(styles, /\.portfolio-intel-bar-track/);
