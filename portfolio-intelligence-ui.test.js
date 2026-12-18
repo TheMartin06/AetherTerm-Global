@@ -79,7 +79,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
   });
 
   it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
-    assert.match(app, /function toOptionalSnapshotNumber\(value\)[\s\S]*?value === null \|\| value === undefined[\s\S]*?value\.trim\(\) === ''[\s\S]*?typeof value !== 'number' && typeof value !== 'string'/);
+    assert.match(app, /function toOptionalSnapshotNumber\(value\)[\s\S]*?value === null \|\| value === undefined/);
+    assert.match(app, /typeof value !== 'number' && typeof value !== 'string'/);
+    assert.match(app, /typeof value === 'string' && value\.trim\(\) === ''/);
     assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
     assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
     assert.match(app, /filter\(s => Number\.isFinite\(s\._ms\) && hasUsableSnapshotTotal\(s\)\)/);
