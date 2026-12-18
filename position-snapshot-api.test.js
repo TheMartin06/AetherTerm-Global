@@ -133,9 +133,9 @@ describe("API privada — historial diario de posiciones", () => {
         assert.equal(JSON.stringify(res.body).includes("unit-test-key"), false);
         const historyQuery = sqlCalls.find((sql) => sql.includes("DISTINCT ON (snapshot_date)"));
         assert.ok(historyQuery, "Debe consultar el historial diario de posiciones.");
-        assert.match(historyQuery, /WHERE account_id IN \\(\\$1\\)/,
+        assert.ok(historyQuery.includes("WHERE account_id IN ($1)"),
           "Los IDs de cuenta deben enlazarse como parámetros SQL, no como literales numéricos.");
-        assert.doesNotMatch(historyQuery, /WHERE account_id IN \\(1\\)/);
+        assert.equal(historyQuery.includes("WHERE account_id IN (1)"), false);
         assert.ok(sqlCalls.some((sql) => sql.includes("FROM portfolio_position_snapshot_items")));
       } finally {
         globalThis.fetch = originalFetch;
