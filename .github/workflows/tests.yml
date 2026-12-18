@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - chatgpt/v1-11-stabilization
+      - chatgpt/v1-12-free-position-parser
   pull_request:
     branches:
       - main
