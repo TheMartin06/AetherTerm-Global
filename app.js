@@ -3921,6 +3921,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : '—');
       set('position-snapshot-history-analysis-top1', '—');
       set('position-snapshot-history-analysis-top5', '—');
+      set('position-snapshot-history-analysis-top10', '—');
       set('position-snapshot-history-analysis-effective', '—');
       set('position-snapshot-history-analysis-hhi', '—');
 
@@ -3962,6 +3963,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         concentration ? formatPortfolioIntelligencePercent(concentration.top1WeightPct) : '—');
       set('position-snapshot-history-analysis-top5',
         concentration ? formatPortfolioIntelligencePercent(concentration.top5WeightPct) : '—');
+      set('position-snapshot-history-analysis-top10',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top10WeightPct) : '—');
       set('position-snapshot-history-analysis-effective',
         concentration ? concentration.effectiveHoldings.toFixed(1) : '—');
       set('position-snapshot-history-analysis-hhi',
