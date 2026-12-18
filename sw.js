@@ -1,8 +1,10 @@
-const CACHE_NAME = "aetherterm-v1.11.0-compiled-tailwind-static-assets-only";
+const CACHE_NAME = "aetherterm-v1.12.0-compiled-tailwind-static-assets-only";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
   "./app.js",
+  "./position-snapshot-trend-browser.js",
+  "./lib/position-snapshot-trend.js",
   "./calc.js",
   "./news.js",
   "./index-events.js",
