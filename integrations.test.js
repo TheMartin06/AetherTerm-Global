@@ -164,6 +164,36 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+  it("rechaza la lectura del historial cuando no se especifica la divisa base", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      let upstreamCalls = 0;
+      globalThis.fetch = async () => {
+        upstreamCalls += 1;
+        throw new Error("No debe consultar Trading 212 sin una divisa base válida.");
+      };
+
+      try {
+        const req = makeOwnerRequest("GET");
+        req.query = { section: "history", name: "transactions" };
+        const res = makeResponse();
+        await t212Handler(req, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.body.connected, false);
+        assert.match(res.body.error, /divisa base válida/i);
+        assert.equal(upstreamCalls, 0);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza credenciales Trading 212 enviadas en cabeceras del navegador", async () => {
     await withEnv({ ...env, T212_API_KEY: null, T212_API_SECRET: null }, async () => {
       const req = makeOwnerRequest("GET", { "x-t212-key": "CLIENT-T212-SECRET" });
