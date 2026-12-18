@@ -78,9 +78,17 @@ export function mapSummaryToSnapshot(summary = {}) {
   const unrealizedPnl = firstOptionalFiniteNumber(investments.unrealizedProfitLoss, cash.ppl);
   // No sumar efectivo disponible e inversión para reconstruir el total:
   // T212 puede incluir efectivo reservado o dentro de Pies fuera de availableToTrade.
-  const totalValue = [summary?.totalValue, cash.total]
-    .map(toOptionalFiniteNumber)
-    .find((value) => value !== null && value >= 0) ?? null;
+  const primaryTotalValue = toOptionalFiniteNumber(summary?.totalValue);
+  const legacyTotalValue = toOptionalFiniteNumber(cash.total);
+  // A positive legacy alias takes precedence when the primary field is zero;
+  // otherwise an explicit zero remains a valid empty-account value.
+  const totalValue = primaryTotalValue !== null && primaryTotalValue > 0
+    ? primaryTotalValue
+    : legacyTotalValue !== null && legacyTotalValue > 0
+      ? legacyTotalValue
+      : primaryTotalValue === 0 || legacyTotalValue === 0
+        ? 0
+        : null;
   const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
   const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
   const missingFields = [];
