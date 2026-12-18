@@ -74,6 +74,13 @@ function optionalSnapshotNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+export function isValidPortfolioSnapshotTotal(value) {
+  if (typeof value !== "number" && typeof value !== "string") return false;
+  if (typeof value === "string" && value.trim() === "") return false;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 && number <= 1e12;
+}
+
 function readMissingSnapshotFields(errorMessage) {
   const marker = "Datos incompletos:";
   const message = String(errorMessage || "");
@@ -260,10 +267,11 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Cuerpo JSON inválido." });
       }
 
-      const totalVal = Number(body.portfolioValue ?? body.total);
-      if (!Number.isFinite(totalVal) || totalVal <= 0 || totalVal > 1e12) {
+      const rawTotal = body.portfolioValue ?? body.total;
+      if (!isValidPortfolioSnapshotTotal(rawTotal)) {
         return res.status(400).json({ error: "Valor de cartera inválido o fuera de rango." });
       }
+      const totalVal = Number(rawTotal);
 
       const rawCcy = String(body.currency || "EUR").toUpperCase().replace(/[^A-Z]/g, "");
       const currency = /^[A-Z]{3,5}$/.test(rawCcy) ? rawCcy : "EUR";
