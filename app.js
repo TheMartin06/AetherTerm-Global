@@ -3884,7 +3884,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         'ValorAnterior',
         'ValorActual',
         'CambioValor',
-        'CambioPorcentual',
+        'CambioPorcentualValor',
+        'PesoAnteriorPct',
+        'PesoActualPct',
+        'CambioPesoPuntosPorcentuales',
         'Estado'
       ];
       const statusLabels = {
@@ -3909,7 +3912,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           position.previousValue,
           position.currentValue,
           position.delta,
-          position.deltaPct
+          position.deltaPct,
+          position.previousWeightPct,
+          position.currentWeightPct,
+          position.weightChangePp
         ];
         const status = statusLabels[position.status] || 'No comparable';
         return [
@@ -3996,6 +4002,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const deltaLabel = delta === null ? '—' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
         const deltaClass = delta === null ? 'text-slate-500' : delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-slate-300';
         const pct = position.deltaPct === null || position.deltaPct === undefined ? '—' : formatPortfolioIntelligencePercent(position.deltaPct);
+        const previousWeight = position.previousWeightPct === null || position.previousWeightPct === undefined
+          ? '—'
+          : formatPortfolioIntelligencePercent(position.previousWeightPct);
+        const currentWeight = position.currentWeightPct === null || position.currentWeightPct === undefined
+          ? '—'
+          : formatPortfolioIntelligencePercent(position.currentWeightPct);
+        const weightChange = position.weightChangePp === null || position.weightChangePp === undefined
+          ? '—'
+          : (position.weightChangePp > 0 ? '+' : '') + position.weightChangePp.toFixed(1) + ' pp';
         const status = statusLabels[position.status] || 'No comparable';
         return [
           '<tr class="border-t border-term-border/70">',
@@ -4004,19 +4019,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentValue + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + deltaLabel + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + pct + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousWeight + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentWeight + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + weightChange + '</td>',
           '<td class="py-2 pl-2 text-right text-[10px] text-slate-400">' + status + '</td>',
           '</tr>'
         ].join('');
       }).join('');
 
       table.innerHTML = [
-        '<div class="overflow-x-auto"><table class="w-full min-w-[760px] border-collapse">',
+        '<div class="overflow-x-auto"><table class="w-full min-w-[1040px] border-collapse">',
         '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
         '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Anterior</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Actual</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Cambio valor</th>',
-        '<th class="pb-2 px-2 text-right font-semibold">% cambio</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">% cambio valor</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Peso ant.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Peso act.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio peso</th>',
         '<th class="pb-2 pl-2 text-right font-semibold">Estado</th>',
         '</tr></thead><tbody>', rows, '</tbody></table></div>'
       ].join('');
