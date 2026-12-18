@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import cronHandler from "./api/cron-snapshots.js";
+import cronHandler, { mapSummaryToSnapshot } from "./api/cron-snapshots.js";
 
 const CRON_SECRET = "test-cron-secret-value-long-enough";
 
@@ -32,6 +32,42 @@ function response() {
     setHeader(key, value) { this.headers[key] = value; }
   };
 }
+
+describe("Resumen Trading 212 — valores explícitos", () => {
+  it("conserva totalValue cero cuando el resumen confirma una cuenta vacía", () => {
+    const snapshot = mapSummaryToSnapshot({
+      currency: "EUR",
+      totalValue: 0,
+      cash: { availableToTrade: 0 },
+      investments: { currentValue: 0, unrealizedProfitLoss: 0 }
+    });
+    assert.equal(snapshot.totalValue, 0);
+    assert.equal(snapshot.investedValue, 0);
+    assert.equal(snapshot.dataStatus, "complete");
+    assert.deepEqual(snapshot.missingFields, []);
+  });
+
+  it("marca como parcial un resumen sin valor total o con total negativo", () => {
+    const missingTotal = mapSummaryToSnapshot({
+      currency: "EUR",
+      cash: { availableToTrade: 0 },
+      investments: { currentValue: 0, unrealizedProfitLoss: 0 }
+    });
+    assert.equal(missingTotal.totalValue, null);
+    assert.equal(missingTotal.dataStatus, "partial");
+    assert.ok(missingTotal.missingFields.includes("valor total"));
+
+    const negativeTotal = mapSummaryToSnapshot({
+      currency: "EUR",
+      totalValue: -1,
+      cash: { availableToTrade: 0 },
+      investments: { currentValue: 0, unrealizedProfitLoss: 0 }
+    });
+    assert.equal(negativeTotal.totalValue, null);
+    assert.equal(negativeTotal.dataStatus, "partial");
+    assert.ok(negativeTotal.missingFields.includes("valor total"));
+  });
+});
 
 describe("Cron — integración de captura diaria de posiciones", () => {
   it("consulta y guarda posiciones al cierre diario sin sustituir el snapshot agregado", async () => {
