@@ -106,6 +106,7 @@ describe("Snapshots diarios de posiciones — persistencia atómica", () => {
     assert.match(captured.sql, /DELETE FROM portfolio_position_snapshot_items/);
     assert.match(captured.sql, /jsonb_to_recordset\(\$13::jsonb\)/);
     assert.match(captured.sql, /WHEN 'complete' THEN 3[\s\S]*WHEN 'partial' THEN 2[\s\S]*ELSE 1/);
+    assert.match(captured.sql, /EXCLUDED\.captured_at >= portfolio_position_snapshots\.captured_at/);
     assert.match(captured.sql, /RETURNING id/);
     assert.equal(captured.params[0], "canonical-account-id");
     assert.equal(captured.params[6], 1);
