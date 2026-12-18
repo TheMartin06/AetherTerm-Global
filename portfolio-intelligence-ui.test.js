@@ -53,6 +53,26 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app.slice(app.indexOf("DOMContentLoaded")), /loadPortfolioIntelligence\(true\)/);
   });
 
+  it("conecta el histórico diario de posiciones con carga manual y selector de fecha", () => {
+    for (const id of [
+      "position-snapshot-history-load",
+      "position-snapshot-history-status",
+      "position-snapshot-history-content",
+      "position-snapshot-history-date",
+      "position-snapshot-history-summary",
+      "position-snapshot-history-positions"
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
+    }
+    assert.match(app, /\/api\/position-snapshots\?limit=90&offset=0/);
+    assert.match(app, /payload\.migrationRequired/);
+    assert.match(app, /Esta lectura no consulta Trading 212/);
+    assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
+    assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
+    assert.match(actions, /"97"[\s\S]*loadPositionSnapshotHistory\(''\)/);
+    assert.match(actions, /"98"[\s\S]*loadPositionSnapshotHistory\(event\.target\.value\)/);
+  });
+
   it("muestra por separado las diferencias de conciliación frente al resumen de T212", () => {
     assert.match(app, /data\.reconciliationStatus === 'difference'/);
     assert.match(app, /data\.reconciliationDifference/);
