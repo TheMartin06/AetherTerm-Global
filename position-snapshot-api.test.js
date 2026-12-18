@@ -240,6 +240,66 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+  it("enlaza prioridad, límite y offset correctamente al leer aliases estables", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-stable-alias-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: "aetherterm-owner-account-identity",
+      SNAPSHOTS_ACCOUNT_SALT: "stable-snapshot-salt-with-at-least-32-characters",
+      CRON_SECRET: null,
+      APP_TOKEN: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      const sqlCalls = [];
+      globalThis.fetch = async (_url, options = {}) => {
+        const request = JSON.parse(options.body);
+        const query = request.query;
+        sqlCalls.push({ query, params: request.params });
+        let rows = [];
+        if (query.includes("to_regclass('public.portfolio_snapshot_account_aliases')")) {
+          rows = [{ alias_table: "portfolio_snapshot_account_aliases" }];
+        } else if (query.includes("SELECT legacy_account_id FROM portfolio_snapshot_account_aliases")) {
+          rows = [{ legacy_account_id: "legacy-read-only-alias" }];
+        } else if (query.includes("to_regclass('public.portfolio_position_snapshots')")) {
+          rows = [{
+            header_table: "portfolio_position_snapshots",
+            items_table: "portfolio_position_snapshot_items"
+          }];
+        } else if (query.includes("DISTINCT ON (snapshot_date)")) {
+          rows = [];
+        }
+        return { ok: true, status: 200, json: async () => ({ rows }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest({ limit: 90, offset: 0 }), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ready, true);
+        assert.deepEqual(res.body.snapshots, []);
+
+        const historyCall = sqlCalls.find((call) => call.query.includes("DISTINCT ON (snapshot_date)"));
+        assert.ok(historyCall);
+        assert.ok(historyCall.query.includes("WHERE account_id IN ($1, $2)"));
+        assert.ok(historyCall.query.includes("(account_id = $3) DESC"));
+        assert.ok(historyCall.query.includes("LIMIT $4 OFFSET $5"));
+        assert.equal(historyCall.params.length, 5);
+        assert.equal(historyCall.params[1], "legacy-read-only-alias");
+        assert.equal(historyCall.params[2], historyCall.params[0],
+          "El ID canónico debe compararse con el parámetro correspondiente, no con el alias.");
+        assert.equal(historyCall.params[3], 91,
+          "El endpoint pide una fila extra para calcular hasMore.");
+        assert.equal(historyCall.params[4], 0);
+        assert.equal(sqlCalls.some((call) => /CREATE TABLE|INSERT INTO|UPDATE |DELETE FROM/i.test(call.query)), false);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza métodos que podrían modificar el histórico", async () => {
     await withEnv({}, async () => {
       const res = makeResponse();
