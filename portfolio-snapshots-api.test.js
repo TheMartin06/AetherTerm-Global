@@ -54,6 +54,7 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
     }));
     assert.equal(blankValues.total, null);
     assert.equal(blankValues.free, null);
+    assert.equal(formatPortfolioSnapshotRow(snapshot({ portfolio_value: false })).total, null);
     assert.equal(blankValues.invested, null);
     assert.equal(blankValues.ppl, null);
   });
