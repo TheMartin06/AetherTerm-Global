@@ -409,6 +409,10 @@
   "101": {
     type: "click",
     run: (event) => { exportSelectedPositionSnapshotCsv() }
+  },
+  "102": {
+    type: "click",
+    run: (event) => { exportPositionSnapshotComparisonCsv() }
   }
   };
 
