@@ -233,6 +233,8 @@ describe("API privada — historial diario de posiciones", () => {
         await positionSnapshotsHandler(makeRequest(), res);
         assert.equal(res.statusCode, 200);
         assert.equal(res.body.ready, false);
+        assert.equal(res.body.migrationRequired, true);
+        assert.match(res.body.message, /migrations\/001_portfolio_position_snapshots\.sql/);
         assert.deepEqual(res.body.snapshots, []);
         assert.equal(sqlCalls.length, 1);
         assert.equal(sqlCalls.some((sql) => /CREATE TABLE|INSERT INTO|UPDATE /i.test(sql)), false);
