@@ -2282,8 +2282,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function toOptionalSnapshotNumber(value) {
-      if (value === null || value === undefined || value === '') return null;
-      const number = Number(value);
+      if (value === null || value === undefined) return null;
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const number = typeof value === 'number' ? value : Number(value);
       return Number.isFinite(number) ? number : null;
     }
 
