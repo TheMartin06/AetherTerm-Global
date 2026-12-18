@@ -3292,6 +3292,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       snapshots: [],
       selectedSnapshot: null,
       positions: [],
+      hasMore: false,
       inFlight: null
     };
 
@@ -3682,6 +3683,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       positionSnapshotHistoryState.snapshots = snapshots;
       positionSnapshotHistoryState.selectedSnapshot = selected;
       positionSnapshotHistoryState.positions = Array.isArray(payload && payload.positions) ? payload.positions : [];
+      positionSnapshotHistoryState.hasMore = payload.hasMore === true;
+      const olderButton = document.getElementById('position-snapshot-history-older');
+      if (olderButton) olderButton.hidden = !positionSnapshotHistoryState.hasMore;
 
       if (!selected) {
         content.classList.add('hidden');
@@ -3703,8 +3707,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
       select.value = String(selected.snapshotDate || '');
       if (count) {
-        count.textContent = snapshots.length + ' capturas recientes' +
-          (payload.hasMore ? ' · hay más antiguas' : '');
+        count.textContent = snapshots.length + ' capturas cargadas' +
+          (positionSnapshotHistoryState.hasMore ? ' · hay más antiguas' : '');
       }
       content.classList.remove('hidden');
 
@@ -3776,18 +3780,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       );
     }
 
-    async function loadPositionSnapshotHistory(snapshotDate = '') {
+    async function loadPositionSnapshotHistory(snapshotDate = '', appendOlder = false) {
       if (positionSnapshotHistoryState.inFlight) return positionSnapshotHistoryState.inFlight;
       const button = document.getElementById('position-snapshot-history-load');
+      const olderButton = document.getElementById('position-snapshot-history-older');
       const select = document.getElementById('position-snapshot-history-date');
       if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
+      if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
       if (select) select.disabled = true;
       setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
+          const offset = appendOlder ? positionSnapshotHistoryState.snapshots.length : 0;
           const suffix = snapshotDate ? '&snapshotDate=' + encodeURIComponent(snapshotDate) : '';
-          const endpoint = '/api/position-snapshots?limit=90&offset=0' + suffix;
+          const endpoint = '/api/position-snapshots?limit=90&offset=' + offset + suffix;
           const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
           let payload = {};
           try { payload = await response.json(); }
@@ -3799,9 +3806,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             positionSnapshotHistoryState.snapshots = [];
             positionSnapshotHistoryState.selectedSnapshot = null;
             positionSnapshotHistoryState.positions = [];
+            positionSnapshotHistoryState.hasMore = false;
             document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
             setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
             return payload;
+          }
+          if (appendOlder && payload.ready) {
+            const previousSelected = positionSnapshotHistoryState.selectedSnapshot;
+            const previousPositions = positionSnapshotHistoryState.positions;
+            const combined = positionSnapshotHistoryState.snapshots.concat(
+              Array.isArray(payload.snapshots) ? payload.snapshots : []
+            );
+            const uniqueByDate = new Map();
+            combined.forEach((row) => {
+              if (row && row.snapshotDate) uniqueByDate.set(row.snapshotDate, row);
+            });
+            payload.snapshots = Array.from(uniqueByDate.values());
+            payload.selectedSnapshot = previousSelected || payload.selectedSnapshot;
+            payload.positions = previousSelected ? previousPositions : payload.positions;
           }
           renderPositionSnapshotHistory(payload);
           return payload;
@@ -3814,10 +3836,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             button.textContent = positionSnapshotHistoryState.snapshots.length ? 'Actualizar histórico' : 'Cargar histórico diario';
           }
           if (select) select.disabled = false;
+          if (olderButton) {
+            olderButton.disabled = false;
+            olderButton.textContent = 'Cargar capturas más antiguas';
+          }
           positionSnapshotHistoryState.inFlight = null;
         }
       })();
       return positionSnapshotHistoryState.inFlight;
+    }
+
+    function loadOlderPositionSnapshotHistory() {
+      if (!positionSnapshotHistoryState.hasMore || !positionSnapshotHistoryState.selectedSnapshot) return null;
+      return loadPositionSnapshotHistory(positionSnapshotHistoryState.selectedSnapshot.snapshotDate, true);
     }
 
 
