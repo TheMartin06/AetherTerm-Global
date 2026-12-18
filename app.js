@@ -3644,6 +3644,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           portfolioIntelligenceState.inFlight = null;
         }
       })();
+      return portfolioIntelligenceState.inFlight;
+    }
 
     function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
       const status = document.getElementById('position-snapshot-history-status');
