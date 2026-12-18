@@ -52,7 +52,17 @@ function mapAccountSummary(summary) {
   const currency = optionalCurrency(summary?.currency || cash.currency);
   const availableToTrade = firstFinite(cash.availableToTrade, cash.free);
   const investedValue = firstNonNegativeFinite(investments.currentValue, cash.invested);
-  const totalValue = firstNonNegativeFinite(summary?.totalValue, cash.total);
+  const primaryTotalValue = toOptionalFiniteNumber(summary?.totalValue);
+  const legacyTotalValue = toOptionalFiniteNumber(cash.total);
+  // Mantener la misma prioridad que el cron: un alias legacy positivo corrige
+  // un total primario cero; si no hay alternativa positiva, el cero explícito vale.
+  const totalValue = primaryTotalValue !== null && primaryTotalValue > 0
+    ? primaryTotalValue
+    : legacyTotalValue !== null && legacyTotalValue > 0
+      ? legacyTotalValue
+      : primaryTotalValue === 0 || legacyTotalValue === 0
+        ? 0
+        : null;
   const unrealizedPnl = firstFinite(investments.unrealizedProfitLoss, cash.ppl);
   const missingFields = [];
   if (!currency) missingFields.push("divisa de cuenta");
