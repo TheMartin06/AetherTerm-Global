@@ -2263,13 +2263,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { 'Content-Type': 'application/json' };
     }
 
+    function toOptionalSnapshotNumber(value) {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+
     function hasUsableSnapshotTotal(snapshot = {}) {
       if (!snapshot || snapshot.dataStatus === 'error') return false;
-      const rawTotal = snapshot.total;
-      if (rawTotal === null || rawTotal === undefined ||
-          (typeof rawTotal === 'string' && rawTotal.trim() === '')) return false;
-      const total = Number(rawTotal);
-      return Number.isFinite(total) && total >= 0;
+      const total = toOptionalSnapshotNumber(snapshot.total);
+      return total !== null && total >= 0;
     }
 
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
@@ -2338,16 +2341,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const now = new Date();
       const dayKey = getMadridDayKey(now);
       const cadenceMode = detectCadenceModeNow(now);
-      const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || 'EUR') || 'EUR';
-      const total = Number(t212AccountState.cash.total ?? 0);
-      const free = Number(t212AccountState.cash.free ?? 0);
-      const invested = Number(t212AccountState.cash.invested ?? 0);
-      const rawPpl = t212AccountState.cash.ppl;
-      const ppl = rawPpl !== null && rawPpl !== undefined && Number.isFinite(Number(rawPpl)) ? Number(rawPpl) : null;
-      if (!Number.isFinite(total) || total <= 0) {
-        if (notify) showToast('Valoración no disponible; no se guarda punto vacío.', 'info');
+      const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || '');
+      const total = toOptionalSnapshotNumber(t212AccountState.cash.total);
+      const free = toOptionalSnapshotNumber(t212AccountState.cash.free);
+      const rawInvested = toOptionalSnapshotNumber(t212AccountState.cash.invested);
+      const invested = rawInvested !== null && rawInvested >= 0 ? rawInvested : null;
+      const ppl = toOptionalSnapshotNumber(t212AccountState.cash.ppl);
+      if (total === null || total < 0 || !acc) {
+        if (notify) showToast('Valoración o divisa no disponible; no se guarda la fotografía.', 'info');
         return;
       }
+
+      const missingSnapshotFields = [];
+      if (free === null) missingSnapshotFields.push('efectivo disponible');
+      if (invested === null) missingSnapshotFields.push('valor invertido');
+      if (ppl === null) missingSnapshotFields.push('P&L no realizado');
 
       const snap = {
         dayKey,
@@ -2356,10 +2364,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cadenceMode,
         currency: acc,
         total: Number(total.toFixed(2)),
-        free: Number(free.toFixed(2)),
-        invested: Number(invested.toFixed(2)),
+        free: free !== null ? Number(free.toFixed(2)) : null,
+        invested: invested !== null ? Number(invested.toFixed(2)) : null,
         ppl: ppl !== null ? Number(ppl.toFixed(2)) : null,
-        dataStatus: ppl === null ? 'partial' : 'complete',
+        dataStatus: missingSnapshotFields.length ? 'partial' : 'complete',
         source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
       };
