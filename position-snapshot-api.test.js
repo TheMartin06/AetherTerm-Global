@@ -81,8 +81,9 @@ describe("API privada — historial diario de posiciones", () => {
       const sqlCalls = [];
       globalThis.fetch = async (url, options = {}) => {
         assert.equal(String(url), "https://ep-example.neon.tech/sql");
-        const query = JSON.parse(options.body).query;
-        sqlCalls.push(query);
+        const request = JSON.parse(options.body);
+        const query = request.query;
+        sqlCalls.push({ query, params: request.params });
 
         let rows = [];
         if (query.includes("to_regclass")) {
@@ -131,12 +132,23 @@ describe("API privada — historial diario de posiciones", () => {
         assert.equal(res.body.positions[0].positionValueAccount, 230);
         assert.equal(res.body.positions[0].quantityAvailable, 1);
         assert.equal(JSON.stringify(res.body).includes("unit-test-key"), false);
-        const historyQuery = sqlCalls.find((sql) => sql.includes("DISTINCT ON (snapshot_date)"));
-        assert.ok(historyQuery, "Debe consultar el historial diario de posiciones.");
-        assert.ok(historyQuery.includes("WHERE account_id IN ($1)"),
+        const historyCall = sqlCalls.find((call) => call.query.includes("DISTINCT ON (snapshot_date)"));
+        assert.ok(historyCall, "Debe consultar el historial diario de posiciones.");
+        assert.ok(historyCall.query.includes("WHERE account_id IN ($1)"),
           "Los IDs de cuenta deben enlazarse como parámetros SQL, no como literales numéricos.");
-        assert.equal(historyQuery.includes("WHERE account_id IN (1)"), false);
-        assert.ok(sqlCalls.some((sql) => sql.includes("FROM portfolio_position_snapshot_items")));
+        assert.ok(historyCall.query.includes("(account_id = $2) DESC"),
+          "La prioridad de la identidad canónica debe usar el segundo parámetro.");
+        assert.ok(historyCall.query.includes("LIMIT $3 OFFSET $4"),
+          "El límite y el offset deben enlazarse como parámetros.");
+        assert.equal(historyCall.params.length, 4);
+        assert.equal(historyCall.params[2], 2, "Debe solicitar una fila de adelanto para detectar hasMore.");
+        assert.equal(historyCall.params[3], 0);
+        const selectedCall = sqlCalls.find((call) => call.query.includes("AND snapshot_date ="));
+        assert.ok(selectedCall, "Debe consultar la fecha solicitada.");
+        assert.ok(selectedCall.query.includes("AND snapshot_date = $2"));
+        assert.ok(selectedCall.query.includes("(account_id = $3) DESC"));
+        assert.deepEqual(selectedCall.params.slice(1), ["2026-12-17", selectedCall.params[2]]);
+        assert.ok(sqlCalls.some((call) => call.query.includes("FROM portfolio_position_snapshot_items")));
       } finally {
         globalThis.fetch = originalFetch;
       }
