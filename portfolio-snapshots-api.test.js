@@ -1,0 +1,89 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formatPortfolioSnapshotRow } from "./api/snapshots.js";
+
+function snapshot(overrides = {}) {
+  return {
+    id: 1,
+    captured_at: "2026-12-18T22:45:00.000Z",
+    bucket_at: "2026-12-18T22:45:00.000Z",
+    cadence_mode: "weekday_15m",
+    base_currency: "EUR",
+    portfolio_value: "100.00",
+    cash_balance: "0.00",
+    invested_value: "0.00",
+    unrealized_pnl: "0.00",
+    data_status: "complete",
+    source: "schedule",
+    error_message: null,
+    ...overrides
+  };
+}
+
+describe("API de snapshots agregados — preservación de campos ausentes", () => {
+  it("conserva ceros reales cuando la captura es completa", () => {
+    const result = formatPortfolioSnapshotRow(snapshot());
+    assert.equal(result.dataStatus, "complete");
+    assert.equal(result.total, 100);
+    assert.equal(result.free, 0);
+    assert.equal(result.invested, 0);
+    assert.equal(result.ppl, 0);
+  });
+
+  it("oculta únicamente los ceros técnicos de campos ausentes en una captura parcial", () => {
+    const result = formatPortfolioSnapshotRow(snapshot({
+      cash_balance: "0.00",
+      invested_value: "0.00",
+      unrealized_pnl: "-5.00",
+      data_status: "partial",
+      error_message: "Datos incompletos: efectivo disponible, valor invertido"
+    }));
+    assert.equal(result.total, 100, "El total sí es válido en una parcial guardada.");
+    assert.equal(result.free, null);
+    assert.equal(result.invested, null);
+    assert.equal(result.ppl, null);
+    assert.equal(result.dataStatus, "partial");
+  });
+
+  it("mantiene los campos válidos de una parcial cuando solo falta el P&L", () => {
+    const result = formatPortfolioSnapshotRow(snapshot({
+      cash_balance: "25.50",
+      invested_value: "74.50",
+      unrealized_pnl: "0.00",
+      data_status: "partial",
+      error_message: "Datos incompletos: P&L no realizado"
+    }));
+    assert.equal(result.total, 100);
+    assert.equal(result.free, 25.5);
+    assert.equal(result.invested, 74.5);
+    assert.equal(result.ppl, null);
+  });
+
+  it("trata de forma conservadora las parciales antiguas sin detalle de campos ausentes", () => {
+    const result = formatPortfolioSnapshotRow(snapshot({
+      data_status: "partial",
+      error_message: null
+    }));
+    assert.equal(result.total, 100);
+    assert.equal(result.free, null);
+    assert.equal(result.invested, null);
+    assert.equal(result.ppl, null);
+  });
+
+  it("no presenta los marcadores numéricos de una captura errónea como datos reales", () => {
+    const result = formatPortfolioSnapshotRow(snapshot({
+      portfolio_value: "0.00",
+      cash_balance: "0.00",
+      invested_value: "0.00",
+      unrealized_pnl: "0.00",
+      data_status: "error",
+      error_message: "Trading 212 HTTP 503"
+    }));
+    assert.equal(result.currency, null);
+    assert.equal(result.total, null);
+    assert.equal(result.free, null);
+    assert.equal(result.invested, null);
+    assert.equal(result.ppl, null);
+    assert.equal(result.dataStatus, "error");
+  });
+});
