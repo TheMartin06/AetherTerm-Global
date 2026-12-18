@@ -131,10 +131,10 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 187 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
-- 73 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
-- Parser puro de posiciones: implementado en `lib/t212-positions.js`.
-- Parser tests: `t212-positions.test.js` (15 casos).
+- Suite CI más reciente: 188 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
+- 74 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
+- Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
+- Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
 - Tests de composición/concentración: `portfolio-analytics.test.js` (10 casos).
 - Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; no hay ejecutor DDL en el código de runtime.
