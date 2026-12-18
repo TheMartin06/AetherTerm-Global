@@ -401,6 +401,10 @@
   "99": {
     type: "click",
     run: (event) => { loadOlderPositionSnapshotHistory() }
+  },
+  "100": {
+    type: "click",
+    run: (event) => { loadPositionSnapshotComparison() }
   }
   };
 
