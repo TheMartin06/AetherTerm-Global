@@ -118,9 +118,10 @@ describe("API privada — historial diario de posiciones", () => {
 
       try {
         const res = makeResponse();
-        await positionSnapshotsHandler(makeRequest({ snapshotDate: "2026-12-17" }), res);
+        await positionSnapshotsHandler(makeRequest({ limit: 1, snapshotDate: "2026-12-17" }), res);
 
         assert.equal(res.statusCode, 200);
+        assert.equal(res.body.hasMore, false, "No debe anunciar otra página si solo existe una captura.");
         assert.equal(res.body.ready, true);
         assert.equal(res.body.selectedSnapshot.snapshotDate, "2026-12-17");
         assert.equal(res.body.selectedSnapshot.positionCount, 1);
