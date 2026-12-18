@@ -291,7 +291,14 @@ export default async function handler(req, res) {
       const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
       const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
-      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : (missingSnapshotFields.length ? `Datos incompletos: ${missingSnapshotFields.join(", ")}` : null);
+      const missingFieldsMessage = missingSnapshotFields.length
+        ? `Datos incompletos: ${missingSnapshotFields.join(", ")}`
+        : null;
+      const suppliedErrorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : null;
+      const errorMessage = [missingFieldsMessage, suppliedErrorMessage]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 500) || null;
 
       // Regla de integridad: una fotografía parcial o errónea NUNCA sobrescribe una completa del mismo tramo.
       if (dataStatus === "complete") {
