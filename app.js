@@ -3670,6 +3670,93 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 8 }).format(number);
     }
 
+    function renderPositionSnapshotTrend(containerId, snapshots, baseCurrency) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const builder = window.buildPositionSnapshotTrend;
+      if (typeof builder !== 'function') {
+        container.textContent = 'No se ha podido cargar el módulo de análisis del histórico.';
+        return;
+      }
+
+      const trend = builder(snapshots, baseCurrency);
+      const points = [
+        ...trend.series.reportedInvestedValue.flat(),
+        ...trend.series.positionsValueSum.flat()
+      ];
+      if (!trend.axis || !points.length) {
+        container.textContent = 'No hay capturas comparables suficientes en ' +
+          (trend.currency || 'la divisa seleccionada') +
+          '. Los días sin datos o con otra divisa no se convierten ni se representan como cero.';
+        return;
+      }
+
+      const axis = trend.axis;
+      const seriesDefinitions = [
+        {
+          key: 'reportedInvestedValue',
+          label: 'Valor invertido (resumen T212)',
+          color: '#fbbf24'
+        },
+        {
+          key: 'positionsValueSum',
+          label: 'Suma de posiciones',
+          color: '#38bdf8'
+        }
+      ];
+
+      const svgParts = [
+        '<svg viewBox="0 0 ' + axis.width + ' ' + axis.height + '" class="w-full h-auto" role="img" aria-label="Valor invertido y suma de posiciones en ' + escapeHtml(trend.currency) + '">',
+        '<line x1="' + axis.left + '" y1="' + axis.top + '" x2="' + axis.right + '" y2="' + axis.top + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
+        '<line x1="' + axis.left + '" y1="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" x2="' + axis.right + '" y2="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
+        '<line x1="' + axis.left + '" y1="' + axis.bottom + '" x2="' + axis.right + '" y2="' + axis.bottom + '" stroke="#71717a" stroke-width="1"></line>',
+        '<text x="2" y="' + (axis.top + 4) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(axis.maxValue / 1.08)) + '</text>',
+        '<text x="2" y="' + axis.bottom + '" fill="#a1a1aa" font-size="9">0</text>'
+      ];
+
+      for (const definition of seriesDefinitions) {
+        const segments = trend.series[definition.key];
+        for (const segment of segments) {
+          const pointList = segment.map((point) => point.x + ',' + point.y).join(' ');
+          if (segment.length > 1) {
+            svgParts.push(
+              '<polyline points="' + pointList + '" fill="none" stroke="' +
+              definition.color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></polyline>'
+            );
+          }
+          for (const point of segment) {
+            const money = formatPortfolioIntelligenceMoney(point.value, trend.currency);
+            svgParts.push(
+              '<circle cx="' + point.x + '" cy="' + point.y + '" r="2.8" fill="' +
+              definition.color + '" stroke="#18181b" stroke-width="1">' +
+              '<title>' + escapeHtml(point.date + ' · ' + definition.label + ': ' + money) + '</title></circle>'
+            );
+          }
+        }
+      }
+
+      const validDates = points.map((point) => point.date).sort();
+      const firstDate = validDates[0];
+      const lastDate = validDates[validDates.length - 1];
+      svgParts.push(
+        '<text x="' + axis.left + '" y="' + (axis.height - 8) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(firstDate) + '</text>',
+        '<text x="' + axis.right + '" y="' + (axis.height - 8) + '" text-anchor="end" fill="#a1a1aa" font-size="9">' + escapeHtml(lastDate) + '</text>',
+        '</svg>'
+      );
+
+      const legend = seriesDefinitions.map((definition) => {
+        const hasData = trend.series[definition.key].length > 0;
+        return '<span class="inline-flex items-center gap-1.5 text-[10px] ' +
+          (hasData ? 'text-slate-300' : 'text-slate-600') + '">' +
+          '<span class="inline-block h-0.5 w-3 rounded" style="background-color:' + definition.color + '"></span>' +
+          escapeHtml(definition.label) + '</span>';
+      }).join('');
+
+      container.innerHTML = svgParts.join('') +
+        '<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">' + legend + '</div>';
+    }
+
     function renderPositionSnapshotHistory(payload) {
       const content = document.getElementById('position-snapshot-history-content');
       const select = document.getElementById('position-snapshot-history-date');
@@ -3732,6 +3819,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ];
       if (selected.errorMessage) summaryParts.push(String(selected.errorMessage));
       summary.textContent = summaryParts.join(' · ');
+
+      renderPositionSnapshotTrend(
+        'position-snapshot-history-trend',
+        snapshots,
+        baseCurrency
+      );
 
       const rows = positionSnapshotHistoryState.positions;
       if (selected.dataStatus === 'error') {
