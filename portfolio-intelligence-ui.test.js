@@ -14,6 +14,19 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /version: 'v1\.10\.0'/);
   });
 
+  it("mantiene compatibilidad con copias v1.11 y rechaza estructuras raíz o campos de objeto malformados", () => {
+    const start = app.indexOf("async function handleImportBackupJson");
+    const end = app.indexOf("function exportPositionsCsv", start);
+    const importer = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.match(importer, /do not gate on parsed\.version/);
+    assert.doesNotMatch(importer, /parsed\.version\s*[!=]=?/);
+    assert.match(importer, /typeof parsed !== 'object' \|\| Array\.isArray\(parsed\)/);
+    assert.match(importer, /parsed\.assetNotes && typeof parsed\.assetNotes === 'object' && !Array\.isArray\(parsed\.assetNotes\)/);
+    assert.match(importer, /parsed\.symbolOverrides && typeof parsed\.symbolOverrides === 'object' && !Array\.isArray\(parsed\.symbolOverrides\)/);
+    assert.match(importer, /Array\.isArray\(parsed\.dailySnapshots\)/);
+  });
+
   it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
     assert.match(html, /id="portfolio-intelligence-section"/);
     assert.match(html, /id="portfolio-section"/);
