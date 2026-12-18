@@ -9,6 +9,11 @@ const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8")
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
 describe("UI v1.12 — inteligencia de cartera", () => {
+  it("exporta las copias nuevas con el metadato de versión v1.12.0", () => {
+    assert.match(app, /version: 'v1\.12\.0'/);
+    assert.doesNotMatch(app, /version: 'v1\.10\.0'/);
+  });
+
   it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
     assert.match(html, /id="portfolio-intelligence-section"/);
     assert.match(html, /id="portfolio-section"/);
