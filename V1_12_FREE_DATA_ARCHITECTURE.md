@@ -131,12 +131,12 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 189 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
-- 75 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
+- Suite CI más reciente: 190 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible.
+- 76 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
-- Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
-- Tests de composición/concentración: `portfolio-analytics.test.js` (10 casos).
+- Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`; los importes invertidos reportados negativos se consideran no disponibles para conciliar, sin falsear diferencias.
+- Tests de composición/concentración: `portfolio-analytics.test.js` (11 casos; un valor invertido reportado negativo queda fuera de la conciliación).
 - Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; no hay ejecutor DDL en el código de runtime.
 - Tests de persistencia/calendario y contrato del SQL manual: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; comprueba que las dos tablas detalladas existan antes de consultar posiciones y no ejecuta la migración. Probada con mocks en `cron-position-snapshots.integration.test.js`.
