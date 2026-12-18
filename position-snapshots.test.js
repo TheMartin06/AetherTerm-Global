@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
-  ensurePositionSnapshotTables,
   getMadridSnapshotDate,
   isDailyPositionSnapshotSlot,
   upsertDailyPositionSnapshot
@@ -62,20 +62,19 @@ describe("Snapshots diarios de posiciones — calendario de Madrid", () => {
 });
 
 describe("Snapshots diarios de posiciones — persistencia atómica", () => {
-  it("crea cabecera, detalle e índice de forma idempotente", async () => {
-    const calls = [];
-    const query = async (_dbUrl, sql, params = []) => {
-      calls.push({ sql, params });
-      return [];
-    };
-
-    await ensurePositionSnapshotTables(query, "postgres://test");
-    assert.equal(calls.length, 3);
-    assert.match(calls[0].sql, /CREATE TABLE IF NOT EXISTS portfolio_position_snapshots/);
-    assert.match(calls[0].sql, /UNIQUE \(account_id, snapshot_date\)/);
-    assert.match(calls[1].sql, /CREATE TABLE IF NOT EXISTS portfolio_position_snapshot_items/);
-    assert.match(calls[1].sql, /ON DELETE CASCADE/);
-    assert.match(calls[2].sql, /CREATE INDEX IF NOT EXISTS idx_position_snapshots_account_date/);
+  it("define una migración manual idempotente para cabecera, detalle e índice", () => {
+    const migration = readFileSync(
+      new URL("./migrations/001_portfolio_position_snapshots.sql", import.meta.url),
+      "utf8"
+    );
+    assert.match(migration, /MANUAL MIGRATION ONLY/);
+    assert.match(migration, /CREATE TABLE IF NOT EXISTS portfolio_position_snapshots/);
+    assert.match(migration, /UNIQUE \(account_id, snapshot_date\)/);
+    assert.match(migration, /CREATE TABLE IF NOT EXISTS portfolio_position_snapshot_items/);
+    assert.match(migration, /REFERENCES portfolio_position_snapshots\(id\) ON DELETE CASCADE/);
+    assert.match(migration, /UNIQUE \(snapshot_id, t212_ticker\)/);
+    assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_position_snapshots_account_date/);
+    assert.match(migration, /COMMIT;/);
   });
 
   it("guarda cabecera e items en una sola sentencia SQL parametrizada", async () => {
