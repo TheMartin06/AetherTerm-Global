@@ -128,22 +128,35 @@ describe("API privada — inteligencia actual de cartera", () => {
       T212_API_SECRET: "unit-test-secret",
       T212_ENV: "live"
     }, async () => {
+      let summaryCalls = 0;
+      let positionCalls = 0;
       await runWithFetch(async (url) => {
         if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          summaryCalls += 1;
           return { ok: false, status: 503 };
         }
         if (String(url).endsWith("/api/v0/equity/positions")) {
+          positionCalls += 1;
           return { ok: true, status: 200, json: async () => samplePositions() };
         }
         throw new Error("URL inesperada: " + String(url));
       }, async () => {
-        const res = makeResponse();
-        await portfolioIntelligenceHandler(makeRequest(), res);
-        assert.equal(res.statusCode, 200);
-        assert.equal(res.body.dataStatus, "partial");
-        assert.equal(res.body.account.currency, null);
-        assert.equal(res.body.composition.investedValue, null);
-        assert.equal(res.body.composition.concentrationStatus, "unavailable");
+        const first = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), first);
+        assert.equal(first.statusCode, 200);
+        assert.equal(first.body.dataStatus, "partial");
+        assert.equal(first.body.account.currency, null);
+        assert.equal(first.body.composition.investedValue, null);
+        assert.equal(first.body.composition.concentrationStatus, "unavailable");
+        assert.equal(first.body.cached, false);
+
+        const second = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), second);
+        assert.equal(second.statusCode, 200);
+        assert.equal(second.body.dataStatus, "partial");
+        assert.equal(second.body.cached, false);
+        assert.equal(summaryCalls, 2, "Un fallo del resumen no debe quedar guardado en la caché.");
+        assert.equal(positionCalls, 2);
       });
     });
   });
