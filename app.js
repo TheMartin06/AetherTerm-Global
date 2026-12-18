@@ -3247,6 +3247,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let portfolioIntelligenceState = {
       data: null,
       loadedAt: 0,
+      lastRequestedAt: 0,
       inFlight: null
     };
 
@@ -3481,9 +3482,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const localCacheTtlMs = portfolioIntelligenceState.data?.dataStatus === 'complete'
         ? 45000
         : 5000;
+      const requestStartedAt = Date.now();
       if (!force && portfolioIntelligenceState.data &&
-          Date.now() - portfolioIntelligenceState.loadedAt < localCacheTtlMs) {
+          requestStartedAt - portfolioIntelligenceState.loadedAt < localCacheTtlMs) {
         renderPortfolioIntelligence(portfolioIntelligenceState.data);
+        return portfolioIntelligenceState.data;
+      }
+
+      const elapsedSinceRequest = requestStartedAt - portfolioIntelligenceState.lastRequestedAt;
+      if (portfolioIntelligenceState.lastRequestedAt > 0 && elapsedSinceRequest < 5500) {
+        const retryInSeconds = Math.ceil((5500 - elapsedSinceRequest) / 1000);
+        const message = `Para respetar el límite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
+        setPortfolioIntelligenceStatus(message, 'warning');
         return portfolioIntelligenceState.data;
       }
 
@@ -3494,9 +3504,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
 
+      portfolioIntelligenceState.lastRequestedAt = requestStartedAt;
       portfolioIntelligenceState.inFlight = (async () => {
         try {
-          const response = await fetch('/api/portfolio-intelligence', {
+          const endpoint = force
+            ? '/api/portfolio-intelligence?refresh=1'
+            : '/api/portfolio-intelligence';
+          const response = await fetch(endpoint, {
             headers: { Accept: 'application/json' },
             cache: 'no-store'
           });
@@ -3511,8 +3525,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           }
 
           portfolioIntelligenceState.data = payload;
-          portfolioIntelligenceState.loadedAt = Date.now();
+          if (!payload.refreshDeferred) {
+            portfolioIntelligenceState.loadedAt = Date.now();
+          }
           renderPortfolioIntelligence(payload);
+          if (payload.refreshDeferred) {
+            setPortfolioIntelligenceStatus(
+              'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.',
+              'warning'
+            );
+          }
           return payload;
         } catch (error) {
           setPortfolioIntelligenceStatus(
