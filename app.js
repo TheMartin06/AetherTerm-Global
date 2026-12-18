@@ -1503,23 +1503,35 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       userEditedCapital = false;
-      const freeVal = Number(t212AccountState.cash.free ?? 0);
-      const totalVal = Number(t212AccountState.cash.total ?? freeVal);
+      const freeVal = toOptionalSnapshotNumber(t212AccountState.cash.free);
+      const totalVal = toOptionalSnapshotNumber(t212AccountState.cash.total);
+      const selectedValue = capitalSourceMode === 'TOTAL' ? totalVal : freeVal;
 
-      if (capitalSourceMode === 'TOTAL') {
-        inp.value = totalVal.toFixed(2);
+      if (selectedValue === null || selectedValue < 0) {
+        inp.value = '';
         if (tag) {
-          tag.textContent = 'Total T212';
-          tag.className = 'text-[11px] font-mono text-emerald-400 mt-0.5';
+          tag.textContent = capitalSourceMode === 'TOTAL'
+            ? 'Total T212 no disponible'
+            : 'Libre T212 no disponible';
+          tag.className = 'text-[11px] font-mono text-slate-400 mt-0.5';
         }
-      } else {
-        inp.value = freeVal.toFixed(2);
-        if (tag) {
-          tag.textContent = freeVal <= 0 ? 'Libre 0 €' : 'Libre T212';
-          tag.className = freeVal <= 0
-            ? 'text-[11px] font-mono text-amber-300 mt-0.5'
-            : 'text-[11px] font-mono text-emerald-400 mt-0.5';
+        for (const id of ['t212-out-size', 't212-out-risk', 't212-out-tp', 't212-out-reward']) {
+          const output = document.getElementById(id);
+          if (output) output.textContent = '—';
         }
+        const notional = document.getElementById('t212-out-notional');
+        if (notional) notional.textContent = 'Saldo no disponible';
+        return;
+      }
+
+      inp.value = selectedValue.toFixed(2);
+      if (tag) {
+        tag.textContent = capitalSourceMode === 'TOTAL'
+          ? 'Total T212'
+          : (selectedValue === 0 ? 'Libre 0 €' : 'Libre T212');
+        tag.className = selectedValue === 0
+          ? 'text-[11px] font-mono text-amber-300 mt-0.5'
+          : 'text-[11px] font-mono text-emerald-400 mt-0.5';
       }
       calculateT212Risk();
     }
@@ -3781,6 +3793,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return false;
         }
 
+        const accountCurrency = normalizeCurrencyCode(data.currency);
+        if (!/^[A-Z]{3}$/.test(accountCurrency)) {
+          if (!t212AccountState) updateT212StatusUI(false);
+          if (notify) showToast(
+            'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
+            'info'
+          );
+          return false;
+        }
+        data.currency = accountCurrency;
+
         t212AccountState = data;
         ingestTrading212HistoryPayload(data);
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
@@ -3806,8 +3829,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');
-        document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
-        document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const totalLabel = toOptionalSnapshotNumber(data.cash.total);
+        const freeLabel = toOptionalSnapshotNumber(data.cash.free);
+        document.getElementById('strip-total-val').textContent = totalLabel === null
+          ? '—'
+          : `${totalLabel.toFixed(2)} ${data.currency}`;
+        document.getElementById('strip-free-cash').textContent = freeLabel === null
+          ? '—'
+          : `${freeLabel.toFixed(2)} ${data.currency}`;
         recomputeAndRenderTodayPortfolioPnl(positions, data.currency);
         const pplEl = document.getElementById('strip-ppl');
         const hasPpl = data.cash.ppl !== null && data.cash.ppl !== undefined && Number.isFinite(Number(data.cash.ppl));
