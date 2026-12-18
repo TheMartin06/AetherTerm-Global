@@ -125,6 +125,17 @@ function buildAuthHeader(apiKey, apiSecret) {
 }
 
 
+export function hasCompleteDailySnapshotAtOrAfter(existingRows, attemptedCapturedAt) {
+  if (!Array.isArray(existingRows)) return false;
+  const attemptedMs = new Date(attemptedCapturedAt).getTime();
+  if (!Number.isFinite(attemptedMs)) return false;
+  return existingRows.some((row) => {
+    if (row?.data_status !== "complete") return false;
+    const existingMs = new Date(row.captured_at).getTime();
+    return Number.isFinite(existingMs) && existingMs >= attemptedMs;
+  });
+}
+
 async function captureDailyPositionSnapshot({
   dbUrl,
   accountId,
@@ -166,13 +177,13 @@ async function captureDailyPositionSnapshot({
 
     const existing = await queryNeonHttp(
       dbUrl,
-      `SELECT data_status
+      `SELECT data_status, captured_at
        FROM portfolio_position_snapshots
        WHERE account_id = $1 AND snapshot_date = $2
        LIMIT 1`,
       [accountId, snapshotDate]
     );
-    if (existing.some((row) => row.data_status === "complete")) {
+    if (hasCompleteDailySnapshotAtOrAfter(existing, capturedAt)) {
       return {
         attempted: false,
         skipped: true,
