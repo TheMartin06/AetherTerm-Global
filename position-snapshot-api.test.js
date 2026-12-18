@@ -376,7 +376,7 @@ describe("API privada — historial diario de posiciones", () => {
         assert.equal(res.statusCode, 200);
         assert.equal(res.body.offset, 10000);
         assert.ok(historyRequest);
-        assert.equal(historyRequest.params[2], 90);
+        assert.equal(historyRequest.params[2], 91, "Debe mantener la fila extra para calcular hasMore.");
         assert.equal(historyRequest.params[3], 10000);
       } finally {
         globalThis.fetch = originalFetch;
