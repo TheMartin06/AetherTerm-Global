@@ -6,6 +6,7 @@ const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
 describe("UI v1.12 — inteligencia de cartera", () => {
   it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
@@ -61,7 +62,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-date",
       "position-snapshot-history-summary",
       "position-snapshot-history-positions",
-      "position-snapshot-history-older"
+      "position-snapshot-history-older",
+      "position-snapshot-history-trend"
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
     }
@@ -73,6 +75,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /positionSnapshotHistoryState\.hasMore = payload\.hasMore === true/);
     assert.match(app, /Esta lectura no consulta Trading 212/);
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
+    assert.match(app, /function renderPositionSnapshotTrend\(containerId, snapshots, baseCurrency\)/);
+    assert.match(app, /window\.buildPositionSnapshotTrend/);
+    assert.match(app, /No hay capturas comparables suficientes/);
+    assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
+    assert.match(serviceWorker, /aetherterm-v1\.12\.0-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
     assert.match(actions, /"97"[\s\S]*loadPositionSnapshotHistory\(''\)/);
     assert.match(actions, /"98"[\s\S]*loadPositionSnapshotHistory\(event\.target\.value\)/);
