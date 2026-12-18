@@ -69,7 +69,7 @@ describe("Cron — integración de captura diaria de posiciones", () => {
             json: async () => [{
               instrument: {
                 ticker: "AAPL_US_EQ", isin: "US0378331005",
-                type: "STOCK", name: "Apple Inc.", currency: "USD"
+                type: "STOCK", name: "Apple Inc.", currencyCode: "USD"
               },
               quantity: 1, averagePricePaid: 150, currentPrice: 200,
               quantityAvailableForTrading: 1, quantityInPies: 0,
