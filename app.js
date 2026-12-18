@@ -2685,6 +2685,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return s;
     }
 
+    function escapeCsvSpreadsheetTextCell(value) {
+      const raw = String(value ?? '');
+      const safe = /^\s*[=+\-@]/.test(raw) ? "'" + raw : raw;
+      return escapeCsvCell(safe);
+    }
+
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
@@ -3836,9 +3842,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           position.quantityInPies
         ] : Array(15).fill(null);
 
-        return [...snapshotFields, ...positionFields]
-          .map(escapeCsvCell)
-          .join(';');
+        const safePositionFields = positionFields.map((value, index) =>
+          [0, 1, 2, 3, 7, 8].includes(index)
+            ? escapeCsvSpreadsheetTextCell(value)
+            : escapeCsvCell(value)
+        );
+        return [
+          ...snapshotFields.map(escapeCsvCell),
+          ...safePositionFields
+        ].join(';');
       });
 
       const csv = [
