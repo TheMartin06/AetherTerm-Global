@@ -508,6 +508,68 @@ export function toOptionalFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function firstOptionalFiniteNumber(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
+function roundOptionalMoney(value) {
+  return value === null ? null : Number(value.toFixed(2));
+}
+
+export function mapT212AccountSummary(summary = {}) {
+  const cash = summary?.cash || {};
+  const investments = summary?.investments || {};
+  const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
+  const rawInvestedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const investedValue = rawInvestedValue !== null && rawInvestedValue >= 0
+    ? rawInvestedValue
+    : null;
+
+  const primaryTotal = toOptionalFiniteNumber(summary?.totalValue);
+  const legacyTotal = toOptionalFiniteNumber(cash.total);
+  const totalValue = primaryTotal !== null && primaryTotal > 0
+    ? primaryTotal
+    : legacyTotal !== null && legacyTotal > 0
+      ? legacyTotal
+      : primaryTotal === 0 || legacyTotal === 0
+        ? 0
+        : null;
+
+  const unrealizedPnl = firstOptionalFiniteNumber(
+    investments.unrealizedProfitLoss,
+    cash.ppl
+  );
+  const realized = firstOptionalFiniteNumber(investments.realizedProfitLoss, cash.result);
+  const blocked = firstOptionalFiniteNumber(cash.reservedForOrders, cash.blocked);
+  const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+
+  const missingFields = [];
+  if (freeCash === null) missingFields.push("efectivo disponible");
+  if (investedValue === null) missingFields.push("valor invertido");
+  if (totalValue === null) missingFields.push("valor total");
+  if (unrealizedPnl === null) missingFields.push("P&L no realizado");
+  if (!currency) missingFields.push("divisa de cuenta");
+
+  return {
+    currency,
+    cash: {
+      free: roundOptionalMoney(freeCash),
+      invested: roundOptionalMoney(investedValue),
+      total: roundOptionalMoney(totalValue),
+      ppl: roundOptionalMoney(unrealizedPnl),
+      result: roundOptionalMoney(realized),
+      blocked: roundOptionalMoney(blocked)
+    },
+    dataStatus: missingFields.length ? "partial" : "complete",
+    missingFields
+  };
+}
+
 export function mapTransactions(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((t) => {
@@ -728,7 +790,7 @@ export default async function handler(req, res) {
         return res.status(cashFallback.status).json({ connected: false, error: `Trading 212 HTTP ${cashFallback.status}` });
       }
       const cashObj = await cashFallback.json();
-      summaryData = { cash: cashObj, currency: String(cashObj?.currency || "EUR"), investments: {} };
+      summaryData = { cash: cashObj, currency: String(cashObj?.currency || ""), investments: {} };
     }
 
     const rawPortfolio = await portfolioRes.json();
@@ -740,15 +802,8 @@ export default async function handler(req, res) {
     }
     const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
 
-    const cash = summaryData?.cash || {};
-    const inv = summaryData?.investments || {};
-    const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
-    const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
-    const totalValue = Number(summaryData?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const totalPpl = toOptionalFiniteNumber(inv.unrealizedProfitLoss ?? cash.ppl);
-    const realized = inv.realizedProfitLoss ?? cash.result;
-    const blocked = cash.reservedForOrders ?? cash.blocked;
-    const currency = String(summaryData?.currency || cash.currency || "EUR").toUpperCase();
+    const accountSummary = mapT212AccountSummary(summaryData);
+    const { cash, currency, dataStatus, missingFields } = accountSummary;
 
     const positions = (Array.isArray(rawPortfolio) ? rawPortfolio : []).map((pos) => {
       const meta = instrumentMap[pos.ticker] || {};
@@ -776,13 +831,19 @@ export default async function handler(req, res) {
 
     let extra = { pendingOrders: [], history: { orders: [], dividends: [], transactions: [], truncated: false, transactionsTruncated: false } };
     if (wantHistory) {
-      try {
-        extra = await loadHistoryBundle(host, headers, fp, currency);
-      } catch (histErr) {
-        // Un fallo en el historial nunca debe tumbar la cartera
-        extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+      if (!currency) {
+        extra.history.errors = ["No se pudo determinar la divisa base; se omite la conversión del historial."];
         extra.history.truncated = true;
         extra.history.transactionsTruncated = true;
+      } else {
+        try {
+          extra = await loadHistoryBundle(host, headers, fp, currency);
+        } catch (histErr) {
+          // Un fallo en el historial nunca debe tumbar la cartera
+          extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+          extra.history.truncated = true;
+          extra.history.transactionsTruncated = true;
+        }
       }
     }
 
@@ -791,14 +852,9 @@ export default async function handler(req, res) {
       connected: true,
       env: envMode,
       currency,
-      cash: {
-        free: Number(freeCash.toFixed(2)),
-        invested: Number(investedCash.toFixed(2)),
-        total: Number(totalValue.toFixed(2)),
-        ppl: totalPpl !== null ? Number(totalPpl.toFixed(2)) : null,
-        result: realized !== undefined && realized !== null ? Number(Number(realized).toFixed(2)) : null,
-        blocked: blocked !== undefined && blocked !== null ? Number(Number(blocked).toFixed(2)) : null
-      },
+      cash,
+      dataStatus,
+      missingFields,
       positions,
       pendingOrders: extra.pendingOrders,
       history: extra.history,
