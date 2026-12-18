@@ -715,12 +715,18 @@ export default async function handler(req, res) {
     // Solo historial (llamada aparte, sin tocar cartera ni efectivo)
     if (section === "history") {
       const histName = String(req.query?.name || "").toLowerCase();
+      const requestedCurrency = String(req.query?.currency || "").trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(requestedCurrency)) {
+        return res.status(400).json({
+          connected: false,
+          error: "Se necesita una divisa base válida para convertir el historial."
+        });
+      }
       if (histName && Object.prototype.hasOwnProperty.call(HISTORY_SECTIONS, histName)) {
         const cfg = HISTORY_SECTIONS[histName];
         const cursor = req.query?.cursor ? String(req.query.cursor) : null;
         const batch = await fetchPaginatedBatch(host, `/api/v0${cfg.path}`, headers, cursor, PROGRESSIVE_PAGES_PER_CALL);
-        const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
-        const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+        const historyCurrency = requestedCurrency;
         const mappedItems = histName === "orders"
           ? mapOrdersHistory(batch.items, historyCurrency)
           : histName === "dividends"
@@ -753,9 +759,7 @@ export default async function handler(req, res) {
           syncedAt: new Date().toISOString()
         });
       }
-      const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
-      const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
-      const bundle = await loadHistoryBundle(host, headers, fp, historyCurrency);
+      const bundle = await loadHistoryBundle(host, headers, fp, requestedCurrency);
       res.setHeader("Cache-Control", "no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
     }
