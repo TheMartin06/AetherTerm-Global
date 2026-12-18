@@ -44,6 +44,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /localStorage\.setItem/);
     assert.match(app, /Otra pestaña ha consultado Trading 212 hace poco/);
     assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
+    assert.match(app, /const fetchedAtMs = Date\\.parse\\(String\\(payload\\.fetchedAt/);
+    assert.match(app, /loadedAt = Number\\.isFinite\\(fetchedAtMs\\)[\\s\\S]*?Date\\.now\\(\\)/);
     assert.match(app, /45000[\s\S]*: 5000/);
     assert.match(app, /if \(tab === 'ANALYSIS'\) loadPortfolioIntelligence\(false\)/);
     assert.match(actions, /"95"[\s\S]*loadPortfolioIntelligence\(true\)/);
