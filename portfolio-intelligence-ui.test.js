@@ -70,7 +70,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /const endpoint = '\/api\/position-snapshots\?limit=90&offset=' \+ offset \+ suffix/);
     assert.match(app, /payload\.migrationRequired/);
     assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
-    assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.snapshots\.length : 0/);
+    assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.pageOffset : 0/);
+    assert.match(app, /positionSnapshotHistoryState\.pageOffset \+= fetchedPageRows\.length/);
+    assert.match(app, /if \(selected && !snapshots\.some\(\(row\) => row\.snapshotDate === selected\.snapshotDate\)\)/);
     assert.match(app, /function loadOlderPositionSnapshotHistory\(\)/);
     assert.match(app, /positionSnapshotHistoryState\.hasMore = payload\.hasMore === true/);
     assert.match(app, /Esta lectura no consulta Trading 212/);
