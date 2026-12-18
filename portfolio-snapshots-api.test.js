@@ -45,6 +45,17 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
     assert.equal(result.free, 0);
     assert.equal(result.invested, 0);
     assert.equal(result.ppl, 0);
+
+    const blankValues = formatPortfolioSnapshotRow(snapshot({
+      portfolio_value: "   ",
+      cash_balance: " ",
+      invested_value: " ",
+      unrealized_pnl: " "
+    }));
+    assert.equal(blankValues.total, null);
+    assert.equal(blankValues.free, null);
+    assert.equal(blankValues.invested, null);
+    assert.equal(blankValues.ppl, null);
   });
 
   it("oculta únicamente los ceros técnicos de campos ausentes en una captura parcial", () => {
