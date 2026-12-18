@@ -93,7 +93,8 @@ No se ejecuta este SQL automáticamente. Debe convertirse en migración idempote
 
 ## Regla de captura
 
-- La integración del PR aprovecha el cron existente: 23:45 Madrid entre semana en modo de 15 minutos, 23:30 entre semana en modo de 30 minutos y 22:00 los fines de semana.
+- La integración del PR aprovecha las dos programaciones existentes de Vercel Schedules: 23:45 Madrid entre semana en modo de 15 minutos, 23:30 entre semana en modo de 30 minutos y 22:00 los fines de semana.
+- Estimación de uso de la configuración actual: 64 ejecuciones por día laborable (08:00–23:45 cada 15 minutos) y 8 por día de fin de semana (cada 2 horas entre 08:00 y 22:00), aproximadamente 1.450 ejecuciones al mes. Vercel Hobby incluye 5.000 ejecuciones mensuales; la v1.12 reutiliza estas dos programaciones y no añade ninguna.
 - No se capturan posiciones en cada ejecución intradía ordinaria.
 - La cabecera diaria y el detalle se escriben en una sentencia SQL atómica; la identidad se resuelve con el resolver existente.
 - Esta integración todavía no está desplegada ni aplicada en Neon: el Preview está desactivado temporalmente y no se ha ejecutado ninguna migración real.
