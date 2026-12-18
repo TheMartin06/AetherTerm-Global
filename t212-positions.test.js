@@ -83,6 +83,32 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.ok(result.missingFields.includes("positions[0].quantity"));
   });
 
+  it("marca como incompletas las valoraciones monetarias negativas", () => {
+    const rawPosition = position();
+    rawPosition.walletImpact = {
+      ...rawPosition.walletImpact,
+      currentValue: -10
+    };
+    const positionResult = parseT212PositionsResponse([rawPosition], {
+      baseCurrency: "EUR",
+      reportedInvestedValue: 368
+    });
+    assert.equal(positionResult.dataStatus, "partial");
+    assert.equal(positionResult.positions[0].positionValueAccount, null);
+    assert.equal(positionResult.positionsValueSum, null);
+    assert.equal(positionResult.reconciliationStatus, "not_comparable");
+    assert.ok(positionResult.missingFields.includes("positions[0].walletImpact.currentValue"));
+
+    const accountResult = parseT212PositionsResponse([], {
+      baseCurrency: "EUR",
+      reportedInvestedValue: -10
+    });
+    assert.equal(accountResult.dataStatus, "partial");
+    assert.equal(accountResult.reportedInvestedValue, null);
+    assert.equal(accountResult.positionsValueSum, null);
+    assert.ok(accountResult.missingFields.includes("account.investments.currentValue"));
+  });
+
   it("rechaza una respuesta que no sea un array", () => {
     const result = parseT212PositionsResponse({ positions: [] }, {
       baseCurrency: "EUR", reportedInvestedValue: 0
