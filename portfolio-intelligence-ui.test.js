@@ -73,6 +73,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /if \(!\/\^\[A-Z\]\{3\}\$\/\.test\(accountCurrency\)\)/);
     assert.match(app, /getElementById\('strip-total-val'\)\.textContent = totalLabel === null/);
     assert.match(app, /getElementById\('strip-free-cash'\)\.textContent = freeLabel === null/);
+    assert.match(app, /const historyCurrency = normalizeCurrencyCode\(t212AccountState\?\.currency \|\| ''\)/);
+    assert.match(app, /No se consulta el historial hasta disponer de una divisa base válida/);
+    assert.doesNotMatch(app, /t212AccountState\?\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
   });
 
   it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
