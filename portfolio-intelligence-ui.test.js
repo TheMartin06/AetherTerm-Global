@@ -93,8 +93,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1\.12\.0-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /aetherterm-v1\.12\.1-compiled-tailwind-static-assets-only/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
+    assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
     assert.match(actions, /"97"[\s\S]*loadPositionSnapshotHistory\(''\)/);
     assert.match(actions, /"98"[\s\S]*loadPositionSnapshotHistory\(event\.target\.value\)/);
