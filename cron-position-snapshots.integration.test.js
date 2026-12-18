@@ -67,6 +67,20 @@ describe("Resumen Trading 212 — valores explícitos", () => {
     assert.equal(negativeTotal.dataStatus, "partial");
     assert.ok(negativeTotal.missingFields.includes("valor total"));
   });
+
+  it("marca como parcial una inversión negativa sin rechazar un P&L negativo", () => {
+    const snapshot = mapSummaryToSnapshot({
+      currency: "EUR",
+      totalValue: 100,
+      cash: { availableToTrade: 100 },
+      investments: { currentValue: -10, unrealizedProfitLoss: -5 }
+    });
+    assert.equal(snapshot.totalValue, 100);
+    assert.equal(snapshot.investedValue, null);
+    assert.equal(snapshot.unrealizedPnl, -5);
+    assert.equal(snapshot.dataStatus, "partial");
+    assert.ok(snapshot.missingFields.includes("valor invertido"));
+  });
 });
 
 describe("Cron — integración de captura diaria de posiciones", () => {
