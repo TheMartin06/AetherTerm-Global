@@ -8,7 +8,7 @@ function position(overrides = {}) {
       ticker: "AAPL_US_EQ",
       isin: "US0378331005",
       name: "Apple Inc.",
-      currency: "USD"
+      currencyCode: "USD"
     },
     quantity: 2,
     averagePricePaid: 150,
@@ -41,6 +41,23 @@ describe("Trading 212 — parser aislado de posiciones", () => {
     assert.equal(result.positionsValueSum, 368);
     assert.equal(result.reconciliationDifference, 0);
     assert.equal(result.reconciliationStatus, "matched");
+  });
+
+  it("admite currency como compatibilidad con payloads anteriores", () => {
+    const raw = position();
+    raw.instrument = {
+      ticker: "AAPL_US_EQ",
+      isin: "US0378331005",
+      name: "Apple Inc.",
+      currency: "USD"
+    };
+    const result = parseT212PositionsResponse([raw], {
+      baseCurrency: "EUR",
+      reportedInvestedValue: 368
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.dataStatus, "complete");
+    assert.equal(result.positions[0].instrumentCurrency, "USD");
   });
 
   it("conserva ISIN, tipo y cantidades disponibles/Pies", () => {
