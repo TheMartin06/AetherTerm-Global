@@ -3251,6 +3251,41 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       inFlight: null
     };
 
+
+    const PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY = 'aetherterm:portfolio-intelligence:last-request';
+    const PORTFOLIO_INTELLIGENCE_REQUEST_LOCK = 'aetherterm-portfolio-intelligence-request';
+
+    async function reservePortfolioIntelligenceRequestSlot() {
+      const reserve = () => {
+        const now = Date.now();
+        let lastRequestedAt = 0;
+        try {
+          lastRequestedAt = Number(localStorage.getItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY)) || 0;
+        } catch (error) {}
+
+        if (lastRequestedAt > 0 && now >= lastRequestedAt && now - lastRequestedAt < 5500) {
+          return { allowed: false, lastRequestedAt };
+        }
+
+        try {
+          localStorage.setItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY, String(now));
+        } catch (error) {}
+
+        return { allowed: true, lastRequestedAt: now };
+      };
+
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks &&
+            typeof navigator.locks.request === 'function') {
+          return await navigator.locks.request(PORTFOLIO_INTELLIGENCE_REQUEST_LOCK, reserve);
+        }
+      } catch (error) {
+        // Browsers without Web Locks fall back to the synchronous localStorage reservation.
+      }
+
+      return reserve();
+    }
+
     function toPortfolioIntelligenceNumber(value) {
       if (value === null || value === undefined || value === '') return null;
       const number = Number(value);
@@ -3497,6 +3532,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return portfolioIntelligenceState.data;
       }
 
+      // Reserve a shared browser-wide slot so two tabs do not query T212 together.
+      const sharedRequestSlot = await reservePortfolioIntelligenceRequestSlot();
+      portfolioIntelligenceState.lastRequestedAt = sharedRequestSlot.lastRequestedAt;
+      if (!sharedRequestSlot.allowed) {
+        const elapsedShared = Math.max(0, Date.now() - sharedRequestSlot.lastRequestedAt);
+        const retryInSeconds = Math.max(1, Math.ceil((5500 - elapsedShared) / 1000));
+        setPortfolioIntelligenceStatus(
+          `Otra pestaña ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
+          'warning'
+        );
+        return portfolioIntelligenceState.data;
+      }
+
       const button = document.getElementById('portfolio-intelligence-refresh');
       if (button) {
         button.disabled = true;
@@ -3504,7 +3552,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
 
-      portfolioIntelligenceState.lastRequestedAt = requestStartedAt;
       portfolioIntelligenceState.inFlight = (async () => {
         try {
           const endpoint = force
