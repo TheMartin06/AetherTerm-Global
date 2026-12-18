@@ -165,6 +165,7 @@ describe("Cron — integración de captura diaria de posiciones", () => {
         globalThis.fetch = originalFetch;
       }
     });
+  });
 
   it("no crea tablas nuevas ni consulta posiciones hasta que la migración se aplique", async () => {
     await withEnv(async () => {
@@ -229,6 +230,5 @@ describe("Cron — integración de captura diaria de posiciones", () => {
         globalThis.fetch = originalFetch;
       }
     });
-  });
   });
 });
