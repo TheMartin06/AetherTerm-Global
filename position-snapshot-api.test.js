@@ -340,6 +340,50 @@ describe("API privada — historial diario de posiciones", () => {
     });
   });
 
+  it("limita offsets desmesurados para evitar consultas históricas fuera de rango", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-offset-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://test:test@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      let historyRequest = null;
+      globalThis.fetch = async (_url, options = {}) => {
+        const request = JSON.parse(options.body);
+        if (request.query.includes("to_regclass")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({ rows: [{
+              header_table: "portfolio_position_snapshots",
+              items_table: "portfolio_position_snapshot_items"
+            }] })
+          };
+        }
+        if (request.query.includes("DISTINCT ON (snapshot_date)")) {
+          historyRequest = request;
+          return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+      };
+
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest({ offset: "999999999999999999999" }), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.offset, 10000);
+        assert.ok(historyRequest);
+        assert.equal(historyRequest.params[2], 90);
+        assert.equal(historyRequest.params[3], 10000);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza métodos que podrían modificar el histórico", async () => {
     await withEnv({}, async () => {
       const res = makeResponse();
