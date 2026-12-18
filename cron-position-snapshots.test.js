@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isDailyPositionSnapshotSlot } from "./lib/position-snapshots.js";
-import { hasCompleteDailySnapshotAtOrAfter } from "./api/cron-snapshots.js";
+import { dailyPositionSnapshotSchemaReady, hasCompleteDailySnapshotAtOrAfter } from "./api/cron-snapshots.js";
 
 describe("Cron de posiciones — protección de capturas existentes", () => {
   it("omite una captura completa si ya es igual o más reciente que el intento", () => {
@@ -40,6 +40,32 @@ describe("Cron de posiciones — protección de capturas existentes", () => {
       false
     );
     assert.equal(hasCompleteDailySnapshotAtOrAfter([], "2026-12-17T22:45:00.000Z"), false);
+  });
+});
+
+describe("Cron de posiciones — migración explícita", () => {
+  it("reconoce el esquema solo cuando existen cabecera y detalle", async () => {
+    let requestedSql = "";
+    const ready = await dailyPositionSnapshotSchemaReady(async (_dbUrl, sql) => {
+      requestedSql = sql;
+      return [{ header_exists: true, items_exist: true }];
+    }, "postgres://test");
+    assert.equal(ready, true);
+    assert.match(requestedSql, /to_regclass\('public\.portfolio_position_snapshots'\)/);
+    assert.match(requestedSql, /to_regclass\('public\.portfolio_position_snapshot_items'\)/);
+  });
+
+  it("mantiene la captura detallada pendiente si falta cualquiera de las tablas", async () => {
+    const missingHeader = await dailyPositionSnapshotSchemaReady(
+      async () => [{ header_exists: false, items_exist: true }],
+      "postgres://test"
+    );
+    const missingItems = await dailyPositionSnapshotSchemaReady(
+      async () => [{ header_exists: true, items_exist: false }],
+      "postgres://test"
+    );
+    assert.equal(missingHeader, false);
+    assert.equal(missingItems, false);
   });
 });
 
