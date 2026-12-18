@@ -71,7 +71,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /Total T212 no disponible/);
     assert.match(app, /Libre T212 no disponible/);
     assert.match(app, /if \(!\/\^\[A-Z\]\{3\}\$\/\.test\(accountCurrency\)\)/);
-    assert.match(app, /totalLabel === null[\s\S]*?strip-total-val/);
+    assert.match(app, /getElementById\('strip-total-val'\)\.textContent = totalLabel === null/);
+    assert.match(app, /getElementById\('strip-free-cash'\)\.textContent = freeLabel === null/);
   });
 
   it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
