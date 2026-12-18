@@ -238,20 +238,50 @@ export default async function handler(req, res) {
       }
     }
 
-    let positionRows = [];
-    if (selectedRow) {
-      positionRows = await queryNeonHttp(
-        dbUrl,
-        `SELECT t212_ticker, isin, instrument_type, instrument_name,
+    const positionItemsQuery = `SELECT t212_ticker, isin, instrument_type, instrument_name,
                 quantity, average_price_paid, current_price,
                 instrument_currency, wallet_currency, position_value_account,
                 total_cost_account, unrealized_pnl_account, fx_impact_account,
                 quantity_available_for_trading, quantity_in_pies
          FROM portfolio_position_snapshot_items
          WHERE snapshot_id = $1
-         ORDER BY position_value_account DESC NULLS LAST, t212_ticker ASC`,
-        [selectedRow.id]
+         ORDER BY position_value_account DESC NULLS LAST, t212_ticker ASC`;
+
+    let positionRows = [];
+    if (selectedRow) {
+      positionRows = await queryNeonHttp(dbUrl, positionItemsQuery, [selectedRow.id]);
+    }
+
+    let previousSnapshotRow = null;
+    let previousPositionRows = [];
+    const includePrevious = ["1", "true"].includes(
+      String(req.query?.includePrevious || "").trim().toLowerCase()
+    );
+    if (includePrevious && selectedRow) {
+      const previousRows = await queryNeonHttp(
+        dbUrl,
+        `SELECT id, snapshot_date::text AS snapshot_date, captured_at,
+                base_currency, reported_invested_value, positions_value_sum,
+                position_count, data_status, reconciliation_status,
+                reconciliation_difference, source, error_message
+         FROM portfolio_position_snapshots
+         WHERE account_id IN (${accountPlaceholders})
+           AND snapshot_date < $${accountIds.length + 1}
+         ORDER BY snapshot_date DESC,
+                  CASE data_status WHEN 'complete' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                  (account_id = $${accountIds.length + 2}) DESC,
+                  captured_at DESC
+         LIMIT 1`,
+        [...accountIds, selectedRow.snapshot_date, identity.canonicalAccountId]
       );
+      previousSnapshotRow = previousRows[0] || null;
+      if (previousSnapshotRow) {
+        previousPositionRows = await queryNeonHttp(
+          dbUrl,
+          positionItemsQuery,
+          [previousSnapshotRow.id]
+        );
+      }
     }
 
     return res.status(200).json({
@@ -264,7 +294,9 @@ export default async function handler(req, res) {
       hasMore,
       snapshots: historyRows.map(formatSnapshot),
       selectedSnapshot: selectedRow ? formatSnapshot(selectedRow) : null,
-      positions: positionRows.map(formatPosition)
+      positions: positionRows.map(formatPosition),
+      previousSnapshot: previousSnapshotRow ? formatSnapshot(previousSnapshotRow) : null,
+      previousPositions: previousPositionRows.map(formatPosition)
     });
   } catch (error) {
     return res.status(500).json({
