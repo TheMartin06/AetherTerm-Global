@@ -7,7 +7,9 @@ import {
 import { calculatePortfolioComposition } from "../lib/portfolio-analytics.js";
 
 const CACHE_TTL_MS = 60 * 1000;
+const MIN_UPSTREAM_INTERVAL_MS = 5 * 1000;
 const responseCache = new Map();
+const lastUpstreamRequestAt = new Map();
 
 function buildAuthHeader(apiKey, apiSecret) {
   const key = String(apiKey || "").trim();
@@ -131,9 +133,41 @@ export default async function handler(req, res) {
 
   const now = Date.now();
   const fingerprint = cacheKey(apiKey, apiSecret, environment);
+  const forceRefresh = String(req.query?.refresh || "") === "1";
   const cached = responseCache.get(fingerprint);
-  if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
+  const cacheIsFresh = cached && now - cached.cachedAt < CACHE_TTL_MS;
+  if (cacheIsFresh && !forceRefresh) {
     return res.status(200).json({ ...cached.data, cached: true });
+  }
+
+  const lastRequestAt = lastUpstreamRequestAt.get(fingerprint);
+  if (lastRequestAt !== undefined && now - lastRequestAt < MIN_UPSTREAM_INTERVAL_MS) {
+    if (cacheIsFresh) {
+      return res.status(200).json({
+        ...cached.data,
+        cached: true,
+        refreshDeferred: true
+      });
+    }
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((MIN_UPSTREAM_INTERVAL_MS - (now - lastRequestAt)) / 1000)
+    );
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json({
+      connected: false,
+      error: "Para respetar el límite de Trading 212, espera unos segundos antes de volver a consultar."
+    });
+  }
+
+  for (const [key, timestamp] of lastUpstreamRequestAt) {
+    if (now - timestamp >= MIN_UPSTREAM_INTERVAL_MS) lastUpstreamRequestAt.delete(key);
+  }
+  lastUpstreamRequestAt.set(fingerprint, now);
+  while (lastUpstreamRequestAt.size > 10) {
+    const oldestKey = lastUpstreamRequestAt.keys().next().value;
+    if (oldestKey === undefined) break;
+    lastUpstreamRequestAt.delete(oldestKey);
   }
   pruneCache(now);
 
@@ -206,8 +240,8 @@ export default async function handler(req, res) {
     positions: parsed.positions
   };
 
-  // Do not cache a partial response caused by an unavailable account summary; let the next request retry it.
-  if (summaryResult.ok) {
+  // Cache only complete readings; partial data must be eligible for a later recovery attempt.
+  if (dataStatus === "complete") {
     responseCache.set(fingerprint, { cachedAt: now, data });
   }
   return res.status(200).json(data);
