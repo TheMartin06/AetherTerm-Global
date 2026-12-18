@@ -60,14 +60,17 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-content",
       "position-snapshot-history-date",
       "position-snapshot-history-summary",
-      "position-snapshot-history-positions"
+      "position-snapshot-history-positions",
+      "position-snapshot-history-older"
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
     }
     assert.match(app, /\/api\/position-snapshots\?limit=90&offset=0/);
     assert.match(app, /payload\.migrationRequired/);
     assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
-    assert.match(app, /payload\.hasMore \? ' · hay más antiguas' : ''/);
+    assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.snapshots\.length : 0/);
+    assert.match(app, /function loadOlderPositionSnapshotHistory\(\)/);
+    assert.match(app, /positionSnapshotHistoryState\.hasMore = payload\.hasMore === true/);
     assert.match(app, /Esta lectura no consulta Trading 212/);
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
