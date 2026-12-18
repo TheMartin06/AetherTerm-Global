@@ -67,6 +67,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
       "position-snapshot-history-analytics",
       "position-snapshot-history-analysis-top10",
       "position-snapshot-history-compare",
+      "position-snapshot-history-export",
       "position-snapshot-history-comparison",
       "position-snapshot-history-comparison-status",
       "position-snapshot-history-comparison-table"
@@ -84,6 +85,10 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /Esta lectura no consulta Trading 212/);
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
     assert.match(app, /function loadPositionSnapshotComparison\(\)/);
+    assert.match(app, /function exportSelectedPositionSnapshotCsv\(\)/);
+    assert.match(app, /aetherterm-historico-posiciones-/);
+    assert.match(app, /map\(escapeCsvCell\)/);
+    assert.match(actions, /"101"[\s\S]*exportSelectedPositionSnapshotCsv\(\)/);
     assert.match(app, /includePrevious=1/);
     assert.match(app, /window\.comparePositionSnapshots/);
     assert.match(app, /positionSnapshotHistoryState\.comparisonInFlight/);
