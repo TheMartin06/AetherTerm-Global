@@ -85,7 +85,9 @@ describe("Histórico diario — curva de valoración sin datos inventados", () =
       snapshot("2026-12-18")
     ], "EUR");
 
-    assert.equal(result.rows.length, 2);
+    assert.equal(result.rows.length, 3, "La captura fallida se conserva como hueco para no unir días a través de un error.");
+    assert.equal(result.rows[1].dataStatus, "error");
+    assert.equal(result.rows[1].reportedInvestedValue, null);
     assert.deepEqual(result.series.reportedInvestedValue.map((segment) => segment.length), [1, 1]);
   });
 
