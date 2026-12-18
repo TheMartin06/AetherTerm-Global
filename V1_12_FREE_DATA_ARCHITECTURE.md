@@ -131,7 +131,7 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 219 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. GitHub Actions push run #1049 y pull-request run #1050 completados correctamente.
+- Suite CI más reciente: 219 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. GitHub Actions push run #1062 y pull-request run #1063 completados correctamente.
 - 105 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
@@ -159,7 +159,7 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests del resumen de cuenta de Trading 212: suite «Trading 212 — métricas opcionales de cuenta» en `integrations.test.js` (4 casos; campos ausentes, ceros explícitos, prioridad del total y rechazo de inversión negativa).
 - Tests de comparación entre posiciones: `position-snapshot-comparison.test.js` (9 casos; variación por ticker, aperturas/cierres solo con capturas completas, ausencia de ceros inferidos, validación de divisa y datos numéricos).
 - Tests de integración de UI: `portfolio-intelligence-ui.test.js` (11 casos; carga manual, selección de fecha, paginación, curva, composición histórica, comparación, exportación CSV y metadato de versión de backup).
-- Service worker v1.12.2: cachea los módulos de curva, comparación y composición histórica con sus dependencias, manteniendo la regla de no almacenar HTML protegido por sesión.
+- Service worker v1.12.3: cachea los módulos de curva, comparación y composición histórica con sus dependencias, manteniendo la regla de no almacenar HTML protegido por sesión.
 - Migración real en Neon y revisión visual en Preview: pendientes de autorización. El código y CI están validados, pero el panel de histórico detallado permanecerá en estado de migración pendiente hasta que las tablas se apliquen manualmente; la interfaz aún no se ha probado visualmente en Vercel.
 - Las pruebas usan mocks y lectura estática de archivos. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
 - El PR sigue en borrador y no se ha fusionado; la rama actual no se ha desplegado en Vercel.
