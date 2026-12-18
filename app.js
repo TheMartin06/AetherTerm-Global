@@ -412,6 +412,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderDossierPendingOrders();
         return true;
       }
+
+      const historyCurrency = normalizeCurrencyCode(t212AccountState?.currency || '');
+      if (!/^[A-Z]{3}$/.test(historyCurrency)) {
+        t212ActivityState.lastError = 'No se consulta el historial hasta disponer de una divisa base válida de Trading 212.';
+        renderPerformanceDashboard();
+        return false;
+      }
       if (historyFetchInFlight) {
         return historyFetchInFlight;
       }
@@ -434,7 +441,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
-              const historyCurrency = t212AccountState?.currency || lastAccountCurrency || 'EUR';
               const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
               let data = null;
