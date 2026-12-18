@@ -122,12 +122,12 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Última CI completada antes de las correcciones posteriores: 165 tests aprobados, 0 fallos; `npm audit` sin vulnerabilidades, sintaxis correcta y CSS reproducible. Los commits posteriores requieren una nueva ejecución de CI.
-- 52 casos nuevos previstos respecto a la base v1.11; el último caso añadido aún debe validarse en CI.
+- Última CI completada antes de la corrección del caso de lista vacía: 166 tests aprobados, 0 fallos; `npm audit` sin vulnerabilidades, sintaxis correcta y CSS reproducible. Los commits posteriores requieren una nueva ejecución de CI.
+- 53 casos nuevos previstos respecto a la base v1.11; los últimos cambios deben validarse en CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`.
 - Parser tests: `t212-positions.test.js` (14 casos).
 - Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`.
-- Tests de composición/concentración: `portfolio-analytics.test.js` (9 casos).
+- Tests de composición/concentración: `portfolio-analytics.test.js` (10 casos).
 - Persistencia diaria: `lib/position-snapshots.js`, con DDL idempotente, helper de upsert atómico y prioridad de calidad.
 - Tests de persistencia/calendario: `position-snapshots.test.js` (11 casos).
 - Integración del cron existente: `api/cron-snapshots.js`; probada con mocks en `cron-position-snapshots.integration.test.js`.
