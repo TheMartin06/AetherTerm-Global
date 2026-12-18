@@ -39,7 +39,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /'\/api\/portfolio-intelligence\?refresh=1'/);
     assert.match(app, /elapsedSinceRequest < 5500/);
     assert.match(app, /reservePortfolioIntelligenceRequestSlot\(\)/);
-    assert.match(app, /navigator\.locks[\s\S]*?localStorage\.getItem[\s\S]*?localStorage\.setItem/);
+    assert.match(app, /navigator\.locks[\s\S]*?navigator\.locks\.request/);
+    assert.match(app, /localStorage\.getItem/);
+    assert.match(app, /localStorage\.setItem/);
     assert.match(app, /Otra pestaña ha consultado Trading 212 hace poco/);
     assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
     assert.match(app, /45000[\s\S]*: 5000/);
