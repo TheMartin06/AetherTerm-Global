@@ -96,9 +96,11 @@ describe("Cron — integración de captura diaria de posiciones", () => {
         if (requested === "https://ep-example.neon.tech/sql") {
           const sql = JSON.parse(options.body);
           sqlCalls.push(sql.query);
-          const rows = sql.query.includes("WITH upserted AS")
-            ? [{ snapshot_id: 77, item_count: 1 }]
-            : [];
+          const rows = sql.query.includes("to_regclass")
+            ? [{ header_exists: true, items_exist: true }]
+            : sql.query.includes("WITH upserted AS")
+              ? [{ snapshot_id: 77, item_count: 1 }]
+              : [];
           return { ok: true, status: 200, json: async () => ({ rows }) };
         }
         if (requested.endsWith("/api/v0/equity/account/summary")) {
@@ -151,12 +153,82 @@ describe("Cron — integración de captura diaria de posiciones", () => {
         assert.equal(res.body.dailyPositionsSnapshot.positionCount, 1);
         assert.equal(summaryCalls, 1);
         assert.equal(positionCalls, 1);
-        assert.ok(sqlCalls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS portfolio_position_snapshots")));
+        assert.ok(sqlCalls.some((sql) => sql.includes("to_regclass")));
+        assert.equal(
+          sqlCalls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS portfolio_position_snapshots")),
+          false,
+          "El cron no debe ejecutar la migración de las tablas nuevas."
+        );
         assert.ok(sqlCalls.some((sql) => sql.includes("WITH upserted AS") && sql.includes("jsonb_to_recordset")));
         assert.ok(sqlCalls.some((sql) => sql.includes("INSERT INTO portfolio_snapshots")));
       } finally {
         globalThis.fetch = originalFetch;
       }
     });
+
+  it("no crea tablas nuevas ni consulta posiciones hasta que la migración se aplique", async () => {
+    await withEnv(async () => {
+      const originalFetch = globalThis.fetch;
+      const sqlCalls = [];
+      let summaryCalls = 0;
+      let positionCalls = 0;
+
+      globalThis.fetch = async (url, options = {}) => {
+        const requested = String(url);
+        if (requested === "https://ep-example.neon.tech/sql") {
+          const sql = JSON.parse(options.body);
+          sqlCalls.push(sql.query);
+          const rows = sql.query.includes("to_regclass")
+            ? [{ header_exists: false, items_exist: false }]
+            : [];
+          return { ok: true, status: 200, json: async () => ({ rows }) };
+        }
+        if (requested.endsWith("/api/v0/equity/account/summary")) {
+          summaryCalls += 1;
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 330,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 230, unrealizedProfitLoss: 80 }
+            })
+          };
+        }
+        if (requested.endsWith("/api/v0/equity/positions")) {
+          positionCalls += 1;
+          throw new Error("No debe consultar posiciones sin esquema migrado.");
+        }
+        throw new Error("URL inesperada en prueba: " + requested);
+      };
+
+      try {
+        const res = response();
+        await cronHandler({
+          method: "GET",
+          headers: {
+            authorization: "Bearer " + CRON_SECRET,
+            "ce-vsscheduledat": "2026-12-17T22:45:00.000Z"
+          },
+          query: {}
+        }, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ok, true, "El snapshot agregado existente debe seguir funcionando.");
+        assert.equal(res.body.dailyPositionsSnapshot.skipped, true);
+        assert.equal(res.body.dailyPositionsSnapshot.reason, "schema_not_initialized");
+        assert.equal(res.body.dailyPositionsSnapshot.migrationRequired, true);
+        assert.equal(summaryCalls, 1);
+        assert.equal(positionCalls, 0);
+        assert.ok(sqlCalls.some((sql) => sql.includes("INSERT INTO portfolio_snapshots")));
+        assert.equal(
+          sqlCalls.some((sql) => sql.includes("CREATE TABLE IF NOT EXISTS portfolio_position_snapshots") ||
+            sql.includes("CREATE TABLE IF NOT EXISTS portfolio_position_snapshot_items")),
+          false
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
   });
 });
