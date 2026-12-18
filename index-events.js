@@ -397,6 +397,10 @@
   "98": {
     type: "change",
     run: (event) => { loadPositionSnapshotHistory(event.target.value) }
+  },
+  "99": {
+    type: "click",
+    run: (event) => { loadOlderPositionSnapshotHistory() }
   }
   };
 
