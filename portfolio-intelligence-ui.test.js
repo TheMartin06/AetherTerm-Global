@@ -66,9 +66,14 @@ describe("UI v1.12 — inteligencia de cartera", () => {
   });
 
   it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
-    assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?rawTotal === null \|\| rawTotal === undefined[\s\S]*?Number\.isFinite\(total\) && total >= 0/);
+    assert.match(app, /function toOptionalSnapshotNumber\(value\)[\s\S]*?value === null \|\| value === undefined/);
+    assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
     assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
     assert.match(app, /filter\(s => Number\.isFinite\(s\._ms\) && hasUsableSnapshotTotal\(s\)\)/);
+    assert.match(app, /const total = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
+    assert.match(app, /if \(total === null \|\| total < 0 \|\| !acc\)/);
+    assert.match(app, /free: free !== null \? Number\(free\.toFixed\(2\)\) : null/);
+    assert.match(app, /dataStatus: missingSnapshotFields\.length \? 'partial' : 'complete'/);
   });
 
   it("usa barras CSS definidas sin insertar estilos en línea", () => {
