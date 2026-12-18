@@ -1,6 +1,8 @@
 import { requireOwnerSession } from "../lib/auth.js";
 import { resolveSnapshotIdentity } from "../lib/snapshot-identity.js";
 
+const MAX_HISTORY_OFFSET = 10000;
+
 function getDatabaseUrl() {
   return (
     process.env.DATABASE_URL ||
@@ -164,10 +166,7 @@ export default async function handler(req, res) {
     }
 
     const requestedLimit = readBoundedInteger(req.query?.limit, 90, 365);
-    const offsetValue = Number(req.query?.offset ?? 0);
-    const offset = Number.isFinite(offsetValue) && offsetValue >= 0
-      ? Math.floor(offsetValue)
-      : 0;
+    const offset = readBoundedInteger(req.query?.offset, 0, MAX_HISTORY_OFFSET);
 
     const historyRowsWithLookahead = await queryNeonHttp(
       dbUrl,
