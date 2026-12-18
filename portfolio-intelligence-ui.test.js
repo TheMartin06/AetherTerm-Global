@@ -66,6 +66,8 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     }
     assert.match(app, /\/api\/position-snapshots\?limit=90&offset=0/);
     assert.match(app, /payload\.migrationRequired/);
+    assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
+    assert.match(app, /payload\.hasMore \? ' · hay más antiguas' : ''/);
     assert.match(app, /Esta lectura no consulta Trading 212/);
     assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
     assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
