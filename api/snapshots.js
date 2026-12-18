@@ -68,6 +68,59 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
   return Array.isArray(json?.rows) ? json.rows : [];
 }
 
+function optionalSnapshotNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function readMissingSnapshotFields(errorMessage) {
+  const marker = "Datos incompletos:";
+  const message = String(errorMessage || "");
+  const markerIndex = message.indexOf(marker);
+  if (markerIndex < 0) return null;
+  const description = message.slice(markerIndex + marker.length).split(" · ")[0];
+  return new Set(description.split(",").map((field) => field.trim()).filter(Boolean));
+}
+
+export function formatPortfolioSnapshotRow(row = {}) {
+  const allowedStatuses = new Set(["complete", "partial", "error"]);
+  const dataStatus = allowedStatuses.has(row.data_status) ? row.data_status : "partial";
+  const missingFields = readMissingSnapshotFields(row.error_message);
+  // A legacy partial row without a field list cannot distinguish a real zero
+  // from the technical zero used for a missing NOT NULL database value.
+  const unclassifiedPartial = dataStatus === "partial" && missingFields === null;
+  const isUnavailable = (field) =>
+    dataStatus === "error" ||
+    unclassifiedPartial ||
+    Boolean(missingFields?.has(field));
+
+  return {
+    id: row.id,
+    capturedAt: row.captured_at,
+    bucketAt: row.bucket_at,
+    cadenceMode: row.cadence_mode || "weekday_15m",
+    currency: dataStatus === "error"
+      ? null
+      : String(row.base_currency || "EUR").toUpperCase(),
+    total: dataStatus === "error" ? null : optionalSnapshotNumber(row.portfolio_value),
+    free: isUnavailable("efectivo disponible")
+      ? null
+      : optionalSnapshotNumber(row.cash_balance),
+    invested: isUnavailable("valor invertido")
+      ? null
+      : optionalSnapshotNumber(row.invested_value),
+    // Keep the historical API's conservative rule: any partial snapshot
+    // must not expose P&L as if the whole financial record were complete.
+    ppl: dataStatus === "complete"
+      ? optionalSnapshotNumber(row.unrealized_pnl)
+      : null,
+    dataStatus,
+    source: row.source || "sync",
+    errorMessage: row.error_message || null
+  };
+}
+
 async function ensureSnapshotsTable(dbUrl) {
   await queryNeonHttp(dbUrl, `
     CREATE TABLE IF NOT EXISTS portfolio_snapshots (
@@ -192,20 +245,7 @@ export default async function handler(req, res) {
         limit: safeLimit,
         offset: safeOffset,
         hasMore: rows.length === safeLimit,
-        snapshots: rows.map((r) => ({
-          id: r.id,
-          capturedAt: r.captured_at,
-          bucketAt: r.bucket_at,
-          cadenceMode: r.cadence_mode || "weekday_15m",
-          currency: String(r.base_currency || "EUR").toUpperCase(),
-          total: Number(r.portfolio_value),
-          free: Number(r.cash_balance ?? 0),
-          invested: Number(r.invested_value ?? 0),
-          ppl: r.data_status === "partial" ? null : Number(r.unrealized_pnl ?? 0),
-          dataStatus: r.data_status || "complete",
-          source: r.source || "sync",
-          errorMessage: r.error_message || null
-        }))
+        snapshots: rows.map(formatPortfolioSnapshotRow)
       });
     }
 
