@@ -2438,10 +2438,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
       let offset = 0;
-      const pageLimit = 1000;
+      // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
+      // cubren el histórico anual de la cadencia de 15 minutos sin truncarlo.
+      const pageLimit = 5000;
+      const maxPages = 10;
 
       try {
-        for (let page = 0; page < 5; page++) {
+        for (let page = 0; page < maxPages; page++) {
           const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
           const res = await fetch(url, { headers, cache: 'no-store' });
           if (!res.ok) {
