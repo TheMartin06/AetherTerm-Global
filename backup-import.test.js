@@ -7,21 +7,21 @@ describe("Importación de backups — compatibilidad y normalización", () => {
     const result = normalizeBackupImportPayload({
       version: "v1.11.0",
       favorites: ["aapl", " MSFT "],
-      assetNotes: { AAPL: "Seguimiento de resultados" },
+      assetNotes: { AAPL: { watchPrice: 210.5, note: "Seguimiento de resultados", updatedAt: 1765900000000 } },
       triggeredAlerts: ["AAPL:price", 42],
       dailySnapshots: [{ dayKey: "2026-12-17", total: 250 }],
       tickerTape: [{ description: "Apple", proName: "NASDAQ:AAPL" }],
-      symbolOverrides: { AAPL: "NASDAQ:AAPL" }
+      symbolOverrides: { AAPL: { tvSymbol: "NASDAQ:AAPL", yahooTicker: "AAPL" } }
     }, 10);
 
     assert.equal(result.ok, true);
     assert.equal(result.sourceVersion, "v1.11.0");
     assert.deepEqual(result.data.favorites, ["AAPL", "MSFT"]);
-    assert.deepEqual(result.data.assetNotes, { AAPL: "Seguimiento de resultados" });
+    assert.deepEqual(result.data.assetNotes, { AAPL: { watchPrice: 210.5, note: "Seguimiento de resultados", updatedAt: 1765900000000 } });
     assert.deepEqual(result.data.triggeredAlerts, ["AAPL:price", "42"]);
     assert.deepEqual(result.data.dailySnapshots, [{ dayKey: "2026-12-17", total: 250 }]);
     assert.deepEqual(result.data.tickerTape, [{ description: "Apple", proName: "NASDAQ:AAPL" }]);
-    assert.deepEqual(result.data.symbolOverrides, { AAPL: "NASDAQ:AAPL" });
+    assert.deepEqual(result.data.symbolOverrides, { AAPL: { tvSymbol: "NASDAQ:AAPL", yahooTicker: "AAPL" } });
   });
 
   it("acepta copias antiguas sin campo version y no depende del número de versión", () => {
@@ -57,12 +57,12 @@ describe("Importación de backups — compatibilidad y normalización", () => {
   });
 
   it("filtra claves peligrosas de mapas sin perder entradas válidas", () => {
-    const assetNotes = JSON.parse('{"__proto__":"bad","constructor":"bad","AAPL":"ok"}');
-    const symbolOverrides = JSON.parse('{"prototype":"bad","MSFT":"NASDAQ:MSFT"}');
+    const assetNotes = JSON.parse('{"__proto__":{"note":"bad"},"constructor":{"note":"bad"},"AAPL":{"watchPrice":210,"note":"ok","updatedAt":123}}');
+    const symbolOverrides = JSON.parse('{"prototype":{"tvSymbol":"bad"},"MSFT":{"tvSymbol":"NASDAQ:MSFT","yahooTicker":"MSFT"}}');
     const result = normalizeBackupImportPayload({ assetNotes, symbolOverrides });
 
-    assert.deepEqual(result.data.assetNotes, { AAPL: "ok" });
-    assert.deepEqual(result.data.symbolOverrides, { MSFT: "NASDAQ:MSFT" });
+    assert.deepEqual(result.data.assetNotes, { AAPL: { watchPrice: 210, note: "ok", updatedAt: 123 } });
+    assert.deepEqual(result.data.symbolOverrides, { MSFT: { tvSymbol: "NASDAQ:MSFT", yahooTicker: "MSFT" } });
     assert.equal(Object.prototype.polluted, undefined);
   });
 
@@ -95,10 +95,31 @@ describe("Importación de backups — compatibilidad y normalización", () => {
     const result = normalizeBackupImportPayload({
       favorites: [" aapl ", "AAPL", "MSFT"],
       triggeredAlerts: ["alert-1", " alert-1 ", 7, 7],
-      assetNotes: { AAPL: "  nota  " }
+      assetNotes: { AAPL: { watchPrice: null, note: "  nota  ", updatedAt: 12345 } }
     });
     assert.deepEqual(result.data.favorites, ["AAPL", "MSFT"]);
     assert.deepEqual(result.data.triggeredAlerts, ["alert-1", "7"]);
-    assert.equal(result.data.assetNotes.AAPL, "  nota  ");
+    assert.deepEqual(result.data.assetNotes.AAPL, { watchPrice: null, note: "  nota  ", updatedAt: 12345 });
+  });
+
+  it("normaliza campos estructurados de notas y equivalencias sin importar propiedades arbitrarias", () => {
+    const result = normalizeBackupImportPayload({
+      assetNotes: {
+        " aapl ": { watchPrice: "210.5", note: "  nota conservada  ", updatedAt: "12345", injected: "no importar" },
+        INVALID: { watchPrice: -1, note: 42, updatedAt: "not-a-date" },
+        EMPTY: { injected: "no importar" }
+      },
+      symbolOverrides: {
+        " msft ": { tvSymbol: " NASDAQ:MSFT ", yahooTicker: " MSFT ", injected: true },
+        INVALID: { tvSymbol: 42, yahooTicker: " " }
+      }
+    });
+
+    assert.deepEqual(result.data.assetNotes, {
+      AAPL: { watchPrice: 210.5, note: "  nota conservada  ", updatedAt: 12345 }
+    });
+    assert.deepEqual(result.data.symbolOverrides, {
+      MSFT: { tvSymbol: "NASDAQ:MSFT", yahooTicker: "MSFT" }
+    });
   });
 });
