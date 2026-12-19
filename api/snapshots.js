@@ -34,19 +34,34 @@ export function deriveCanonicalAccountId({ apiKey = "", envMode = "live", accoun
 }
 
 
+const SUPPORTED_SNAPSHOT_PERIODS = new Set(["1D", "1W", "1M", "3M", "6M", "1Y"]);
+const MAX_SNAPSHOT_HISTORY_OFFSET = 50000;
+
+export function normalizeSnapshotHistoryQuery(query = {}) {
+  const requestedPeriod = String(query.period || "1M").trim().toUpperCase();
+  const period = SUPPORTED_SNAPSHOT_PERIODS.has(requestedPeriod) ? requestedPeriod : "1M";
+  const requestedLimit = Number(query.limit || 2500);
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+    ? Math.min(5000, Math.floor(requestedLimit))
+    : 2500;
+  const requestedOffset = Number(query.offset || 0);
+  const offset = Number.isFinite(requestedOffset) && requestedOffset >= 0
+    ? Math.min(MAX_SNAPSHOT_HISTORY_OFFSET, Math.floor(requestedOffset))
+    : 0;
+  return { period, limit, offset };
+}
+
 function getPeriodStartIso(period) {
   const now = Date.now();
-  const p = String(period || "1M").toUpperCase();
   const dayMs = 24 * 60 * 60 * 1000;
-  switch (p) {
+  switch (period) {
     case "1D": return new Date(now - 1 * dayMs).toISOString();
     case "1W": return new Date(now - 7 * dayMs).toISOString();
-    case "1M": return new Date(now - 30 * dayMs).toISOString();
     case "3M": return new Date(now - 90 * dayMs).toISOString();
     case "6M": return new Date(now - 180 * dayMs).toISOString();
     case "1Y": return new Date(now - 365 * dayMs).toISOString();
-    case "TODO":
-    default: return null;
+    case "1M":
+    default: return new Date(now - 30 * dayMs).toISOString();
   }
 }
 
@@ -225,14 +240,8 @@ export default async function handler(req, res) {
     const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
     if (req.method === "GET") {
-      const period = String(req.query?.period || "1M").toUpperCase();
+      const { period, limit: safeLimit, offset: safeOffset } = normalizeSnapshotHistoryQuery(req.query || {});
       const sinceIso = getPeriodStartIso(period);
-      const requestedLimit = Number(req.query?.limit || 2500);
-      const safeLimit = Number.isFinite(requestedLimit) && requestedLimit > 0
-        ? Math.min(5000, Math.floor(requestedLimit))
-        : 2500;
-      const offsetRaw = Number(req.query?.offset || 0);
-      const safeOffset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.floor(offsetRaw) : 0;
 
       const accountIdPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
       const rows = sinceIso
@@ -252,7 +261,7 @@ export default async function handler(req, res) {
              ) AS account_snapshots
              ORDER BY captured_at ASC
              LIMIT $${accountIds.length + 3} OFFSET $${accountIds.length + 4}`,
-            [...accountIds, sinceIso, accountId, safeLimit, safeOffset]
+            [...accountIds, sinceIso, accountId, safeLimit + 1, safeOffset]
           )
         : await queryNeonHttp(
             dbUrl,
@@ -270,7 +279,7 @@ export default async function handler(req, res) {
              ) AS account_snapshots
              ORDER BY captured_at ASC
              LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
-            [...accountIds, accountId, safeLimit, safeOffset]
+            [...accountIds, accountId, safeLimit + 1, safeOffset]
           );
 
       return res.status(200).json({
@@ -280,8 +289,8 @@ export default async function handler(req, res) {
         period,
         limit: safeLimit,
         offset: safeOffset,
-        hasMore: rows.length === safeLimit,
-        snapshots: rows.map(formatPortfolioSnapshotRow)
+        hasMore: safeOffset < MAX_SNAPSHOT_HISTORY_OFFSET && rows.length > safeLimit,
+        snapshots: rows.slice(0, safeLimit).map(formatPortfolioSnapshotRow)
       });
     }
 
