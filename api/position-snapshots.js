@@ -204,7 +204,9 @@ export default async function handler(req, res) {
        LIMIT $${accountIds.length + 2} OFFSET $${accountIds.length + 3}`,
       [...accountIds, identity.canonicalAccountId, requestedLimit + 1, offset]
     );
-    const hasMore = historyRowsWithLookahead.length > requestedLimit;
+    // El offset está acotado a MAX_HISTORY_OFFSET. Si se alcanza ese techo,
+    // no ofrecer otra página que volvería a solicitar el mismo offset.
+    const hasMore = offset < MAX_HISTORY_OFFSET && historyRowsWithLookahead.length > requestedLimit;
     const historyRows = historyRowsWithLookahead.slice(0, requestedLimit);
 
     let selectedRow = historyRows[0] || null;
