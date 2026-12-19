@@ -113,8 +113,11 @@ test("history pagination stays below the documented per-minute request ceiling",
 
 test("client history deduplication preserves records without IDs without referencing removed fields", () => {
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const match = appSource.match(/function buildClientHistoryRecordKey\\(item, idx = 0\\) \\{([\\s\\S]*?)\\n    \\}/);
-  assert.ok(match, "client history key helper must exist");
-  assert.match(match[1], /return \`idx:\\$\\{idx\\}\`;/);
-  assert.doesNotMatch(match[1], /\\b(?:ts|tkr|amt)\\b/);
+  const start = appSource.indexOf("function buildClientHistoryRecordKey");
+  assert.notEqual(start, -1, "client history key helper must exist");
+  const end = appSource.indexOf("\n    }\n", start);
+  assert.notEqual(end, -1, "client history key helper must be complete");
+  const helper = appSource.slice(start, end);
+  assert.match(helper, /return `idx:/);
+  assert.doesNotMatch(helper, /\b(?:ts|tkr|amt)\b/);
 });
