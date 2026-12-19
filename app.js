@@ -3887,6 +3887,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         'ValorActual',
         'CambioValor',
         'CambioPorcentualValor',
+        'CantidadAnterior',
+        'CantidadActual',
+        'CambioUnidades',
         'PesoAnteriorPct',
         'PesoActualPct',
         'CambioPesoPuntosPorcentuales',
@@ -3915,6 +3918,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           position.currentValue,
           position.delta,
           position.deltaPct,
+          position.previousQuantity,
+          position.currentQuantity,
+          position.quantityChange,
           position.previousWeightPct,
           position.currentWeightPct,
           position.weightChangePp
@@ -4004,6 +4010,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const deltaLabel = delta === null ? '—' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
         const deltaClass = delta === null ? 'text-slate-500' : delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-slate-300';
         const pct = position.deltaPct === null || position.deltaPct === undefined ? '—' : formatPortfolioIntelligencePercent(position.deltaPct);
+        const previousQuantity = formatPositionSnapshotQuantity(position.previousQuantity);
+        const currentQuantity = formatPositionSnapshotQuantity(position.currentQuantity);
+        const quantityChange = position.quantityChange === null || position.quantityChange === undefined
+          ? '—'
+          : (position.quantityChange > 0 ? '+' : '') + formatPositionSnapshotQuantity(Math.abs(position.quantityChange));
         const previousWeight = position.previousWeightPct === null || position.previousWeightPct === undefined
           ? '—'
           : formatPortfolioIntelligencePercent(position.previousWeightPct);
@@ -4021,6 +4032,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentValue + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + deltaLabel + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + pct + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousQuantity + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentQuantity + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + quantityChange + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousWeight + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentWeight + '</td>',
           '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + weightChange + '</td>',
@@ -4030,13 +4044,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
 
       table.innerHTML = [
-        '<div class="overflow-x-auto"><table class="w-full min-w-[1040px] border-collapse">',
+        '<div class="overflow-x-auto"><table class="w-full min-w-[1200px] border-collapse">',
         '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
         '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Anterior</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Actual</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Cambio valor</th>',
         '<th class="pb-2 px-2 text-right font-semibold">% cambio valor</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cant. ant.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cant. act.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio uds.</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Peso ant.</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Peso act.</th>',
         '<th class="pb-2 px-2 text-right font-semibold">Cambio peso</th>',
