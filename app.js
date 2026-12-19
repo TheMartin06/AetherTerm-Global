@@ -1441,12 +1441,40 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
+      const ordersComplete = Boolean(t212ActivityState.doneSections?.orders);
       if (ordCntEl) {
-        const ordersComplete = Boolean(t212ActivityState.doneSections?.orders);
         const executionSummary = performanceSummary
           ? performanceSummary.summarizeExecutedOrders(orders, ordersComplete)
           : { label: 'Conteo de órdenes no disponible' };
         ordCntEl.textContent = executionSummary.label;
+      }
+
+      const realizedDetailEl = document.getElementById('perf-realized-detail');
+      if (realizedDetailEl) {
+        const fillAudit = performanceSummary?.summarizeRealizedFillPnl(
+          orders,
+          acc,
+          ordersComplete,
+          apiRealized
+        );
+        if (!fillAudit || fillAudit.value === null) {
+          realizedDetailEl.textContent = fillAudit?.count
+            ? `P&L por fills no comparable: ${fillAudit.missingCount} sin resultado y ${fillAudit.currencyMismatchCount} sin divisa de cuenta coincidente.`
+            : 'Conciliación por fills pendiente de cargar.';
+        } else {
+          const fillSign = fillAudit.value >= 0 ? '+' : '';
+          const fillValue = `${fillSign}${fillAudit.value.toFixed(2)} ${safeAcc}`;
+          if (!fillAudit.complete) {
+            realizedDetailEl.textContent = `P&L disponible en ${fillAudit.validCount}/${fillAudit.count} fills: ${fillValue} · historial parcial.`;
+          } else if (fillAudit.reconciles) {
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · conciliado con el resumen T212.`;
+          } else if (fillAudit.difference !== null) {
+            const diffSign = fillAudit.difference >= 0 ? '+' : '';
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · diferencia ${diffSign}${fillAudit.difference.toFixed(2)} ${safeAcc} frente al resumen T212.`;
+          } else {
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · sin resumen T212 comparable.`;
+          }
+        }
       }
 
       if (unrealEl) {
