@@ -526,15 +526,18 @@ export function mapDividends(items, accountCurrency) {
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
-    const ccy = String(d?.currency || accCcy).toUpperCase();
-    const tickerCcy = String(d?.tickerCurrency || d?.instrument?.currency || ccy).toUpperCase();
-    const netAmt = Number(d?.amount ?? 0);
+    const rawCurrency = String(d?.currency || "").trim().toUpperCase();
+    const ccy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+    const tickerCurrency = String(d?.tickerCurrency || d?.instrument?.currency || "").trim().toUpperCase();
+    const tickerCcy = /^[A-Z]{3}$/.test(tickerCurrency) ? tickerCurrency : ccy;
+    const netAmt = toOptionalFiniteNumber(d?.amount);
     const hasExplicitGrossAmount = d?.grossAmount !== undefined && d?.grossAmount !== null && Number.isFinite(Number(d.grossAmount));
     const hasGrossAmountPerShare = d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null &&
       Number.isFinite(Number(d.grossAmountPerShare)) && Number(d.grossAmountPerShare) > 0;
-    const grossCurrency = String(
-      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy))
-    ).toUpperCase();
+    const rawGrossCurrency = String(
+      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy)) || ""
+    ).trim().toUpperCase();
+    const grossCurrency = /^[A-Z]{3}$/.test(rawGrossCurrency) ? rawGrossCurrency : null;
     const grossAmt = hasExplicitGrossAmount
       ? Number(d.grossAmount)
       : (hasGrossAmountPerShare && Number(d?.quantity || 0) > 0
@@ -542,17 +545,19 @@ export function mapDividends(items, accountCurrency) {
         : null);
     const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
       ? Number(d.withholdingTax)
-      : (grossAmt !== null && grossCurrency === ccy && Number.isFinite(netAmt) && grossAmt >= netAmt
+      : (grossAmt !== null && grossCurrency && grossCurrency === ccy && netAmt !== null && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
     // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
     const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
-    const convAmt = accCcy === "EUR" && hasEuroConversion
-      ? Number(d.amountInEuro)
-      : (ccy === accCcy && Number.isFinite(netAmt) ? netAmt : null);
-    const fxUsed = convAmt !== null && Number.isFinite(netAmt) && netAmt !== 0
+    const convAmt = netAmt !== null && ccy
+      ? (accCcy === "EUR" && hasEuroConversion
+        ? Number(d.amountInEuro)
+        : (ccy === accCcy ? netAmt : null))
+      : null;
+    const fxUsed = convAmt !== null && netAmt !== null && netAmt !== 0
       ? Number((convAmt / netAmt).toFixed(6))
-      : (ccy === accCcy ? 1 : null);
+      : (ccy === accCcy && netAmt !== null ? 1 : null);
 
     return {
       id: d?.reference || d?.id || null,
@@ -571,7 +576,7 @@ export function mapDividends(items, accountCurrency) {
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
       grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
-      quantity: Number(d?.quantity ?? 0),
+      quantity: toOptionalFiniteNumber(d?.quantity),
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
       type: String(d?.type || "DIVIDEND")
@@ -652,17 +657,20 @@ export function mapT212AccountSummary(summary = {}) {
 export function mapTransactions(items, accountCurrency) {
   const accCcy = String(accountCurrency || "EUR").toUpperCase();
   return items.map((t) => {
-    const origCcy = String(t?.currency || accCcy).toUpperCase();
-    const origAmt = Number(t?.amount ?? 0);
+    const rawCurrency = String(t?.currency || "").trim().toUpperCase();
+    const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+    const origAmt = toOptionalFiniteNumber(t?.amount);
     // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
     const hasExplicitEuroConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
-    const convertedAmt = accCcy === "EUR" && hasExplicitEuroConv
-      ? Number(t.amountInEuro)
-      : (origCcy === accCcy && Number.isFinite(origAmt) ? origAmt : null);
-    const hasExplicitConv = accCcy === "EUR" && hasExplicitEuroConv;
-    const fxRate = convertedAmt !== null && Number.isFinite(origAmt) && origAmt !== 0
+    const convertedAmt = origAmt !== null && origCcy
+      ? (accCcy === "EUR" && hasExplicitEuroConv
+        ? Number(t.amountInEuro)
+        : (origCcy === accCcy ? origAmt : null))
+      : null;
+    const hasExplicitConv = origAmt !== null && origCcy !== null && accCcy === "EUR" && hasExplicitEuroConv;
+    const fxRate = convertedAmt !== null && origAmt !== null && origAmt !== 0
       ? Number((convertedAmt / origAmt).toFixed(6))
-      : (origCcy === accCcy ? 1 : null);
+      : (origCcy === accCcy && origAmt !== null ? 1 : null);
 
     return {
       id: t?.reference || t?.id || null,
@@ -674,7 +682,7 @@ export function mapTransactions(items, accountCurrency) {
       baseCurrency: accCcy,
       fxRate,
       fxDate: t?.dateTime || null,
-      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy ? "account_base" : "missing_fx"),
+      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy && origAmt !== null ? "account_base" : "missing_fx"),
       pendingConversion: convertedAmt === null,
       currency: origCcy,
       dateTime: t?.dateTime || null
