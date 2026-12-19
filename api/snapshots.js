@@ -159,7 +159,7 @@ export function formatPortfolioSnapshotRow(row = {}) {
     cadenceMode: row.cadence_mode || "weekday_15m",
     currency: dataStatus === "error"
       ? null
-      : String(row.base_currency || "EUR").toUpperCase(),
+      : normalizeSnapshotCurrency(row.base_currency),
     total: dataStatus === "error" ? null : optionalSnapshotNumber(row.portfolio_value),
     free: isUnavailable("efectivo disponible")
       ? null
