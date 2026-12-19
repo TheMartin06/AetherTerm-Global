@@ -549,10 +549,11 @@ export function mapDividends(items, accountCurrency) {
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
     // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
-    const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
+    const euroConversion = toOptionalFiniteNumber(d?.amountInEuro);
+    const hasEuroConversion = euroConversion !== null;
     const convAmt = netAmt !== null && ccy
       ? (accCcy === "EUR" && hasEuroConversion
-        ? Number(d.amountInEuro)
+        ? euroConversion
         : (ccy === accCcy ? netAmt : null))
       : null;
     const fxUsed = convAmt !== null && netAmt !== null && netAmt !== 0
@@ -661,10 +662,11 @@ export function mapTransactions(items, accountCurrency) {
     const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
     const origAmt = toOptionalFiniteNumber(t?.amount);
     // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
-    const hasExplicitEuroConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
+    const euroConversion = toOptionalFiniteNumber(t?.amountInEuro);
+    const hasExplicitEuroConv = euroConversion !== null;
     const convertedAmt = origAmt !== null && origCcy
       ? (accCcy === "EUR" && hasExplicitEuroConv
-        ? Number(t.amountInEuro)
+        ? euroConversion
         : (origCcy === accCcy ? origAmt : null))
       : null;
     const hasExplicitConv = origAmt !== null && origCcy !== null && accCcy === "EUR" && hasExplicitEuroConv;
