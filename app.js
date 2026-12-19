@@ -3348,15 +3348,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     };
 
 
-    const PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY = 'aetherterm:portfolio-intelligence:last-request';
-    const PORTFOLIO_INTELLIGENCE_REQUEST_LOCK = 'aetherterm-portfolio-intelligence-request';
+    const T212_SHARED_SUMMARY_REQUEST_KEY = 'aetherterm:t212-account-summary:last-request';
+    const T212_SUMMARY_REQUEST_LOCK = 'aetherterm-t212-account-summary-request';
 
-    async function reservePortfolioIntelligenceRequestSlot() {
+    async function reserveT212AccountSummarySlot() {
       const reserve = () => {
         const now = Date.now();
         let lastRequestedAt = 0;
         try {
-          lastRequestedAt = Number(localStorage.getItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY)) || 0;
+          lastRequestedAt = Number(localStorage.getItem(T212_SHARED_SUMMARY_REQUEST_KEY)) || 0;
         } catch (error) {}
 
         if (lastRequestedAt > 0 && now >= lastRequestedAt && now - lastRequestedAt < 5500) {
@@ -3364,7 +3364,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
 
         try {
-          localStorage.setItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY, String(now));
+          localStorage.setItem(T212_SHARED_SUMMARY_REQUEST_KEY, String(now));
         } catch (error) {}
 
         return { allowed: true, lastRequestedAt: now };
@@ -3373,7 +3373,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       try {
         if (typeof navigator !== 'undefined' && navigator.locks &&
             typeof navigator.locks.request === 'function') {
-          return await navigator.locks.request(PORTFOLIO_INTELLIGENCE_REQUEST_LOCK, reserve);
+          return await navigator.locks.request(T212_SUMMARY_REQUEST_LOCK, reserve);
         }
       } catch (error) {
         // Browsers without Web Locks fall back to the synchronous localStorage reservation.
@@ -3631,7 +3631,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       // Reserve a shared browser-wide slot so two tabs do not query T212 together.
-      const sharedRequestSlot = await reservePortfolioIntelligenceRequestSlot();
+      const sharedRequestSlot = await reserveT212AccountSummarySlot();
       portfolioIntelligenceState.lastRequestedAt = sharedRequestSlot.lastRequestedAt;
       if (!sharedRequestSlot.allowed) {
         const elapsedShared = Math.max(0, Date.now() - sharedRequestSlot.lastRequestedAt);
@@ -4632,6 +4632,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = { 'Content-Type': 'application/json' };
 
       try {
+        // La lectura del resumen de cuenta comparte el límite de T212 con el
+        // panel de inteligencia. Coordinar pestañas y llamadas automáticas
+        // evita que ambas rutas consulten simultáneamente la misma cuenta.
+        const sharedSlot = await reserveT212AccountSummarySlot();
+        if (!sharedSlot.allowed) {
+          if (notify) showToast('Otra consulta de Trading 212 se ha realizado hace poco; se conservan los datos actuales.', 'info');
+          return false;
+        }
+
         const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
         const data = await res.json();
 
