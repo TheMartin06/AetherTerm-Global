@@ -177,7 +177,7 @@ describe("API privada — inteligencia actual de cartera", () => {
         assert.equal(first.body.instrumentMetadataStatus, "available");
         assert.deepEqual(
           first.body.composition.exposures.byAssetType.map((item) => [item.key, item.positions]),
-          [["STOCK", 1], ["ETF", 1]]
+          [["ETF", 1], ["STOCK", 1]]
         );
         assert.equal(metadataCalls, 1);
 
