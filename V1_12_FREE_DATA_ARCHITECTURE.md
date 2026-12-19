@@ -157,7 +157,7 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests de inteligencia actual y refresco manual: `portfolio-intelligence-api.test.js` (7 casos).
 - Tests del mapper del histórico agregado y valores ausentes: `portfolio-snapshots-api.test.js` (6 casos).
 - Tests del resumen de cuenta de Trading 212: suite «Trading 212 — métricas opcionales de cuenta» en `integrations.test.js` (4 casos; campos ausentes, ceros explícitos, prioridad del total y rechazo de inversión negativa).
-- Tests de comparación entre posiciones: `position-snapshot-comparison.test.js` (9 casos; variación por ticker, aperturas/cierres solo con capturas completas, ausencia de ceros inferidos, validación de divisa y datos numéricos).
+- Tests de comparación entre posiciones: `position-snapshot-comparison.test.js` (10 casos; variación por ticker y unidades, pesos anterior/actual y cambio en puntos porcentuales, aperturas/cierres solo con capturas completas, ausencia de ceros inferidos, validación de divisa y datos numéricos).
 - Tests de integración de UI: `portfolio-intelligence-ui.test.js` (12 casos; carga manual, selección de fecha, paginación, curva, composición histórica, comparación, exportación CSV, metadato de versión y compatibilidad de backups v1.11).
 - Service worker v1.12.3: cachea los módulos de curva, comparación y composición histórica con sus dependencias, manteniendo la regla de no almacenar HTML protegido por sesión.
 - Migración real en Neon y revisión visual en Preview: pendientes de autorización. El código y CI están validados, pero el panel de histórico detallado permanecerá en estado de migración pendiente hasta que las tablas se apliquen manualmente; la interfaz aún no se ha probado visualmente en Vercel.
