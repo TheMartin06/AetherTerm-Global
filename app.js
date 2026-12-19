@@ -268,6 +268,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.transactions = merged.merged;
         t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
       }
+      refreshHistoryOldestTimestamp();
     }
 
     function buildHistoryProgressPayload(state = {}) {
@@ -278,6 +279,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         transactions: [],
         cursors: { ...(state.cursors || {}) },
         doneSections: { ...(state.doneSections || {}) },
+        oldestRecordAt: state.oldestRecordAt || null,
         updatedAt: Number(state.updatedAt || 0)
       };
       for (const section of Object.keys(caps)) {
@@ -341,7 +343,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
         Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
+        t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+        refreshHistoryOldestTimestamp();
       } catch (e) {}
+    }
+
+    function getHistoryRecordTimestamp(record, section) {
+      const raw = section === 'orders'
+        ? (record?.createdAt ?? record?.fill?.filledAt ?? record?.fill?.timestamp ?? record?.order?.createdAt)
+        : section === 'dividends'
+          ? (record?.paidOn ?? record?.dateTime)
+          : (record?.dateTime ?? record?.createdAt);
+      const ms = Date.parse(String(raw || ''));
+      return Number.isFinite(ms) ? ms : null;
+    }
+
+    function refreshHistoryOldestTimestamp() {
+      let oldestMs = null;
+      for (const section of ['orders', 'dividends', 'transactions']) {
+        const records = Array.isArray(t212ActivityState[section]) ? t212ActivityState[section] : [];
+        for (const record of records) {
+          const ms = getHistoryRecordTimestamp(record, section);
+          if (ms !== null && (oldestMs === null || ms < oldestMs)) oldestMs = ms;
+        }
+      }
+      t212ActivityState.oldestRecordAt = oldestMs === null ? null : new Date(oldestMs).toISOString();
+      return t212ActivityState.oldestRecordAt;
     }
 
     function ingestTrading212HistoryPayload(data) {
