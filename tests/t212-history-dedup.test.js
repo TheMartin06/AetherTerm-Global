@@ -58,6 +58,8 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
 
   assert.equal(buy.id, 9001);
   assert.equal(buy.side, "BUY");
+  assert.equal(buy.createdAt, "2026-01-01T10:01:00Z");
+  assert.equal(buy.realizedProfitLoss, 0.07);
   assert.equal(sell.id, 9002);
   assert.equal(sell.side, "SELL");
 });
