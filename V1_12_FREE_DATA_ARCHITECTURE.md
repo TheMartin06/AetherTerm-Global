@@ -217,3 +217,13 @@ No se puede deducir sólo de la divisa de cotización:
 - HEAD de esta corrección: d1700cb53f7b7d43d563b8dfd9c821a7a6908f87.
 - GitHub Actions: run 1334 (push) y 1335 (pull request), ambos success. Suite completa: 274/274 pruebas aprobadas, 0 fallos, 0 omitidas; npm audit: 0 vulnerabilidades; compilación CSS reproducible y comprobación de sintaxis JavaScript correctas.
 - No se ha consultado ni modificado Neon, no se ha llamado a Trading 212, no se ha cambiado main, no se ha fusionado el PR ni se ha desplegado en Vercel. La validación visual autenticada sigue pendiente de autorización del propietario.
+
+## Divisa explícita y comparabilidad de la evolución — 20-12-2026
+
+- Se eliminó otro fallback financiero peligroso en el endpoint de snapshots agregados: las escrituras ahora requieren una divisa base explícita de tres letras (EUR, USD, GBP, GBX, etc.). Un valor ausente, inválido o no textual devuelve HTTP 400; ya no se etiqueta silenciosamente como EUR.
+- El formateador de snapshots devuelve divisa null si el registro almacenado no contiene un código válido. No inventa EUR al presentar filas históricas incompletas.
+- El gráfico de evolución solo compara capturas con una divisa explícita coincidente. La divisa actual comunicada por el estado T212 tiene prioridad; si no está disponible, se usa la última divisa explícita del histórico. Se excluyen capturas de otra divisa y capturas sin divisa, evitando sumar valores no comparables.
+- Se actualizan las pruebas de la API de snapshots y las pruebas estáticas de evolución para exigir esa validación y evitar que el código vuelva a mezclar monedas.
+- HEAD de código y pruebas: 2ad6ca9140fffe38a87fc77319ccf3e1ce6b21f0.
+- GitHub Actions: run 1350 (push) y 1351 (pull request), ambos success. Suite completa: **275/275 pruebas aprobadas, 0 fallos, 0 omitidas**; npm audit: **0 vulnerabilidades**; CSS reproducible y sintaxis JavaScript correctas.
+- Se consultó el historial de despliegues de Vercel para este SHA: **no existe ningún despliegue** asociado a estas modificaciones. El PR sigue sin fusionar y no se ha tocado main, Neon ni Trading 212.
