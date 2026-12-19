@@ -43,15 +43,15 @@ Referencias oficiales:
 
 Trading 212 `GET /equity/metadata/instruments` proporciona metadatos de los instrumentos, entre ellos ticker/ISIN/tipo/divisa según los campos disponibles. No se debe asumir que contiene sector, industria, país de ingresos o composición completa de ETFs.
 
-## Modelo de captura diaria propuesto (no aplicado)
+## Modelo de captura diaria (implementado en el PR; migración manual pendiente)
 
 Conservar `portfolio_snapshots` actual sin migrarla ni cambiar su cadencia.
 
-Añadir, cuando la fase de persistencia esté aprobada, dos tablas:
+El PR incorpora dos tablas nuevas, pendientes de crear en Neon mediante la migración manual autorizada:
 1. `portfolio_position_snapshots`: cabecera diaria por cuenta y fecha.
 2. `portfolio_position_snapshot_items`: detalle por instrumento de esa captura.
 
-### Cabecera — campos propuestos
+### Cabecera — campos
 
 - `id BIGSERIAL PRIMARY KEY`
 - `account_id TEXT NOT NULL` (resolver mediante `resolveSnapshotIdentity()`)
@@ -69,7 +69,7 @@ Añadir, cuando la fase de persistencia esté aprobada, dos tablas:
 - `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
 - Restricción única: `UNIQUE(account_id, snapshot_date)`
 
-### Detalle — campos propuestos
+### Detalle — campos
 
 - `snapshot_id BIGINT NOT NULL REFERENCES portfolio_position_snapshots(id)`
 - `t212_ticker TEXT NOT NULL`
@@ -134,7 +134,7 @@ No se puede deducir sólo de la divisa de cotización:
 
 - Suite CI más reciente: **239/239 tests aprobados, 0 fallos y 0 omitidos**; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. Los workflows usan `actions/checkout` v7.0.1 y `actions/setup-node` v7.2.0 fijados por SHA (runtime Node 24 de las acciones); el proyecto se sigue probando con Node 22.
 - **125 casos nuevos** respecto a la base v1.11 (114 tests en el commit base `6d54c07`); validados en la última ejecución de CI.
-- GitHub Actions: runs 1145 (push) y 1146 (pull request) validaron el HEAD `5ebaacf16b070cbf11bdb0022606d73247b72a46`. En ambos recorridos: 239/239 pruebas aprobadas, CSS reproducible, sintaxis correcta y 0 vulnerabilidades; sin aviso de obsolescencia del runtime Node 20.
+- GitHub Actions: el apartado «Validación» del PR conserva los identificadores de las ejecuciones y el SHA exacto del HEAD comprobado. No duplicamos esos identificadores aquí para evitar que esta arquitectura quede obsoleta al siguiente commit.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
 - Tests de curva histórica: `position-snapshot-trend.test.js` (9 casos; orden cronológico, moneda homogénea, valores cero, huecos, errores, días ausentes, fechas inválidas y cartera cero).
