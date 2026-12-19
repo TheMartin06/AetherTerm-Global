@@ -225,7 +225,7 @@ describe("API privada — inteligencia actual de cartera", () => {
         await portfolioIntelligenceHandler(makeRequest(), res);
         assert.equal(res.statusCode, 200);
         assert.equal(res.body.dataStatus, "complete");
-        assert.equal(res.body.instrumentMetadataStatus, "unavailable");
+        assert.equal(res.body.instrumentMetadataStatus, "permission_denied");
         assert.equal(res.body.composition.exposures.byAssetType[0].key, "UNCLASSIFIED");
       });
     });
