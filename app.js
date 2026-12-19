@@ -1366,13 +1366,36 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       // 3. P&L realizado, P&L no realizado y Efecto divisa (separados)
-      const apiRealized = t212AccountState?.cash?.result;
+      const performanceSummary = window.AetherTermPerformanceSummary;
+      const apiRealized = performanceSummary?.readRealizedPnl(t212AccountState?.cash) ?? null;
       const apiUnrealized = t212AccountState?.cash?.ppl;
       const realPnlEl = document.getElementById('perf-realized-pnl');
       const ordCntEl = document.getElementById('perf-orders-count');
       const unrealEl = document.getElementById('perf-unrealized-pnl');
       const fxEffEl = document.getElementById('perf-fx-effect');
       const fxDetEl = document.getElementById('perf-fx-detail');
+
+      if (realPnlEl) {
+        if (apiRealized !== null) {
+          const realizedSign = apiRealized >= 0 ? '+' : '';
+          realPnlEl.textContent = `${realizedSign}${apiRealized.toFixed(2)} ${safeAcc}`;
+          realPnlEl.className = apiRealized >= 0
+            ? 'text-base font-extrabold text-emerald-400 mt-1'
+            : 'text-base font-extrabold text-rose-400 mt-1';
+        } else {
+          realPnlEl.textContent = '—';
+          realPnlEl.className = 'text-base font-extrabold text-slate-400 mt-1';
+        }
+      }
+
+      if (ordCntEl) {
+        const ordersComplete = Boolean(t212ActivityState.doneSections?.orders);
+        const executionSummary = performanceSummary
+          ? performanceSummary.summarizeExecutedOrders(orders, ordersComplete)
+          : { label: 'Conteo de órdenes no disponible' };
+        ordCntEl.textContent = executionSummary.label;
+      }
+
       if (unrealEl) {
         if (apiUnrealized !== null && apiUnrealized !== undefined && Number.isFinite(Number(apiUnrealized))) {
           const uNum = Number(apiUnrealized);
