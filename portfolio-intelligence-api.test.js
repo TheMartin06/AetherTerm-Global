@@ -68,7 +68,16 @@ function samplePositions() {
 
 async function runWithFetch(fetchMock, callback) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = fetchMock;
+  globalThis.fetch = async (url, ...args) => {
+    try {
+      return await fetchMock(url, ...args);
+    } catch (error) {
+      if (String(url).endsWith("/api/v0/equity/metadata/instruments")) {
+        return { ok: false, status: 403, json: async () => null };
+      }
+      throw error;
+    }
+  };
   try { await callback(); }
   finally { globalThis.fetch = originalFetch; }
 }
@@ -118,6 +127,106 @@ describe("API privada — inteligencia actual de cartera", () => {
         assert.equal(second.body.composition.concentration.hhi, 5000);
         assert.equal(summaryCalls, 1);
         assert.equal(positionCalls, 1);
+      });
+    });
+  });
+
+  it("enriquece los tipos desde metadatos opcionales y reutiliza su caché", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-instrument-metadata-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      let metadataCalls = 0;
+      await runWithFetch(async (url) => {
+        const path = String(url);
+        if (path.endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 500,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+            })
+          };
+        }
+        if (path.endsWith("/api/v0/equity/positions")) {
+          const positions = samplePositions().map((item) => ({
+            ...item,
+            instrument: { ...item.instrument }
+          }));
+          for (const item of positions) delete item.instrument.type;
+          return { ok: true, status: 200, json: async () => positions };
+        }
+        if (path.endsWith("/api/v0/equity/metadata/instruments")) {
+          metadataCalls += 1;
+          return {
+            ok: true, status: 200,
+            json: async () => [
+              { ticker: "AAA_US_EQ", type: "STOCK" },
+              { ticker: "BBB_US_EQ", type: "ETF" }
+            ]
+          };
+        }
+        throw new Error("URL inesperada: " + path);
+      }, async () => {
+        const first = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), first);
+        assert.equal(first.statusCode, 200);
+        assert.equal(first.body.dataStatus, "complete");
+        assert.equal(first.body.instrumentMetadataStatus, "available");
+        assert.deepEqual(
+          first.body.composition.exposures.byAssetType.map((item) => [item.key, item.positions]),
+          [["STOCK", 1], ["ETF", 1]]
+        );
+        assert.equal(metadataCalls, 1);
+
+        const second = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), second);
+        assert.equal(second.statusCode, 200);
+        assert.equal(second.body.cached, true);
+        assert.equal(metadataCalls, 1);
+      });
+    });
+  });
+
+  it("mantiene el análisis completo si Trading 212 no concede acceso a metadatos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-metadata-forbidden-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async (url) => {
+        const path = String(url);
+        if (path.endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 500,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+            })
+          };
+        }
+        if (path.endsWith("/api/v0/equity/positions")) {
+          const positions = samplePositions().map((item) => ({
+            ...item,
+            instrument: { ...item.instrument }
+          }));
+          for (const item of positions) delete item.instrument.type;
+          return { ok: true, status: 200, json: async () => positions };
+        }
+        if (path.endsWith("/api/v0/equity/metadata/instruments")) {
+          return { ok: false, status: 403, json: async () => null };
+        }
+        throw new Error("URL inesperada: " + path);
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.dataStatus, "complete");
+        assert.equal(res.body.instrumentMetadataStatus, "unavailable");
+        assert.equal(res.body.composition.exposures.byAssetType[0].key, "UNCLASSIFIED");
       });
     });
   });
