@@ -111,3 +111,22 @@ test("missing transaction or dividend amount/currency stays unavailable instead 
   assert.equal(transactionMissingAmount.pendingConversion, true);
   assert.equal(transactionMissingAmount.fxRate, null);
 });
+
+test("blank amountInEuro is not accepted as a zero-value conversion", () => {
+  const [dividend] = mapDividends([{
+    amount: 8.5,
+    currency: "USD",
+    amountInEuro: ""
+  }], "EUR");
+  assert.equal(dividend.convertedAmount, null);
+  assert.equal(dividend.pendingConversion, true);
+
+  const [transaction] = mapTransactions([{
+    amount: 10,
+    currency: "USD",
+    amountInEuro: "   "
+  }], "EUR");
+  assert.equal(transaction.convertedAmount, null);
+  assert.equal(transaction.pendingConversion, true);
+  assert.equal(transaction.fxSource, "missing_fx");
+});
