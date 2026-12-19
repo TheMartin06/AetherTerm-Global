@@ -1050,7 +1050,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!Number.isFinite(sourceAmount)) return null;
 
       // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
-      const canScaleNetConversion = !useGross || grossCurrency === netCurrency;
+      const canScaleNetConversion = !useGross || (grossCurrency === netCurrency && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12);
       const explicitRaw = canScaleNetConversion
         ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
         : null;
