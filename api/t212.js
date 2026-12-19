@@ -190,11 +190,11 @@ function accountFingerprint(authHeader, envMode) {
 function buildRecordDedupKey(item, idx) {
   if (!item || typeof item !== "object") return `idx:${idx}`;
   const id = item.id ?? item.reference ?? item.order?.id ?? null;
-  const ts = item.dateTime ?? item.paidOn ?? item.createdAt ?? item.order?.createdAt ?? item.fill?.timestamp ?? "";
-  const tkr = item.ticker ?? item.order?.ticker ?? item.fill?.ticker ?? "";
-  const amt = item.amount ?? item.fill?.walletImpact?.netValue ?? item.fill?.price ?? "";
+  // El historial se deduplica por sección: el identificador de T212 es la
+  // identidad estable del registro. No añadir fecha/importe, que pueden variar
+  // entre respuestas y dejar pasar dos copias del mismo movimiento.
   if (id !== null && id !== undefined && String(id).trim() !== "") {
-    return `id:${String(id).trim()}|${String(ts)}|${String(tkr)}|${String(amt)}`;
+    return `id:${String(id).trim()}`;
   }
   return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
 }
@@ -214,7 +214,7 @@ function extractOldestTimestamp(items) {
   return oldestIso;
 }
 
-function deduplicateHistoryRecords(rawItems) {
+export function deduplicateHistoryRecords(rawItems) {
   const deduped = [];
   const seenKeys = new Set();
   let duplicatesRemoved = 0;
