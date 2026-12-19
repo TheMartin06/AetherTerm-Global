@@ -4,7 +4,8 @@ import {
   formatPortfolioSnapshotRow,
   isValidPortfolioSnapshotTotal,
   normalizeSnapshotOptionalFields,
-  normalizeSnapshotHistoryQuery
+  normalizeSnapshotHistoryQuery,
+  normalizeSnapshotCurrency
 } from "./api/snapshots.js";
 
 function snapshot(overrides = {}) {
@@ -66,6 +67,17 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
       limit: 1,
       offset: 0
     });
+  });
+
+  it("exige una divisa base ISO explícita y nunca presupone EUR", () => {
+    assert.equal(normalizeSnapshotCurrency("EUR"), "EUR");
+    assert.equal(normalizeSnapshotCurrency(" gbp "), "GBP");
+    assert.equal(normalizeSnapshotCurrency("GBX"), "GBX");
+    assert.equal(normalizeSnapshotCurrency(undefined), null);
+    assert.equal(normalizeSnapshotCurrency(null), null);
+    assert.equal(normalizeSnapshotCurrency(""), null);
+    assert.equal(normalizeSnapshotCurrency("EURO"), null);
+    assert.equal(normalizeSnapshotCurrency(true), null);
   });
 
   it("acepta un total confirmado de cero y rechaza importes ausentes o fuera de rango", () => {
