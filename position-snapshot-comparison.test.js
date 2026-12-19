@@ -17,6 +17,7 @@ function position(ticker, value, overrides = {}) {
     t212Ticker: ticker,
     instrumentName: ticker,
     positionValueAccount: value,
+    quantity: 1,
     ...overrides
   };
 }
@@ -25,9 +26,9 @@ describe("Histórico diario — comparación de posiciones", () => {
   it("calcula cambios de valor y variación porcentual para posiciones presentes en ambas capturas", () => {
     const result = comparePositionSnapshots(
       snapshot("2026-12-18", { positionsValueSum: 450 }),
-      [position("AAA", 150), position("BBB", 300)],
+      [position("AAA", 150, { quantity: 2 }), position("BBB", 300, { quantity: 5 })],
       snapshot("2026-12-17", { positionsValueSum: 400 }),
-      [position("AAA", 100), position("BBB", 300)]
+      [position("AAA", 100, { quantity: 1 }), position("BBB", 300, { quantity: 5 })]
     );
 
     assert.equal(result.ok, true);
@@ -36,10 +37,11 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(result.positionsValueSumChange, 50);
     assert.deepEqual(result.positions.map((row) => [
       row.ticker, row.delta, row.deltaPct,
+      row.previousQuantity, row.currentQuantity, row.quantityChange,
       row.previousWeightPct, row.currentWeightPct, row.weightChangePp
     ]), [
-      ["AAA", 50, 50, 25, 33.3333, 8.3333],
-      ["BBB", 0, 0, 75, 66.6667, -8.3333]
+      ["AAA", 50, 50, 1, 2, 1, 25, 33.3333, 8.3333],
+      ["BBB", 0, 0, 5, 5, 0, 75, 66.6667, -8.3333]
     ]);
   });
 
@@ -55,9 +57,13 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(byTicker.get("NEW").status, "new");
     assert.equal(byTicker.get("NEW").previousValue, 0);
     assert.equal(byTicker.get("NEW").delta, 125);
+    assert.equal(byTicker.get("NEW").previousQuantity, 0);
+    assert.equal(byTicker.get("NEW").quantityChange, 1);
     assert.equal(byTicker.get("CLOSED").status, "closed");
     assert.equal(byTicker.get("CLOSED").currentValue, 0);
     assert.equal(byTicker.get("CLOSED").delta, -80);
+    assert.equal(byTicker.get("CLOSED").currentQuantity, 0);
+    assert.equal(byTicker.get("CLOSED").quantityChange, -1);
   });
 
   it("no interpreta ausencias como cero cuando alguna de las capturas es parcial", () => {
@@ -74,7 +80,9 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(byTicker.get("NEW").previousValue, null);
     assert.equal(byTicker.get("NEW").delta, null);
     assert.equal(byTicker.get("NEW").weightChangePp, null);
+    assert.equal(byTicker.get("NEW").quantityChange, null);
     assert.equal(byTicker.get("HELD").delta, 10);
+    assert.equal(byTicker.get("HELD").quantityChange, null);
     assert.equal(byTicker.get("HELD").previousWeightPct, null);
     assert.equal(byTicker.get("HELD").currentWeightPct, null);
     assert.equal(byTicker.get("HELD").weightChangePp, null);
@@ -91,6 +99,18 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(result.positions[0].status, "not_comparable");
     assert.equal(result.positions[0].currentValue, null);
     assert.equal(result.positions[0].delta, null);
+  });
+
+  it("oculta el cambio de unidades cuando falta una cantidad válida", () => {
+    const result = comparePositionSnapshots(
+      snapshot("2026-12-18"),
+      [position("AAA", 150, { quantity: " " })],
+      snapshot("2026-12-17"),
+      [position("AAA", 100, { quantity: 1 })]
+    );
+    assert.equal(result.positions[0].previousQuantity, null);
+    assert.equal(result.positions[0].currentQuantity, null);
+    assert.equal(result.positions[0].quantityChange, null);
   });
 
   it("no calcula cambios cuando las divisas base son distintas", () => {
