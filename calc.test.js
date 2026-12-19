@@ -141,6 +141,25 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.truncated, true);
   });
 
+  it("actualiza la fecha más antigua durante la carga progresiva de cada sección", () => {
+    const { mergeTrading212HistoryBatch, getHistoryState, buildHistoryProgressPayload } = loadAppHelpers();
+    mergeTrading212HistoryBatch("orders", [
+      { id: 1, createdAt: "2026-08-28T08:00:00Z" },
+      { id: 2, createdAt: "2026-08-26T14:10:00Z" }
+    ]);
+    mergeTrading212HistoryBatch("dividends", [
+      { id: "d1", paidOn: "2025-12-01T10:00:00Z" }
+    ]);
+    mergeTrading212HistoryBatch("transactions", [
+      { id: "t1", dateTime: "2025-11-15T10:00:00Z" }
+    ]);
+
+    const state = getHistoryState();
+    assert.equal(state.oldestRecordAt, "2025-11-15T10:00:00.000Z");
+    const persisted = buildHistoryProgressPayload(state);
+    assert.equal(persisted.oldestRecordAt, state.oldestRecordAt);
+  });
+
   it("conserva las páginas válidas de un lote antes de un error posterior", () => {
     const { mergeTrading212HistoryBatch, getHistoryState } = loadAppHelpers();
     mergeTrading212HistoryBatch("transactions", [{ id: "tx-before-429" }]);
