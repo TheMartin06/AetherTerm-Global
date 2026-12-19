@@ -160,7 +160,12 @@ describe("Auth0 — validación criptográfica de ID token", () => {
       const wrongAzpInput = head + "." + wrongAzpBody;
       const wrongAzpSignature = signJwt("RSA-SHA256", Buffer.from(wrongAzpInput), privateKey).toString("base64url");
       await assert.rejects(() => verifyAuth0IdToken(wrongAzpInput + "." + wrongAzpSignature, config, nonce));
-      await assert.rejects(() => verifyAuth0IdToken(token.slice(0, -2) + "xx", config, nonce));
+      const tokenParts = token.split(".");
+      const signatureWithOneSignificantBitChanged =
+        (tokenParts[2][0] === "A" ? "B" : "A") + tokenParts[2].slice(1);
+      await assert.rejects(
+        () => verifyAuth0IdToken(tokenParts[0] + "." + tokenParts[1] + "." + signatureWithOneSignificantBitChanged, config, nonce)
+      );
     } finally {
       globalThis.fetch = originalFetch;
     }
