@@ -151,11 +151,12 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
   assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
   assert.match(serviceWorker, /request\.destination\s*===\s*"document"/);
   assert.match(serviceWorker, /function isCacheableStaticAsset\(request, url\)/);
-  assert.match(serviceWorker, /aetherterm-v1.12.3-compiled-tailwind-static-assets-only/);
+  assert.match(serviceWorker, /aetherterm-v1.12.4-compiled-tailwind-static-assets-only/);
   assert.match(serviceWorker, /"\.\/position-snapshot-trend-browser\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-trend\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-comparison\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/portfolio-analytics\.js"/);
+  assert.match(serviceWorker, /"\.\/lib\/backup-import\.js"/);
   assert.match(serviceWorker, /!isCacheableStaticAsset\(req, url\)/);
   assert.match(serviceWorker, /\["script", "style", "image", "font"\]\.includes\(request\.destination\)/);
   assert.match(serviceWorker, /url\.pathname\s*===\s*"\/manifest\.json"/);
