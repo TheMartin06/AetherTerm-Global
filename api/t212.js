@@ -174,6 +174,7 @@ const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
 const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
+const HISTORY_REQUEST_MIN_INTERVAL_MS = 11_000; // 6 req/min por endpoint: margen bajo el límite publicado
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
@@ -182,6 +183,36 @@ const HISTORY_SECTIONS = {
 };
 
 const sectionCache = new Map(); // `${huella}:${sección}` -> { ts, data }
+
+// Reserva secuencial por cuenta y endpoint dentro de esta instancia serverless.
+// El navegador también aplica la misma separación entre pestañas; esta cola
+// evita que dos rutas concurrentes de esta instancia pisen la ventana.
+const historyLastRequestAt = new Map();
+const historyRequestQueues = new Map();
+
+async function waitForHistoryRequestSlot(host, path, headers) {
+  const fingerprint = accountFingerprint(headers?.Authorization || "", host);
+  const endpoint = new URL(path, host).pathname;
+  const key = `${fingerprint}:${endpoint}`;
+  const previous = historyRequestQueues.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  const queued = previous.then(() => current);
+  historyRequestQueues.set(key, queued);
+
+  await previous;
+  try {
+    const last = historyLastRequestAt.get(key);
+    const waitMs = last === undefined
+      ? 0
+      : HISTORY_REQUEST_MIN_INTERVAL_MS - (Date.now() - last);
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    historyLastRequestAt.set(key, Date.now());
+  } finally {
+    release();
+    if (historyRequestQueues.get(key) === queued) historyRequestQueues.delete(key);
+  }
+}
 
 function accountFingerprint(authHeader, envMode) {
   return createHash("sha256").update(`${envMode}|${authHeader}`).digest("hex").slice(0, 16);
@@ -301,6 +332,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     let res;
     try {
+      await waitForHistoryRequestSlot(host, path, headers);
       res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
@@ -399,6 +431,7 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     let res;
     try {
+      await waitForHistoryRequestSlot(host, path, headers);
       res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
