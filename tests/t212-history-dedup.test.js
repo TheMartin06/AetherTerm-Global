@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deduplicateHistoryRecords } from "../api/t212.js";
+import { deduplicateHistoryRecords, mapOrdersHistory } from "../api/t212.js";
 
 test("history deduplication uses the stable T212 record ID", () => {
   const first = { id: "tx-1", dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
@@ -21,4 +21,42 @@ test("history records without a stable ID are preserved rather than guessed dupl
 
   assert.deepEqual(result.deduped, [first, second]);
   assert.equal(result.duplicatesRemoved, 0);
+});
+
+test("distinct fills from one order are kept and repeated fill IDs are deduplicated", () => {
+  const firstFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9001, filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10 }
+  };
+  const duplicateFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9001, filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10.01 }
+  };
+  const secondFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9002, filledAt: "2026-01-01T10:00:02Z", quantity: 2, price: 10.02 }
+  };
+
+  const result = deduplicateHistoryRecords([firstFill, duplicateFill, secondFill]);
+
+  assert.deepEqual(result.deduped, [firstFill, secondFill]);
+  assert.equal(result.duplicatesRemoved, 1);
+});
+
+test("mapped historical orders retain the fill ID and explicit BUY/SELL side", () => {
+  const [buy, sell] = mapOrdersHistory([
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY", quantity: 1 },
+      fill: { id: 9001, quantity: 1, price: 10, walletImpact: { netValue: 10, currency: "EUR" } }
+    },
+    {
+      order: { id: 701, ticker: "ABC_US_EQ", status: "FILLED", side: "SELL", quantity: 1 },
+      fill: { id: 9002, quantity: -1, price: 11, walletImpact: { netValue: 11, currency: "EUR" } }
+    }
+  ], "EUR");
+
+  assert.equal(buy.id, 9001);
+  assert.equal(buy.side, "BUY");
+  assert.equal(sell.id, 9002);
+  assert.equal(sell.side, "SELL");
 });
