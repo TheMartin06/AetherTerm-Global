@@ -34,7 +34,7 @@ Límites de consulta documentados:
 - Los límites se aplican por cuenta, independientemente de la clave API o IP.
 - Las respuestas incluyen cabeceras `x-ratelimit-*` cuando el endpoint las facilita, para conocer límite, consumo y momento de reinicio.
 - La carga de inteligencia sigue siendo bajo demanda y no realiza sondeos periódicos.
-- La recuperación progresiva del historial solicita **una sola página por petición** y deja **3,2 segundos** entre páginas (menos de 19 peticiones/minuto), dejando margen respecto al límite histórico publicado de 20/minuto. No se agrupan tres llamadas upstream dentro de una petición del navegador.
+- La recuperación progresiva del historial solicita **una sola página por petición** y deja **11 segundos** entre páginas (menos de 6 peticiones/minuto), dejando margen respecto al límite oficial de 6/minuto por endpoint. El navegador comparte esta reserva entre pestañas mediante Web Locks y `localStorage`; el proxy también serializa las llamadas por cuenta/endpoint dentro de cada instancia serverless. No se agrupan varias páginas upstream dentro de una petición del navegador.
 - Las lecturas automáticas del resumen de cuenta y el panel de inteligencia comparten una reserva de 5,5 segundos mediante Web Locks y `localStorage` entre pestañas del mismo navegador. Este mecanismo no coordina dispositivos distintos ni instancias serverless; las respuestas HTTP 429 siguen tratándose como fallos, nunca como cuentas vacías.
 
 Referencias oficiales:
