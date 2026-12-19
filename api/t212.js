@@ -196,7 +196,9 @@ function buildRecordDedupKey(item, idx) {
   if (id !== null && id !== undefined && String(id).trim() !== "") {
     return `id:${String(id).trim()}`;
   }
-  return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
+  // Sin ID estable no podemos afirmar que dos operaciones aparentemente iguales
+  // sean la misma: se conservan ambas para no borrar movimientos legítimos.
+  return `idx:${idx}`;
 }
 
 function extractOldestTimestamp(items) {
