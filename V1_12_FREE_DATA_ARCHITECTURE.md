@@ -131,7 +131,7 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 220 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. GitHub Actions push run #1067 y pull-request run #1068 completados correctamente.
+- Suite CI más reciente: 220 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. GitHub Actions push run #1069 y pull-request run #1070 completados correctamente.
 - 106 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
