@@ -5,11 +5,20 @@ import {
   toOptionalFiniteNumber
 } from "../lib/t212-positions.js";
 import { calculatePortfolioComposition } from "../lib/portfolio-analytics.js";
+import {
+  createInstrumentTypeLookup,
+  enrichT212PositionsWithMetadata
+} from "../lib/t212-instrument-metadata.js";
 
 const CACHE_TTL_MS = 60 * 1000;
 const MIN_UPSTREAM_INTERVAL_MS = 5 * 1000;
+const INSTRUMENT_METADATA_CACHE_TTL_MS = 10 * 60 * 1000;
+const INSTRUMENT_METADATA_MIN_INTERVAL_MS = 50 * 1000;
 const responseCache = new Map();
 const lastUpstreamRequestAt = new Map();
+const instrumentMetadataCache = new Map();
+const lastInstrumentMetadataRequestAt = new Map();
+const instrumentMetadataInFlight = new Map();
 
 function buildAuthHeader(apiKey, apiSecret) {
   const key = String(apiKey || "").trim();
@@ -88,6 +97,58 @@ function pruneCache(now) {
     const oldestKey = responseCache.keys().next().value;
     if (oldestKey === undefined) break;
     responseCache.delete(oldestKey);
+  }
+}
+
+async function getInstrumentTypeMetadata(fingerprint, host, headers) {
+  const now = Date.now();
+  const cached = instrumentMetadataCache.get(fingerprint);
+  if (cached && now - cached.cachedAt < INSTRUMENT_METADATA_CACHE_TTL_MS) {
+    return { lookup: cached.lookup, status: "cached" };
+  }
+
+  const inFlight = instrumentMetadataInFlight.get(fingerprint);
+  if (inFlight) return inFlight;
+
+  const lastRequestAt = lastInstrumentMetadataRequestAt.get(fingerprint);
+  if (lastRequestAt !== undefined && now - lastRequestAt < INSTRUMENT_METADATA_MIN_INTERVAL_MS) {
+    return {
+      lookup: cached?.lookup || new Map(),
+      status: cached ? "stale" : "rate_limited"
+    };
+  }
+
+  lastInstrumentMetadataRequestAt.set(fingerprint, now);
+  const request = (async () => {
+    const result = await fetchJson(
+      `${host}/api/v0/equity/metadata/instruments`,
+      headers
+    );
+    if (!result.ok || !Array.isArray(result.body)) {
+      return {
+        lookup: cached?.lookup || new Map(),
+        status: "unavailable"
+      };
+    }
+
+    const lookup = createInstrumentTypeLookup(result.body);
+    instrumentMetadataCache.set(fingerprint, {
+      cachedAt: Date.now(),
+      lookup
+    });
+    return { lookup, status: lookup.size ? "available" : "empty" };
+  })().catch(() => ({
+    lookup: cached?.lookup || new Map(),
+    status: "unavailable"
+  }));
+
+  instrumentMetadataInFlight.set(fingerprint, request);
+  try {
+    return await request;
+  } finally {
+    if (instrumentMetadataInFlight.get(fingerprint) === request) {
+      instrumentMetadataInFlight.delete(fingerprint);
+    }
   }
 }
 
@@ -206,6 +267,18 @@ export default async function handler(req, res) {
     });
   }
 
+  const metadataNeeded = Array.isArray(positionsResult.body) &&
+    positionsResult.body.some((position) =>
+      !String(position?.instrument?.type || "").trim()
+    );
+  const instrumentMetadata = metadataNeeded
+    ? await getInstrumentTypeMetadata(fingerprint, host, headers)
+    : { lookup: new Map(), status: "not_needed" };
+  const normalizedRawPositions = enrichT212PositionsWithMetadata(
+    positionsResult.body,
+    instrumentMetadata.lookup
+  );
+
   const account = summaryResult.ok ? mapAccountSummary(summaryResult.body) : {
     currency: null,
     availableToTrade: null,
@@ -216,7 +289,7 @@ export default async function handler(req, res) {
     dataStatus: "partial"
   };
 
-  const parsed = parseT212PositionsResponse(positionsResult.body, {
+  const parsed = parseT212PositionsResponse(normalizedRawPositions, {
     baseCurrency: account.currency,
     reportedInvestedValue: account.investedValue
   });
@@ -244,6 +317,7 @@ export default async function handler(req, res) {
     account,
     positionDataStatus: parsed.dataStatus,
     positionMissingFields: parsed.missingFields,
+    instrumentMetadataStatus: instrumentMetadata.status,
     reconciliationStatus: parsed.reconciliationStatus,
     reconciliationDifference: parsed.reconciliationDifference,
     composition,
