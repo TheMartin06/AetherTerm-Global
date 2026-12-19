@@ -2583,10 +2583,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
-    function filterSnapshotsByPeriod(list, period) {
+    function filterSnapshotsByPeriod(list, period, baseCurrency) {
+      const targetCurrency = normalizeCurrencyCode(baseCurrency || '');
+      if (!targetCurrency) return [];
       const sorted = [...list]
         .map(s => ({ ...s, _ms: getSnapshotMs(s) }))
-        .filter(s => Number.isFinite(s._ms) && hasUsableSnapshotTotal(s))
+        .filter(s => Number.isFinite(s._ms) &&
+          hasUsableSnapshotTotal(s) &&
+          normalizeCurrencyCode(s.currency || '') === targetCurrency)
         .sort((a, b) => a._ms - b._ms);
 
       const nowMs = Date.now();
@@ -2625,8 +2629,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         mergedMap.set(key, { ...s, dayKey: getMadridDayKey(new Date(s.capturedAt)) });
       }
 
-      const periodRows = filterSnapshotsByPeriod(Array.from(mergedMap.values()), activeEvolutionPeriod);
-      const ccy = escapeHtml(periodRows[periodRows.length - 1]?.currency || lastAccountCurrency || 'EUR');
+      const allSnapshots = Array.from(mergedMap.values());
+      const latestSnapshotCurrency = allSnapshots
+        .slice()
+        .sort((a, b) => getSnapshotMs(b) - getSnapshotMs(a))
+        .map((snapshot) => normalizeCurrencyCode(snapshot.currency || ''))
+        .find(Boolean) || '';
+      const evolutionCurrency = normalizeCurrencyCode(
+        lastAccountCurrency || t212AccountState?.currency || ''
+      ) || latestSnapshotCurrency;
+      const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
+      const ccy = escapeHtml(evolutionCurrency || '—');
 
       if (modeEl) {
         const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
