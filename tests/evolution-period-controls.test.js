@@ -20,5 +20,6 @@ test("evolution period controls expose only supported ranges", () => {
   assert.match(app, /function filterSnapshotsByPeriod\(list, period, baseCurrency\)/);
   assert.match(app, /normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency/);
   assert.match(app, /const evolutionCurrency = normalizeCurrencyCode\(/);
+  assert.match(app, /t212AccountState\?\.currency \|\| lastAccountCurrency/);
   assert.doesNotMatch(app, /periodRows\[periodRows\.length - 1\]\?\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
 });
