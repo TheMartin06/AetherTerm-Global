@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
-import positionSnapshotsHandler from "./api/position-snapshots.js";
+import positionSnapshotsHandler, { optionalNumber } from "./api/position-snapshots.js";
 
 const authEnv = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -524,5 +524,18 @@ describe("API privada — historial diario de posiciones", () => {
       assert.equal(res.statusCode, 405);
       assert.equal(res.headers.Allow, "GET");
     });
+  });
+});
+
+
+describe("API privada — normalización de campos numéricos", () => {
+  it("no convierte cadenas vacías, booleanos ni colecciones en importes cero", () => {
+    for (const invalid of [" ", "   ", false, true, [], {}]) {
+      assert.equal(optionalNumber(invalid), null, String(invalid));
+    }
+    assert.equal(optionalNumber("0.00"), 0);
+    assert.equal(optionalNumber(0), 0);
+    assert.equal(optionalNumber("-12.50"), -12.5);
+    assert.equal(optionalNumber("Infinity"), null);
   });
 });

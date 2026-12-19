@@ -28,9 +28,11 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
   return Array.isArray(json?.rows) ? json.rows : [];
 }
 
-function optionalNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
+export function optionalNumber(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : null;
 }
 

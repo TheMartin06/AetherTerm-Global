@@ -178,6 +178,20 @@ describe("Inteligencia de cartera — composición y concentración", () => {
     assert.equal(result.reconciliationStatus, "not_comparable");
   });
 
+  it("no trata como cero valores en blanco ni booleanos", () => {
+    for (const invalid of [" ", "   ", false, true]) {
+      const result = calculatePortfolioComposition({
+        positions: [position("AAA", invalid)],
+        baseCurrency: "EUR",
+        reportedInvestedValue: 0
+      });
+      assert.equal(result.valuationStatus, "partial", String(invalid));
+      assert.equal(result.investedValue, null, String(invalid));
+      assert.equal(result.missingValueCount, 1, String(invalid));
+      assert.equal(result.concentrationStatus, "unavailable", String(invalid));
+    }
+  });
+
   it("muestra la diferencia con el resumen sin ocultarla", () => {
     const result = calculatePortfolioComposition({
       positions: [position("AAA", 100)],
