@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { mapOrdersHistory } from "./api/t212.js";
+import { mapOrdersHistory, mapT212AccountSummary } from "./api/t212.js";
 
 const helperSource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
 const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -21,6 +21,23 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.readRealizedPnl({ result: 12.34 }), 12.34);
     assert.equal(helpers.readRealizedPnl({ result: "-12.88" }), -12.88);
     assert.equal(helpers.readRealizedPnl({ result: 0 }), 0);
+  });
+
+  it("transporta el P&L realizado oficial del resumen T212 hasta el helper de presentación", () => {
+    const helpers = loadSummaryHelpers();
+    const mapped = mapT212AccountSummary({
+      currency: "EUR",
+      totalValue: 1721.84,
+      cash: { availableToTrade: 0.91 },
+      investments: {
+        currentValue: 1720.93,
+        unrealizedProfitLoss: 132.15,
+        realizedProfitLoss: -12.88
+      }
+    });
+
+    assert.equal(mapped.cash.result, -12.88);
+    assert.equal(helpers.readRealizedPnl(mapped.cash), -12.88);
   });
 
   it("no interpreta valores ausentes o inválidos como P&L cero", () => {
