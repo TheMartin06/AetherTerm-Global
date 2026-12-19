@@ -193,7 +193,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /typeof value === 'string' && value\.trim\(\) === ''/);
     assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
     assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
-    assert.match(app, /filter\(s => Number\.isFinite\(s\._ms\) && hasUsableSnapshotTotal\(s\)\)/);
+    assert.match(app, /\.filter\(s => Number\.isFinite\(s\._ms\) &&\s+hasUsableSnapshotTotal\(s\) &&\s+normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency\)/);
     assert.match(app, /const total = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
     assert.match(app, /if \(total === null \|\| total < 0 \|\| !acc\)/);
     assert.match(app, /free: free !== null \? Number\(free\.toFixed\(2\)\) : null/);
