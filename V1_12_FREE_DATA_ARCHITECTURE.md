@@ -20,7 +20,7 @@
 ### Trading 212 `GET /equity/positions`
 
 La respuesta documentada incluye:
-- `instrument.ticker`, `instrument.name`, `instrument.isin` y `instrument.currencyCode` (el parser acepta también `instrument.currency` como compatibilidad).
+- `instrument.ticker`, `instrument.name`, `instrument.isin` y `instrument.currency` (el parser acepta `instrument.currencyCode` como compatibilidad).
 - `quantity`, `quantityAvailableForTrading`, `quantityInPies`.
 - `averagePricePaid`, `currentPrice`.
 - `walletImpact.currency`, `walletImpact.currentValue`, `walletImpact.totalCost`, `walletImpact.unrealizedProfitLoss`, `walletImpact.fxImpact`.
