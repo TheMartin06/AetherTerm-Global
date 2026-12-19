@@ -103,8 +103,15 @@ function pruneCache(now) {
 async function getInstrumentTypeMetadata(fingerprint, host, headers) {
   const now = Date.now();
   const cached = instrumentMetadataCache.get(fingerprint);
-  if (cached && now - cached.cachedAt < INSTRUMENT_METADATA_CACHE_TTL_MS) {
-    return { lookup: cached.lookup, status: "cached" };
+  if (cached && now < cached.expiresAt) {
+    return {
+      lookup: cached.lookup,
+      status: cached.lookup.size && cached.status !== "available"
+        ? "stale"
+        : cached.status === "available"
+          ? "cached"
+          : cached.status
+    };
   }
 
   const inFlight = instrumentMetadataInFlight.get(fingerprint);
@@ -114,7 +121,7 @@ async function getInstrumentTypeMetadata(fingerprint, host, headers) {
   if (lastRequestAt !== undefined && now - lastRequestAt < INSTRUMENT_METADATA_MIN_INTERVAL_MS) {
     return {
       lookup: cached?.lookup || new Map(),
-      status: cached ? "stale" : "rate_limited"
+      status: cached?.lookup?.size ? "stale" : "rate_limited"
     };
   }
 
@@ -125,22 +132,51 @@ async function getInstrumentTypeMetadata(fingerprint, host, headers) {
       headers
     );
     if (!result.ok || !Array.isArray(result.body)) {
-      return {
-        lookup: cached?.lookup || new Map(),
-        status: "unavailable"
-      };
+      const failedAt = Date.now();
+      const retryDelay = [401, 403].includes(result.status)
+        ? INSTRUMENT_METADATA_CACHE_TTL_MS
+        : result.status === 429
+          ? Math.max(
+              INSTRUMENT_METADATA_MIN_INTERVAL_MS,
+              result.rateLimitResetAt ? result.rateLimitResetAt - failedAt : 0
+            )
+          : INSTRUMENT_METADATA_MIN_INTERVAL_MS;
+      const status = [401, 403].includes(result.status)
+        ? "permission_denied"
+        : result.status === 429
+          ? "rate_limited"
+          : "unavailable";
+      const lookup = cached?.lookup || new Map();
+      instrumentMetadataCache.set(fingerprint, {
+        cachedAt: failedAt,
+        expiresAt: failedAt + retryDelay,
+        lookup,
+        status
+      });
+      return { lookup, status };
     }
 
     const lookup = createInstrumentTypeLookup(result.body);
+    const status = lookup.size ? "available" : "empty";
+    const fetchedAt = Date.now();
     instrumentMetadataCache.set(fingerprint, {
-      cachedAt: Date.now(),
-      lookup
+      cachedAt: fetchedAt,
+      expiresAt: fetchedAt + INSTRUMENT_METADATA_CACHE_TTL_MS,
+      lookup,
+      status
     });
-    return { lookup, status: lookup.size ? "available" : "empty" };
-  })().catch(() => ({
-    lookup: cached?.lookup || new Map(),
-    status: "unavailable"
-  }));
+    return { lookup, status };
+  })().catch(() => {
+    const failedAt = Date.now();
+    const lookup = cached?.lookup || new Map();
+    instrumentMetadataCache.set(fingerprint, {
+      cachedAt: failedAt,
+      expiresAt: failedAt + INSTRUMENT_METADATA_MIN_INTERVAL_MS,
+      lookup,
+      status: "unavailable"
+    });
+    return { lookup, status: "unavailable" };
+  });
 
   instrumentMetadataInFlight.set(fingerprint, request);
   try {
@@ -166,7 +202,18 @@ async function fetchJson(url, headers) {
         return { ok: false, status: response.status, error: "Respuesta JSON inválida." };
       }
     }
-    return { ok: response.ok, status: response.status, body };
+    const resetHeader = response.headers?.get?.("x-ratelimit-reset");
+    const resetSeconds = resetHeader === null || resetHeader === undefined
+      ? null
+      : Number(resetHeader);
+    return {
+      ok: response.ok,
+      status: response.status,
+      body,
+      rateLimitResetAt: Number.isFinite(resetSeconds) && resetSeconds > 0
+        ? resetSeconds * 1000
+        : null
+    };
   } catch (error) {
     return {
       ok: false,
