@@ -46,7 +46,7 @@ test("dividend mapping uses Trading 212 amountInEuro only for EUR accounts", () 
 test("transaction mapping preserves original currency and refuses unsupported FX", () => {
   const [eurConverted, sameCurrency, missingFx] = mapTransactions([
     { id: "tx-usd", amount: 10, currency: "USD", amountInEuro: 9.2 },
-    { id: "tx-eur", amount: 10, currency: "EUR", amountInEuro: 10 },
+    { id: "tx-eur", amount: 10, currency: "EUR" },
     { id: "tx-no-fx", amount: 10, currency: "USD" }
   ], "EUR");
 
