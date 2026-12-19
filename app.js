@@ -422,6 +422,38 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return new Promise(resolve => setTimeout(resolve, ms));
     }
 
+    const T212_HISTORY_REQUEST_INTERVAL_MS = 11_000;
+
+    async function reserveT212HistoryRequestSlot(section) {
+      const safeSection = ['orders', 'dividends', 'transactions'].includes(String(section))
+        ? String(section)
+        : 'unknown';
+      const storageKey = `aetherterm:t212-history:${safeSection}:last-request`;
+      const lockName = `aetherterm-t212-history-${safeSection}`;
+
+      const reserve = async () => {
+        const previousAt = Number(localStorage.getItem(storageKey) || 0);
+        const waitMs = Number.isFinite(previousAt)
+          ? T212_HISTORY_REQUEST_INTERVAL_MS - (Date.now() - previousAt)
+          : 0;
+        if (waitMs > 0) await sleepMs(waitMs);
+        const requestAt = Date.now();
+        localStorage.setItem(storageKey, String(requestAt));
+        return requestAt;
+      };
+
+      try {
+        if (navigator?.locks?.request) {
+          return await navigator.locks.request(lockName, reserve);
+        }
+        return await reserve();
+      } catch {
+        // Si storage/Web Locks falla, conserva una cadencia prudente en esta pestaña.
+        await sleepMs(T212_HISTORY_REQUEST_INTERVAL_MS);
+        return Date.now();
+      }
+    }
+
     async function fetchTrading212HistoryIfNeeded(force = false) {
       loadHistoryProgressFromStorage();
       t212ActivityState.cursors ||= { transactions: null, dividends: null, orders: null };
@@ -468,6 +500,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
+              await reserveT212HistoryRequestSlot(secName);
               const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
               let data = null;
@@ -529,10 +562,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               if (!t212ActivityState.doneSections[secName]) {
-                // Los endpoints históricos de Trading 212 limitan las llamadas
-                // por cuenta. Cada petición del navegador solicita una sola
-                // página; dejamos margen frente al límite de 20 solicitudes/min.
-                await sleepMs(3200);
+                // Los endpoints históricos de Trading 212 permiten 6 peticiones/minuto.
+                // La reserva compartida entre pestañas aplica 11 s por sección,
+                // dejando margen también frente a latencia y reintentos.
+                await sleepMs(11_000);
               }
             }
             if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
