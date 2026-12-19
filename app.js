@@ -2636,7 +2636,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         .map((snapshot) => normalizeCurrencyCode(snapshot.currency || ''))
         .find(Boolean) || '';
       const evolutionCurrency = normalizeCurrencyCode(
-        lastAccountCurrency || t212AccountState?.currency || ''
+        t212AccountState?.currency || lastAccountCurrency || ''
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
       const ccy = escapeHtml(evolutionCurrency || '—');
