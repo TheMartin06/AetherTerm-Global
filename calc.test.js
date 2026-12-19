@@ -560,13 +560,13 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(sameCurrency.withholding, 0.5);
   });
 
-  it("verifica referencias de versión v1.11.0 y ausencia de APP_TOKEN en frontend", () => {
+  it("verifica referencias de versión v1.12.0 y ausencia de APP_TOKEN en frontend", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.11.0"));
-    assert.ok(htmlSrc.includes("Cierre v1.11.0"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.12.0"));
+    assert.ok(htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
     const newsSrc = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
