@@ -106,7 +106,7 @@ test("history pagination stays below the documented per-minute request ceiling",
   assert.match(apiSource, /waitForHistoryRequestSlot\(host, path, headers\)/);
   assert.match(appSource, /T212_HISTORY_REQUEST_INTERVAL_MS = 11_000/);
   assert.match(appSource, /reserveT212HistoryRequestSlot\(secName\)/);
-  assert.match(appSource, /navigator\?\.locks\?\.request\(lockName, reserve\)/);
+  assert.match(appSource, /if \(navigator\?\.locks\?\.request\) \{\s*return await navigator\.locks\.request\(lockName, reserve\);/);
   assert.match(appSource, /await sleepMs\(11_000\)/);
   assert.match(appSource, /reserveT212AccountSummarySlot\(\)/);
 });
