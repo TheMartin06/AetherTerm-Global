@@ -231,6 +231,134 @@ describe("API privada — inteligencia actual de cartera", () => {
     });
   });
 
+  it("recuerda durante diez minutos la falta de permiso de metadatos y evita reintentos repetidos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-metadata-permission-cache-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalNow = Date.now;
+      let fakeNow = originalNow();
+      let metadataCalls = 0;
+      Date.now = () => fakeNow;
+      try {
+        await runWithFetch(async (url) => {
+          const path = String(url);
+          if (path.endsWith("/api/v0/equity/account/summary")) {
+            return {
+              ok: true, status: 200,
+              json: async () => ({
+                currency: "EUR", totalValue: 500,
+                cash: { availableToTrade: 100 },
+                investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+              })
+            };
+          }
+          if (path.endsWith("/api/v0/equity/positions")) {
+            const positions = samplePositions().map((item) => ({
+              ...item,
+              instrument: { ...item.instrument }
+            }));
+            for (const item of positions) delete item.instrument.type;
+            return { ok: true, status: 200, json: async () => positions };
+          }
+          if (path.endsWith("/api/v0/equity/metadata/instruments")) {
+            metadataCalls += 1;
+            return { ok: false, status: 403, json: async () => null };
+          }
+          throw new Error("URL inesperada: " + path);
+        }, async () => {
+          const first = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), first);
+          assert.equal(first.statusCode, 200);
+          assert.equal(first.body.instrumentMetadataStatus, "permission_denied");
+          assert.equal(first.body.dataStatus, "complete");
+          assert.equal(metadataCalls, 1);
+
+          fakeNow += 65_000;
+          const second = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), second);
+          assert.equal(second.statusCode, 200);
+          assert.equal(second.body.instrumentMetadataStatus, "permission_denied");
+          assert.equal(second.body.dataStatus, "complete");
+          assert.equal(metadataCalls, 1, "No debe repetir una petición cuyo permiso ya fue denegado.");
+        });
+      } finally {
+        Date.now = originalNow;
+      }
+    });
+  });
+
+  it("respeta x-ratelimit-reset de Trading 212 al recibir 429 en los metadatos", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-metadata-rate-reset-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalNow = Date.now;
+      let fakeNow = originalNow();
+      let metadataCalls = 0;
+      const resetAt = fakeNow + 120_000;
+      Date.now = () => fakeNow;
+      try {
+        await runWithFetch(async (url) => {
+          const path = String(url);
+          if (path.endsWith("/api/v0/equity/account/summary")) {
+            return {
+              ok: true, status: 200,
+              json: async () => ({
+                currency: "EUR", totalValue: 500,
+                cash: { availableToTrade: 100 },
+                investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+              })
+            };
+          }
+          if (path.endsWith("/api/v0/equity/positions")) {
+            const positions = samplePositions().map((item) => ({
+              ...item,
+              instrument: { ...item.instrument }
+            }));
+            for (const item of positions) delete item.instrument.type;
+            return { ok: true, status: 200, json: async () => positions };
+          }
+          if (path.endsWith("/api/v0/equity/metadata/instruments")) {
+            metadataCalls += 1;
+            return {
+              ok: false,
+              status: 429,
+              headers: {
+                get(name) {
+                  return name.toLowerCase() === "x-ratelimit-reset"
+                    ? String(Math.ceil(resetAt / 1000))
+                    : null;
+                }
+              },
+              json: async () => null
+            };
+          }
+          throw new Error("URL inesperada: " + path);
+        }, async () => {
+          const first = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), first);
+          assert.equal(first.statusCode, 200);
+          assert.equal(first.body.instrumentMetadataStatus, "rate_limited");
+          assert.equal(first.body.dataStatus, "complete");
+          assert.equal(metadataCalls, 1);
+
+          fakeNow += 60_000;
+          const second = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), second);
+          assert.equal(second.statusCode, 200);
+          assert.equal(second.body.instrumentMetadataStatus, "rate_limited");
+          assert.equal(second.body.dataStatus, "complete");
+          assert.equal(metadataCalls, 1, "Debe esperar a reset aunque haya pasado la ventana mínima local.");
+        });
+      } finally {
+        Date.now = originalNow;
+      }
+    });
+  });
+
   it("prioriza un total legacy positivo sobre un cero primario y conserva el cero legítimo", async () => {
     await withEnv({
       T212_API_KEY: "unit-test-total-fallback-key",
