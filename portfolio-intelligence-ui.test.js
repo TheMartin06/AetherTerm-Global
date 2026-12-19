@@ -58,6 +58,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /localStorage\.getItem/);
     assert.match(app, /localStorage\.setItem/);
     assert.match(app, /Otra pestaña ha consultado Trading 212 hace poco/);
+    assert.match(app, /aetherterm:t212-account-summary:last-request/);
+    assert.match(app, /navigator\.locks\.request\(T212_SUMMARY_REQUEST_LOCK, reserve\)/);
+    const syncStart = app.indexOf('async function syncTrading212Account');
+    const syncEnd = app.indexOf('function renderOrdersDiaryPane', syncStart);
+    assert.match(app.slice(syncStart, syncEnd), /reserveT212AccountSummarySlot\(\)/);
+    assert.match(app.slice(syncStart, syncEnd), /!sharedSlot\.allowed/);
     assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
     assert.match(app, /const fetchedAtMs = Date\.parse\(String\(payload\.fetchedAt/);
     assert.match(app, /loadedAt = Number\.isFinite\(fetchedAtMs\)[\s\S]*?Date\.now\(\)/);
