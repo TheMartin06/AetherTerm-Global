@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { computeSnapshotBucketIso } from "./lib/snapshot-time.js";
 import {
   getMadridSnapshotDate,
   isDailyPositionSnapshotSlot,
@@ -53,6 +54,26 @@ describe("Snapshots diarios de posiciones — calendario de Madrid", () => {
   it("captura a las 22:00 durante el fin de semana", () => {
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-19T21:00:00.000Z")), true);
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-19T20:00:00.000Z")), false);
+  });
+
+  it("mantiene la última captura de día laborable en Madrid antes y después del cambio de hora", () => {
+    const beforeSpringChange = new Date("2026-03-30T21:45:00.000Z");
+    const afterAutumnChange = new Date("2026-10-26T22:45:00.000Z");
+
+    assert.equal(getMadridSnapshotDate(beforeSpringChange), "2026-03-30");
+    assert.equal(isDailyPositionSnapshotSlot(beforeSpringChange, "weekday_15m"), true);
+    assert.equal(getMadridSnapshotDate(afterAutumnChange), "2026-10-26");
+    assert.equal(isDailyPositionSnapshotSlot(afterAutumnChange, "weekday_15m"), true);
+  });
+
+  it("distingue las dos apariciones de las 02:30 al volver al horario de invierno", () => {
+    const firstOccurrence = new Date("2026-10-25T00:30:00.000Z");
+    const secondOccurrence = new Date("2026-10-25T01:30:00.000Z");
+
+    assert.equal(getMadridSnapshotDate(firstOccurrence), "2026-10-25");
+    assert.equal(getMadridSnapshotDate(secondOccurrence), "2026-10-25");
+    assert.equal(computeSnapshotBucketIso(firstOccurrence, "weekday_15m"), "2026-10-25T00:30:00.000Z");
+    assert.equal(computeSnapshotBucketIso(secondOccurrence, "weekday_15m"), "2026-10-25T01:30:00.000Z");
   });
 
   it("rechaza fechas inválidas sin generar una captura", () => {
