@@ -17,4 +17,8 @@ test("evolution period controls expose only supported ranges", () => {
   assert.match(app, /\[\.\.\.periodRows\]\.reverse\(\)\.slice\(0, 10\)/);
   assert.match(app, /const supportedPeriods = new Set\(\['1D', '1W', '1M', '3M', '6M', '1Y'\]\)/);
   assert.match(app, /supportedPeriods\.has\(requestedPeriod\) \? requestedPeriod : '1M'/);
+  assert.match(app, /function filterSnapshotsByPeriod\(list, period, baseCurrency\)/);
+  assert.match(app, /normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency/);
+  assert.match(app, /const evolutionCurrency = normalizeCurrencyCode\(/);
+  assert.doesNotMatch(app, /periodRows\[periodRows\.length - 1\]\?\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
 });
