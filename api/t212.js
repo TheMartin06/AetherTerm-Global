@@ -576,7 +576,7 @@ export function mapDividends(items, accountCurrency) {
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
       grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
-      quantity: toOptionalFiniteNumber(d?.quantity),
+      quantity: Number(d?.quantity ?? 0),
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
       type: String(d?.type || "DIVIDEND")
