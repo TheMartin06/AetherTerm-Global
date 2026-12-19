@@ -1005,12 +1005,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function convertTransactionAmountToAccountCurrency(transaction, accountCurrency) {
-      const targetCurrency = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
+      const targetCurrency = normalizeCurrencyCode(accountCurrency || '');
       const originalCurrency = normalizeCurrencyCode(
-        transaction?.originalCurrency ?? transaction?.currency ?? targetCurrency
-      ) || targetCurrency;
-      const originalAmount = Number(transaction?.originalAmount ?? transaction?.amount);
-      if (!Number.isFinite(originalAmount)) return null;
+        transaction?.originalCurrency ?? transaction?.currency ?? ''
+      );
+      const rawOriginalAmount = transaction?.originalAmount ?? transaction?.amount;
+      const originalAmount = typeof rawOriginalAmount === 'number'
+        ? rawOriginalAmount
+        : (typeof rawOriginalAmount === 'string' && rawOriginalAmount.trim() !== ''
+          ? Number(rawOriginalAmount)
+          : NaN);
+      if (!targetCurrency || !originalCurrency || !Number.isFinite(originalAmount)) return null;
 
       const explicitConverted = transaction?.convertedAmount;
       const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || '') || '';
@@ -1024,7 +1029,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
-      const netAmount = Number(dividend?.netAmount ?? dividend?.amount ?? 0);
+      const rawNetAmount = dividend?.netAmount ?? dividend?.amount;
+      const netAmount = typeof rawNetAmount === 'number'
+        ? rawNetAmount
+        : (typeof rawNetAmount === 'string' && rawNetAmount.trim() !== ''
+          ? Number(rawNetAmount)
+          : NaN);
       const rawGrossAmount = dividend?.grossAmount;
       const grossAmount = rawGrossAmount !== null && rawGrossAmount !== undefined && Number.isFinite(Number(rawGrossAmount))
         ? Number(rawGrossAmount)
@@ -1032,10 +1042,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const useGross = String(amountType).toUpperCase() === 'GROSS';
       if (useGross && grossAmount === null) return null;
 
-      const netCurrency = normalizeCurrencyCode(dividend?.currency || accountCurrency) || normalizeCurrencyCode(accountCurrency) || 'EUR';
+      const netCurrency = normalizeCurrencyCode(dividend?.currency || '');
+      if (!netCurrency) return null;
       const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
       const sourceAmount = useGross ? grossAmount : netAmount;
       const sourceCurrency = useGross ? grossCurrency : netCurrency;
+      if (!Number.isFinite(sourceAmount)) return null;
 
       // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
       const canScaleNetConversion = !useGross || grossCurrency === netCurrency;
@@ -1301,9 +1313,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const isWithdraw = tType.includes('WITHDRAW');
         if (!isDeposit && !isWithdraw) continue;
 
-        const origAmt = Number(tx.originalAmount ?? tx.amount ?? 0);
-        const origCcy = normalizeCurrencyCode(tx.originalCurrency ?? tx.currency ?? acc) || acc;
-        if (!Number.isFinite(origAmt) || origAmt === 0) continue;
+        const rawOrigAmt = tx.originalAmount ?? tx.amount;
+        const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
+          ? NaN
+          : Number(rawOrigAmt);
+        if (!Number.isFinite(origAmt)) {
+          txMatchedCount += 1;
+          unconvertedTxCount += 1;
+          continue;
+        }
+        if (origAmt === 0) continue;
 
         txMatchedCount += 1;
         const convAmt = convertTransactionAmountToAccountCurrency(tx, acc);
@@ -1335,17 +1354,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (dedupId && seenDivIds.has(dedupId)) continue;
         if (dedupId) seenDivIds.add(dedupId);
 
-        const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
-        const netAmt = Number(d.netAmount ?? d.amount ?? 0);
+        const ccy = normalizeCurrencyCode(d.currency || '') || '—';
+        const rawNetAmt = d.netAmount ?? d.amount;
+        const netAmt = rawNetAmt === null || rawNetAmt === undefined || rawNetAmt === ''
+          ? NaN
+          : Number(rawNetAmt);
         const amtBase = convertDividendAmountToAccountCurrency(d, acc, 'NET');
 
         const k = d.short || d.ticker || 'OTRO';
         if (amtBase !== null && Number.isFinite(amtBase)) {
           totalDivBase += amtBase;
           byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtBase);
-        } else if (Number.isFinite(netAmt) && netAmt !== 0) {
+        } else if (!Number.isFinite(netAmt) || netAmt !== 0) {
           unconvertedDivCount += 1;
-          foreignDivByCcy.set(ccy, (foreignDivByCcy.get(ccy) || 0) + netAmt);
+          if (Number.isFinite(netAmt)) {
+            foreignDivByCcy.set(ccy, (foreignDivByCcy.get(ccy) || 0) + netAmt);
+          }
         }
       }
 
@@ -1434,12 +1458,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         divListEl.innerHTML = dividends.length
           ? dividends.slice(0, 40).map((d) => {
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-              const origCcy = normalizeCurrencyCode(d.currency || acc) || acc;
-              const origAmt = Number(d.netAmount ?? d.amount ?? 0);
+              const origCcy = normalizeCurrencyCode(d.currency || '') || '—';
+              const rawOrigAmt = d.netAmount ?? d.amount;
+              const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
+                ? NaN
+                : Number(rawOrigAmt);
               const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
               const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
                 ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
                 : (origCcy !== acc ? ' · No sumado al total' : '');
+              const originalAmountLabel = Number.isFinite(origAmt)
+                ? `${origAmt.toFixed(2)} ${escapeHtml(origCcy)}`
+                : `Importe no disponible (${escapeHtml(origCcy)})`;
               const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
@@ -1447,7 +1477,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                   <span class="text-amber-300 text-[11px]">${escapeHtml(d.short || d.ticker)}</span>
                   <span class="text-slate-400">${escapeHtml(dt)}${escapeHtml(taxStr)}</span>
                 </div>
-                <span class="font-bold text-emerald-400 whitespace-nowrap">+${origAmt.toFixed(2)} ${escapeHtml(origCcy)}${escapeHtml(convStr)}</span>
+                <span class="font-bold text-emerald-400 whitespace-nowrap">+${originalAmountLabel}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
