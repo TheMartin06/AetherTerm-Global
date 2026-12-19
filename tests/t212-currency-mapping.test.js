@@ -130,3 +130,17 @@ test("blank amountInEuro is not accepted as a zero-value conversion", () => {
   assert.equal(transaction.pendingConversion, true);
   assert.equal(transaction.fxSource, "missing_fx");
 });
+
+test("blank gross dividend and withholding values remain unavailable", () => {
+  const [dividend] = mapDividends([{
+    amount: 5,
+    currency: "EUR",
+    grossAmount: "",
+    grossAmountPerShare: " ",
+    quantity: 1,
+    withholdingTax: ""
+  }], "EUR");
+  assert.equal(dividend.grossAmount, null);
+  assert.equal(dividend.grossAmountPerShare, null);
+  assert.equal(dividend.withholding, null);
+});
