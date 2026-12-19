@@ -42,7 +42,7 @@ export function normalizeSnapshotHistoryQuery(query = {}) {
   const period = SUPPORTED_SNAPSHOT_PERIODS.has(requestedPeriod) ? requestedPeriod : "1M";
   const requestedLimit = Number(query.limit || 2500);
   const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
-    ? Math.min(5000, Math.floor(requestedLimit))
+    ? Math.max(1, Math.min(5000, Math.floor(requestedLimit)))
     : 2500;
   const requestedOffset = Number(query.offset || 0);
   const offset = Number.isFinite(requestedOffset) && requestedOffset >= 0
