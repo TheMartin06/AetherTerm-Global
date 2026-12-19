@@ -62,6 +62,14 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(sell.side, "SELL");
 });
 
+test("history pagination resumes the same cursor after a bounded 429 cooldown", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /consecutiveRateLimitRetries < 2/);
+  assert.match(appSource, /retryDelaySeconds \* 1000 \+ 500/);
+  assert.match(appSource, /if \(data\?\.nextCursor\) t212ActivityState\.cursors\[secName\] = data\.nextCursor/);
+});
+
 test("history pagination stays below the documented per-minute request ceiling", () => {
   const apiSource = fs.readFileSync(new URL("../api/t212.js", import.meta.url), "utf8");
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
