@@ -173,7 +173,7 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
-const PROGRESSIVE_PAGES_PER_CALL = 3; // Hasta 3 páginas por llamada progresiva
+const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
@@ -189,13 +189,30 @@ function accountFingerprint(authHeader, envMode) {
 
 function buildRecordDedupKey(item, idx) {
   if (!item || typeof item !== "object") return `idx:${idx}`;
+
+  // Una orden puede contener fills distintos. El ID del fill identifica cada
+  // ejecución individual y evita colapsar dos ejecuciones de la misma orden.
+  const fillId = item.fill?.id;
+  if (fillId !== null && fillId !== undefined && String(fillId).trim() !== "") {
+    return `fill:${String(fillId).trim()}`;
+  }
+
   const id = item.id ?? item.reference ?? item.order?.id ?? null;
-  // El historial se deduplica por sección: el identificador de T212 es la
-  // identidad estable del registro. No añadir fecha/importe, que pueden variar
-  // entre respuestas y dejar pasar dos copias del mismo movimiento.
   if (id !== null && id !== undefined && String(id).trim() !== "") {
+    if (item.fill && item.order?.id !== undefined && item.order?.id !== null) {
+      // Compatibilidad si una respuesta antigua omite fill.id: conservar la
+      // identidad de la ejecución usando sus campos temporales y económicos.
+      const fill = item.fill;
+      const fillAt = fill.filledAt ?? fill.timestamp ?? "";
+      const ticker = item.order?.ticker ?? item.ticker ?? "";
+      const quantity = fill.quantity ?? "";
+      const price = fill.price ?? "";
+      const netValue = fill.walletImpact?.netValue ?? "";
+      return `order-fill:${String(item.order.id)}|${String(fillAt)}|${String(ticker)}|${String(quantity)}|${String(price)}|${String(netValue)}`;
+    }
     return `id:${String(id).trim()}`;
   }
+
   // Sin ID estable no podemos afirmar que dos operaciones aparentemente iguales
   // sean la misma: se conservan ambas para no borrar movimientos legítimos.
   return `idx:${idx}`;
@@ -426,15 +443,16 @@ function normalizeShort(ticker) {
   return cleanBaseTicker(ticker);
 }
 
-function mapOrdersHistory(items, accountCurrency) {
+export function mapOrdersHistory(items, accountCurrency) {
   return items.map((o) => {
     const fill = o?.fill || {};
     const orderObj = o?.order || o;
     const ticker = String(orderObj?.ticker || fill?.ticker || "").trim();
     return {
-      id: o?.id ?? orderObj?.id ?? null,
+      id: fill?.id ?? o?.id ?? orderObj?.id ?? null,
       ticker,
       short: normalizeShort(ticker),
+      side: String(orderObj?.side || o?.side || "").toUpperCase(),
       status: String(orderObj?.status || o?.status || ""),
       type: String(orderObj?.type || ""),
       quantity: Number(fill?.quantity ?? orderObj?.quantity ?? 0),
