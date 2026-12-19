@@ -4014,7 +4014,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const currentQuantity = formatPositionSnapshotQuantity(position.currentQuantity);
         const quantityChange = position.quantityChange === null || position.quantityChange === undefined
           ? '—'
-          : (position.quantityChange > 0 ? '+' : '') + formatPositionSnapshotQuantity(Math.abs(position.quantityChange));
+          : (position.quantityChange > 0 ? '+' : position.quantityChange < 0 ? '-' : '') + formatPositionSnapshotQuantity(Math.abs(position.quantityChange));
         const previousWeight = position.previousWeightPct === null || position.previousWeightPct === undefined
           ? '—'
           : formatPortfolioIntelligencePercent(position.previousWeightPct);
