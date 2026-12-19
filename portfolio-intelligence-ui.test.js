@@ -119,6 +119,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /position\.previousWeightPct/);
     assert.match(app, /position\.currentWeightPct/);
     assert.match(app, /position\.weightChangePp/);
+    assert.match(app, /position\.quantityChange/);
+    assert.match(app, /CantidadAnterior/);
+    assert.match(app, /CambioUnidades/);
     assert.match(app, /PesoAnteriorPct/);
     assert.match(app, /CambioPesoPuntosPorcentuales/);
     assert.match(app, /window\.comparePositionSnapshots/);
