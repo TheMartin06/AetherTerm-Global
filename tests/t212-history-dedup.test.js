@@ -102,6 +102,11 @@ test("history pagination stays below the documented per-minute request ceiling",
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
   assert.match(apiSource, /PROGRESSIVE_PAGES_PER_CALL = 1/);
+  assert.match(apiSource, /HISTORY_REQUEST_MIN_INTERVAL_MS = 11_000/);
+  assert.match(apiSource, /waitForHistoryRequestSlot\\(host, path, headers\\)/);
+  assert.match(appSource, /T212_HISTORY_REQUEST_INTERVAL_MS = 11_000/);
+  assert.match(appSource, /reserveT212HistoryRequestSlot\\(secName\\)/);
+  assert.match(appSource, /navigator\\?\\.locks\\?\\.request\\(lockName, reserve\\)/);
   assert.match(appSource, /await sleepMs\\(11_000\\)/);
-  assert.match(appSource, /reserveT212AccountSummarySlot\(\)/);
+  assert.match(appSource, /reserveT212AccountSummarySlot\\(\\)/);
 });
