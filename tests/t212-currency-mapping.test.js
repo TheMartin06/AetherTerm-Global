@@ -73,3 +73,41 @@ test("transaction mapping preserves original currency and refuses unsupported FX
     "amountInEuro no debe confundirse con una conversión a GBP.");
   assert.equal(gbpAccount.pendingConversion, true);
 });
+
+test("missing transaction or dividend amount/currency stays unavailable instead of assuming EUR or zero", () => {
+  const [dividendMissingCurrency] = mapDividends([{
+    id: "div-missing-currency",
+    amount: 5,
+    amountInEuro: 4.6
+  }], "EUR");
+  assert.equal(dividendMissingCurrency.currency, null);
+  assert.equal(dividendMissingCurrency.convertedAmount, null);
+  assert.equal(dividendMissingCurrency.pendingConversion, true);
+
+  const [dividendMissingAmount] = mapDividends([{
+    id: "div-missing-amount",
+    currency: "EUR"
+  }], "EUR");
+  assert.equal(dividendMissingAmount.amount, null);
+  assert.equal(dividendMissingAmount.convertedAmount, null);
+  assert.equal(dividendMissingAmount.pendingConversion, true);
+
+  const [transactionMissingCurrency] = mapTransactions([{
+    id: "tx-missing-currency",
+    amount: 100
+  }], "EUR");
+  assert.equal(transactionMissingCurrency.originalCurrency, null);
+  assert.equal(transactionMissingCurrency.convertedAmount, null);
+  assert.equal(transactionMissingCurrency.pendingConversion, true);
+  assert.equal(transactionMissingCurrency.fxSource, "missing_fx");
+
+  const [transactionMissingAmount] = mapTransactions([{
+    id: "tx-missing-amount",
+    currency: "EUR",
+    amount: ""
+  }], "EUR");
+  assert.equal(transactionMissingAmount.originalAmount, null);
+  assert.equal(transactionMissingAmount.convertedAmount, null);
+  assert.equal(transactionMissingAmount.pendingConversion, true);
+  assert.equal(transactionMissingAmount.fxRate, null);
+});
