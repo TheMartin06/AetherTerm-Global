@@ -7,8 +7,6 @@ module.exports = {
     "!./node_modules/**",
     "!./.git/**"
   ],
-  // Ignore false positives from JavaScript negation checks such as if (!container).
-  blocklist: ["!container", "!table", "!grid", "!ring"],
   theme: {
     extend: {
       fontFamily: {
