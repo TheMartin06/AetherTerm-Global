@@ -108,8 +108,8 @@ describe("Histórico diario — comparación de posiciones", () => {
       snapshot("2026-12-17"),
       [position("AAA", 100, { quantity: 1 })]
     );
-    assert.equal(result.positions[0].previousQuantity, null);
-    assert.equal(result.positions[0].currentQuantity, null);
+    assert.equal(result.positions[0].previousQuantity, 1, "La cantidad anterior conocida debe conservarse.");
+    assert.equal(result.positions[0].currentQuantity, null, "La cantidad ausente permanece no disponible.");
     assert.equal(result.positions[0].quantityChange, null);
   });
 
