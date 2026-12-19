@@ -1,0 +1,169 @@
+# AetherTerm GLOBAL v1.12 — arquitectura gratuita de datos y análisis
+
+## Restricción de coste
+
+- Nuevos proveedores de datos: 0 €.
+- No se añaden suscripciones ni claves API externas.
+- Fuente principal de posiciones y cuenta: Trading 212 API ya configurada.
+- La fuente de cotizaciones actual se conserva para gráficos; no se presume que ofrezca una API con SLA ni se convierte en base automática de rentabilidad ajustada por dividendos.
+- No se habilita ningún servicio nuevo de pago.
+
+## Estado de Preview y producción
+
+- Las nuevas modificaciones se trabajan en la rama `chatgpt/v1-12-free-position-parser` y su PR.
+- Los despliegues de Preview se han desactivado temporalmente en la configuración del proyecto para evitar que cada push genere un Preview.
+- La producción no se ha pausado ni se ha cambiado `main`.
+- Reactivar Preview o hacer pruebas en Vercel requiere decisión expresa cuando la fase esté lista.
+
+## Fuentes gratuitas y alcance verificado
+
+### Trading 212 `GET /equity/positions`
+
+La respuesta documentada incluye:
+- `instrument.ticker`, `instrument.name`, `instrument.isin` y `instrument.currency` (el parser acepta `instrument.currencyCode` como compatibilidad).
+- `quantity`, `quantityAvailableForTrading`, `quantityInPies`.
+- `averagePricePaid`, `currentPrice`.
+- `walletImpact.currency`, `walletImpact.currentValue`, `walletImpact.totalCost`, `walletImpact.unrealizedProfitLoss`, `walletImpact.fxImpact`.
+
+El precio unitario y el coste medio están en divisa del instrumento. `walletImpact.currentValue` representa el valor de la posición en la divisa wallet que devuelve Trading 212. El valor de cartera no debe convertirse por segunda vez con FX.
+
+Límites de consulta documentados:
+- `GET /equity/account/summary`: 1 solicitud cada 5 segundos.
+- `GET /equity/positions`: 1 solicitud cada segundo.
+- Los límites se aplican por cuenta, independientemente de la clave API o IP.
+- Las respuestas incluyen cabeceras `x-ratelimit-*` para conocer límite, consumo y momento de reinicio.
+- Por tanto, la inteligencia de cartera se carga bajo demanda y no realiza sondeos periódicos. Los resultados parciales por fallo del resumen no se cachean en servidor y expiran pronto en el cliente.
+
+Referencias oficiales:
+- https://docs.trading212.com/api/positions/getpositions
+- https://docs.trading212.com/api/accounts
+- https://docs.trading212.com/api/section/authentication
+
+### Metadatos de instrumentos
+
+Trading 212 `GET /equity/metadata/instruments` proporciona metadatos de los instrumentos, entre ellos ticker/ISIN/tipo/divisa según los campos disponibles. No se debe asumir que contiene sector, industria, país de ingresos o composición completa de ETFs.
+
+## Modelo de captura diaria propuesto (no aplicado)
+
+Conservar `portfolio_snapshots` actual sin migrarla ni cambiar su cadencia.
+
+Añadir, cuando la fase de persistencia esté aprobada, dos tablas:
+1. `portfolio_position_snapshots`: cabecera diaria por cuenta y fecha.
+2. `portfolio_position_snapshot_items`: detalle por instrumento de esa captura.
+
+### Cabecera — campos propuestos
+
+- `id BIGSERIAL PRIMARY KEY`
+- `account_id TEXT NOT NULL` (resolver mediante `resolveSnapshotIdentity()`)
+- `snapshot_date DATE NOT NULL`
+- `captured_at TIMESTAMPTZ NOT NULL`
+- `base_currency TEXT`
+- `reported_invested_value NUMERIC(18, 4)`
+- `positions_value_sum NUMERIC(18, 4)`
+- `position_count INTEGER NOT NULL`
+- `data_status TEXT NOT NULL` (`complete`, `partial`, `error`)
+- `reconciliation_status TEXT NOT NULL` (`matched`, `difference`, `not_comparable`)
+- `reconciliation_difference NUMERIC(18, 4)`
+- `source TEXT NOT NULL DEFAULT 'trading212_positions'`
+- `error_message TEXT`
+- `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- Restricción única: `UNIQUE(account_id, snapshot_date)`
+
+### Detalle — campos propuestos
+
+- `snapshot_id BIGINT NOT NULL REFERENCES portfolio_position_snapshots(id)`
+- `t212_ticker TEXT NOT NULL`
+- `isin TEXT`
+- `instrument_type TEXT`
+- `instrument_name TEXT`
+- `quantity NUMERIC(28, 12)`
+- `average_price_paid NUMERIC(24, 10)`
+- `current_price NUMERIC(24, 10)`
+- `instrument_currency TEXT`
+- `wallet_currency TEXT`
+- `position_value_account NUMERIC(18, 4)`
+- `total_cost_account NUMERIC(18, 4)`
+- `unrealized_pnl_account NUMERIC(18, 4)`
+- `fx_impact_account NUMERIC(18, 4)`
+- `quantity_available_for_trading NUMERIC(28, 12)`
+- `quantity_in_pies NUMERIC(28, 12)`
+- Restricción única: `UNIQUE(snapshot_id, t212_ticker)`
+
+La migración idempotente está versionada en `migrations/001_portfolio_position_snapshots.sql`; es estrictamente manual y no se ejecuta desde la aplicación. La guía `V1_12_NEON_MIGRATION_GUIDE.md` detalla la selección del destino y las comprobaciones posteriores.
+
+## Regla de captura
+
+- La integración del PR aprovecha las dos programaciones existentes de Vercel Schedules: 23:45 Madrid entre semana en modo de 15 minutos, 23:30 entre semana en modo de 30 minutos y 22:00 los fines de semana.
+- Estimación de uso de la configuración actual: 64 ejecuciones por día laborable (08:00–23:45 cada 15 minutos) y 8 por día de fin de semana (cada 2 horas entre 08:00 y 22:00), aproximadamente **1.460 ejecuciones al mes**. Vercel Hobby incluye 5.000 ejecuciones mensuales; la v1.12 reutiliza estas dos programaciones y no añade ninguna. En Hobby Vercel aplica una ventana de jitter de hasta 15 minutos: el handler usa el encabezado oficial `ce-vssscheduledat` (hora de planificación sin jitter) para decidir el tramo de Madrid, en lugar de la hora de llegada de la petición. Referencias: [Vercel Schedules — configuración](https://vercel.com/docs/schedules/configuration) y [cabeceras de ejecución](https://vercel.com/docs/schedules/handle-runs#request-headers).
+- No se capturan posiciones en cada ejecución intradía ordinaria.
+- La cabecera diaria y el detalle se escriben en una sentencia SQL atómica; la identidad se resuelve con el resolver existente.
+- Esta integración todavía no está desplegada ni aplicada en Neon: el Preview está desactivado temporalmente y no se ha ejecutado ninguna migración real. El cron consulta `to_regclass` para comprobar que existan ambas tablas y, si falta cualquiera, deja la captura detallada como `schema_not_initialized`; no ejecuta `CREATE TABLE` ni consulta `/equity/positions`. El snapshot agregado existente sigue su flujo habitual.
+- La captura diaria depende de una única invocación de la ruta HTTP por día. Si Vercel no entrega esa ejecución o el handler falla antes de guardar el detalle, el cron no recupera automáticamente la captura en la siguiente ventana. El encabezado `ce-vsscheduledat` corrige el jitter y conserva la hora planificada, pero no es un mecanismo de reintento. Los días sin captura permanecen como huecos; nunca se representan como una cartera de valor cero. Vercel documenta que los destinos de tipo Path no tienen reintentos automáticos (los reintentos se ofrecen para destinos Queue): https://vercel.com/docs/schedules/handle-runs.
+- Una captura `partial` o `error` nunca puede reemplazar una captura `complete`.
+- Si aparece una captura `complete` después de otra `partial`, puede sustituirla junto con sus items mediante una operación atómica.
+- Usar la misma identidad canónica y aliases del sistema actual; nunca generar otra identidad de cuenta.
+
+## Métricas que se pueden construir
+
+Con valores de posición en la misma divisa de cuenta:
+- Peso por instrumento.
+- Top 1 / Top 5 / Top 10.
+- Índice Herfindahl-Hirschman (HHI) y número efectivo de posiciones.
+- Distribución por tipo de instrumento.
+- Distribución por divisa de cotización (no equivale a exposición económica real).
+- Posiciones sin clasificar en un bucket explícito.
+
+No se puede deducir sólo de la divisa de cotización:
+- Domicilio del emisor.
+- Países donde la empresa genera ingresos.
+- Exposición geográfica real del negocio.
+- Sector/industria si el metadato no está disponible y verificado.
+- Componentes internos de ETFs.
+
+## Calidad e integridad
+
+1. No convertir campos ausentes en cero.
+2. No sumar valores wallet con divisas distintas.
+3. No duplicar FX si Trading 212 ya devuelve `walletImpact.currentValue` en la divisa de wallet.
+4. No mezclar ETF e instrumentos subyacentes ni duplicar exposiciones.
+5. Conservar cada posición desconocida; no ocultarla.
+6. Mostrar diferencias con `investments.currentValue`, no inventar una tolerancia hasta observar datos reales.
+7. Si la captura no es completa, no publicar HHI ni porcentajes que parezcan completos.
+
+## Estado de código
+
+- Suite CI más reciente: **239/239 tests aprobados, 0 fallos y 0 omitidos**; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. Los workflows usan `actions/checkout` v7.0.1 y `actions/setup-node` v7.2.0 fijados por SHA (runtime Node 24 de las acciones); el proyecto se sigue probando con Node 22.
+- **125 casos nuevos** respecto a la base v1.11 (114 tests en el commit base `6d54c07`); validados en la última ejecución de CI.
+- GitHub Actions: runs 1145 (push) y 1146 (pull request) validaron el HEAD `5ebaacf16b070cbf11bdb0022606d73247b72a46`. En ambos recorridos: 239/239 pruebas aprobadas, CSS reproducible, sintaxis correcta y 0 vulnerabilidades; sin aviso de obsolescencia del runtime Node 20.
+- Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
+- Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
+- Tests de curva histórica: `position-snapshot-trend.test.js` (9 casos; orden cronológico, moneda homogénea, valores cero, huecos, errores, días ausentes, fechas inválidas y cartera cero).
+- Composición/concentración sobre datos normalizados: `lib/portfolio-analytics.js`; los importes invertidos reportados negativos se consideran no disponibles para conciliar, sin falsear diferencias.
+- Tests de composición/concentración: `portfolio-analytics.test.js` (12 casos; un valor invertido reportado negativo queda fuera de la conciliación y cadenas vacías/booleanos no se convierten en cero).
+- Persistencia diaria: `lib/position-snapshots.js`, con helper de upsert atómico y prioridad de calidad. El esquema está separado en `migrations/001_portfolio_position_snapshots.sql`, migración idempotente de aplicación manual; `V1_12_NEON_MIGRATION_GUIDE.md` documenta los pasos y consultas de verificación, sin ejecutor DDL en el runtime.
+- Tests de persistencia/calendario y contrato del SQL manual: `position-snapshots.test.js` (13 casos; incluye transiciones DST de Madrid y separación de las dos apariciones de la hora repetida en otoño).
+- Integración del cron existente: `api/cron-snapshots.js`; comprueba que las dos tablas detalladas existan antes de consultar posiciones y no ejecuta la migración. Probada con mocks en `cron-position-snapshots.integration.test.js`.
+- Los totales de cuenta explícitos iguales a cero se conservan; los totales ausentes/negativos, valores booleanos y cadenas en blanco no se convierten en cero; las inversiones negativas se clasifican como parciales. Los P&L negativos siguen siendo válidos. El endpoint de inteligencia actual y el cron aplican la misma prioridad para `totalValue` y el alias heredado `cash.total`. El historial de transacciones/dividendos exige la divisa base explícita y válida; no usa EUR como fallback ni consulta Trading 212 si falta esa divisa.
+- Endpoint privado de lectura histórica: `api/position-snapshots.js`; devuelve histórico y detalle por fecha, protegido por Auth0 y la identidad canónica. La petición GET es estrictamente de solo lectura: consulta aliases estables existentes, pero no crea tablas ni los modifica. Los filtros de cuenta, la prioridad de identidad canónica y los parámetros `LIMIT/OFFSET` usan placeholders SQL enlazados, cubiertos por pruebas de regresión; el `offset` se acota a 10.000 filas. El formateador numérico rechaza cadenas en blanco, booleanos y tipos no numéricos en lugar de convertirlos en ceros. Los registros con `data_status=error` devuelven `positionCount: null`, nunca el cero técnico de la captura fallida. Si faltan las tablas, devuelve `migrationRequired: true` y no ejecuta DDL. `includePrevious=1` permite recuperar la captura anterior y sus posiciones en una consulta de solo lectura, con identidad canónica priorizada y todos los filtros enlazados como parámetros.
+- Histórico agregado existente: `api/snapshots.js` devuelve `null` para importes que eran marcadores técnicos en capturas parciales/erróneas; preserva los ceros reales de capturas completas y los campos válidos identificados en el detalle de datos ausentes. El POST valida el total permitiendo cero confirmado y rechazando importes ausentes, negativos, booleanos, cadenas en blanco o fuera de rango. Efectivo e inversión ausentes, booleanos, en blanco o negativos se clasifican como parciales; el P&L negativo sigue siendo válido y el histórico devuelve `null` para los marcadores técnicos. La UI filtra los totales ausentes/erróneos sin descartar los ceros válidos.
+- Endpoint de inteligencia actual: `api/portfolio-intelligence.js`; consulta resumen y posiciones de T212 bajo demanda y calcula composición en servidor. Solo almacena en caché lecturas completas durante 60 segundos. El refresco manual omite esa caché; el servidor aplica un guard adicional de 5 segundos por credenciales en cada instancia de función (no es un limitador distribuido entre todas las instancias). No escribe datos.
+- Límite operativo de Trading 212: el guard de 5 segundos anterior solo regula llamadas al endpoint de inteligencia dentro de cada instancia; no coordina otras instancias ni las rutas `api/t212.js` y `api/cron-snapshots.js`. Las cuotas publicadas son por cuenta y por endpoint: `/equity/account/summary` permite 1 petición cada 5 segundos y `/equity/positions` 1 por segundo. Por tanto, dos rutas concurrentes aún pueden coincidir en el límite del resumen y recibir HTTP 429; la interfaz conserva la lectura anterior y trata el 429 como error, no como una cartera vacía. Referencias: https://docs.trading212.com/api/accounts, https://docs.trading212.com/api/positions/getpositions y https://docs.trading212.com/api/section/limitations.
+- Vista de Inteligencia de cartera: sección propia en `index.html`, renderizado y carga bajo demanda en `app.js`, navegación móvil en `index-events.js` y barras de distribución en `styles.css`. Presenta importe invertido, efectivo disponible, número de posiciones, top 1/top 5, HHI, número efectivo de posiciones y reparto por divisa de cotización/tipo de activo. La captura local conserva el total cero confirmado, exige divisa válida y mantiene `null` en los campos no recibidos; solo marca como completa una captura con todos los importes requeridos.
+- Histórico diario por instrumento: panel integrado en la sección de Inteligencia. Solo consulta `GET /api/position-snapshots` al pulsar «Cargar histórico diario» o cambiar la fecha; no consulta T212. Permite consultar la captura por fecha y paginar hacia fechas antiguas en bloques de 90, manteniendo la fecha seleccionada. Presenta cantidades, precio unitario y valoración en la divisa wallet de cada posición, P&L, fecha de captura, estado parcial/error y conciliación; si la divisa wallet es desconocida, la interfaz no etiqueta el importe con una moneda supuesta y deja el valor como no disponible. Cuando no existe el esquema, explica que requiere la migración manual autorizada. Permite exportar la captura seleccionada a CSV con datos de cabecera y detalle por instrumento; los campos ausentes permanecen vacíos y el texto importado se neutraliza frente a fórmulas de hoja de cálculo. La comparación con la captura anterior también puede exportarse a CSV con importes y estados de cambio por ticker. Las nuevas copias JSON identifican su versión de aplicación como `v1.12.0`; el importador no bloquea por el campo de versión y conserva la compatibilidad con backups v1.11, validando la forma de los objetos antes de restaurar notas y alias estructurados (`watchPrice`, `note`, `updatedAt`, `tvSymbol` y `yahooTicker`), preservando literalmente el texto de nota.
+- Análisis de la captura histórica: reutiliza `calculatePortfolioComposition` de `lib/portfolio-analytics.js` para mostrar HHI, top 1/top 5/top 10, número efectivo de posiciones y exposiciones por divisa de cotización/tipo en la fecha seleccionada. Solo publica estos porcentajes cuando la captura es `complete` y las valoraciones de posiciones se pueden conciliar en la divisa base; las capturas parciales/erróneas muestran métricas como no disponibles. Incluye una lista de las diez mayores posiciones con nombre, ticker, peso y valoración de aquella fecha.
+- Curva diaria de valoración: `lib/position-snapshot-trend.js` normaliza y construye dos series (valor invertido reportado por T212 y suma de posiciones) solo cuando pertenecen a la misma divisa de cuenta. Conserva ceros reales; rechaza blancos, booleanos, negativos, fechas inválidas y valores no finitos. Errores, datos ausentes, días sin captura y cambios de divisa generan interrupciones de la línea; no se interpola ni se convierten divisas. La gráfica usa los registros cargados en el histórico y no hace llamadas adicionales a T212.
+- Comparación diaria por instrumento: `lib/position-snapshot-comparison.js` compara la captura seleccionada con la anterior. Comprueba que cada `walletCurrency` coincide con la divisa base antes de comparar importes; el detalle debe coincidir con `positionCount` para inferir aperturas/cierres. Rechaza tickers vacíos o duplicados en lugar de escoger una fila arbitraria. Informa cambios de valoración por ticker, cantidades anterior/actual y cambio de unidades, así como pesos anterior/actual y cambio en puntos porcentuales. Las variaciones de unidades y peso solo se calculan si ambas capturas están completas y los valores son válidos; las ausencias parciales no equivalen a cero. La suma de posiciones usa valores abiertos, con el efectivo excluido. Solo identifica posiciones nuevas/cerradas cuando ambas capturas están completas y comparten la misma divisa. Una posición sin valoración no se clasifica como nueva/cerrada y la variación total no se publica como completa si alguna captura es parcial. El texto explica que la variación de valoración no equivale a rentabilidad.
+- La vista no realiza una consulta adicional al abrir la aplicación: carga bajo demanda al entrar en Análisis o pulsar «Analizar cartera». Usa caché local de 45 segundos para respuestas completas y 5 segundos para parciales, y reserva un hueco de consulta compartido entre pestañas con Web Locks y `localStorage`, con un mínimo de 5,5 segundos. La caducidad local se calcula desde `fetchedAt` del servidor, por lo que recibir una respuesta cacheada no reinicia ni prolonga artificialmente su antigüedad. El botón de actualización envía `refresh=1` para solicitar una lectura nueva; si otra pestaña ha consultado recientemente, se mantiene la última lectura y se informa del aplazamiento. Las respuestas parciales no se almacenan en la caché del servidor. Los límites `429` de Trading 212 se muestran como error de consulta, nunca como cartera vacía. Mantiene el aviso de diferencias frente al resumen de T212 y oculta importes/porcentajes no comparables.
+- Tests de ventana, protección de capturas y comprobación del esquema: `cron-position-snapshots.test.js` (7 casos).
+- Tests de integración del cron: `cron-position-snapshots.integration.test.js` (2 casos; incluye la verificación de que no se aplica ninguna migración automática).
+- Tests del endpoint histórico privado: `position-snapshot-api.test.js` (10 casos; incluye placeholders dinámicos para alias y paginación, límite del offset, rechazo de GET sin sesión, contador nulo para snapshots erróneos, lectura parametrizada de la captura anterior y rechazo de valores numéricos vacíos/booleanos).
+- Tests de inteligencia actual y refresco manual: `portfolio-intelligence-api.test.js` (7 casos).
+- Tests del mapper del histórico agregado y valores ausentes: `portfolio-snapshots-api.test.js` (8 casos; ceros explícitos, booleanos, cadenas vacías, balances negativos y P&L negativo).
+- Tests del resumen de cuenta de Trading 212: suite «Trading 212 — métricas opcionales de cuenta» en `integrations.test.js` (4 casos; campos ausentes, ceros explícitos, prioridad del total y rechazo de inversión negativa).
+- Tests de comparación entre posiciones: `position-snapshot-comparison.test.js` (13 casos; incluye divisa wallet incompatible, discrepancia entre `positionCount` y detalle, rechazo de tickers vacíos/duplicados y conservación de cantidades conocidas cuando falta otra).
+- Tests de integración de UI: `portfolio-intelligence-ui.test.js` (12 casos; carga manual, selección de fecha, paginación, curva, composición histórica, comparación, exportación CSV, metadato de versión y compatibilidad de backups v1.11).
+- Tests del importador de copias: `backup-import.test.js` (9 casos; compatibilidad v1.11 con la estructura real de notas y equivalencias, estructuras malformadas, claves peligrosas, límites, deduplicación y whitelist de campos sin alterar el texto de las notas).
+- Service worker v1.12.4: cachea los módulos de curva, comparación y composición histórica con sus dependencias, manteniendo la regla de no almacenar HTML protegido por sesión.
+- Migración real en Neon y revisión visual en Preview: pendientes de autorización. El código y CI están validados, pero el panel de histórico detallado permanecerá en estado de migración pendiente hasta que las tablas se apliquen manualmente; la interfaz aún no se ha probado visualmente en Vercel.
+- Las pruebas usan mocks y lectura estática de archivos. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
+- El PR sigue en borrador y no se ha fusionado; la rama actual no se ha desplegado en Vercel.

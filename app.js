@@ -412,6 +412,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderDossierPendingOrders();
         return true;
       }
+
+      const historyCurrency = normalizeCurrencyCode(t212AccountState?.currency || '');
+      if (!/^[A-Z]{3}$/.test(historyCurrency)) {
+        t212ActivityState.lastError = 'No se consulta el historial hasta disponer de una divisa base válida de Trading 212.';
+        renderPerformanceDashboard();
+        return false;
+      }
       if (historyFetchInFlight) {
         return historyFetchInFlight;
       }
@@ -434,7 +441,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
-              const historyCurrency = t212AccountState?.currency || lastAccountCurrency || 'EUR';
               const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
               const res = await fetch(qUrl, { headers, cache: 'no-store' });
               let data = null;
@@ -1503,23 +1509,35 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       userEditedCapital = false;
-      const freeVal = Number(t212AccountState.cash.free ?? 0);
-      const totalVal = Number(t212AccountState.cash.total ?? freeVal);
+      const freeVal = toOptionalSnapshotNumber(t212AccountState.cash.free);
+      const totalVal = toOptionalSnapshotNumber(t212AccountState.cash.total);
+      const selectedValue = capitalSourceMode === 'TOTAL' ? totalVal : freeVal;
 
-      if (capitalSourceMode === 'TOTAL') {
-        inp.value = totalVal.toFixed(2);
+      if (selectedValue === null || selectedValue < 0) {
+        inp.value = '';
         if (tag) {
-          tag.textContent = 'Total T212';
-          tag.className = 'text-[11px] font-mono text-emerald-400 mt-0.5';
+          tag.textContent = capitalSourceMode === 'TOTAL'
+            ? 'Total T212 no disponible'
+            : 'Libre T212 no disponible';
+          tag.className = 'text-[11px] font-mono text-slate-400 mt-0.5';
         }
-      } else {
-        inp.value = freeVal.toFixed(2);
-        if (tag) {
-          tag.textContent = freeVal <= 0 ? 'Libre 0 €' : 'Libre T212';
-          tag.className = freeVal <= 0
-            ? 'text-[11px] font-mono text-amber-300 mt-0.5'
-            : 'text-[11px] font-mono text-emerald-400 mt-0.5';
+        for (const id of ['t212-out-size', 't212-out-risk', 't212-out-tp', 't212-out-reward']) {
+          const output = document.getElementById(id);
+          if (output) output.textContent = '—';
         }
+        const notional = document.getElementById('t212-out-notional');
+        if (notional) notional.textContent = 'Saldo no disponible';
+        return;
+      }
+
+      inp.value = selectedValue.toFixed(2);
+      if (tag) {
+        tag.textContent = capitalSourceMode === 'TOTAL'
+          ? 'Total T212'
+          : (selectedValue === 0 ? 'Libre 0 €' : 'Libre T212');
+        tag.className = selectedValue === 0
+          ? 'text-[11px] font-mono text-amber-300 mt-0.5'
+          : 'text-[11px] font-mono text-emerald-400 mt-0.5';
       }
       calculateT212Risk();
     }
@@ -2263,6 +2281,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { 'Content-Type': 'application/json' };
     }
 
+    function toOptionalSnapshotNumber(value) {
+      if (value === null || value === undefined) return null;
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const number = typeof value === 'number' ? value : Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+
+    function hasUsableSnapshotTotal(snapshot = {}) {
+      if (!snapshot || snapshot.dataStatus === 'error') return false;
+      const total = toOptionalSnapshotNumber(snapshot.total);
+      return total !== null && total >= 0;
+    }
+
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
@@ -2286,7 +2318,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (!data?.hasMore || batch.length < pageLimit) break;
           offset += batch.length;
         }
-        serverSnapshotsList = allRows.filter((s) => s.dataStatus !== 'error' && Number(s.total) > 0);
+        serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
         renderSnapshotsAndEvolutionChart();
       } catch (e) {}
     }
@@ -2329,16 +2361,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const now = new Date();
       const dayKey = getMadridDayKey(now);
       const cadenceMode = detectCadenceModeNow(now);
-      const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || 'EUR') || 'EUR';
-      const total = Number(t212AccountState.cash.total ?? 0);
-      const free = Number(t212AccountState.cash.free ?? 0);
-      const invested = Number(t212AccountState.cash.invested ?? 0);
-      const rawPpl = t212AccountState.cash.ppl;
-      const ppl = rawPpl !== null && rawPpl !== undefined && Number.isFinite(Number(rawPpl)) ? Number(rawPpl) : null;
-      if (!Number.isFinite(total) || total <= 0) {
-        if (notify) showToast('Valoración no disponible; no se guarda punto vacío.', 'info');
+      const acc = normalizeCurrencyCode(t212AccountState.currency || lastAccountCurrency || '');
+      const total = toOptionalSnapshotNumber(t212AccountState.cash.total);
+      const free = toOptionalSnapshotNumber(t212AccountState.cash.free);
+      const rawInvested = toOptionalSnapshotNumber(t212AccountState.cash.invested);
+      const invested = rawInvested !== null && rawInvested >= 0 ? rawInvested : null;
+      const ppl = toOptionalSnapshotNumber(t212AccountState.cash.ppl);
+      if (total === null || total < 0 || !acc) {
+        if (notify) showToast('Valoración o divisa no disponible; no se guarda la fotografía.', 'info');
         return;
       }
+
+      const missingSnapshotFields = [];
+      if (free === null) missingSnapshotFields.push('efectivo disponible');
+      if (invested === null) missingSnapshotFields.push('valor invertido');
+      if (ppl === null) missingSnapshotFields.push('P&L no realizado');
 
       const snap = {
         dayKey,
@@ -2347,10 +2384,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cadenceMode,
         currency: acc,
         total: Number(total.toFixed(2)),
-        free: Number(free.toFixed(2)),
-        invested: Number(invested.toFixed(2)),
+        free: free !== null ? Number(free.toFixed(2)) : null,
+        invested: invested !== null ? Number(invested.toFixed(2)) : null,
         ppl: ppl !== null ? Number(ppl.toFixed(2)) : null,
-        dataStatus: ppl === null ? 'partial' : 'complete',
+        dataStatus: missingSnapshotFields.length ? 'partial' : 'complete',
         source: notify ? 'manual' : 'sync',
         positionsCount: Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0
       };
@@ -2375,7 +2412,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function filterSnapshotsByPeriod(list, period) {
       const sorted = [...list]
         .map(s => ({ ...s, _ms: getSnapshotMs(s) }))
-        .filter(s => Number.isFinite(s._ms) && Number.isFinite(Number(s.total)))
+        .filter(s => Number.isFinite(s._ms) && hasUsableSnapshotTotal(s))
         .sort((a, b) => a._ms - b._ms);
 
       const nowMs = Date.now();
@@ -2648,10 +2685,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return s;
     }
 
+    function escapeCsvSpreadsheetTextCell(value) {
+      const raw = String(value ?? '');
+      const safe = /^\s*[=+\-@]/.test(raw) ? "'" + raw : raw;
+      return escapeCsvCell(safe);
+    }
+
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
-        version: 'v1.10.0',
+        version: 'v1.12.0',
         exportedAt: new Date().toISOString(),
         favorites: Array.from(favoriteSymbolsSet),
         assetNotes: assetNotesMap,
@@ -2673,34 +2716,41 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object') {
+        const normalizeBackupImportPayload = window.normalizeBackupImportPayload;
+        if (typeof normalizeBackupImportPayload !== 'function') {
+          showToast('No se ha podido cargar el normalizador de copias de seguridad.', 'error');
+          return;
+        }
+        const normalizedBackup = normalizeBackupImportPayload(parsed, MAX_DAILY_SNAPSHOTS);
+        if (!normalizedBackup.ok) {
           showToast('Archivo JSON no válido.', 'info');
           return;
         }
-
-        if (Array.isArray(parsed.favorites)) {
-          favoriteSymbolsSet = new Set(parsed.favorites.map(s => String(s).toUpperCase()));
+        const backup = normalizedBackup.data;
+        
+        if (Array.isArray(backup.favorites)) {
+          favoriteSymbolsSet = new Set(backup.favorites.map(s => String(s).toUpperCase()));
           saveFavoritesToStorage();
         }
-        if (parsed.assetNotes && typeof parsed.assetNotes === 'object') {
-          assetNotesMap = parsed.assetNotes;
+        if (backup.assetNotes && typeof backup.assetNotes === 'object' && !Array.isArray(backup.assetNotes)) {
+          assetNotesMap = backup.assetNotes;
           saveAssetNotesToStorage();
         }
-        if (Array.isArray(parsed.triggeredAlerts)) {
-          triggeredAlertKeysSet = new Set(parsed.triggeredAlerts.map(String));
+        if (Array.isArray(backup.triggeredAlerts)) {
+          triggeredAlertKeysSet = new Set(backup.triggeredAlerts.map(String));
           saveTriggeredAlertsToStorage();
         }
-        if (Array.isArray(parsed.dailySnapshots)) {
-          dailySnapshotsList = parsed.dailySnapshots.slice(-MAX_DAILY_SNAPSHOTS);
+        if (Array.isArray(backup.dailySnapshots)) {
+          dailySnapshotsList = backup.dailySnapshots.slice(-MAX_DAILY_SNAPSHOTS);
           saveDailySnapshotsToStorage();
         }
-        if (Array.isArray(parsed.tickerTape) && parsed.tickerTape.length) {
-          tickerTapeItems = parsed.tickerTape;
+        if (Array.isArray(backup.tickerTape) && backup.tickerTape.length) {
+          tickerTapeItems = backup.tickerTape;
           saveTickerTapeConfig();
           renderDynamicTickerTape();
         }
-        if (parsed.symbolOverrides && typeof parsed.symbolOverrides === 'object') {
-          symbolOverrides = parsed.symbolOverrides;
+        if (backup.symbolOverrides && typeof backup.symbolOverrides === 'object' && !Array.isArray(backup.symbolOverrides)) {
+          symbolOverrides = backup.symbolOverrides;
           try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
         }
 
@@ -3243,6 +3293,1162 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
     }
 
+
+    let portfolioIntelligenceState = {
+      data: null,
+      loadedAt: 0,
+      lastRequestedAt: 0,
+      inFlight: null
+    };
+
+    let positionSnapshotHistoryState = {
+      snapshots: [],
+      selectedSnapshot: null,
+      positions: [],
+      hasMore: false,
+      pageOffset: 0,
+      inFlight: null,
+      comparisonInFlight: null,
+      comparison: null
+    };
+
+
+    const PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY = 'aetherterm:portfolio-intelligence:last-request';
+    const PORTFOLIO_INTELLIGENCE_REQUEST_LOCK = 'aetherterm-portfolio-intelligence-request';
+
+    async function reservePortfolioIntelligenceRequestSlot() {
+      const reserve = () => {
+        const now = Date.now();
+        let lastRequestedAt = 0;
+        try {
+          lastRequestedAt = Number(localStorage.getItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY)) || 0;
+        } catch (error) {}
+
+        if (lastRequestedAt > 0 && now >= lastRequestedAt && now - lastRequestedAt < 5500) {
+          return { allowed: false, lastRequestedAt };
+        }
+
+        try {
+          localStorage.setItem(PORTFOLIO_INTELLIGENCE_SHARED_REQUEST_KEY, String(now));
+        } catch (error) {}
+
+        return { allowed: true, lastRequestedAt: now };
+      };
+
+      try {
+        if (typeof navigator !== 'undefined' && navigator.locks &&
+            typeof navigator.locks.request === 'function') {
+          return await navigator.locks.request(PORTFOLIO_INTELLIGENCE_REQUEST_LOCK, reserve);
+        }
+      } catch (error) {
+        // Browsers without Web Locks fall back to the synchronous localStorage reservation.
+      }
+
+      return reserve();
+    }
+
+    function toPortfolioIntelligenceNumber(value) {
+      if (value === null || value === undefined) return null;
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const number = typeof value === 'number' ? value : Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+
+    function formatPortfolioIntelligenceMoney(value, currency) {
+      const amount = toPortfolioIntelligenceNumber(value);
+      const code = String(currency || '').trim().toUpperCase();
+      if (amount === null || !/^[A-Z]{3}$/.test(code)) return '—';
+      try {
+        return new Intl.NumberFormat('es-ES', {
+          style: 'currency',
+          currency: code,
+          maximumFractionDigits: 2
+        }).format(amount);
+      } catch (error) {
+        return `${amount.toFixed(2)} ${code}`;
+      }
+    }
+
+    function formatPortfolioIntelligencePercent(value) {
+      const number = toPortfolioIntelligenceNumber(value);
+      return number !== null ? `${number.toFixed(1)} %` : '—';
+    }
+
+    function portfolioIntelligenceBarClass(value) {
+      const number = toPortfolioIntelligenceNumber(value);
+      if (number === null) return 'bar-width-0';
+      return `bar-width-${Math.max(0, Math.min(100, Math.round(number)))}`;
+    }
+
+    function setPortfolioIntelligenceStatus(message, tone = 'neutral') {
+      const status = document.getElementById('portfolio-intelligence-status');
+      const badge = document.getElementById('portfolio-intelligence-badge');
+      if (status) {
+        status.textContent = message;
+        status.className = 'rounded-xl border px-3 py-3 text-xs ' + (
+          tone === 'error'
+            ? 'border-rose-500/30 bg-term-bg text-rose-200'
+            : tone === 'warning'
+              ? 'border-amber-500/30 bg-term-bg text-amber-200'
+              : tone === 'success'
+                ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
+                : 'border-term-border bg-term-bg text-slate-300'
+        );
+      }
+      if (badge) {
+        badge.textContent = tone === 'error'
+          ? 'Error'
+          : tone === 'warning'
+            ? 'Parcial'
+            : tone === 'success'
+              ? 'Actualizado'
+              : 'Pendiente';
+      }
+    }
+
+    function renderPortfolioIntelligenceBreakdown(containerId, groups, currency) {
+      const container = document.getElementById(containerId);
+      if (container == null) return;
+      if (!Array.isArray(groups) || !groups.length) {
+        container.innerHTML = '<p class="text-xs text-slate-500">Sin datos de composición.</p>';
+        return;
+      }
+
+      container.innerHTML = groups.map((group) => {
+        const label = escapeHtml(group.label || 'Sin clasificar');
+        const pct = toPortfolioIntelligenceNumber(group.weightPct);
+        const value = toPortfolioIntelligenceNumber(group.value);
+        const weightLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
+        const valueLabel = value === null ? 'Valor no comparable' : formatPortfolioIntelligenceMoney(value, currency);
+        const barClass = portfolioIntelligenceBarClass(pct);
+        const count = toPortfolioIntelligenceNumber(group.positions) ?? 0;
+        return `
+          <div class="portfolio-intel-breakdown-row">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="min-w-0 truncate text-slate-200">${label}</span>
+              <span class="shrink-0 font-mono font-semibold text-amber-300">${weightLabel}</span>
+            </div>
+            <div class="portfolio-intel-bar-track mt-2">
+              <div class="portfolio-intel-bar-fill ${barClass}"></div>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span>${valueLabel}</span>
+              <span>${count} pos.</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPortfolioIntelligenceTopHoldings(holdings, currency) {
+      const container = document.getElementById('portfolio-intel-top-holdings');
+      const meta = document.getElementById('portfolio-intel-list-meta');
+      if (container == null) return;
+      if (!Array.isArray(holdings) || !holdings.length) {
+        container.innerHTML = '<p class="text-xs text-slate-500">No hay posiciones valoradas para mostrar.</p>';
+        if (meta) meta.textContent = '';
+        return;
+      }
+      if (meta) meta.textContent = `${holdings.length} de las mayores posiciones`;
+
+      container.innerHTML = holdings.map((holding, index) => {
+        const name = escapeHtml(holding.name || holding.t212Ticker || 'Instrumento');
+        const ticker = escapeHtml(holding.t212Ticker || '');
+        const value = formatPortfolioIntelligenceMoney(holding.value, currency);
+        const pct = toPortfolioIntelligenceNumber(holding.weightPct);
+        const pctLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
+        return `
+          <div class="portfolio-intel-holding-row">
+            <div class="flex items-center gap-3">
+              <span class="w-5 shrink-0 pt-0.5 text-[10px] font-mono text-slate-500">${index + 1}.</span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-xs font-semibold text-white">${name}</span>
+                    <span class="ml-1 text-[10px] font-mono text-slate-500">${ticker}</span>
+                  </div>
+                  <span class="shrink-0 text-xs font-mono font-semibold text-slate-200">${pctLabel}</span>
+                </div>
+                <div class="portfolio-intel-bar-track mt-2">
+                  <div class="portfolio-intel-bar-fill ${portfolioIntelligenceBarClass(pct)}"></div>
+                </div>
+                <div class="mt-1 text-[10px] text-slate-500">${value}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPortfolioIntelligence(data) {
+      if (!data || !data.composition || !data.account) return;
+      const content = document.getElementById('portfolio-intelligence-content');
+      if (content) content.classList.remove('hidden');
+
+      const composition = data.composition;
+      const account = data.account;
+      const currency = account.currency || composition.baseCurrency || '';
+      const concentration = composition.concentration || null;
+      const valuationComplete = composition.valuationStatus === 'complete';
+      const el = (id) => document.getElementById(id);
+      const write = (id, value) => {
+        const node = el(id);
+        if (node) node.textContent = value;
+      };
+
+      write('portfolio-intel-invested', formatPortfolioIntelligenceMoney(composition.investedValue, currency));
+      write('portfolio-intel-cash', formatPortfolioIntelligenceMoney(account.availableToTrade, currency));
+      write('portfolio-intel-count', toPortfolioIntelligenceNumber(composition.positionCount) !== null
+        ? String(composition.positionCount)
+        : '—');
+      write('portfolio-intel-top1', formatPortfolioIntelligencePercent(concentration?.top1WeightPct));
+      write('portfolio-intel-top5', formatPortfolioIntelligencePercent(concentration?.top5WeightPct));
+      write('portfolio-intel-effective', concentration
+        ? `${concentration.effectiveHoldings.toFixed(1)}`
+        : '—');
+      write('portfolio-intel-hhi', concentration
+        ? `HHI: ${Math.round(concentration.hhi).toLocaleString('es-ES')}`
+        : 'HHI: no disponible');
+
+      renderPortfolioIntelligenceBreakdown(
+        'portfolio-intel-currency-breakdown',
+        composition.exposures?.byQuoteCurrency,
+        currency
+      );
+      renderPortfolioIntelligenceBreakdown(
+        'portfolio-intel-type-breakdown',
+        composition.exposures?.byAssetType,
+        currency
+      );
+      renderPortfolioIntelligenceTopHoldings(composition.topHoldings, currency);
+
+      const reasons = [
+        ...(Array.isArray(account.missingFields) ? account.missingFields : []),
+        ...(Array.isArray(data.positionMissingFields) ? data.positionMissingFields : [])
+      ];
+      if (!valuationComplete && !reasons.length) {
+        reasons.push('valoraciones o divisas no comparables');
+      }
+
+      if (data.reconciliationStatus === 'difference' &&
+          toPortfolioIntelligenceNumber(data.reconciliationDifference) !== null) {
+        const differenceLabel = formatPortfolioIntelligenceMoney(
+          data.reconciliationDifference,
+          currency
+        );
+        setPortfolioIntelligenceStatus(
+          `Datos recibidos, pero la suma de posiciones difiere del valor invertido de Trading 212 en ${differenceLabel}. Conviene revisar esa diferencia antes de interpretar el reparto.`,
+          'warning'
+        );
+      } else if (data.dataStatus === 'complete' && valuationComplete) {
+        setPortfolioIntelligenceStatus(
+          'Análisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
+          'success'
+        );
+      } else {
+        const summary = reasons.length
+          ? reasons.slice(0, 4).join(' · ')
+          : 'Faltan datos para calcular todas las métricas.';
+        setPortfolioIntelligenceStatus(
+          `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
+          'warning'
+        );
+      }
+
+      const updated = el('portfolio-intel-updated');
+      if (updated) {
+        const fetchedAt = Date.parse(String(data.fetchedAt || ''));
+        const timeLabel = Number.isFinite(fetchedAt)
+          ? new Date(fetchedAt).toLocaleString('es-ES', {
+              day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+            })
+          : 'hora desconocida';
+        updated.textContent = `Consulta: ${timeLabel}${data.cached ? ' · respuesta servida desde caché de servidor' : ' · consulta directa a T212'}.`;
+      }
+
+      const method = el('portfolio-intelligence-method');
+      if (method) {
+        method.textContent = valuationComplete
+          ? `El HHI es la suma de los pesos de cada posición elevados al cuadrado (escala 0–10.000). ${concentration ? `Tu cartera equivale a ${concentration.effectiveHoldings.toFixed(1)} posiciones del mismo peso.` : ''}`
+          : 'La valoración no está completa o no está expresada en una única divisa de cuenta; no se publican porcentajes ni concentración.';
+      }
+    }
+
+    async function loadPortfolioIntelligence(force = false) {
+      if (portfolioIntelligenceState.inFlight) return portfolioIntelligenceState.inFlight;
+      const localCacheTtlMs = portfolioIntelligenceState.data?.dataStatus === 'complete'
+        ? 45000
+        : 5000;
+      const requestStartedAt = Date.now();
+      if (!force && portfolioIntelligenceState.data &&
+          requestStartedAt - portfolioIntelligenceState.loadedAt < localCacheTtlMs) {
+        renderPortfolioIntelligence(portfolioIntelligenceState.data);
+        return portfolioIntelligenceState.data;
+      }
+
+      const elapsedSinceRequest = requestStartedAt - portfolioIntelligenceState.lastRequestedAt;
+      if (portfolioIntelligenceState.lastRequestedAt > 0 && elapsedSinceRequest < 5500) {
+        const retryInSeconds = Math.ceil((5500 - elapsedSinceRequest) / 1000);
+        const message = `Para respetar el límite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
+        setPortfolioIntelligenceStatus(message, 'warning');
+        return portfolioIntelligenceState.data;
+      }
+
+      // Reserve a shared browser-wide slot so two tabs do not query T212 together.
+      const sharedRequestSlot = await reservePortfolioIntelligenceRequestSlot();
+      portfolioIntelligenceState.lastRequestedAt = sharedRequestSlot.lastRequestedAt;
+      if (!sharedRequestSlot.allowed) {
+        const elapsedShared = Math.max(0, Date.now() - sharedRequestSlot.lastRequestedAt);
+        const retryInSeconds = Math.max(1, Math.ceil((5500 - elapsedShared) / 1000));
+        setPortfolioIntelligenceStatus(
+          `Otra pestaña ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
+          'warning'
+        );
+        return portfolioIntelligenceState.data;
+      }
+
+      const button = document.getElementById('portfolio-intelligence-refresh');
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Consultando…';
+      }
+      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
+
+      portfolioIntelligenceState.inFlight = (async () => {
+        try {
+          const endpoint = force
+            ? '/api/portfolio-intelligence?refresh=1'
+            : '/api/portfolio-intelligence';
+          const response = await fetch(endpoint, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+          });
+          let payload = {};
+          try {
+            payload = await response.json();
+          } catch (error) {
+            throw new Error('El servidor devolvió una respuesta no válida.');
+          }
+          if (!response.ok || !payload.connected) {
+            throw new Error(payload.error || `No se pudo consultar la cartera (HTTP ${response.status}).`);
+          }
+
+          portfolioIntelligenceState.data = payload;
+          if (!payload.refreshDeferred) {
+            const fetchedAtMs = Date.parse(String(payload.fetchedAt || ''));
+            portfolioIntelligenceState.loadedAt = Number.isFinite(fetchedAtMs)
+              ? fetchedAtMs
+              : Date.now();
+          }
+          renderPortfolioIntelligence(payload);
+          if (payload.refreshDeferred) {
+            setPortfolioIntelligenceStatus(
+              'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.',
+              'warning'
+            );
+          }
+          return payload;
+        } catch (error) {
+          setPortfolioIntelligenceStatus(
+            error?.message || 'No se pudo actualizar la inteligencia de cartera.',
+            'error'
+          );
+          return null;
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = portfolioIntelligenceState.data ? 'Actualizar análisis' : 'Reintentar análisis';
+          }
+          portfolioIntelligenceState.inFlight = null;
+        }
+      })();
+      return portfolioIntelligenceState.inFlight;
+    }
+
+    function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
+      const status = document.getElementById('position-snapshot-history-status');
+      if (!status) return;
+      status.textContent = message;
+      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
+        tone === 'error'
+          ? 'border-rose-500/30 bg-term-bg text-rose-200'
+          : tone === 'warning'
+            ? 'border-amber-500/30 bg-term-bg text-amber-200'
+            : tone === 'success'
+              ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
+              : 'border-term-border bg-term-bg text-slate-300'
+      );
+    }
+
+    function formatPositionSnapshotQuantity(value) {
+      const number = toOptionalSnapshotNumber(value);
+      return number === null
+        ? '—'
+        : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 8 }).format(number);
+    }
+
+    function renderPositionSnapshotTrend(containerId, snapshots, baseCurrency) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const builder = window.buildPositionSnapshotTrend;
+      if (typeof builder !== 'function') {
+        container.textContent = 'No se ha podido cargar el módulo de análisis del histórico.';
+        return;
+      }
+
+      const trend = builder(snapshots, baseCurrency);
+      const points = [
+        ...trend.series.reportedInvestedValue.flat(),
+        ...trend.series.positionsValueSum.flat()
+      ];
+      if (!trend.axis || !points.length) {
+        container.textContent = 'No hay capturas comparables suficientes en ' +
+          (trend.currency || 'la divisa seleccionada') +
+          '. Los días sin datos o con otra divisa no se convierten ni se representan como cero.';
+        return;
+      }
+
+      const axis = trend.axis;
+      const seriesDefinitions = [
+        {
+          key: 'reportedInvestedValue',
+          label: 'Valor invertido (resumen T212)',
+          color: '#fbbf24'
+        },
+        {
+          key: 'positionsValueSum',
+          label: 'Suma de posiciones',
+          color: '#38bdf8'
+        }
+      ];
+
+      const svgParts = [
+        '<svg viewBox="0 0 ' + axis.width + ' ' + axis.height + '" class="w-full h-auto" role="img" aria-label="Valor invertido y suma de posiciones en ' + escapeHtml(trend.currency) + '">',
+        '<line x1="' + axis.left + '" y1="' + axis.top + '" x2="' + axis.right + '" y2="' + axis.top + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
+        '<line x1="' + axis.left + '" y1="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" x2="' + axis.right + '" y2="' + ((axis.top + axis.bottom) / 2).toFixed(2) + '" stroke="#3f3f46" stroke-dasharray="3 4" stroke-width="1"></line>',
+        '<line x1="' + axis.left + '" y1="' + axis.bottom + '" x2="' + axis.right + '" y2="' + axis.bottom + '" stroke="#71717a" stroke-width="1"></line>',
+        '<text x="2" y="' + (axis.top + 4) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 }).format(axis.labelMaxValue)) + '</text>',
+        '<text x="2" y="' + axis.bottom + '" fill="#a1a1aa" font-size="9">0</text>'
+      ];
+
+      for (const definition of seriesDefinitions) {
+        const segments = trend.series[definition.key];
+        for (const segment of segments) {
+          const pointList = segment.map((point) => point.x + ',' + point.y).join(' ');
+          if (segment.length > 1) {
+            svgParts.push(
+              '<polyline points="' + pointList + '" fill="none" stroke="' +
+              definition.color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></polyline>'
+            );
+          }
+          for (const point of segment) {
+            const money = formatPortfolioIntelligenceMoney(point.value, trend.currency);
+            svgParts.push(
+              '<circle cx="' + point.x + '" cy="' + point.y + '" r="2.8" fill="' +
+              definition.color + '" stroke="#18181b" stroke-width="1">' +
+              '<title>' + escapeHtml(point.date + ' · ' + definition.label + ': ' + money) + '</title></circle>'
+            );
+          }
+        }
+      }
+
+      const validDates = points.map((point) => point.date).sort();
+      const firstDate = validDates[0];
+      const lastDate = validDates[validDates.length - 1];
+      svgParts.push(
+        '<text x="' + axis.left + '" y="' + (axis.height - 8) + '" fill="#a1a1aa" font-size="9">' + escapeHtml(firstDate) + '</text>',
+        '<text x="' + axis.right + '" y="' + (axis.height - 8) + '" text-anchor="end" fill="#a1a1aa" font-size="9">' + escapeHtml(lastDate) + '</text>',
+        '</svg>'
+      );
+
+      const legend = seriesDefinitions.map((definition) => {
+        const hasData = trend.series[definition.key].length > 0;
+        return '<span class="inline-flex items-center gap-1.5 text-[10px] ' +
+          (hasData ? 'text-slate-300' : 'text-slate-600') + '">' +
+          '<span class="position-snapshot-trend-swatch ' +
+          (definition.key === 'reportedInvestedValue'
+            ? 'position-snapshot-trend-swatch-invested'
+            : 'position-snapshot-trend-swatch-positions') + '"></span>' +
+          escapeHtml(definition.label) + '</span>';
+      }).join('');
+
+      container.innerHTML = svgParts.join('') +
+        '<div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">' +
+        '<span class="text-[10px] text-slate-500">Divisa: ' + escapeHtml(trend.currency) + '</span>' +
+        legend + '</div>';
+    }
+
+    function exportSelectedPositionSnapshotCsv() {
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      if (!selected || selected.dataStatus === 'error') {
+        showToast('No hay una captura válida para exportar.', 'info');
+        return;
+      }
+
+      const rows = Array.isArray(positionSnapshotHistoryState.positions)
+        ? positionSnapshotHistoryState.positions
+        : [];
+      if (selected.positionCount !== 0 && !rows.length) {
+        showToast('La captura no contiene detalle de posiciones para exportar.', 'info');
+        return;
+      }
+
+      const header = [
+        'FechaCaptura',
+        'FechaHora',
+        'EstadoDatos',
+        'DivisaBase',
+        'ValorInvertidoT212',
+        'SumaPosiciones',
+        'EstadoConciliacion',
+        'DiferenciaConciliacion',
+        'Ticker',
+        'Nombre',
+        'ISIN',
+        'TipoInstrumento',
+        'Cantidad',
+        'PrecioMedio',
+        'PrecioActual',
+        'DivisaInstrumento',
+        'DivisaWallet',
+        'ValorPosicionCuenta',
+        'CosteTotalCuenta',
+        'PnLNoRealizadoCuenta',
+        'ImpactoFXCuenta',
+        'CantidadDisponible',
+        'CantidadEnPies'
+      ];
+
+      const snapshotFields = [
+        selected.snapshotDate,
+        selected.capturedAt,
+        selected.dataStatus,
+        selected.baseCurrency,
+        selected.reportedInvestedValue,
+        selected.positionsValueSum,
+        selected.reconciliationStatus,
+        selected.reconciliationDifference
+      ];
+
+      const exportRows = (rows.length ? rows : [null]).map((position) => {
+        const positionFields = position ? [
+          position.t212Ticker,
+          position.instrumentName,
+          position.isin,
+          position.instrumentType,
+          position.quantity,
+          position.averagePricePaid,
+          position.currentPrice,
+          position.instrumentCurrency,
+          position.walletCurrency,
+          position.positionValueAccount,
+          position.totalCostAccount,
+          position.unrealizedPnlAccount,
+          position.fxImpactAccount,
+          position.quantityAvailable,
+          position.quantityInPies
+        ] : Array(15).fill(null);
+
+        const safePositionFields = positionFields.map((value, index) =>
+          [0, 1, 2, 3, 7, 8].includes(index)
+            ? escapeCsvSpreadsheetTextCell(value)
+            : escapeCsvCell(value)
+        );
+        return [
+          ...snapshotFields.map(escapeCsvCell),
+          ...safePositionFields
+        ].join(';');
+      });
+
+      const csv = [
+        header.map(escapeCsvCell).join(';'),
+        ...exportRows
+      ].join('\n');
+      const date = String(selected.snapshotDate || getMadridDayKey());
+      triggerFileDownload(
+        'aetherterm-historico-posiciones-' + date + '.csv',
+        csv,
+        'text/csv;charset=utf-8;'
+      );
+      showToast('Captura histórica CSV descargada.', 'success');
+    }
+
+    function exportPositionSnapshotComparisonCsv() {
+      const comparison = positionSnapshotHistoryState.comparison;
+      if (!comparison || !comparison.ok || !Array.isArray(comparison.positions)) {
+        showToast('No hay una comparación válida para exportar.', 'info');
+        return;
+      }
+
+      const header = [
+        'FechaAnterior',
+        'FechaActual',
+        'DivisaBase',
+        'ComparacionCompleta',
+        'CambioSumaPosiciones',
+        'Ticker',
+        'Nombre',
+        'ValorAnterior',
+        'ValorActual',
+        'CambioValor',
+        'CambioPorcentualValor',
+        'CantidadAnterior',
+        'CantidadActual',
+        'CambioUnidades',
+        'PesoAnteriorPct',
+        'PesoActualPct',
+        'CambioPesoPuntosPorcentuales',
+        'Estado'
+      ];
+      const statusLabels = {
+        new: 'Nueva',
+        closed: 'Cerrada',
+        held: 'Se mantiene',
+        not_comparable: 'No comparable'
+      };
+      const rows = comparison.positions.map((position) => {
+        const fixedFields = [
+          comparison.previousDate,
+          comparison.currentDate,
+          comparison.currency,
+          comparison.completeComparison ? 'Sí' : 'No',
+          comparison.positionsValueSumChange
+        ];
+        const textFields = [
+          position.ticker,
+          position.name || position.ticker
+        ];
+        const numericFields = [
+          position.previousValue,
+          position.currentValue,
+          position.delta,
+          position.deltaPct,
+          position.previousQuantity,
+          position.currentQuantity,
+          position.quantityChange,
+          position.previousWeightPct,
+          position.currentWeightPct,
+          position.weightChangePp
+        ];
+        const status = statusLabels[position.status] || 'No comparable';
+        return [
+          ...fixedFields.map(escapeCsvCell),
+          ...textFields.map(escapeCsvSpreadsheetTextCell),
+          ...numericFields.map(escapeCsvCell),
+          escapeCsvSpreadsheetTextCell(status)
+        ].join(';');
+      });
+
+      const csv = [
+        header.map(escapeCsvCell).join(';'),
+        ...rows
+      ].join('\n');
+      const filename = 'aetherterm-comparacion-posiciones-' +
+        String(comparison.previousDate || 'anterior') + '-' +
+        String(comparison.currentDate || 'actual') + '.csv';
+      triggerFileDownload(filename, csv, 'text/csv;charset=utf-8;');
+      showToast('Comparación histórica CSV descargada.', 'success');
+    }
+
+    function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
+      const status = document.getElementById('position-snapshot-history-comparison-status');
+      if (!status) return;
+      status.textContent = message;
+      status.className = 'text-[11px] leading-relaxed ' + (
+        tone === 'error'
+          ? 'text-rose-300'
+          : tone === 'warning'
+            ? 'text-amber-200'
+            : tone === 'success'
+              ? 'text-emerald-300'
+              : 'text-slate-300'
+      );
+    }
+
+    function renderPositionSnapshotComparison(comparison) {
+      const panel = document.getElementById('position-snapshot-history-comparison');
+      const table = document.getElementById('position-snapshot-history-comparison-table');
+      if (!panel || !table) return;
+      panel.classList.remove('hidden');
+
+      const exportButton = document.getElementById('position-snapshot-history-comparison-export');
+      if (exportButton) exportButton.hidden = !comparison || !comparison.ok || !comparison.positions.length;
+
+      if (!comparison || !comparison.ok) {
+        const messages = {
+          missing_snapshot: 'No existe una captura anterior para comparar.',
+          snapshot_error: 'Una de las capturas terminó con error; no se puede comparar.',
+          currency_mismatch: 'Las capturas no comparten una misma divisa base; no se convierten importes.',
+          invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
+        };
+        table.textContent = '';
+        setPositionSnapshotComparisonStatus(
+          messages[comparison && comparison.reason] || 'No se puede realizar esta comparación.',
+          'warning'
+        );
+        return;
+      }
+
+      const changeLabel = formatPortfolioIntelligenceMoney(comparison.positionsValueSumChange, comparison.currency);
+      setPositionSnapshotComparisonStatus(
+        (comparison.completeComparison ? 'Comparación completa' : 'Comparación parcial') +
+        ' · ' + comparison.previousDate + ' → ' + comparison.currentDate +
+        ' · Cambio de la suma de posiciones: ' + changeLabel +
+        (comparison.completeComparison
+          ? '. Las aperturas y cierres se identifican porque ambas capturas son completas.'
+          : '. Solo se comparan tickers presentes en ambas capturas y con valores disponibles; las ausencias no se consideran cero.'),
+        comparison.completeComparison ? 'success' : 'warning'
+      );
+
+      if (!comparison.positions.length) {
+        table.textContent = 'No hay posiciones que comparar en estas capturas.';
+        return;
+      }
+
+      const statusLabels = { new: 'Nueva', closed: 'Cerrada', held: 'Se mantiene', not_comparable: 'No comparable' };
+      const rows = comparison.positions.map((position) => {
+        const name = escapeHtml(position.name || position.ticker);
+        const ticker = escapeHtml(position.ticker);
+        const previousValue = formatPortfolioIntelligenceMoney(position.previousValue, comparison.currency);
+        const currentValue = formatPortfolioIntelligenceMoney(position.currentValue, comparison.currency);
+        const delta = toOptionalSnapshotNumber(position.delta);
+        const deltaLabel = delta === null ? '—' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
+        const deltaClass = delta === null ? 'text-slate-500' : delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-slate-300';
+        const pct = position.deltaPct === null || position.deltaPct === undefined ? '—' : formatPortfolioIntelligencePercent(position.deltaPct);
+        const previousQuantity = formatPositionSnapshotQuantity(position.previousQuantity);
+        const currentQuantity = formatPositionSnapshotQuantity(position.currentQuantity);
+        const quantityChange = position.quantityChange === null || position.quantityChange === undefined
+          ? '—'
+          : (position.quantityChange > 0 ? '+' : position.quantityChange < 0 ? '-' : '') + formatPositionSnapshotQuantity(Math.abs(position.quantityChange));
+        const previousWeight = position.previousWeightPct === null || position.previousWeightPct === undefined
+          ? '—'
+          : formatPortfolioIntelligencePercent(position.previousWeightPct);
+        const currentWeight = position.currentWeightPct === null || position.currentWeightPct === undefined
+          ? '—'
+          : formatPortfolioIntelligencePercent(position.currentWeightPct);
+        const weightChange = position.weightChangePp === null || position.weightChangePp === undefined
+          ? '—'
+          : (position.weightChangePp > 0 ? '+' : '') + position.weightChangePp.toFixed(1) + ' pp';
+        const status = statusLabels[position.status] || 'No comparable';
+        return [
+          '<tr class="border-t border-term-border/70">',
+          '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div><div class="text-[10px] font-mono text-slate-500">' + ticker + '</div></td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousValue + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentValue + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + deltaLabel + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + pct + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousQuantity + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentQuantity + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + quantityChange + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + previousWeight + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + currentWeight + '</td>',
+          '<td class="py-2 px-2 text-right text-xs font-mono ' + deltaClass + '">' + weightChange + '</td>',
+          '<td class="py-2 pl-2 text-right text-[10px] text-slate-400">' + status + '</td>',
+          '</tr>'
+        ].join('');
+      }).join('');
+
+      table.innerHTML = [
+        '<div class="overflow-x-auto"><table class="w-full min-w-[1200px] border-collapse">',
+        '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
+        '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Anterior</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Actual</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio valor</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">% cambio valor</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cant. ant.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cant. act.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio uds.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Peso ant.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Peso act.</th>',
+        '<th class="pb-2 px-2 text-right font-semibold">Cambio peso</th>',
+        '<th class="pb-2 pl-2 text-right font-semibold">Estado</th>',
+        '</tr></thead><tbody>', rows, '</tbody></table></div>'
+      ].join('');
+    }
+
+    async function loadPositionSnapshotComparison() {
+      if (positionSnapshotHistoryState.comparisonInFlight) return positionSnapshotHistoryState.comparisonInFlight;
+      if (positionSnapshotHistoryState.inFlight) return positionSnapshotHistoryState.inFlight;
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      if (!selected || !selected.snapshotDate) return null;
+
+      const button = document.getElementById('position-snapshot-history-compare');
+      const select = document.getElementById('position-snapshot-history-date');
+      const olderButton = document.getElementById('position-snapshot-history-older');
+      const panel = document.getElementById('position-snapshot-history-comparison');
+      if (button) { button.disabled = true; button.textContent = 'Comparando…'; }
+      if (select) select.disabled = true;
+      if (olderButton) olderButton.disabled = true;
+      if (panel) panel.classList.remove('hidden');
+      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212…');
+
+      positionSnapshotHistoryState.comparisonInFlight = (async () => {
+        try {
+          const endpoint = '/api/position-snapshots?limit=1&offset=0&snapshotDate=' + encodeURIComponent(selected.snapshotDate) + '&includePrevious=1';
+          const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+          let payload = {};
+          try { payload = await response.json(); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de comparación no válida.'); }
+          if (!response.ok || payload.configured === false) {
+            throw new Error(payload.error || 'No se pudo leer la captura anterior (HTTP ' + response.status + ').');
+          }
+          if (!payload.previousSnapshot) {
+            renderPositionSnapshotComparison({ ok: false, reason: 'missing_snapshot' });
+            return null;
+          }
+          const compare = window.comparePositionSnapshots;
+          if (typeof compare !== 'function') throw new Error('No se ha podido cargar el módulo de comparación de capturas.');
+          const result = compare(
+            payload.selectedSnapshot || selected,
+            Array.isArray(payload.positions) ? payload.positions : [],
+            payload.previousSnapshot,
+            Array.isArray(payload.previousPositions) ? payload.previousPositions : []
+          );
+          positionSnapshotHistoryState.comparison = result;
+          renderPositionSnapshotComparison(result);
+          return result;
+        } catch (error) {
+          renderPositionSnapshotComparison({ ok: false, reason: 'request_error' });
+          setPositionSnapshotComparisonStatus(error && error.message ? error.message : 'No se pudo comparar el histórico.', 'error');
+          return null;
+        } finally {
+          if (button) { button.disabled = false; button.textContent = 'Comparar con la captura anterior'; }
+          if (select) select.disabled = false;
+          if (olderButton) olderButton.disabled = false;
+          positionSnapshotHistoryState.comparisonInFlight = null;
+        }
+      })();
+      return positionSnapshotHistoryState.comparisonInFlight;
+    }
+
+    function renderPositionSnapshotAnalytics(selected, positions) {
+      const set = (id, value) => {
+        const node = document.getElementById(id);
+        if (node) node.textContent = value;
+      };
+      const currency = selected && selected.baseCurrency ? selected.baseCurrency : '';
+      set('position-snapshot-history-analytics-currency', currency || 'Divisa no disponible');
+      set('position-snapshot-history-analysis-count',
+        selected && selected.positionCount !== null && selected.positionCount !== undefined
+          ? String(selected.positionCount)
+          : '—');
+      set('position-snapshot-history-analysis-top1', '—');
+      set('position-snapshot-history-analysis-top5', '—');
+      set('position-snapshot-history-analysis-top10', '—');
+      set('position-snapshot-history-analysis-effective', '—');
+      set('position-snapshot-history-analysis-hhi', '—');
+      const topHoldingsContainer = document.getElementById('position-snapshot-history-analysis-top-holdings');
+      if (topHoldingsContainer) {
+        topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No disponible para esta captura.</p>';
+      }
+
+      const partialMessage = 'Captura parcial o errónea: no se publican porcentajes ni métricas de concentración.';
+      if (!selected || selected.dataStatus !== 'complete') {
+        set('position-snapshot-history-analytics-status', partialMessage);
+        const unavailable = '<p class="text-xs text-slate-500">No disponible en una captura parcial.</p>';
+        const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
+        const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
+        if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
+        if (typeBreakdown) typeBreakdown.innerHTML = unavailable;
+        return;
+      }
+
+      const calculate = window.calculatePortfolioComposition;
+      if (typeof calculate !== 'function') {
+        set('position-snapshot-history-analytics-status', 'No se ha podido cargar el motor analítico histórico.');
+        return;
+      }
+
+      const result = calculate({
+        positions: Array.isArray(positions) ? positions : [],
+        baseCurrency: currency,
+        reportedInvestedValue: selected.reportedInvestedValue
+      });
+      if (!result || !result.ok || result.valuationStatus !== 'complete') {
+        set('position-snapshot-history-analytics-status',
+          'La captura figura como completa, pero su valoración histórica no es comparable; se ocultan las métricas.');
+        const unavailable = '<p class="text-xs text-slate-500">Valoración no comparable.</p>';
+        const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
+        const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
+        if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
+        if (typeBreakdown) typeBreakdown.innerHTML = unavailable;
+        return;
+      }
+
+      const concentration = result.concentration;
+      set('position-snapshot-history-analysis-top1',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top1WeightPct) : '—');
+      set('position-snapshot-history-analysis-top5',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top5WeightPct) : '—');
+      set('position-snapshot-history-analysis-top10',
+        concentration ? formatPortfolioIntelligencePercent(concentration.top10WeightPct) : '—');
+      set('position-snapshot-history-analysis-effective',
+        concentration ? concentration.effectiveHoldings.toFixed(1) : '—');
+      set('position-snapshot-history-analysis-hhi',
+        concentration ? Math.round(concentration.hhi).toLocaleString('es-ES') : '—');
+      if (topHoldingsContainer) {
+        const topRows = Array.isArray(result.topHoldings) ? result.topHoldings.slice(0, 10) : [];
+        if (!topRows.length) {
+          topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No hay posiciones valoradas para ordenar.</p>';
+        } else {
+          topHoldingsContainer.innerHTML = topRows.map((holding, index) => {
+            const name = escapeHtml(holding.name || holding.t212Ticker || 'Instrumento');
+            const ticker = escapeHtml(holding.t212Ticker || '');
+            const value = formatPortfolioIntelligenceMoney(holding.value, currency);
+            const weight = formatPortfolioIntelligencePercent(holding.weightPct);
+            return [
+              '<div class="flex items-center justify-between gap-3 border-b border-term-border/60 py-2 last:border-b-0">',
+              '<div class="min-w-0 flex items-center gap-2">',
+              '<span class="w-5 shrink-0 text-[10px] font-mono text-slate-500">' + (index + 1) + '.</span>',
+              '<div class="min-w-0"><div class="truncate text-xs font-semibold text-white">' + name + '</div>',
+              '<div class="text-[10px] font-mono text-slate-500">' + ticker + '</div></div></div>',
+              '<div class="shrink-0 text-right"><div class="text-xs font-mono font-semibold text-amber-300">' + weight + '</div>',
+              '<div class="text-[10px] font-mono text-slate-500">' + value + '</div></div>',
+              '</div>'
+            ].join('');
+          }).join('');
+        }
+      }
+      set('position-snapshot-history-analytics-status',
+        concentration
+          ? 'Análisis de la captura completa. La concentración se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
+          : 'Captura completa sin posiciones valoradas; no existe concentración que calcular.');
+
+      renderPortfolioIntelligenceBreakdown(
+        'position-snapshot-history-analysis-currency',
+        result.exposures && result.exposures.byQuoteCurrency,
+        currency
+      );
+      renderPortfolioIntelligenceBreakdown(
+        'position-snapshot-history-analysis-type',
+        result.exposures && result.exposures.byAssetType,
+        currency
+      );
+    }
+
+    function renderPositionSnapshotHistory(payload) {
+      const content = document.getElementById('position-snapshot-history-content');
+      const select = document.getElementById('position-snapshot-history-date');
+      const count = document.getElementById('position-snapshot-history-count');
+      const summary = document.getElementById('position-snapshot-history-summary');
+      const positionsContainer = document.getElementById('position-snapshot-history-positions');
+      if (!content || !select || !summary || !positionsContainer) return;
+
+      const pageSnapshots = Array.isArray(payload && payload.snapshots) ? payload.snapshots : [];
+      const selected = payload && payload.selectedSnapshot ? payload.selectedSnapshot : (pageSnapshots[0] || null);
+      const snapshots = pageSnapshots.slice();
+      if (selected && !snapshots.some((row) => row.snapshotDate === selected.snapshotDate)) {
+        snapshots.push(selected);
+      }
+      positionSnapshotHistoryState.snapshots = snapshots;
+      positionSnapshotHistoryState.selectedSnapshot = selected;
+      positionSnapshotHistoryState.positions = Array.isArray(payload && payload.positions) ? payload.positions : [];
+      positionSnapshotHistoryState.hasMore = payload.hasMore === true;
+      positionSnapshotHistoryState.comparison = null;
+      const comparisonButton = document.getElementById('position-snapshot-history-compare');
+      const exportButton = document.getElementById('position-snapshot-history-export');
+      const comparisonPanel = document.getElementById('position-snapshot-history-comparison');
+      if (comparisonButton) {
+        comparisonButton.hidden = !selected || selected.dataStatus === 'error';
+        comparisonButton.disabled = false;
+        comparisonButton.textContent = 'Comparar con la captura anterior';
+      }
+      if (comparisonPanel) comparisonPanel.classList.add('hidden');
+      if (exportButton) {
+        exportButton.hidden = !selected || selected.dataStatus === 'error';
+        exportButton.disabled = selected?.dataStatus === 'error';
+      }
+      const olderButton = document.getElementById('position-snapshot-history-older');
+      if (olderButton) olderButton.hidden = !positionSnapshotHistoryState.hasMore;
+
+      if (!selected) {
+        content.classList.add('hidden');
+        setPositionSnapshotHistoryStatus(
+          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
+          'warning'
+        );
+        return;
+      }
+
+      const statusLabels = { complete: 'Completa', partial: 'Parcial', error: 'Error' };
+      const selectRows = snapshots.slice();
+      if (!selectRows.some((row) => row.snapshotDate === selected.snapshotDate)) selectRows.unshift(selected);
+      select.innerHTML = selectRows.map((row) => {
+        const date = escapeHtml(row.snapshotDate || 'Fecha desconocida');
+        const status = statusLabels[row.dataStatus] || 'Parcial';
+        const number = row.positionCount === null || row.positionCount === undefined ? '—' : String(row.positionCount);
+        return '<option value="' + date + '">' + date + ' · ' + status + ' · ' + number + ' posiciones</option>';
+      }).join('');
+      select.value = String(selected.snapshotDate || '');
+      if (count) {
+        count.textContent = snapshots.length + ' capturas cargadas' +
+          (positionSnapshotHistoryState.hasMore ? ' · hay más antiguas' : '');
+      }
+      content.classList.remove('hidden');
+
+      const baseCurrency = selected.baseCurrency || '';
+      const countLabel = selected.positionCount === null || selected.positionCount === undefined
+        ? '—'
+        : String(selected.positionCount);
+      const capturedAt = Date.parse(String(selected.capturedAt || ''));
+      const capturedLabel = Number.isFinite(capturedAt)
+        ? new Date(capturedAt).toLocaleString('es-ES', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+          })
+        : 'hora desconocida';
+      const statusLabel = statusLabels[selected.dataStatus] || 'Parcial';
+      const summaryParts = [
+        'Captura ' + (selected.snapshotDate || '—') + ' · ' + statusLabel + ' · ' + countLabel + ' posiciones',
+        'Registrada: ' + capturedLabel,
+        'Invertido según T212: ' + formatPortfolioIntelligenceMoney(selected.reportedInvestedValue, baseCurrency),
+        'Suma de posiciones: ' + formatPortfolioIntelligenceMoney(selected.positionsValueSum, baseCurrency),
+        'Diferencia: ' + formatPortfolioIntelligenceMoney(selected.reconciliationDifference, baseCurrency)
+      ];
+      if (selected.errorMessage) summaryParts.push(String(selected.errorMessage));
+      summary.textContent = summaryParts.join(' · ');
+
+      renderPositionSnapshotTrend(
+        'position-snapshot-history-trend',
+        snapshots,
+        baseCurrency
+      );
+      renderPositionSnapshotAnalytics(selected, positionSnapshotHistoryState.positions);
+
+      const rows = positionSnapshotHistoryState.positions;
+      if (selected.dataStatus === 'error') {
+        positionsContainer.innerHTML = '<p class="text-xs text-rose-300">Esta captura terminó con error. No hay detalle de posiciones válido que mostrar.</p>';
+      } else if (!rows.length) {
+        positionsContainer.innerHTML = selected.dataStatus === 'complete' && selected.positionCount === 0
+          ? '<p class="text-xs text-slate-400">La captura confirma que no había posiciones abiertas ese día.</p>'
+          : '<p class="text-xs text-amber-200">Esta captura no contiene posiciones detalladas. Puede estar incompleta o no disponer de datos valorables.</p>';
+      } else {
+        const body = rows.map((position) => {
+          const name = escapeHtml(position.instrumentName || position.t212Ticker || 'Instrumento');
+          const ticker = escapeHtml(position.t212Ticker || '');
+          const type = escapeHtml(position.instrumentType || position.isin || '');
+          const pnl = toOptionalSnapshotNumber(position.unrealizedPnlAccount);
+          const pnlClass = pnl === null ? 'text-slate-500' : 'text-slate-300';
+          const walletCurrency = typeof position.walletCurrency === 'string'
+            ? position.walletCurrency.trim().toUpperCase()
+            : '';
+          const hasWalletCurrency = /^[A-Z]{3}$/.test(walletCurrency);
+          const positionValueLabel = hasWalletCurrency
+            ? formatPortfolioIntelligenceMoney(position.positionValueAccount, walletCurrency)
+            : '—';
+          const positionPnlLabel = hasWalletCurrency
+            ? formatPortfolioIntelligenceMoney(position.unrealizedPnlAccount, walletCurrency)
+            : '—';
+          return [
+            '<tr class="border-t border-term-border/70">',
+            '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div>',
+            '<div class="text-[10px] font-mono text-slate-500">' + ticker + (type ? ' · ' + type : '') + '</div></td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPositionSnapshotQuantity(position.quantity) + '</td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPortfolioIntelligenceMoney(position.currentPrice, position.instrumentCurrency) + '</td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-white">' + positionValueLabel + '</td>',
+            '<td class="py-2 pl-2 text-right text-xs font-mono ' + pnlClass + '">' + positionPnlLabel + '</td>',
+            '</tr>'
+          ].join('');
+        }).join('');
+        positionsContainer.innerHTML = [
+          '<div class="overflow-x-auto"><table class="w-full min-w-[640px] border-collapse">',
+          '<thead><tr class="text-[10px] uppercase tracking-wide text-slate-500">',
+          '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Cantidad</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Precio</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Valor wallet</th>',
+          '<th class="pb-2 pl-2 text-right font-semibold">P&amp;L</th>',
+          '</tr></thead><tbody>', body, '</tbody></table></div>'
+        ].join('');
+      }
+
+      setPositionSnapshotHistoryStatus(
+        selected.dataStatus === 'error'
+          ? 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.'
+          : selected.dataStatus === 'partial'
+            ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
+            : 'Captura completa del ' + selected.snapshotDate + '.',
+        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success'
+      );
+    }
+
+    async function loadPositionSnapshotHistory(snapshotDate = '', appendOlder = false) {
+      if (positionSnapshotHistoryState.inFlight) return positionSnapshotHistoryState.inFlight;
+      const button = document.getElementById('position-snapshot-history-load');
+      const olderButton = document.getElementById('position-snapshot-history-older');
+      const select = document.getElementById('position-snapshot-history-date');
+      if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
+      if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
+      if (select) select.disabled = true;
+      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
+
+      positionSnapshotHistoryState.inFlight = (async () => {
+        try {
+          const offset = appendOlder ? positionSnapshotHistoryState.pageOffset : 0;
+          const suffix = snapshotDate ? '&snapshotDate=' + encodeURIComponent(snapshotDate) : '';
+          const endpoint = '/api/position-snapshots?limit=90&offset=' + offset + suffix;
+          const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+          let payload = {};
+          try { payload = await response.json(); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
+          if (!response.ok || payload.configured === false) {
+            throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
+          }
+          if (payload.migrationRequired) {
+            positionSnapshotHistoryState.snapshots = [];
+            positionSnapshotHistoryState.selectedSnapshot = null;
+            positionSnapshotHistoryState.positions = [];
+            positionSnapshotHistoryState.hasMore = false;
+            positionSnapshotHistoryState.pageOffset = 0;
+            document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
+            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
+            return payload;
+          }
+          const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
+          if (appendOlder && payload.ready) {
+            const previousSelected = positionSnapshotHistoryState.selectedSnapshot;
+            const previousPositions = positionSnapshotHistoryState.positions;
+            positionSnapshotHistoryState.pageOffset += fetchedPageRows.length;
+            const combined = positionSnapshotHistoryState.snapshots.concat(fetchedPageRows);
+            const uniqueByDate = new Map();
+            combined.forEach((row) => {
+              if (row && row.snapshotDate) uniqueByDate.set(row.snapshotDate, row);
+            });
+            payload.snapshots = Array.from(uniqueByDate.values());
+            payload.selectedSnapshot = previousSelected || payload.selectedSnapshot;
+            payload.positions = previousSelected ? previousPositions : payload.positions;
+          } else {
+            positionSnapshotHistoryState.pageOffset = fetchedPageRows.length;
+          }
+          renderPositionSnapshotHistory(payload);
+          return payload;
+        } catch (error) {
+          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
+          return null;
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = positionSnapshotHistoryState.snapshots.length ? 'Actualizar histórico' : 'Cargar histórico diario';
+          }
+          if (select) select.disabled = false;
+          if (olderButton) {
+            olderButton.disabled = false;
+            olderButton.textContent = 'Cargar capturas más antiguas';
+          }
+          positionSnapshotHistoryState.inFlight = null;
+        }
+      })();
+      return positionSnapshotHistoryState.inFlight;
+    }
+
+    function loadOlderPositionSnapshotHistory() {
+      if (!positionSnapshotHistoryState.hasMore || !positionSnapshotHistoryState.selectedSnapshot) return null;
+      return loadPositionSnapshotHistory(positionSnapshotHistoryState.selectedSnapshot.snapshotDate, true);
+    }
+
+
     function renderPortfolioSectionCards(positions, currency) {
       const grid = document.getElementById('portfolio-positions-grid');
       if (!grid) return;
@@ -3402,6 +4608,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return false;
         }
 
+        const accountCurrency = normalizeCurrencyCode(data.currency);
+        if (!/^[A-Z]{3}$/.test(accountCurrency)) {
+          if (!t212AccountState) updateT212StatusUI(false);
+          if (notify) showToast(
+            'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
+            'info'
+          );
+          return false;
+        }
+        data.currency = accountCurrency;
+
         t212AccountState = data;
         ingestTrading212HistoryPayload(data);
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
@@ -3427,8 +4644,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');
-        document.getElementById('strip-total-val').textContent = `${data.cash.total.toFixed(2)} ${data.currency}`;
-        document.getElementById('strip-free-cash').textContent = `${data.cash.free.toFixed(2)} ${data.currency}`;
+        const totalLabel = toOptionalSnapshotNumber(data.cash.total);
+        const freeLabel = toOptionalSnapshotNumber(data.cash.free);
+        document.getElementById('strip-total-val').textContent = totalLabel === null
+          ? '—'
+          : `${totalLabel.toFixed(2)} ${data.currency}`;
+        document.getElementById('strip-free-cash').textContent = freeLabel === null
+          ? '—'
+          : `${freeLabel.toFixed(2)} ${data.currency}`;
         recomputeAndRenderTodayPortfolioPnl(positions, data.currency);
         const pplEl = document.getElementById('strip-ppl');
         const hasPpl = data.cash.ppl !== null && data.cash.ppl !== undefined && Number.isFinite(Number(data.cash.ppl));
@@ -4493,20 +5716,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         CHART: 'pane-center-col',
         NEWS: 'pane-news-col',
         GLOBE: 'pane-globe-col',
-        PORTFOLIO: 'portfolio-section'
+        PORTFOLIO: 'portfolio-section',
+        ANALYSIS: 'portfolio-intelligence-section'
       };
       Object.entries(mapPane).forEach(([key, elId]) => {
         const el = document.getElementById(elId);
         if (!el) return;
         el.classList.toggle('mobile-hidden-pane', key !== tab);
       });
-      ['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO'].forEach(key => {
+      ['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO', 'ANALYSIS'].forEach(key => {
         const btn = document.getElementById(`mtab-${key.toLowerCase()}`);
         if (!btn) return;
         btn.className = (key === tab)
           ? 'px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap'
           : 'px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap';
       });
+      if (tab === 'ANALYSIS') loadPortfolioIntelligence(false);
       if (tab === 'GLOBE' && typeof renderer !== 'undefined' && renderer && camera) {
         const gc = document.getElementById('globe-container');
         if (gc) {

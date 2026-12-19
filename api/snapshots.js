@@ -68,6 +68,95 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
   return Array.isArray(json?.rows) ? json.rows : [];
 }
 
+function optionalSnapshotNumber(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function isValidPortfolioSnapshotTotal(value) {
+  if (typeof value !== "number" && typeof value !== "string") return false;
+  if (typeof value === "string" && value.trim() === "") return false;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 && number <= 1e12;
+}
+
+/**
+ * Normalizes optional fields from the legacy snapshot write endpoint.
+ * Cash and invested balances cannot be negative; P&L can be negative.
+ * Booleans, blank strings and missing values are never coerced to numbers.
+ */
+export function normalizeSnapshotOptionalFields({
+  cashBalance,
+  investedValue,
+  unrealizedPnl
+} = {}) {
+  const cash = optionalSnapshotNumber(cashBalance);
+  const invested = optionalSnapshotNumber(investedValue);
+  const pnl = optionalSnapshotNumber(unrealizedPnl);
+  const missingFields = [];
+
+  if (cash === null || cash < 0) missingFields.push("efectivo disponible");
+  if (invested === null || invested < 0) missingFields.push("valor invertido");
+  if (pnl === null) missingFields.push("P&L no realizado");
+
+  return {
+    cashBalance: cash !== null && cash >= 0 ? cash : 0,
+    investedValue: invested !== null && invested >= 0 ? invested : 0,
+    unrealizedPnl: pnl ?? 0,
+    missingFields
+  };
+}
+
+function readMissingSnapshotFields(errorMessage) {
+  const marker = "Datos incompletos:";
+  const message = String(errorMessage || "");
+  const markerIndex = message.indexOf(marker);
+  if (markerIndex < 0) return null;
+  const description = message.slice(markerIndex + marker.length).split(" · ")[0];
+  return new Set(description.split(",").map((field) => field.trim()).filter(Boolean));
+}
+
+export function formatPortfolioSnapshotRow(row = {}) {
+  const allowedStatuses = new Set(["complete", "partial", "error"]);
+  const dataStatus = allowedStatuses.has(row.data_status) ? row.data_status : "partial";
+  const missingFields = readMissingSnapshotFields(row.error_message);
+  // A legacy partial row without a field list cannot distinguish a real zero
+  // from the technical zero used for a missing NOT NULL database value.
+  const unclassifiedPartial = dataStatus === "partial" && missingFields === null;
+  const isUnavailable = (field) =>
+    dataStatus === "error" ||
+    unclassifiedPartial ||
+    Boolean(missingFields?.has(field));
+
+  return {
+    id: row.id,
+    capturedAt: row.captured_at,
+    bucketAt: row.bucket_at,
+    cadenceMode: row.cadence_mode || "weekday_15m",
+    currency: dataStatus === "error"
+      ? null
+      : String(row.base_currency || "EUR").toUpperCase(),
+    total: dataStatus === "error" ? null : optionalSnapshotNumber(row.portfolio_value),
+    free: isUnavailable("efectivo disponible")
+      ? null
+      : optionalSnapshotNumber(row.cash_balance),
+    invested: isUnavailable("valor invertido")
+      ? null
+      : optionalSnapshotNumber(row.invested_value),
+    // Keep the historical API's conservative rule: any partial snapshot
+    // must not expose P&L as if the whole financial record were complete.
+    ppl: dataStatus === "complete"
+      ? optionalSnapshotNumber(row.unrealized_pnl)
+      : null,
+    dataStatus,
+    source: row.source || "sync",
+    errorMessage: row.error_message || null
+  };
+}
+
 async function ensureSnapshotsTable(dbUrl) {
   await queryNeonHttp(dbUrl, `
     CREATE TABLE IF NOT EXISTS portfolio_snapshots (
@@ -192,20 +281,7 @@ export default async function handler(req, res) {
         limit: safeLimit,
         offset: safeOffset,
         hasMore: rows.length === safeLimit,
-        snapshots: rows.map((r) => ({
-          id: r.id,
-          capturedAt: r.captured_at,
-          bucketAt: r.bucket_at,
-          cadenceMode: r.cadence_mode || "weekday_15m",
-          currency: String(r.base_currency || "EUR").toUpperCase(),
-          total: Number(r.portfolio_value),
-          free: Number(r.cash_balance ?? 0),
-          invested: Number(r.invested_value ?? 0),
-          ppl: r.data_status === "partial" ? null : Number(r.unrealized_pnl ?? 0),
-          dataStatus: r.data_status || "complete",
-          source: r.source || "sync",
-          errorMessage: r.error_message || null
-        }))
+        snapshots: rows.map(formatPortfolioSnapshotRow)
       });
     }
 
@@ -220,10 +296,11 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Cuerpo JSON inválido." });
       }
 
-      const totalVal = Number(body.portfolioValue ?? body.total);
-      if (!Number.isFinite(totalVal) || totalVal <= 0 || totalVal > 1e12) {
+      const rawTotal = body.portfolioValue ?? body.total;
+      if (!isValidPortfolioSnapshotTotal(rawTotal)) {
         return res.status(400).json({ error: "Valor de cartera inválido o fuera de rango." });
       }
+      const totalVal = Number(rawTotal);
 
       const rawCcy = String(body.currency || "EUR").toUpperCase().replace(/[^A-Z]/g, "");
       const currency = /^[A-Z]{3,5}$/.test(rawCcy) ? rawCcy : "EUR";
@@ -241,17 +318,28 @@ export default async function handler(req, res) {
       const rawCashBalance = body.cashBalance ?? body.free;
       const rawInvestedValue = body.investedValue;
       const rawUnrealizedPnl = body.unrealizedPnl ?? body.ppl;
-      const cashBalance = Number.isFinite(Number(rawCashBalance)) && rawCashBalance !== null && rawCashBalance !== "" ? Number(rawCashBalance) : 0;
-      const investedValue = Number.isFinite(Number(rawInvestedValue)) && rawInvestedValue !== null && rawInvestedValue !== "" ? Number(rawInvestedValue) : 0;
-      const unrealizedPnl = Number.isFinite(Number(rawUnrealizedPnl)) && rawUnrealizedPnl !== null && rawUnrealizedPnl !== "" ? Number(rawUnrealizedPnl) : 0;
-      const missingSnapshotFields = [];
-      if (rawCashBalance === null || rawCashBalance === undefined || rawCashBalance === "" || !Number.isFinite(Number(rawCashBalance))) missingSnapshotFields.push("efectivo disponible");
-      if (rawInvestedValue === null || rawInvestedValue === undefined || rawInvestedValue === "" || !Number.isFinite(Number(rawInvestedValue))) missingSnapshotFields.push("valor invertido");
-      if (rawUnrealizedPnl === null || rawUnrealizedPnl === undefined || rawUnrealizedPnl === "" || !Number.isFinite(Number(rawUnrealizedPnl))) missingSnapshotFields.push("P&L no realizado");
+      const normalizedOptionalFields = normalizeSnapshotOptionalFields({
+        cashBalance: rawCashBalance,
+        investedValue: rawInvestedValue,
+        unrealizedPnl: rawUnrealizedPnl
+      });
+      const {
+        cashBalance,
+        investedValue,
+        unrealizedPnl,
+        missingFields: missingSnapshotFields
+      } = normalizedOptionalFields;
       const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
       const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
-      const errorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : (missingSnapshotFields.length ? `Datos incompletos: ${missingSnapshotFields.join(", ")}` : null);
+      const missingFieldsMessage = missingSnapshotFields.length
+        ? `Datos incompletos: ${missingSnapshotFields.join(", ")}`
+        : null;
+      const suppliedErrorMessage = body.errorMessage ? String(body.errorMessage).slice(0, 300) : null;
+      const errorMessage = [missingFieldsMessage, suppliedErrorMessage]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 500) || null;
 
       // Regla de integridad: una fotografía parcial o errónea NUNCA sobrescribe una completa del mismo tramo.
       if (dataStatus === "complete") {

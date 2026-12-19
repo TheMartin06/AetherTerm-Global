@@ -1,0 +1,258 @@
+import { createHash } from "node:crypto";
+import { requireOwnerSession } from "../lib/auth.js";
+import {
+  parseT212PositionsResponse,
+  toOptionalFiniteNumber
+} from "../lib/t212-positions.js";
+import { calculatePortfolioComposition } from "../lib/portfolio-analytics.js";
+
+const CACHE_TTL_MS = 60 * 1000;
+const MIN_UPSTREAM_INTERVAL_MS = 5 * 1000;
+const responseCache = new Map();
+const lastUpstreamRequestAt = new Map();
+
+function buildAuthHeader(apiKey, apiSecret) {
+  const key = String(apiKey || "").trim();
+  const secret = String(apiSecret || "").trim();
+  if (!key) return null;
+  if (secret) return `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`;
+  return key.startsWith("Basic ") ? key : key;
+}
+
+function cacheKey(apiKey, apiSecret, environment) {
+  return createHash("sha256")
+    .update(`${environment}:${apiKey}:${apiSecret}`)
+    .digest("hex");
+}
+
+function optionalCurrency(value) {
+  const currency = String(value || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(currency) ? currency : null;
+}
+
+function firstFinite(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
+function firstNonNegativeFinite(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null && number >= 0) return number;
+  }
+  return null;
+}
+
+function mapAccountSummary(summary) {
+  const cash = summary?.cash || {};
+  const investments = summary?.investments || {};
+  const currency = optionalCurrency(summary?.currency || cash.currency);
+  const availableToTrade = firstFinite(cash.availableToTrade, cash.free);
+  const investedValue = firstNonNegativeFinite(investments.currentValue, cash.invested);
+  const primaryTotalValue = toOptionalFiniteNumber(summary?.totalValue);
+  const legacyTotalValue = toOptionalFiniteNumber(cash.total);
+  // Mantener la misma prioridad que el cron: un alias legacy positivo corrige
+  // un total primario cero; si no hay alternativa positiva, el cero explícito vale.
+  const totalValue = primaryTotalValue !== null && primaryTotalValue > 0
+    ? primaryTotalValue
+    : legacyTotalValue !== null && legacyTotalValue > 0
+      ? legacyTotalValue
+      : primaryTotalValue === 0 || legacyTotalValue === 0
+        ? 0
+        : null;
+  const unrealizedPnl = firstFinite(investments.unrealizedProfitLoss, cash.ppl);
+  const missingFields = [];
+  if (!currency) missingFields.push("divisa de cuenta");
+  if (availableToTrade === null) missingFields.push("efectivo disponible");
+  if (investedValue === null) missingFields.push("valor invertido");
+  if (totalValue === null) missingFields.push("valor total");
+  return {
+    currency,
+    availableToTrade,
+    investedValue,
+    totalValue,
+    unrealizedPnl,
+    missingFields,
+    dataStatus: missingFields.length ? "partial" : "complete"
+  };
+}
+
+function pruneCache(now) {
+  for (const [key, value] of responseCache) {
+    if (now - value.cachedAt >= CACHE_TTL_MS) responseCache.delete(key);
+  }
+  while (responseCache.size > 10) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    responseCache.delete(oldestKey);
+  }
+}
+
+async function fetchJson(url, headers) {
+  try {
+    const response = await fetch(url, {
+      headers,
+      cache: "no-store"
+    });
+    let body = null;
+    if (response.ok) {
+      try {
+        body = await response.json();
+      } catch {
+        return { ok: false, status: response.status, error: "Respuesta JSON inválida." };
+      }
+    }
+    return { ok: response.ok, status: response.status, body };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      error: error?.message || "Error de red consultando Trading 212."
+    };
+  }
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ connected: false, error: "Método no permitido." });
+  }
+  if (!requireOwnerSession(req, res)) return;
+
+  const environment = String(process.env.T212_ENV || "").trim().toLowerCase();
+  if (!["live", "demo"].includes(environment)) {
+    return res.status(503).json({
+      connected: false,
+      error: "T212_ENV debe ser live o demo."
+    });
+  }
+
+  const apiKey = String(process.env.T212_API_KEY || "").trim();
+  const apiSecret = String(process.env.T212_API_SECRET || "").trim();
+  const authHeader = buildAuthHeader(apiKey, apiSecret);
+  if (!authHeader) {
+    return res.status(503).json({
+      connected: false,
+      error: "Trading 212 no está configurado en el servidor."
+    });
+  }
+
+  const now = Date.now();
+  const fingerprint = cacheKey(apiKey, apiSecret, environment);
+  const forceRefresh = String(req.query?.refresh || "") === "1";
+  const cached = responseCache.get(fingerprint);
+  const cacheIsFresh = cached && now - cached.cachedAt < CACHE_TTL_MS;
+  if (cacheIsFresh && !forceRefresh) {
+    return res.status(200).json({ ...cached.data, cached: true });
+  }
+
+  const lastRequestAt = lastUpstreamRequestAt.get(fingerprint);
+  if (lastRequestAt !== undefined && now - lastRequestAt < MIN_UPSTREAM_INTERVAL_MS) {
+    if (cacheIsFresh) {
+      return res.status(200).json({
+        ...cached.data,
+        cached: true,
+        refreshDeferred: true
+      });
+    }
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((MIN_UPSTREAM_INTERVAL_MS - (now - lastRequestAt)) / 1000)
+    );
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json({
+      connected: false,
+      error: "Para respetar el límite de Trading 212, espera unos segundos antes de volver a consultar."
+    });
+  }
+
+  for (const [key, timestamp] of lastUpstreamRequestAt) {
+    if (now - timestamp >= MIN_UPSTREAM_INTERVAL_MS) lastUpstreamRequestAt.delete(key);
+  }
+  lastUpstreamRequestAt.set(fingerprint, now);
+  while (lastUpstreamRequestAt.size > 10) {
+    const oldestKey = lastUpstreamRequestAt.keys().next().value;
+    if (oldestKey === undefined) break;
+    lastUpstreamRequestAt.delete(oldestKey);
+  }
+  pruneCache(now);
+
+  const host = environment === "demo"
+    ? "https://demo.trading212.com"
+    : "https://live.trading212.com";
+  const headers = { Authorization: authHeader, Accept: "application/json" };
+  const [summaryResult, positionsResult] = await Promise.all([
+    fetchJson(`${host}/api/v0/equity/account/summary`, headers),
+    fetchJson(`${host}/api/v0/equity/positions`, headers)
+  ]);
+
+  if ([401, 403].includes(summaryResult.status) || [401, 403].includes(positionsResult.status)) {
+    return res.status(401).json({
+      connected: false,
+      error: "Trading 212 ha rechazado la autenticación o los permisos de lectura."
+    });
+  }
+  if (!positionsResult.ok) {
+    const status = positionsResult.status === 429 ? 429 : 502;
+    return res.status(status).json({
+      connected: false,
+      error: positionsResult.status === 429
+        ? "Trading 212 ha limitado la lectura de posiciones. Inténtalo más tarde."
+        : positionsResult.error || `No se pudo leer la cartera (HTTP ${positionsResult.status || "red"}).`
+    });
+  }
+
+  const account = summaryResult.ok ? mapAccountSummary(summaryResult.body) : {
+    currency: null,
+    availableToTrade: null,
+    investedValue: null,
+    totalValue: null,
+    unrealizedPnl: null,
+    missingFields: [summaryResult.error || `resumen HTTP ${summaryResult.status || "red"}`],
+    dataStatus: "partial"
+  };
+
+  const parsed = parseT212PositionsResponse(positionsResult.body, {
+    baseCurrency: account.currency,
+    reportedInvestedValue: account.investedValue
+  });
+  if (!parsed.ok) {
+    return res.status(502).json({
+      connected: false,
+      error: parsed.errors.join("; ") || "Trading 212 devolvió una respuesta de posiciones no válida."
+    });
+  }
+
+  const composition = calculatePortfolioComposition({
+    positions: parsed.positions,
+    baseCurrency: account.currency,
+    reportedInvestedValue: account.investedValue
+  });
+  const dataStatus = parsed.dataStatus === "complete" && account.dataStatus === "complete"
+    ? "complete"
+    : "partial";
+  const data = {
+    connected: true,
+    environment,
+    fetchedAt: new Date().toISOString(),
+    cached: false,
+    dataStatus,
+    account,
+    positionDataStatus: parsed.dataStatus,
+    positionMissingFields: parsed.missingFields,
+    reconciliationStatus: parsed.reconciliationStatus,
+    reconciliationDifference: parsed.reconciliationDifference,
+    composition,
+    positions: parsed.positions
+  };
+
+  // Cache only complete readings; partial data must be eligible for a later recovery attempt.
+  if (dataStatus === "complete") {
+    responseCache.set(fingerprint, { cachedAt: now, data });
+  }
+  return res.status(200).json(data);
+}
