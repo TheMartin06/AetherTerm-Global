@@ -205,3 +205,15 @@ No se puede deducir sólo de la divisa de cotización:
 - Se endureció `api/snapshots.js`: periodo permitido por lista blanca, fallback a `1M` para valores inválidos (sin devolver accidentalmente todo el histórico), tamaño de página entre 1 y 5.000, offset máximo de 50.000 y fila de adelanto para calcular `hasMore` sin solicitar una página vacía extra. Se añadieron pruebas unitarias y de regresión.
 - No se ha desplegado Preview ni producción, no se ha cambiado `main`, no se ha fusionado el PR, no se ha ejecutado SQL/migración en Neon, no se ha invocado el cron y no se ha consultado ni modificado la cuenta Trading 212.
 - Pendientes externos que no pueden cerrarse solo con pruebas mock: validar las 106 transacciones sin FX histórico explícito mediante un CSV real de Trading 212; comprobar visualmente el nuevo código en Preview cuando el usuario autorice un despliegue; verificar con las mismas dos muestras la discrepancia de 0,88 EUR; y aplicar la migración detallada de Neon únicamente con autorización expresa.
+
+## Refuerzo de integridad del historial financiero — 20-12-2026
+
+- La auditoría de api/t212.js encontró que los mapeadores de dividendos y transacciones convertían importes ausentes a 0 y podían sustituir una divisa de transacción ausente por la divisa base de la cuenta. Esto ocultaba datos incompletos y podía hacer que un flujo desconocido pareciera un movimiento válido en EUR.
+- mapDividends y mapTransactions ahora conservan null cuando falta el importe original o la divisa explícita. Una conversión EUR explícita solo se acepta si el importe original y la divisa están presentes y el valor de conversión es numérico; cadenas vacías, espacios y booleanos no se aceptan como importes.
+- Los importes brutos, el bruto por acción y la retención también usan normalización numérica estricta. Los valores ausentes o inválidos no se convierten en ceros aparentes.
+- En app.js, los movimientos de depósito/retirada sin importe se contabilizan como datos incompletos, no como movimientos de cero. Las conversiones históricas requieren divisa de origen explícita y los dividendos sin divisa o importe no entran en los totales convertidos.
+- La conversión neta EUR no se reutiliza para calcular el bruto si falta el importe neto con el que escalarla. Si no existe una conversión fiable, el importe bruto queda sin convertir.
+- tests/t212-currency-mapping.test.js incorpora regresiones para divisa e importe ausentes, amountInEuro vacío y datos brutos/retenciones vacíos.
+- HEAD de esta corrección: d1700cb53f7b7d43d563b8dfd9c821a7a6908f87.
+- GitHub Actions: run 1334 (push) y 1335 (pull request), ambos success. Suite completa: 274/274 pruebas aprobadas, 0 fallos, 0 omitidas; npm audit: 0 vulnerabilidades; compilación CSS reproducible y comprobación de sintaxis JavaScript correctas.
+- No se ha consultado ni modificado Neon, no se ha llamado a Trading 212, no se ha cambiado main, no se ha fusionado el PR ni se ha desplegado en Vercel. La validación visual autenticada sigue pendiente de autorización del propietario.
