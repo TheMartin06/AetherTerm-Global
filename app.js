@@ -2405,7 +2405,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function setEvolutionPeriod(period) {
-      activeEvolutionPeriod = String(period || '1M').toUpperCase();
+      const requestedPeriod = String(period || '1M').toUpperCase();
+      const supportedPeriods = new Set(['1D', '1W', '1M', '3M', '6M', '1Y']);
+      activeEvolutionPeriod = supportedPeriods.has(requestedPeriod) ? requestedPeriod : '1M';
       document.querySelectorAll('.evo-p-btn').forEach((btn) => {
         const p = btn.getAttribute('data-evo-period');
         btn.className = (p === activeEvolutionPeriod)
@@ -2559,7 +2561,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const nowMs = Date.now();
       const dayMs = 24 * 60 * 60 * 1000;
-      const p = String(period || '1M').toUpperCase();
+      const requestedPeriod = String(period || '1M').toUpperCase();
+      const supportedPeriods = new Set(['1D', '1W', '1M', '3M', '6M', '1Y']);
+      const p = supportedPeriods.has(requestedPeriod) ? requestedPeriod : '1M';
       let minMs = -Infinity;
       if (p === '1D') minMs = nowMs - 1 * dayMs;
       else if (p === '1W') minMs = nowMs - 7 * dayMs;
