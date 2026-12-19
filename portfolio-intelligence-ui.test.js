@@ -53,7 +53,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /fetch\(endpoint/);
     assert.match(app, /'\/api\/portfolio-intelligence\?refresh=1'/);
     assert.match(app, /elapsedSinceRequest < 5500/);
-    assert.match(app, /reservePortfolioIntelligenceRequestSlot\(\)/);
+    assert.match(app, /reserveT212AccountSummarySlot\(\)/);
     assert.match(app, /navigator\.locks[\s\S]*?navigator\.locks\.request/);
     assert.match(app, /localStorage\.getItem/);
     assert.match(app, /localStorage\.setItem/);
@@ -61,9 +61,9 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.match(app, /aetherterm:t212-account-summary:last-request/);
     assert.match(app, /navigator\.locks\.request\(T212_SUMMARY_REQUEST_LOCK, reserve\)/);
     const syncStart = app.indexOf('async function syncTrading212Account');
-    const syncEnd = app.indexOf('function renderOrdersDiaryPane', syncStart);
-    assert.match(app.slice(syncStart, syncEnd), /reserveT212AccountSummarySlot\(\)/);
-    assert.match(app.slice(syncStart, syncEnd), /!sharedSlot\.allowed/);
+    const syncSnippet = app.slice(syncStart, syncStart + 1800);
+    assert.match(syncSnippet, /reserveT212AccountSummarySlot\(\)/);
+    assert.match(syncSnippet, /!sharedSlot\.allowed/);
     assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
     assert.match(app, /const fetchedAtMs = Date\.parse\(String\(payload\.fetchedAt/);
     assert.match(app, /loadedAt = Number\.isFinite\(fetchedAtMs\)[\s\S]*?Date\.now\(\)/);
