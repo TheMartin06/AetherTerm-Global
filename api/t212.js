@@ -464,8 +464,13 @@ export function mapOrdersHistory(items, accountCurrency) {
     const fill = o?.fill || {};
     const orderObj = o?.order || o;
     const ticker = String(orderObj?.ticker || fill?.ticker || "").trim();
+    const orderId = orderObj?.id ?? o?.id ?? null;
+    const fallbackFillId = fill && Object.keys(fill).length > 0 &&
+      orderId !== null && orderId !== undefined
+      ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
+      : null;
     return {
-      id: fill?.id ?? o?.id ?? orderObj?.id ?? null,
+      id: fill?.id ?? fallbackFillId ?? orderId ?? null,
       ticker,
       short: normalizeShort(ticker),
       side: String(orderObj?.side || o?.side || "").toUpperCase(),
