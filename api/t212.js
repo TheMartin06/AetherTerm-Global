@@ -480,6 +480,8 @@ export function mapOrdersHistory(items, accountCurrency) {
       fillPrice: Number(fill?.price ?? orderObj?.limitPrice ?? orderObj?.stopPrice ?? 0),
       fillCost: Number(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue ?? 0),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
+      realizedCurrency: String(fill?.walletImpact?.currency || "").toUpperCase() || null,
+      hasFill: Boolean(o?.fill && Object.keys(fill).length > 0),
       currency: String(fill?.walletImpact?.currency || accountCurrency),
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
