@@ -318,6 +318,22 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
           ? Math.min(3600, Math.ceil(seconds))
           : (Number.isFinite(dateDelay) && dateDelay > 0 ? Math.min(3600, Math.ceil(dateDelay / 1000)) : null);
       }
+      // Trading 212 publica el instante Unix exacto del reinicio del cupo.
+      // Usarlo como respaldo evita reintentar cada pocos segundos mientras
+      // el mismo límite por cuenta sigue activo.
+      const resetHeader = res.headers?.get?.("x-ratelimit-reset");
+      const resetSeconds = resetHeader === null || resetHeader === undefined
+        ? null
+        : Number(resetHeader);
+      const resetDelayMs = Number.isFinite(resetSeconds) && resetSeconds > 0
+        ? resetSeconds * 1000 - Date.now()
+        : 0;
+      if (resetDelayMs > 0) {
+        const resetDelaySeconds = Math.min(3600, Math.ceil(resetDelayMs / 1000));
+        retryAfterSeconds = retryAfterSeconds === null
+          ? resetDelaySeconds
+          : Math.max(retryAfterSeconds, resetDelaySeconds);
+      }
       error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
       break;
     }
