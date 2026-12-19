@@ -231,7 +231,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (id !== null && id !== undefined && String(id).trim() !== '') {
         return `id:${String(id).trim()}`;
       }
-      return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
+      // Sin ID estable no deduplicamos por semejanza: conservamos cada registro.
+      // El índice local evita colisiones dentro del lote combinado.
+      return `idx:${idx}`;
     }
 
     function mergeHistoryItemsUnique(existingItems, incomingItems) {
