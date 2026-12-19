@@ -70,6 +70,25 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(sell.side, "SELL");
 });
 
+test("legacy fills without fill.id keep distinct stable identities and are not collapsed", () => {
+  const raw = [
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+      fill: { filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10, walletImpact: { netValue: 10 } }
+    },
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+      fill: { filledAt: "2026-01-01T10:00:02Z", quantity: 2, price: 10.02, walletImpact: { netValue: 20.04 } }
+    }
+  ];
+  const mapped = mapOrdersHistory(raw, "EUR");
+
+  assert.equal(mapped.length, 2);
+  assert.notEqual(mapped[0].id, mapped[1].id);
+  assert.equal(mapped[0].id, "order-fill:700|2026-01-01T10:00:00Z|ABC_US_EQ|1|10|10");
+  assert.equal(mapped[1].id, "order-fill:700|2026-01-01T10:00:02Z|ABC_US_EQ|2|10.02|20.04");
+});
+
 test("history pagination resumes the same cursor after a bounded 429 cooldown", () => {
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
