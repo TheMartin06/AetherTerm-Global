@@ -488,7 +488,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               if (!t212ActivityState.doneSections[secName]) {
-                await sleepMs(1000);
+                // Los endpoints históricos de Trading 212 limitan las llamadas
+                // por cuenta. Cada petición del navegador solicita una sola
+                // página; dejamos margen frente al límite de 20 solicitudes/min.
+                await sleepMs(3200);
               }
             }
             if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
@@ -1157,7 +1160,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const statusFilter = document.getElementById('orders-filter-status')?.value || 'ALL';
 
       const filtered = orders.filter((o) => {
-        const isBuy = Number(o.quantity) >= 0;
+        const explicitSide = String(o.side || '').toUpperCase();
+        const isBuy = explicitSide === 'BUY'
+          ? true
+          : explicitSide === 'SELL'
+            ? false
+            : Number(o.quantity) >= 0;
         const sh = String(o.short || o.ticker || '').toUpperCase();
         const st = String(o.status || '').toUpperCase();
         if (tkFilter && !sh.includes(tkFilter)) return false;
@@ -1170,7 +1178,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ordersPaneEl.innerHTML = filtered.length
         ? filtered.slice(0, 60).map((o) => {
             const dt = o.createdAt ? new Date(o.createdAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-            const isBuy = Number(o.quantity) >= 0;
+            const explicitSide = String(o.side || '').toUpperCase();
+            const isBuy = explicitSide === 'BUY'
+              ? true
+              : explicitSide === 'SELL'
+                ? false
+                : Number(o.quantity) >= 0;
             const sideLbl = isBuy ? 'COMPRA' : 'VENTA';
             const sideCls = isBuy ? 'text-emerald-400' : 'text-rose-400';
             const ccy = escapeHtml(o.currency || lastAccountCurrency || 'EUR');
