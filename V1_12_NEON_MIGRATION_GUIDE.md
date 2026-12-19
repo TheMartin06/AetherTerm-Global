@@ -86,7 +86,7 @@ SELECT COUNT(*) AS snapshot_items
 FROM public.portfolio_position_snapshot_items;
 ```
 
-**Resultado esperado en una migración nueva:** ambas cuentas son cero. Si no lo son, no borres nada: podría existir información previa y habrá que revisar el entorno antes de continuar.
+**Resultado esperado en una migración nueva:** ambos recuentos son cero. Si no lo son, no borres nada: podría existir información previa y habrá que revisar el entorno antes de continuar.
 
 ## Qué ocurre después
 
