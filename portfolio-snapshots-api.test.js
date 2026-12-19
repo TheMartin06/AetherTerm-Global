@@ -59,6 +59,13 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
       limit: 2500,
       offset: 0
     });
+    assert.deepEqual(normalizeSnapshotHistoryQuery({
+      limit: "0.5"
+    }), {
+      period: "1M",
+      limit: 1,
+      offset: 0
+    });
   });
 
   it("acepta un total confirmado de cero y rechaza importes ausentes o fuera de rango", () => {
