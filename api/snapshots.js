@@ -98,6 +98,12 @@ export function isValidPortfolioSnapshotTotal(value) {
   return Number.isFinite(number) && number >= 0 && number <= 1e12;
 }
 
+export function normalizeSnapshotCurrency(value) {
+  if (typeof value !== "string") return null;
+  const currency = value.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(currency) ? currency : null;
+}
+
 /**
  * Normalizes optional fields from the legacy snapshot write endpoint.
  * Cash and invested balances cannot be negative; P&L can be negative.
@@ -311,8 +317,10 @@ export default async function handler(req, res) {
       }
       const totalVal = Number(rawTotal);
 
-      const rawCcy = String(body.currency || "EUR").toUpperCase().replace(/[^A-Z]/g, "");
-      const currency = /^[A-Z]{3,5}$/.test(rawCcy) ? rawCcy : "EUR";
+      const currency = normalizeSnapshotCurrency(body.currency);
+      if (!currency) {
+        return res.status(400).json({ error: "Divisa base ausente o inválida." });
+      }
 
       const nowDate = body.capturedAt ? new Date(body.capturedAt) : new Date();
       if (Number.isNaN(nowDate.getTime())) {
