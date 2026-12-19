@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatPortfolioSnapshotRow,
-  isValidPortfolioSnapshotTotal
+  isValidPortfolioSnapshotTotal,
+  normalizeSnapshotOptionalFields
 } from "./api/snapshots.js";
 
 function snapshot(overrides = {}) {
@@ -36,6 +37,46 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
     assert.equal(isValidPortfolioSnapshotTotal(-0.01), false);
     assert.equal(isValidPortfolioSnapshotTotal(1e12 + 1), false);
     assert.equal(isValidPortfolioSnapshotTotal(Number.NaN), false);
+  });
+
+  it("acepta ceros reales, rechaza booleanos y negativos en efectivo/inversión y conserva P&L negativo", () => {
+    const validZeros = normalizeSnapshotOptionalFields({
+      cashBalance: 0,
+      investedValue: "0.00",
+      unrealizedPnl: 0
+    });
+    assert.deepEqual(validZeros, {
+      cashBalance: 0,
+      investedValue: 0,
+      unrealizedPnl: 0,
+      missingFields: []
+    });
+
+    const invalidAmounts = normalizeSnapshotOptionalFields({
+      cashBalance: true,
+      investedValue: -25,
+      unrealizedPnl: -12.5
+    });
+    assert.deepEqual(invalidAmounts, {
+      cashBalance: 0,
+      investedValue: 0,
+      unrealizedPnl: -12.5,
+      missingFields: ["efectivo disponible", "valor invertido"]
+    });
+  });
+
+  it("marca como parciales los opcionales ausentes, booleanos y cadenas en blanco", () => {
+    const result = normalizeSnapshotOptionalFields({
+      cashBalance: false,
+      investedValue: "   ",
+      unrealizedPnl: undefined
+    });
+    assert.deepEqual(result, {
+      cashBalance: 0,
+      investedValue: 0,
+      unrealizedPnl: 0,
+      missingFields: ["efectivo disponible", "valor invertido", "P&L no realizado"]
+    });
   });
 
   it("conserva ceros reales cuando la captura es completa", () => {
