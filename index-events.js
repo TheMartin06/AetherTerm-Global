@@ -294,10 +294,6 @@
     type: "click",
     run: (event) => { setEvolutionPeriod('1Y') }
   },
-  "73": {
-    type: "click",
-    run: (event) => { setEvolutionPeriod('TODO') }
-  },
   "74": {
     type: "click",
     run: (event) => { exportBackupJson() }
