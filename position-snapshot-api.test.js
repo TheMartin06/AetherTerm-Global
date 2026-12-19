@@ -498,7 +498,12 @@ describe("API privada — historial diario de posiciones", () => {
         }
         if (request.query.includes("DISTINCT ON (snapshot_date)")) {
           historyRequest = request;
-          return { ok: true, status: 200, json: async () => ({ rows: [] }) };
+          const rows = Array.from({ length: 91 }, (_, index) => ({
+            ...header,
+            id: index + 1,
+            snapshot_date: `2026-01-${String((index % 28) + 1).padStart(2, "0")}`
+          }));
+          return { ok: true, status: 200, json: async () => ({ rows }) };
         }
         return { ok: true, status: 200, json: async () => ({ rows: [] }) };
       };
@@ -508,6 +513,9 @@ describe("API privada — historial diario de posiciones", () => {
         await positionSnapshotsHandler(makeRequest({ offset: "999999999999999999999" }), res);
         assert.equal(res.statusCode, 200);
         assert.equal(res.body.offset, 10000);
+        assert.equal(res.body.snapshots.length, 90);
+        assert.equal(res.body.hasMore, false,
+          "Al alcanzar el offset máximo no debe ofrecer otra página que repetiría los mismos registros.");
         assert.ok(historyRequest);
         assert.equal(historyRequest.params[2], 91, "Debe mantener la fila extra para calcular hasMore.");
         assert.equal(historyRequest.params[3], 10000);
