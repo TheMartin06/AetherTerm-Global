@@ -222,7 +222,7 @@ function extractOldestTimestamp(items) {
   let oldestMs = null;
   let oldestIso = null;
   for (const it of items) {
-    const rawTs = it?.dateTime ?? it?.paidOn ?? it?.createdAt ?? it?.order?.createdAt ?? it?.fill?.timestamp ?? null;
+    const rawTs = it?.dateTime ?? it?.paidOn ?? it?.fill?.filledAt ?? it?.fill?.timestamp ?? it?.createdAt ?? it?.order?.createdAt ?? null;
     if (!rawTs) continue;
     const ms = Date.parse(String(rawTs));
     if (Number.isFinite(ms) && (oldestMs === null || ms < oldestMs)) {
@@ -474,8 +474,9 @@ export function mapOrdersHistory(items, accountCurrency) {
       quantity: Number(fill?.quantity ?? orderObj?.quantity ?? 0),
       fillPrice: Number(fill?.price ?? orderObj?.limitPrice ?? orderObj?.stopPrice ?? 0),
       fillCost: Number(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue ?? 0),
+      realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
       currency: String(fill?.walletImpact?.currency || accountCurrency),
-      createdAt: orderObj?.createdAt || fill?.filledAt || fill?.timestamp || null
+      createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
 }
