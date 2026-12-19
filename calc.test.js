@@ -647,6 +647,34 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     }
   });
 
+  it("usa x-ratelimit-reset como respaldo cuando un 429 no incluye Retry-After", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 429,
+      headers: {
+        get: (name) => name.toLowerCase() === "x-ratelimit-reset"
+          ? String(Math.ceil((Date.now() + 45_000) / 1000))
+          : null
+      }
+    });
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/orders",
+        { Authorization: "Basic test-secret" },
+        null,
+        1
+      );
+      assert.equal(result.statusCode, 429);
+      assert.equal(result.retryable, true);
+      assert.ok(result.retryAfterSeconds >= 45 && result.retryAfterSeconds <= 46);
+      assert.equal(result.nextCursor, "/api/v0/equity/history/orders?limit=50");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("devuelve las páginas ya obtenidas y el cursor fallido si aparece un 429 a mitad del lote", async () => {
     const originalFetch = globalThis.fetch;
     let calls = 0;
