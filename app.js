@@ -226,11 +226,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function buildClientHistoryRecordKey(item, idx = 0) {
       if (!item || typeof item !== 'object') return `idx:${idx}`;
       const id = item.id ?? item.reference ?? null;
-      const ts = item.dateTime ?? item.paidOn ?? item.createdAt ?? '';
-      const tkr = item.ticker ?? item.short ?? '';
-      const amt = item.amount ?? item.netAmount ?? item.fillCost ?? '';
+      // Orders, dividends and transactions are merged separately, so the T212
+      // record ID alone is the stable deduplication key.
       if (id !== null && id !== undefined && String(id).trim() !== '') {
-        return `id:${String(id).trim()}|${String(ts)}|${String(tkr)}`;
+        return `id:${String(id).trim()}`;
       }
       return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
     }
