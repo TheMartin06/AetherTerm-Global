@@ -7,6 +7,7 @@ const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
 
 describe("UI v1.12 — inteligencia de cartera", () => {
   it("exporta las copias nuevas con el metadato de versión v1.12.0", () => {
@@ -14,17 +15,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /version: 'v1\.10\.0'/);
   });
 
-  it("mantiene compatibilidad con copias v1.11 y rechaza estructuras raíz o campos de objeto malformados", () => {
-    const start = app.indexOf("async function handleImportBackupJson");
-    const end = app.indexOf("function exportPositionsCsv", start);
-    const importer = app.slice(start, end);
-    assert.ok(start >= 0 && end > start);
-    assert.match(importer, /do not gate on parsed\.version/);
-    assert.doesNotMatch(importer, /parsed\.version\s*[!=]=?/);
-    assert.match(importer, /typeof parsed !== 'object' \|\| Array\.isArray\(parsed\)/);
-    assert.match(importer, /parsed\.assetNotes && typeof parsed\.assetNotes === 'object' && !Array\.isArray\(parsed\.assetNotes\)/);
-    assert.match(importer, /parsed\.symbolOverrides && typeof parsed\.symbolOverrides === 'object' && !Array\.isArray\(parsed\.symbolOverrides\)/);
-    assert.match(importer, /Array\.isArray\(parsed\.dailySnapshots\)/);
+  it("usa el normalizador puro compartido para restaurar backups legacy", () => {
+    assert.match(app, /window\.normalizeBackupImportPayload/);
+    assert.match(app, /normalizeBackupImportPayload\(parsed, MAX_DAILY_SNAPSHOTS\)/);
+    assert.match(browserModules, /from "\.\/lib\/backup-import\.js"/);
+    assert.match(browserModules, /window\.normalizeBackupImportPayload = normalizeBackupImportPayload/);
+    assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
   });
 
   it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
@@ -135,10 +131,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1\.12\.3-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /aetherterm-v1\.12\.4-compiled-tailwind-static-assets-only/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
+    assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
+    assert.match(serviceWorker, /aetherterm-v1\.12\.4-compiled-tailwind-static-assets-only/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
