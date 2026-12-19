@@ -531,20 +531,23 @@ export function mapDividends(items, accountCurrency) {
     const tickerCurrency = String(d?.tickerCurrency || d?.instrument?.currency || "").trim().toUpperCase();
     const tickerCcy = /^[A-Z]{3}$/.test(tickerCurrency) ? tickerCurrency : ccy;
     const netAmt = toOptionalFiniteNumber(d?.amount);
-    const hasExplicitGrossAmount = d?.grossAmount !== undefined && d?.grossAmount !== null && Number.isFinite(Number(d.grossAmount));
-    const hasGrossAmountPerShare = d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null &&
-      Number.isFinite(Number(d.grossAmountPerShare)) && Number(d.grossAmountPerShare) > 0;
+    const explicitGrossAmount = toOptionalFiniteNumber(d?.grossAmount);
+    const hasExplicitGrossAmount = explicitGrossAmount !== null;
+    const grossAmountPerShare = toOptionalFiniteNumber(d?.grossAmountPerShare);
+    const hasGrossAmountPerShare = grossAmountPerShare !== null && grossAmountPerShare > 0;
+    const quantity = toOptionalFiniteNumber(d?.quantity);
     const rawGrossCurrency = String(
       d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy)) || ""
     ).trim().toUpperCase();
     const grossCurrency = /^[A-Z]{3}$/.test(rawGrossCurrency) ? rawGrossCurrency : null;
     const grossAmt = hasExplicitGrossAmount
-      ? Number(d.grossAmount)
-      : (hasGrossAmountPerShare && Number(d?.quantity || 0) > 0
-        ? Number((Number(d.grossAmountPerShare) * Number(d.quantity)).toFixed(4))
+      ? explicitGrossAmount
+      : (hasGrossAmountPerShare && quantity !== null && quantity > 0
+        ? Number((grossAmountPerShare * quantity).toFixed(4))
         : null);
-    const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
-      ? Number(d.withholdingTax)
+    const explicitWithholdingTax = toOptionalFiniteNumber(d?.withholdingTax);
+    const taxAmt = explicitWithholdingTax !== null
+      ? explicitWithholdingTax
       : (grossAmt !== null && grossCurrency && grossCurrency === ccy && netAmt !== null && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
@@ -576,8 +579,8 @@ export function mapDividends(items, accountCurrency) {
       baseCurrency: accCcy,
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
-      grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
-      quantity: Number(d?.quantity ?? 0),
+      grossAmountPerShare: hasGrossAmountPerShare ? grossAmountPerShare : null,
+      quantity: quantity ?? 0,
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
       type: String(d?.type || "DIVIDEND")
