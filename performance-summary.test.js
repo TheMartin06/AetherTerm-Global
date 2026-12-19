@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { mapOrdersHistory } from "./api/t212.js";
 
 const helperSource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
 const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -45,6 +46,46 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     ], true);
     assert.equal(result.count, 2);
     assert.equal(result.complete, true);
+    assert.equal(result.label, "2 órdenes ejecutadas");
+  });
+
+  it("cuenta las órdenes FILLED con el payload anidado real de T212", () => {
+    const helpers = loadSummaryHelpers();
+    const mapped = mapOrdersHistory([
+      {
+        order: { id: 700, ticker: "D4DD_US_EQ", status: "FILLED", side: "BUY" },
+        fill: {
+          id: 9001,
+          quantity: 3,
+          price: 0.98,
+          walletImpact: { netValue: 2.95, currency: "EUR" }
+        }
+      },
+      {
+        order: { id: 701, ticker: "D4DD_US_EQ", status: "CANCELLED", side: "SELL" },
+        fill: {
+          id: 9002,
+          quantity: -4.3388,
+          price: 1,
+          walletImpact: { netValue: 0, currency: "EUR" }
+        }
+      },
+      {
+        order: { id: 702, ticker: "D4DD_US_EQ", status: "FILLED", side: "SELL" },
+        fill: {
+          id: 9003,
+          quantity: -4.3388,
+          price: 1,
+          walletImpact: { netValue: 4.32, currency: "EUR" }
+        }
+      }
+    ], "EUR");
+
+    const result = helpers.summarizeExecutedOrders(mapped, true);
+    assert.deepEqual(mapped.map((order) => order.status), ["FILLED", "CANCELLED", "FILLED"]);
+    assert.deepEqual(mapped.map((order) => order.side), ["BUY", "SELL", "SELL"]);
+    assert.deepEqual(mapped.map((order) => order.id), [9001, 9002, 9003]);
+    assert.equal(result.count, 2);
     assert.equal(result.label, "2 órdenes ejecutadas");
   });
 
