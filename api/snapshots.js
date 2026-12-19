@@ -83,6 +83,33 @@ export function isValidPortfolioSnapshotTotal(value) {
   return Number.isFinite(number) && number >= 0 && number <= 1e12;
 }
 
+/**
+ * Normalizes optional fields from the legacy snapshot write endpoint.
+ * Cash and invested balances cannot be negative; P&L can be negative.
+ * Booleans, blank strings and missing values are never coerced to numbers.
+ */
+export function normalizeSnapshotOptionalFields({
+  cashBalance,
+  investedValue,
+  unrealizedPnl
+} = {}) {
+  const cash = optionalSnapshotNumber(cashBalance);
+  const invested = optionalSnapshotNumber(investedValue);
+  const pnl = optionalSnapshotNumber(unrealizedPnl);
+  const missingFields = [];
+
+  if (cash === null || cash < 0) missingFields.push("efectivo disponible");
+  if (invested === null || invested < 0) missingFields.push("valor invertido");
+  if (pnl === null) missingFields.push("P&L no realizado");
+
+  return {
+    cashBalance: cash !== null && cash >= 0 ? cash : 0,
+    investedValue: invested !== null && invested >= 0 ? invested : 0,
+    unrealizedPnl: pnl ?? 0,
+    missingFields
+  };
+}
+
 function readMissingSnapshotFields(errorMessage) {
   const marker = "Datos incompletos:";
   const message = String(errorMessage || "");
@@ -291,13 +318,17 @@ export default async function handler(req, res) {
       const rawCashBalance = body.cashBalance ?? body.free;
       const rawInvestedValue = body.investedValue;
       const rawUnrealizedPnl = body.unrealizedPnl ?? body.ppl;
-      const cashBalance = Number.isFinite(Number(rawCashBalance)) && rawCashBalance !== null && rawCashBalance !== "" ? Number(rawCashBalance) : 0;
-      const investedValue = Number.isFinite(Number(rawInvestedValue)) && rawInvestedValue !== null && rawInvestedValue !== "" ? Number(rawInvestedValue) : 0;
-      const unrealizedPnl = Number.isFinite(Number(rawUnrealizedPnl)) && rawUnrealizedPnl !== null && rawUnrealizedPnl !== "" ? Number(rawUnrealizedPnl) : 0;
-      const missingSnapshotFields = [];
-      if (rawCashBalance === null || rawCashBalance === undefined || rawCashBalance === "" || !Number.isFinite(Number(rawCashBalance))) missingSnapshotFields.push("efectivo disponible");
-      if (rawInvestedValue === null || rawInvestedValue === undefined || rawInvestedValue === "" || !Number.isFinite(Number(rawInvestedValue))) missingSnapshotFields.push("valor invertido");
-      if (rawUnrealizedPnl === null || rawUnrealizedPnl === undefined || rawUnrealizedPnl === "" || !Number.isFinite(Number(rawUnrealizedPnl))) missingSnapshotFields.push("P&L no realizado");
+      const normalizedOptionalFields = normalizeSnapshotOptionalFields({
+        cashBalance: rawCashBalance,
+        investedValue: rawInvestedValue,
+        unrealizedPnl: rawUnrealizedPnl
+      });
+      const {
+        cashBalance,
+        investedValue,
+        unrealizedPnl,
+        missingFields: missingSnapshotFields
+      } = normalizedOptionalFields;
       const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
       const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
       const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
