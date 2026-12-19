@@ -12,6 +12,27 @@ El archivo `migrations/001_portfolio_position_snapshots.sql` crea únicamente:
 
 No modifica ni recrea las tablas históricas agregadas de v1.11. El SQL está dentro de una transacción y usa `IF NOT EXISTS` para tablas e índice.
 
+## Configuración previa del servidor
+
+Antes de activar la v1.12, comprueba en el entorno Vercel que se mantienen las variables privadas que ya usa el proyecto:
+
+- `DATABASE_URL` (o la variable de conexión Neon que utilice el despliegue).
+- `T212_API_KEY` y `T212_ENV` (`live` o `demo`); `T212_API_SECRET` cuando corresponda a las credenciales de la cuenta.
+- `CRON_SECRET`, con al menos 16 caracteres.
+
+**Importante para Vercel Schedules:** configura la variable con el nombre exacto `CRON_SECRET`. Vercel envía automáticamente su valor como `Authorization: Bearer ...` a cada ejecución programada. El código conserva `SCHEDULE_SECRET` como compatibilidad para clientes externos que envíen expresamente `x-schedule-secret`, pero Vercel no sustituye automáticamente `CRON_SECRET` por esa variable. No publiques ninguno de estos valores. Referencia: [Vercel — proteger tareas programadas](https://vercel.com/docs/schedules/handle-runs).
+
+### Identidad de la cuenta
+
+La identidad estable es opcional, pero sus dos variables deben tratarse como un par:
+
+- Si `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT` están ambas vacías, la aplicación conserva el modo heredado compatible con v1.11, derivado de las credenciales de Trading 212 y los secretos de identidad existentes.
+- Si se activa el modo estable, configura ambas: `SNAPSHOTS_ACCOUNT_ID` de 16 a 128 caracteres (`A-Z`, `a-z`, dígitos, guion o guion bajo) y `SNAPSHOTS_ACCOUNT_SALT` de al menos 32 caracteres.
+- Si sólo se configura una, o cualquiera incumple el formato, los endpoints de snapshots rechazan la configuración y devuelven un error de servidor.
+- Conserva el mismo par de valores para la misma cuenta y entorno. No los generes de nuevo en cada despliegue ni los cambies como parte de esta migración.
+
+En modo estable, el helper de compatibilidad puede crear y registrar la tabla auxiliar `portfolio_snapshot_account_aliases` para enlazar identificadores históricos sin mover ni borrar capturas. Es una tabla distinta de las dos tablas de histórico detallado que crea la migración manual de este documento. La ruta GET del histórico detallado sólo consulta los aliases existentes y no los crea ni modifica.
+
 ## Antes de ejecutarla
 
 1. Confirma cuál es el proyecto, la rama de base de datos y la base de datos exacta de Neon que corresponde al `DATABASE_URL` usado por el despliegue que se activará al final. No publiques ni pegues la URL de conexión en GitHub, chats ni capturas.
@@ -29,7 +50,7 @@ Cuando se autorice:
 4. Revisa que el comentario inicial dice **MANUAL MIGRATION ONLY** y que el script contiene `BEGIN;` y `COMMIT;`.
 5. Ejecuta el fichero completo una vez. No ejecutes fragmentos aislados ni modifiques las sentencias antes de hacerlo.
 
-La aplicación web y el cron no ejecutan este DDL por su cuenta. Si hay un error, detente y conserva el mensaje exacto; no intentes compensarlo borrando tablas ni ejecutando comandos alternativos.
+La aplicación web y el cron no ejecutan automáticamente el DDL de estas dos tablas de histórico detallado: requieren esta migración manual. Aparte de ellas, el código existente conserva la creación idempotente de la tabla agregada de v1.11; y, sólo si se activa la identidad estable y hay aliases heredados que registrar, el helper de identidad gestiona la tabla auxiliar `portfolio_snapshot_account_aliases` descrita arriba. Si hay un error, detente y conserva el mensaje exacto; no intentes compensarlo borrando tablas ni ejecutando comandos alternativos.
 
 ## Comprobaciones posteriores
 
