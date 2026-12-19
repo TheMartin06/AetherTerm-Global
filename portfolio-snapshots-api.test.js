@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   formatPortfolioSnapshotRow,
   isValidPortfolioSnapshotTotal,
-  normalizeSnapshotOptionalFields
+  normalizeSnapshotOptionalFields,
+  normalizeSnapshotHistoryQuery
 } from "./api/snapshots.js";
 
 function snapshot(overrides = {}) {
@@ -25,6 +26,41 @@ function snapshot(overrides = {}) {
 }
 
 describe("API de snapshots agregados — preservación de campos ausentes", () => {
+  it("normaliza rangos admitidos, limita la paginación y no permite pedir todo el histórico con un periodo inválido", () => {
+    assert.deepEqual(normalizeSnapshotHistoryQuery({}), {
+      period: "1M",
+      limit: 2500,
+      offset: 0
+    });
+    assert.deepEqual(normalizeSnapshotHistoryQuery({
+      period: "TODO",
+      limit: "9000",
+      offset: "999999999999999999999"
+    }), {
+      period: "1M",
+      limit: 5000,
+      offset: 50000
+    });
+    assert.deepEqual(normalizeSnapshotHistoryQuery({
+      period: "6m",
+      limit: "125.9",
+      offset: "-10"
+    }), {
+      period: "6M",
+      limit: 125,
+      offset: 0
+    });
+    assert.deepEqual(normalizeSnapshotHistoryQuery({
+      period: "1Y",
+      limit: "invalid",
+      offset: "invalid"
+    }), {
+      period: "1Y",
+      limit: 2500,
+      offset: 0
+    });
+  });
+
   it("acepta un total confirmado de cero y rechaza importes ausentes o fuera de rango", () => {
     assert.equal(isValidPortfolioSnapshotTotal(0), true);
     assert.equal(isValidPortfolioSnapshotTotal("0.00"), true);
