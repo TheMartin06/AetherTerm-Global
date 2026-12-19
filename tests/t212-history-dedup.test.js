@@ -48,7 +48,13 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   const [buy, sell] = mapOrdersHistory([
     {
       order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY", quantity: 1 },
-      fill: { id: 9001, quantity: 1, price: 10, walletImpact: { netValue: 10, currency: "EUR" } }
+      fill: {
+        id: 9001,
+        filledAt: "2026-01-01T10:01:00Z",
+        quantity: 1,
+        price: 10,
+        walletImpact: { netValue: 10, currency: "EUR", realisedProfitLoss: 0.07 }
+      }
     },
     {
       order: { id: 701, ticker: "ABC_US_EQ", status: "FILLED", side: "SELL", quantity: 1 },
