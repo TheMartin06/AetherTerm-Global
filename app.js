@@ -2716,36 +2716,41 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        const normalizeBackupImportPayload = window.normalizeBackupImportPayload;
+        if (typeof normalizeBackupImportPayload !== 'function') {
+          showToast('No se ha podido cargar el normalizador de copias de seguridad.', 'error');
+          return;
+        }
+        const normalizedBackup = normalizeBackupImportPayload(parsed, MAX_DAILY_SNAPSHOTS);
+        if (!normalizedBackup.ok) {
           showToast('Archivo JSON no válido.', 'info');
           return;
         }
-
-        // Intentionally do not gate on parsed.version: v1.11 and older backups
-        // remain restorable because the importer reads compatible fields individually.
-        if (Array.isArray(parsed.favorites)) {
-          favoriteSymbolsSet = new Set(parsed.favorites.map(s => String(s).toUpperCase()));
+        const backup = normalizedBackup.data;
+        
+        if (Array.isArray(backup.favorites)) {
+          favoriteSymbolsSet = new Set(backup.favorites.map(s => String(s).toUpperCase()));
           saveFavoritesToStorage();
         }
-        if (parsed.assetNotes && typeof parsed.assetNotes === 'object' && !Array.isArray(parsed.assetNotes)) {
-          assetNotesMap = parsed.assetNotes;
+        if (backup.assetNotes && typeof backup.assetNotes === 'object' && !Array.isArray(backup.assetNotes)) {
+          assetNotesMap = backup.assetNotes;
           saveAssetNotesToStorage();
         }
-        if (Array.isArray(parsed.triggeredAlerts)) {
-          triggeredAlertKeysSet = new Set(parsed.triggeredAlerts.map(String));
+        if (Array.isArray(backup.triggeredAlerts)) {
+          triggeredAlertKeysSet = new Set(backup.triggeredAlerts.map(String));
           saveTriggeredAlertsToStorage();
         }
-        if (Array.isArray(parsed.dailySnapshots)) {
-          dailySnapshotsList = parsed.dailySnapshots.slice(-MAX_DAILY_SNAPSHOTS);
+        if (Array.isArray(backup.dailySnapshots)) {
+          dailySnapshotsList = backup.dailySnapshots.slice(-MAX_DAILY_SNAPSHOTS);
           saveDailySnapshotsToStorage();
         }
-        if (Array.isArray(parsed.tickerTape) && parsed.tickerTape.length) {
-          tickerTapeItems = parsed.tickerTape;
+        if (Array.isArray(backup.tickerTape) && backup.tickerTape.length) {
+          tickerTapeItems = backup.tickerTape;
           saveTickerTapeConfig();
           renderDynamicTickerTape();
         }
-        if (parsed.symbolOverrides && typeof parsed.symbolOverrides === 'object' && !Array.isArray(parsed.symbolOverrides)) {
-          symbolOverrides = parsed.symbolOverrides;
+        if (backup.symbolOverrides && typeof backup.symbolOverrides === 'object' && !Array.isArray(backup.symbolOverrides)) {
+          symbolOverrides = backup.symbolOverrides;
           try { localStorage.setItem(SYMBOL_OVERRIDES_STORAGE, JSON.stringify(symbolOverrides)); } catch (e) {}
         }
 
