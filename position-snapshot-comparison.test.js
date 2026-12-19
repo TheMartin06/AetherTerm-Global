@@ -18,6 +18,7 @@ function position(ticker, value, overrides = {}) {
     instrumentName: ticker,
     positionValueAccount: value,
     quantity: 1,
+    walletCurrency: "EUR",
     ...overrides
   };
 }
@@ -151,6 +152,49 @@ describe("Histórico diario — comparación de posiciones", () => {
     assert.equal(result.positions[0].currentValue, null);
     assert.equal(result.positions[0].delta, null);
     assert.equal(result.positions[0].status, "not_comparable");
+  });
+
+  it("no compara valores de posición cuya divisa wallet no coincide con la divisa base", () => {
+    const result = comparePositionSnapshots(
+      snapshot("2026-12-18", { dataStatus: "partial" }),
+      [position("AAA", 120, { walletCurrency: "USD" })],
+      snapshot("2026-12-17", { dataStatus: "partial" }),
+      [position("AAA", 100)]
+    );
+
+    assert.equal(result.completeComparison, false);
+    assert.equal(result.positions[0].currentValue, null);
+    assert.equal(result.positions[0].previousValue, 100);
+    assert.equal(result.positions[0].delta, null);
+    assert.equal(result.positions[0].status, "not_comparable");
+  });
+
+  it("no infiere nuevas o cerradas si el detalle no coincide con el contador de la captura", () => {
+    const result = comparePositionSnapshots(
+      snapshot("2026-12-18", { positionCount: 2 }),
+      [position("NEW", 125)],
+      snapshot("2026-12-17", { positionCount: 1 }),
+      [position("CLOSED", 80)]
+    );
+
+    assert.equal(result.completeComparison, false);
+    const byTicker = new Map(result.positions.map((row) => [row.ticker, row]));
+    assert.equal(byTicker.get("NEW").status, "not_comparable");
+    assert.equal(byTicker.get("NEW").previousValue, null);
+    assert.equal(byTicker.get("CLOSED").status, "not_comparable");
+    assert.equal(byTicker.get("CLOSED").currentValue, null);
+    assert.equal(result.positionsValueSumChange, null);
+  });
+
+  it("rechaza listas con tickers vacíos o duplicados en lugar de escoger una fila arbitraria", () => {
+    const duplicate = comparePositionSnapshots(
+      snapshot("2026-12-18"),
+      [position("AAA", 100), position(" AAA ", 200)],
+      snapshot("2026-12-17"),
+      [position("AAA", 90)]
+    );
+    assert.equal(duplicate.ok, false);
+    assert.equal(duplicate.reason, "invalid_positions");
   });
 
   it("normaliza el ticker y no crea delta porcentual cuando el valor anterior es cero", () => {

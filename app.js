@@ -3348,8 +3348,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function toPortfolioIntelligenceNumber(value) {
-      if (value === null || value === undefined || value === '') return null;
-      const number = Number(value);
+      if (value === null || value === undefined) return null;
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const number = typeof value === 'number' ? value : Number(value);
       return Number.isFinite(number) ? number : null;
     }
 
@@ -4329,14 +4331,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const type = escapeHtml(position.instrumentType || position.isin || '');
           const pnl = toOptionalSnapshotNumber(position.unrealizedPnlAccount);
           const pnlClass = pnl === null ? 'text-slate-500' : 'text-slate-300';
+          const walletCurrency = typeof position.walletCurrency === 'string'
+            ? position.walletCurrency.trim().toUpperCase()
+            : '';
+          const hasWalletCurrency = /^[A-Z]{3}$/.test(walletCurrency);
+          const positionValueLabel = hasWalletCurrency
+            ? formatPortfolioIntelligenceMoney(position.positionValueAccount, walletCurrency)
+            : '—';
+          const positionPnlLabel = hasWalletCurrency
+            ? formatPortfolioIntelligenceMoney(position.unrealizedPnlAccount, walletCurrency)
+            : '—';
           return [
             '<tr class="border-t border-term-border/70">',
             '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div>',
             '<div class="text-[10px] font-mono text-slate-500">' + ticker + (type ? ' · ' + type : '') + '</div></td>',
             '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPositionSnapshotQuantity(position.quantity) + '</td>',
             '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPortfolioIntelligenceMoney(position.currentPrice, position.instrumentCurrency) + '</td>',
-            '<td class="py-2 px-2 text-right text-xs font-mono text-white">' + formatPortfolioIntelligenceMoney(position.positionValueAccount, baseCurrency) + '</td>',
-            '<td class="py-2 pl-2 text-right text-xs font-mono ' + pnlClass + '">' + formatPortfolioIntelligenceMoney(position.unrealizedPnlAccount, baseCurrency) + '</td>',
+            '<td class="py-2 px-2 text-right text-xs font-mono text-white">' + positionValueLabel + '</td>',
+            '<td class="py-2 pl-2 text-right text-xs font-mono ' + pnlClass + '">' + positionPnlLabel + '</td>',
             '</tr>'
           ].join('');
         }).join('');
@@ -4346,7 +4358,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           '<th class="pb-2 pr-3 text-left font-semibold">Instrumento</th>',
           '<th class="pb-2 px-2 text-right font-semibold">Cantidad</th>',
           '<th class="pb-2 px-2 text-right font-semibold">Precio</th>',
-          '<th class="pb-2 px-2 text-right font-semibold">Valor cuenta</th>',
+          '<th class="pb-2 px-2 text-right font-semibold">Valor wallet</th>',
           '<th class="pb-2 pl-2 text-right font-semibold">P&amp;L</th>',
           '</tr></thead><tbody>', body, '</tbody></table></div>'
         ].join('');

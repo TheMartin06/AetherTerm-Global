@@ -160,8 +160,11 @@ describe("UI v1.12 — inteligencia de cartera", () => {
   });
 
   it("no presenta campos ausentes como cero y escapa los nombres de instrumentos", () => {
-    assert.match(app, /function toPortfolioIntelligenceNumber\(value\)[\s\S]*value === null \|\| value === undefined/);
+    assert.match(app, /function toPortfolioIntelligenceNumber\(value\)[\s\S]*typeof value !== 'number' && typeof value !== 'string'[\s\S]*value\.trim\(\) === ''/);
     assert.match(app, /const name = escapeHtml\(holding\.name/);
+    assert.match(app, /formatPortfolioIntelligenceMoney\(position\.positionValueAccount, walletCurrency\)/);
+    assert.match(app, /formatPortfolioIntelligenceMoney\(position\.unrealizedPnlAccount, walletCurrency\)/);
+    assert.match(app, /Valor wallet/);
     assert.match(app, /const label = escapeHtml\(group\.label/);
   });
 
