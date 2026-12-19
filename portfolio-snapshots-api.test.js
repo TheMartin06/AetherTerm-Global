@@ -141,6 +141,8 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
     assert.equal(result.free, 0);
     assert.equal(result.invested, 0);
     assert.equal(result.ppl, 0);
+    assert.equal(formatPortfolioSnapshotRow(snapshot({ base_currency: null })).currency, null);
+    assert.equal(formatPortfolioSnapshotRow(snapshot({ base_currency: "EURO" })).currency, null);
 
     const blankValues = formatPortfolioSnapshotRow(snapshot({
       portfolio_value: "   ",
