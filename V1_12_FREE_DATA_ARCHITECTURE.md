@@ -131,8 +131,8 @@ No se puede deducir sólo de la divisa de cotización:
 
 ## Estado de código
 
-- Suite CI más reciente: 221 tests aprobados, 0 fallos y 0 omitidos; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. Las validaciones de GitHub Actions para push y pull request han completado correctamente.
-- 107 casos nuevos añadidos respecto a la base v1.11; validados en la última ejecución de CI.
+- Suite CI más reciente: **229/229 tests aprobados, 0 fallos y 0 omitidos**; `npm audit` con 0 vulnerabilidades, sintaxis correcta y CSS reproducible. Los runs 1107 (push) y 1108 (pull request), sobre el commit `3c2d3636441eceb312c1b46a489f29bc52f3920e`, han completado correctamente.
+- **115 casos nuevos** respecto a la base v1.11 (114 tests en el commit base `6d54c07`); validados en la última ejecución de CI.
 - Parser puro de posiciones: implementado en `lib/t212-positions.js`; rechaza como inválidos los campos `quantity`, `averagePricePaid` y `currentPrice` cuando son negativos.
 - Parser tests: `t212-positions.test.js` (16 casos; también invalida cantidades y precios unitarios negativos).
 - Tests de curva histórica: `position-snapshot-trend.test.js` (9 casos; orden cronológico, moneda homogénea, valores cero, huecos, errores, días ausentes, fechas inválidas y cartera cero).
@@ -159,6 +159,7 @@ No se puede deducir sólo de la divisa de cotización:
 - Tests del resumen de cuenta de Trading 212: suite «Trading 212 — métricas opcionales de cuenta» en `integrations.test.js` (4 casos; campos ausentes, ceros explícitos, prioridad del total y rechazo de inversión negativa).
 - Tests de comparación entre posiciones: `position-snapshot-comparison.test.js` (10 casos; variación por ticker y unidades, pesos anterior/actual y cambio en puntos porcentuales, aperturas/cierres solo con capturas completas, ausencia de ceros inferidos, validación de divisa y datos numéricos).
 - Tests de integración de UI: `portfolio-intelligence-ui.test.js` (12 casos; carga manual, selección de fecha, paginación, curva, composición histórica, comparación, exportación CSV, metadato de versión y compatibilidad de backups v1.11).
+- Tests del importador de copias: `backup-import.test.js` (8 casos; compatibilidad v1.11, estructuras malformadas, claves peligrosas, límites y deduplicación de favoritos sin alterar alertas ni notas).
 - Service worker v1.12.3: cachea los módulos de curva, comparación y composición histórica con sus dependencias, manteniendo la regla de no almacenar HTML protegido por sesión.
 - Migración real en Neon y revisión visual en Preview: pendientes de autorización. El código y CI están validados, pero el panel de histórico detallado permanecerá en estado de migración pendiente hasta que las tablas se apliquen manualmente; la interfaz aún no se ha probado visualmente en Vercel.
 - Las pruebas usan mocks y lectura estática de archivos. No se ha escrito ningún dato real en Neon ni se ha llamado a la cuenta real de Trading 212.
