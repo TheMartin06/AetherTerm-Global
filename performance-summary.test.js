@@ -66,7 +66,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(workerSource, /aetherterm-v1\.12\.5-/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
-    assert.match(appSource, /realPnlEl\.textContent = `${realizedSign}${apiRealized\.toFixed\(2\)} ${safeAcc}`/);
+    assert.match(appSource, /realPnlEl\.textContent = `\$\{realizedSign\}\$\{apiRealized\.toFixed\(2\)\} \$\{safeAcc\}`/);
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
   });
 });
