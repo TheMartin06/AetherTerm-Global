@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { deduplicateHistoryRecords, mapOrdersHistory } from "../api/t212.js";
 
 test("history deduplication uses the stable T212 record ID", () => {
@@ -59,4 +60,13 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(buy.side, "BUY");
   assert.equal(sell.id, 9002);
   assert.equal(sell.side, "SELL");
+});
+
+test("history pagination stays below the documented per-minute request ceiling", () => {
+  const apiSource = fs.readFileSync(new URL("../api/t212.js", import.meta.url), "utf8");
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(apiSource, /PROGRESSIVE_PAGES_PER_CALL = 1/);
+  assert.match(appSource, /await sleepMs\(3200\)/);
+  assert.match(appSource, /reserveT212AccountSummarySlot\(\)/);
 });
