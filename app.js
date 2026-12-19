@@ -437,6 +437,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           for (const secName of HISTORY_SECTION_ORDER) {
             if (t212ActivityState.doneSections?.[secName]) continue;
             let guardSteps = 0;
+            let consecutiveRateLimitRetries = 0;
             while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
@@ -451,19 +452,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               if (!res.ok || !data || data.error || data.connected === false) {
                 const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
                 t212ActivityState.lastError = res.status === 429
-                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Reintenta en ${Math.ceil(retryAfter)} s.` : '. Reintenta más tarde.'}`
+                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
                   : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
-                // Un lote puede contener páginas válidas antes de que T212 devuelva 429.
-                // Guardarlas es esencial porque el cursor ya apunta a la página que falló.
+                // Si la respuesta incluye filas previas a un error, se conservan.
+                // El cursor apunta a la página fallida y se reanuda desde ahí.
                 const partialItems = Array.isArray(data?.items) ? data.items : [];
                 if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
                 if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
                 else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
                 saveHistoryProgressToStorage();
                 renderPerformanceDashboard();
+
+                if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
+                  consecutiveRateLimitRetries += 1;
+                  // Preferimos el reinicio exacto que comunica T212. Si no está
+                  // disponible, esperamos un minuto completo; nunca hacemos
+                  // reintentos rápidos que agraven el límite por cuenta.
+                  const retryDelaySeconds = retryAfter > 0
+                    ? Math.min(3600, Math.ceil(retryAfter))
+                    : 60;
+                  await sleepMs(retryDelaySeconds * 1000 + 500);
+                  continue;
+                }
                 break;
               }
 
+              consecutiveRateLimitRetries = 0;
               const batchItems = Array.isArray(data.items) ? data.items : [];
               mergeTrading212HistoryBatch(secName, batchItems);
 
