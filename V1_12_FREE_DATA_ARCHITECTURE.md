@@ -237,3 +237,12 @@ No se puede deducir sólo de la divisa de cotización:
 - Se añade un resumen independiente de INTEREST_ON_FREE_CASH en la vista de rendimiento. Los importes en la divisa base se muestran solo si la conversión está explícita o coincide la divisa; los importes extranjeros sin FX se desglosan por moneda, sin usar tipos actuales ni mezclarlos. LENDING_INTEREST se mantiene fuera de esta categoría.
 - Los intereses no se suman todavía al resultado total conocido: antes debe verificarse si el P&L realizado del resumen T212 ya los incluye, para evitar doble contabilización.
 - Se añade cobertura de pruebas para interés en EUR, interés extranjero sin conversión, movimientos de otro tipo e importes/divisas ausentes. El service worker cambia a v1.12.7 para invalidar la caché estática anterior.
+
+## Preview v1.12.7 — intereses de efectivo — 20-12-2026
+
+- Se creó un nuevo deployment Preview desde la rama chatgpt/v1-12-free-position-parser y el commit a246450d45e91faa88e01340c6c44954707365ca.
+- Deployment: dpl_BpK1oLpJY6PUP4sb32FNbE3u7Z9G. Alias: https://aetherterm-global-preview.vercel.app/. Estado Vercel: READY, región fra1. La protección SSO del proyecto sigue habilitada; no se ha cambiado.
+- La comprobación de runtime logs de este deployment no devolvió errores ni advertencias; tampoco había tráfico/logs de aplicación en la ventana consultada. El navegador web no pudo abrir el alias por la protección SSO, por lo que la inspección visual autenticada de la interfaz sigue pendiente. No se ha usado automatización de navegador de pago.
+- GitHub Actions en el mismo HEAD: run 1374 (push) y run 1375 (pull request), ambos success. Suite completa: **276/276 pruebas aprobadas, 0 fallos, 0 omitidas**; npm audit: **0 vulnerabilidades**; compilación CSS reproducible y sintaxis JS correcta.
+- La diferencia de 0,88 EUR entre capturas no se ha corregido por código: se mantiene como discrepancia no reproducida, con la hipótesis de que las capturas comparadas no correspondían exactamente al mismo instante. No se debe declarar conciliada hasta comparar timestamps iguales.
+- El deployment es Preview, no Production. No se ha fusionado el PR ni se ha modificado main. No se ha ejecutado SQL/migración en Neon ni se ha accedido a Trading 212.
