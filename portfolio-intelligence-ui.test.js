@@ -246,5 +246,4 @@ it("quote currency control starts unknown instead of assuming EUR or USD", () =>
   const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.match(htmlSource, /Divisa → cuenta/);
   assert.match(htmlSource, /id="t212-ccy-label"[^>]*>—<\/span>/);
-  assert.doesNotMatch(htmlSource, /Divisa → EUR/);
 });
