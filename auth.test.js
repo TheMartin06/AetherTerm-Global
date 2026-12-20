@@ -195,6 +195,7 @@ describe("Auth0 — protección de rutas y caché", () => {
     assert.match(middleware, /\/api\/cron-snapshots/);
     assert.match(middleware, /\/logged-out\.html/);
     assert.match(middleware, /\/logged-out\.css/);
+    assert.match(middleware, /\/demo\.html/);
   });
 
 
