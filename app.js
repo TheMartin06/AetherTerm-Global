@@ -693,7 +693,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         recordDate: null,
         payDate,
         dps,
-        currency: pos?.currency || lastAccountCurrency || 'EUR',
+        currency: pos?.currency || lastAccountCurrency || null,
         shares,
         status,
         origin: 'manual'
@@ -904,7 +904,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         taxPct: document.getElementById('dcalc-tax')?.value
       });
 
-      const acc = normalizeCurrencyCode(lastAccountCurrency || 'EUR') || 'EUR';
+      const acc = normalizeCurrencyCode(lastAccountCurrency) || '—';
       const capEl = document.getElementById('dcalc-out-capital');
       const annEl = document.getElementById('dcalc-out-annual-div');
       const cumEl = document.getElementById('dcalc-out-cum-div');
@@ -932,8 +932,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         function convertAmountToAccountCurrency(amount, origCurrency, accountCurrency, explicitConvertedBase = null) {
       const amt = Number(amount);
       if (!Number.isFinite(amt)) return null;
-      const fromCcy = normalizeCurrencyCode(origCurrency || accountCurrency) || 'EUR';
-      const toCcy = normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR';
+      const fromCcy = normalizeCurrencyCode(origCurrency);
+      const toCcy = normalizeCurrencyCode(accountCurrency);
+      if (!/^[A-Z]{3}$/.test(fromCcy) || !/^[A-Z]{3}$/.test(toCcy)) return null;
       if (fromCcy === toCcy) return amt;
 
       // liveFxToAccountMap contiene unidades de divisa de origen expresadas en la divisa de la cuenta.
@@ -1071,8 +1072,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function renderDividendsAdvancedModule() {
-      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
-      const safeAcc = escapeHtml(acc);
+      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
+      const safeAcc = escapeHtml(acc || '—');
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
 
       const tkSel = document.getElementById('div-filter-ticker');
@@ -2259,7 +2260,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let dossierExpanded = false;
     let activeDossierTab = 'POS';
     let lastDedupedPositions = [];
-    let lastAccountCurrency = 'EUR';
+    let lastAccountCurrency = '';
     const DAILY_SNAPSHOTS_STORAGE = 'aetherterm_daily_snapshots_v1';
     const TRIGGERED_ALERTS_STORAGE = 'aetherterm_triggered_alerts_v1';
     const MAX_DAILY_SNAPSHOTS = 90;
@@ -2721,7 +2722,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
                 <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
-                <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'EUR')}</span>
+                <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || '—')}</span>
                 <span class="${pplClass}">${pplLabel}</span>
               </div>`;
             }).join('')
@@ -2982,7 +2983,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast('No hay posiciones abiertas para exportar.', 'info');
         return;
       }
-      const acc = normalizeCurrencyCode(lastAccountCurrency || 'EUR') || 'EUR';
+      const acc = normalizeCurrencyCode(lastAccountCurrency);
+      if (!/^[A-Z]{3}$/.test(acc)) {
+        showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
+        return;
+      }
       const totalVal = lastDedupedPositions.reduce((sum, p) => {
         const v = detectPositionMetricsSafeVal(p, acc);
         return v !== null ? sum + v : sum;
@@ -3013,7 +3018,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast('No hay dividendos en el historial para exportar.', 'info');
         return;
       }
-      const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
+      const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
+      if (!/^[A-Z]{3}$/.test(accountCcy)) {
+        showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
+        return;
+      }
       const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteDivisaCuenta', 'DivisaCuenta'];
       const rows = divs.map((d) => {
         const converted = convertDividendAmountToAccountCurrency(d, accountCcy, 'NET');
@@ -3155,8 +3164,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let liveFxToAccountMap = {};
     let liveFxAccountCurrency = '';
 
-    function ensureAccountFxMap(accountCurrency = 'EUR') {
-      const acc = normalizeCurrencyCode(accountCurrency) || 'EUR';
+    function ensureAccountFxMap(accountCurrency = '') {
+      const acc = normalizeCurrencyCode(accountCurrency);
+      if (!/^[A-Z]{3}$/.test(acc)) {
+        liveFxToAccountMap = {};
+        liveFxAccountCurrency = '';
+        return '';
+      }
       if (liveFxAccountCurrency !== acc) {
         liveFxToAccountMap = { [acc]: 1.0 };
         liveFxAccountCurrency = acc;
@@ -3182,12 +3196,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return '';
     }
 
-    function recomputeAndRenderTodayPortfolioPnl(positions, accountCcy = 'EUR') {
+    function recomputeAndRenderTodayPortfolioPnl(positions, accountCcy = '') {
       const hoyBox = document.getElementById('strip-today-box');
       const hoyEl = document.getElementById('strip-today');
       if (!hoyEl) return;
 
       const acc = ensureAccountFxMap(accountCcy);
+      if (!acc) {
+        if (hoyBox) hoyBox.classList.add('hidden');
+        hoyEl.textContent = '—';
+        hoyEl.className = 'text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap';
+        return;
+      }
 
       // Primero respetar si la API ya envía todayPpl numérico explícito
       const apiToday = (t212AccountState?.cash && t212AccountState.cash.todayPpl !== undefined && t212AccountState.cash.todayPpl !== null && Number.isFinite(Number(t212AccountState.cash.todayPpl)))
@@ -3291,11 +3311,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return s.toUpperCase();
     }
 
-    function detectPositionCurrencyAndScale(pos, accountCcy = 'EUR') {
+    function detectPositionCurrencyAndScale(pos, accountCcy = '') {
       const qty = Number(pos.quantity || 0);
       const avgRaw = Number(pos.averagePrice || 0);
       const curRaw = Number(pos.currentPrice || avgRaw || 0);
-      const accCcy = normalizeCurrencyCode(accountCcy) || 'EUR';
+      const accCcy = normalizeCurrencyCode(accountCcy);
 
       // Usar estrictamente pos.currency (o pos.currencyCode) cuando exista; sin heurísticas ni divisas inventadas
       const explicitCcy = normalizeCurrencyCode(pos.currency ?? pos.currencyCode ?? '');
@@ -3310,8 +3330,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      const backendValEur = Number(pos.currentValueEur || pos.valueEur || 0);
-      const hasValidValuation = backendValEur > 0 || (fxRate !== null && fxRate > 0);
+      const backendValEur = accCcy === 'EUR' ? Number(pos.currentValueEur || pos.valueEur || 0) : 0;
+      const hasValidValuation = Boolean(accCcy) && (backendValEur > 0 || (fxRate !== null && fxRate > 0));
       const valAccount = backendValEur > 0
         ? backendValEur
         : (fxRate !== null && fxRate > 0 ? (qty * curRaw * fxRate) : null);
@@ -3327,7 +3347,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       };
     }
 
-    function computePositionMetrics(pos, totalPortfolioValueAccount, accountCcy = 'EUR') {
+    function computePositionMetrics(pos, totalPortfolioValueAccount, accountCcy = '') {
       const qty = Number(pos.quantity || 0);
       const avg = Number(pos.averagePrice || 0);
       const cur = Number(pos.currentPrice || avg || 0);
@@ -3400,13 +3420,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const distAvgEl = document.getElementById('dossier-dist-avg');
       const fxInfoEl = document.getElementById('dossier-fx-info');
 
-      const ccy = escapeHtml(lastAccountCurrency || 'EUR');
+      const ccy = escapeHtml(lastAccountCurrency || '—');
       const currentEntry = livePriceOverride !== null
         ? Number(livePriceOverride)
         : (parseFloat(document.getElementById('t212-entry')?.value) || 0);
-      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || 'EUR';
+      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || '—';
       const fxVal = document.getElementById('t212-fx')?.value || '—';
-      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} EUR`;
+      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} ${lastAccountCurrency || '—'}`;
 
       if (pos) {
         const totalVal = lastDedupedPositions.reduce((acc, item) => {
@@ -3495,7 +3515,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       evaluateAndRenderPriceAlerts();
     }
 
-    function detectPositionMetricsSafeVal(pos, accountCcy = 'EUR') {
+    function detectPositionMetricsSafeVal(pos, accountCcy = '') {
       return detectPositionCurrencyAndScale(pos, accountCcy).valAccount;
     }
 
@@ -4695,7 +4715,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return bw - aw;
       });
 
-      const safeCcy = escapeHtml(lastAccountCurrency);
+      const safeCcy = escapeHtml(lastAccountCurrency || '—');
       grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
@@ -4770,8 +4790,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
     }
 
-        async function prefetchPortfolioLiveFxRates(positions, accountCcy = 'EUR') {
+        async function prefetchPortfolioLiveFxRates(positions, accountCcy = '') {
       const acc = ensureAccountFxMap(accountCcy);
+      if (!acc) return;
       const needed = new Set();
       for (const p of (positions || [])) {
         const c = normalizeCurrencyCode(p.currency ?? p.currencyCode ?? '');
@@ -4895,7 +4916,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             yahooTicker: finalYh,
             newsQuery: p.newsQuery,
             short: p.short,
-            quoteCcy: data.currency || 'EUR',
+            quoteCcy: data.currency || '—',
             fxToEur: 1.0,
             defaultEntry: p.currentPrice || p.averagePrice || 10,
             averagePrice: p.averagePrice || 0,
