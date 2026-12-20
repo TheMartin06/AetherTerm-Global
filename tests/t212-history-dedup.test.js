@@ -136,7 +136,7 @@ test("mapped fills do not assume the account currency when wallet currency is ab
     fill: { id: 9004, quantity: 1, price: 10, walletImpact: { netValue: 10, currency: "EURO" } }
   }], "EUR");
   assert.equal(invalid.currency, null);
-  assert.equal(invalid.realizedCurrency, "EURO");
+  assert.equal(invalid.realizedCurrency, null);
 });
 
 test("order history UI does not label unknown fill currency as account currency or EUR", () => {
