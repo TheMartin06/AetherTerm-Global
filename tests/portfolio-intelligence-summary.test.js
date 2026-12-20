@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mapAccountSummary } from "../api/portfolio-intelligence.js";
 import { mapSummaryToSnapshot } from "../api/cron-snapshots.js";
+import { mapT212AccountSummary } from "../api/t212.js";
 
 test("account summary is partial when unrealized P&L is absent", () => {
   const result = mapAccountSummary({
@@ -83,4 +84,36 @@ test("valid primary currency keeps precedence over a different valid cash curren
   });
   assert.equal(intelligence.currency, "EUR");
   assert.equal(cron.currency, "EUR");
+});
+
+
+test("Trading 212 shared account summary falls back to valid cash currency", () => {
+  for (const invalidCurrency of [" ", "EURO"]) {
+    const result = mapT212AccountSummary({
+      currency: invalidCurrency,
+      cash: { currency: "USD", availableToTrade: 10, ppl: 0 },
+      investments: { currentValue: 90, unrealizedProfitLoss: 0 },
+      totalValue: 100
+    });
+    assert.equal(result.currency, "USD");
+    assert.equal(result.dataStatus, "complete");
+  }
+
+  const primaryWins = mapT212AccountSummary({
+    currency: "EUR",
+    cash: { currency: "USD", availableToTrade: 10, ppl: 0 },
+    investments: { currentValue: 90, unrealizedProfitLoss: 0 },
+    totalValue: 100
+  });
+  assert.equal(primaryWins.currency, "EUR");
+
+  const noCurrency = mapT212AccountSummary({
+    currency: "EURO",
+    cash: { currency: " " },
+    availableToTrade: 10,
+    investments: { currentValue: 90, unrealizedProfitLoss: 0 },
+    totalValue: 100
+  });
+  assert.equal(noCurrency.currency, null);
+  assert.equal(noCurrency.dataStatus, "partial");
 });
