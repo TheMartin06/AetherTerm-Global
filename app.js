@@ -694,7 +694,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         payDate,
         dps,
         currency: (() => {
-          const code = normalizeCurrencyCode(pos?.currency || lastAccountCurrency || '');
+          const positionCurrency = normalizeCurrencyCode(pos?.currency || '');
+          const accountCurrency = normalizeCurrencyCode(lastAccountCurrency || '');
+          const code = /^[A-Z]{3}$/.test(positionCurrency) ? positionCurrency : accountCurrency;
           return /^[A-Z]{3}$/.test(code) ? code : null;
         })(),
         shares,
