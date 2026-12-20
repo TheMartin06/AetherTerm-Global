@@ -227,3 +227,13 @@ No se puede deducir sólo de la divisa de cotización:
 - HEAD de código y pruebas: 2ad6ca9140fffe38a87fc77319ccf3e1ce6b21f0.
 - GitHub Actions: run 1350 (push) y 1351 (pull request), ambos success. Suite completa: **275/275 pruebas aprobadas, 0 fallos, 0 omitidas**; npm audit: **0 vulnerabilidades**; CSS reproducible y sintaxis JavaScript correctas.
 - Se consultó el historial de despliegues de Vercel para este SHA: **no existe ningún despliegue** asociado a estas modificaciones. El PR sigue sin fusionar y no se ha tocado main, Neon ni Trading 212.
+
+## Identificación y desglose de intereses sobre efectivo — 20-12-2026
+
+- La documentación oficial vigente del endpoint GET /api/v0/equity/history/transactions incluye los tipos INTEREST_ON_FREE_CASH y LENDING_INTEREST, además de DEPOSIT, WITHDRAW, FEE y TRANSFER. El campo amount está expresado en la divisa de la transacción y currency identifica esa divisa. Referencia: https://docs.trading212.com/api/historical-events/transactions
+- La documentación oficial del endpoint de dividendos también enumera tipos de interés de distribuciones de instrumentos (por ejemplo INTEREST y variantes fiscales); no deben confundirse con INTEREST_ON_FREE_CASH, que es el interés de efectivo no invertido. Referencia: https://docs.trading212.com/api/historical-events/dividends
+- Trading 212 confirma que el interés sobre efectivo se abona normalmente a diario, que los importes inferiores a un céntimo se acumulan y que los ingresos se consultan por divisa en el panel Interest on cash. Referencia: https://helpcentre.trading212.com/hc/en-us/articles/40012428081949-How-is-interest-on-my-cash-calculated-and-paid
+- Esto hace plausible que parte de los 106 movimientos pendientes de conversión sean abonos de interés sobre efectivo en divisas extranjeras, pero no se puede afirmar que los 106 sean intereses sin examinar los registros reales del historial. No se ha consultado la cuenta T212.
+- Se añade un resumen independiente de INTEREST_ON_FREE_CASH en la vista de rendimiento. Los importes en la divisa base se muestran solo si la conversión está explícita o coincide la divisa; los importes extranjeros sin FX se desglosan por moneda, sin usar tipos actuales ni mezclarlos. LENDING_INTEREST se mantiene fuera de esta categoría.
+- Los intereses no se suman todavía al resultado total conocido: antes debe verificarse si el P&L realizado del resumen T212 ya los incluye, para evitar doble contabilización.
+- Se añade cobertura de pruebas para interés en EUR, interés extranjero sin conversión, movimientos de otro tipo e importes/divisas ausentes. El service worker cambia a v1.12.7 para invalidar la caché estática anterior.
