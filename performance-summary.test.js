@@ -50,6 +50,24 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.readRealizedPnl({ result: "NaN" }), null);
   });
 
+  it("separa el interés sobre efectivo por divisa y no inventa conversiones", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeCashInterest([
+      { type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR", originalAmount: 1.25, originalCurrency: "EUR", convertedAmount: 1.25, baseCurrency: "EUR" },
+      { type: "INTEREST_ON_FREE_CASH", amount: 2, currency: "USD", originalAmount: 2, originalCurrency: "USD", convertedAmount: null, baseCurrency: "EUR" },
+      { type: "DEPOSIT", amount: 100, currency: "EUR" },
+      { type: "LENDING_INTEREST", amount: 0.5, currency: "EUR" },
+      { type: "INTEREST_ON_FREE_CASH", amount: "", currency: "GBP" }
+    ], "EUR");
+
+    assert.equal(result.count, 3);
+    assert.equal(result.baseTotal, 1.25);
+    assert.equal(result.baseCount, 1);
+    assert.equal(result.unconvertedCount, 1);
+    assert.equal(result.missingCount, 1);
+    assert.deepEqual(result.foreignByCurrency, [{ currency: "USD", amount: 2 }]);
+  });
+
   it("cuenta solo órdenes con estado exacto FILLED, sin incluir canceladas o pendientes", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeExecutedOrders([
@@ -162,8 +180,11 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
     assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="app\.js"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1\.12\.6-/);
+    assert.match(workerSource, /aetherterm-v1.12.7-/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
+    assert.match(appSource, /performanceSummary\?\.summarizeCashInterest\(transactions, acc\)/);
+    assert.match(htmlSource, /id="perf-cash-interest-total"/);
+    assert.match(htmlSource, /Intereses sobre efectivo/);
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
     assert.match(appSource, /performanceSummary\?\.summarizeRealizedFillPnl/);
     assert.match(appSource, /fillAudit\.reconciles/);
