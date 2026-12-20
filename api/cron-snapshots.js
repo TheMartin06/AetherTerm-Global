@@ -68,6 +68,11 @@ function firstOptionalFiniteNumber(...values) {
   return null;
 }
 
+function optionalCurrency(value) {
+  const currency = String(value || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(currency) ? currency : null;
+}
+
 export function mapSummaryToSnapshot(summary = {}) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
@@ -90,8 +95,8 @@ export function mapSummaryToSnapshot(summary = {}) {
       : primaryTotalValue === 0 || legacyTotalValue === 0
         ? 0
         : null;
-  const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
-  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+  // Seleccionar el primer código válido, no el primer valor truthy.
+  const currency = optionalCurrency(summary?.currency) ?? optionalCurrency(cash.currency);
   const missingFields = [];
   if (freeCash === null) missingFields.push("efectivo disponible");
   if (investedValue === null) missingFields.push("valor invertido");
