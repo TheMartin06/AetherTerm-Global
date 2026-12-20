@@ -211,6 +211,12 @@ export default async function handler(req, res) {
 
   if (!requireOwnerSession(req, res)) return;
 
+  // Rechaza métodos no admitidos antes de cualquier consulta o DDL en Neon.
+  if (!["GET", "POST"].includes(String(req.method || "").toUpperCase())) {
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ error: "Método no permitido." });
+  }
+
   if (!String(process.env.T212_API_KEY || "").trim()) {
     return res.status(503).json({
       configured: false,
