@@ -182,7 +182,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(workerSource, /\.\/performance-summary\.js/);
     assert.match(workerSource, /aetherterm-v1.12.7-/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
-    assert.match(appSource, /performanceSummary\?\.summarizeCashInterest\(transactions, acc\)/);
+    assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeCashInterest\(transactions, acc\)/);
     assert.match(htmlSource, /id="perf-cash-interest-total"/);
     assert.match(htmlSource, /Intereses sobre efectivo/);
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
