@@ -1,5 +1,6 @@
 import { next } from "@vercel/functions";
 import { getAuthConfig, getSessionFromCookie } from "./lib/auth.js";
+import { demoApiResponse } from "./lib/demo-fixtures.js";
 
 const PUBLIC_AUTH_PATHS = new Set([
   "/api/auth/login",
@@ -18,6 +19,22 @@ export const config = {
 
 export default function middleware(request) {
   const url = new URL(request.url);
+
+  // Demo pública aislada: solo en Preview y en la rama dedicada.
+  // Nunca se activa en Production ni en el despliegue privado.
+  const isPublicDemo = process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "demo/full-app-public" &&
+    url.hostname.endsWith(".vercel.app") &&
+    url.hostname.startsWith("aetherterm-global-git-demo-full-app-public-");
+
+  if (isPublicDemo) {
+    if (url.pathname.startsWith("/api/")) return demoApiResponse(request);
+    const response = next();
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("X-AetherTerm-Demo", "synthetic-data-only");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
   if (PUBLIC_AUTH_PATHS.has(url.pathname)) return next();
 
   const authConfig = getAuthConfig();
