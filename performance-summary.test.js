@@ -92,7 +92,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(invalidBase.baseCurrency, null);
     assert.equal(invalidBase.baseTotal, null);
     assert.equal(invalidBase.unconvertedCount, 1);
-    assert.deepEqual(invalidBase.foreignByCurrency, [{ currency: "EUR", amount: 1.5 }]);
+    assert.equal(invalidBase.foreignByCurrency.length, 1);
+    assert.equal(invalidBase.foreignByCurrency[0].currency, "EUR");
+    assert.equal(invalidBase.foreignByCurrency[0].amount, 1.5);
   });
 
   it("cuenta solo órdenes con estado exacto FILLED, sin incluir canceladas o pendientes", () => {
