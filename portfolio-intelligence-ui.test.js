@@ -216,3 +216,15 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     }
   });
 });
+
+
+test("app does not assume EUR when the Trading 212 account currency is unavailable", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("let lastAccountCurrency = ''"));
+  assert.ok(appSource.includes("if (!/^[A-Z]{3}$/.test(fromCcy) || !/^[A-Z]{3}$/.test(toCcy)) return null;"));
+  assert.ok(appSource.includes("function ensureAccountFxMap(accountCurrency = '')"));
+  assert.ok(appSource.includes("if (!acc) return;"));
+  assert.ok(appSource.includes("No se puede exportar: falta una divisa base válida de la cuenta."));
+  assert.ok(!appSource.includes("normalizeCurrencyCode(origCurrency || accountCurrency) || 'EUR'"));
+  assert.ok(!appSource.includes("normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR'"));
+});
