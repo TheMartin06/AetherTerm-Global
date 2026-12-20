@@ -812,6 +812,29 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
 });
 
 describe("Trading 212 — conversión y divisa base del historial", () => {
+  it("no presupone EUR cuando falta o es inválida la divisa base", () => {
+    const [transactionWithoutCurrency] = mapTransactions([{
+      type: "DEPOSIT", amount: 25, currency: "USD"
+    }]);
+    assert.equal(transactionWithoutCurrency.baseCurrency, null);
+    assert.equal(transactionWithoutCurrency.convertedAmount, null);
+    assert.equal(transactionWithoutCurrency.pendingConversion, true);
+
+    const [dividendWithoutCurrency] = mapDividends([{
+      ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
+    }]);
+    assert.equal(dividendWithoutCurrency.baseCurrency, null);
+    assert.equal(dividendWithoutCurrency.convertedAmount, null);
+    assert.equal(dividendWithoutCurrency.pendingConversion, true);
+
+    const [invalidBaseCurrency] = mapTransactions([{
+      type: "DEPOSIT", amount: 25, currency: "EUR"
+    }], "EURO");
+    assert.equal(invalidBaseCurrency.baseCurrency, null);
+    assert.equal(invalidBaseCurrency.convertedAmount, null);
+  });
+
+
   it("no etiqueta amountInEuro como USD y conserva los importes de la divisa base", () => {
     const usdDividend = mapDividends([{
       ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
