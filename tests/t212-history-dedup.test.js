@@ -121,3 +121,26 @@ test("client history deduplication preserves records without IDs without referen
   assert.match(helper, /return `idx:/);
   assert.doesNotMatch(helper, /\b(?:ts|tkr|amt)\b/);
 });
+
+
+test("mapped fills do not assume the account currency when wallet currency is absent or invalid", () => {
+  const [missing] = mapOrdersHistory([{
+    order: { id: 800, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+    fill: { id: 9003, quantity: 1, price: 10, walletImpact: { netValue: 10 } }
+  }], "EUR");
+  assert.equal(missing.currency, null);
+  assert.equal(missing.realizedCurrency, null);
+
+  const [invalid] = mapOrdersHistory([{
+    order: { id: 801, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+    fill: { id: 9004, quantity: 1, price: 10, walletImpact: { netValue: 10, currency: "EURO" } }
+  }], "EUR");
+  assert.equal(invalid.currency, null);
+  assert.equal(invalid.realizedCurrency, "EURO");
+});
+
+test("order history UI does not label unknown fill currency as account currency or EUR", () => {
+  const source = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(source, /const ccy = o\.currency \? escapeHtml\(o\.currency\) : 'divisa no disponible'/);
+  assert.doesNotMatch(source, /o\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
+});
