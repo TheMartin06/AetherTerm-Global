@@ -256,3 +256,11 @@ it("account currency converter rejects absent, blank and non-numeric amounts", (
   assert.ok(appSource.includes("(typeof amount === 'string' && amount.trim() === '')) return null;"));
   assert.ok(appSource.includes("return /^[A-Z]{3}$/.test(code) ? code : null;"));
 });
+
+
+it("manual dividend event uses a valid account currency when position currency is invalid", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const positionCurrency = normalizeCurrencyCode(pos?.currency || '');"));
+  assert.ok(appSource.includes("const accountCurrency = normalizeCurrencyCode(lastAccountCurrency || '');"));
+  assert.ok(appSource.includes("const code = /^[A-Z]{3}$/.test(positionCurrency) ? positionCurrency : accountCurrency;"));
+});
