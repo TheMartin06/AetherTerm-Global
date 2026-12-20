@@ -58,7 +58,8 @@ function firstNonNegativeFinite(...values) {
 export function mapAccountSummary(summary) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
-  const currency = optionalCurrency(summary?.currency || cash.currency);
+  // Un campo principal presente pero inválido no debe bloquear el fallback legacy.
+  const currency = optionalCurrency(summary?.currency) ?? optionalCurrency(cash.currency);
   const availableToTrade = firstFinite(cash.availableToTrade, cash.free);
   const investedValue = firstNonNegativeFinite(investments.currentValue, cash.invested);
   const primaryTotalValue = toOptionalFiniteNumber(summary?.totalValue);
