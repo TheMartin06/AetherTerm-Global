@@ -255,3 +255,15 @@ No se puede deducir sólo de la divisa de cotización:
 - HEAD de estas correcciones: `41afb6cec5957e5dedb2a77af135bdcfeba53a95`.
 - GitHub Actions: run 1382 (push) y run 1383 (pull request), ambos completados con `success`. En el run 1383 finalizaron correctamente compilación CSS, verificación de reproducibilidad, auditoría de dependencias, sintaxis JavaScript y suite de pruebas.
 - No se ha actualizado el Preview con estas correcciones posteriores al deployment documentado arriba. No se ha cambiado `main`, no se ha fusionado el PR, no se ha desplegado Production, no se ha ejecutado SQL en Neon ni se ha accedido a la cuenta Trading 212.
+
+
+## Consistencia del resumen de cuenta y selección de divisa — 20-12-2026
+
+- `api/portfolio-intelligence.js`: un resumen de cuenta no se clasifica como completo si falta el P&L no realizado. El valor explícito cero sigue siendo válido y se mantiene el fallback legacy `cash.ppl`.
+- `api/cron-snapshots.js` y `api/portfolio-intelligence.js`: la divisa se selecciona ahora mediante validación individual de cada candidato. Un campo principal en blanco o inválido ya no bloquea el fallback a `cash.currency`; una divisa principal válida conserva prioridad. No se introduce ningún fallback implícito a EUR.
+- Se amplía `tests/portfolio-intelligence-summary.test.js` para probar ambos mapeadores, valores primarios inválidos (espacio y `EURO`), fallback a USD/GBP y precedencia de la divisa principal válida.
+- Commits de la corrección de P&L: `378ae30041b2afa5a77224bb22123e681e7e102e` y `5feb5da349b22fd67656777c29cda45d12d4db8c`. GitHub Actions runs 1388 (push) y 1389 (pull request): ambos `success`; **281/281 pruebas aprobadas**, 0 fallos.
+- Commits de validación de divisa: `ed6c7c7b128fa5ddade75954705a0e5177323db6`, `57aef153959580455ec9d903a7aa641249bc717c` y `b619e628c41ea1a32d854a60d413397f8cb12979`.
+- GitHub Actions runs 1392 (push) y 1393 (pull request): ambos `success`. Suite completa: **284/284 pruebas aprobadas, 0 fallos, 0 omitidas**; compilación Tailwind reproducible, auditoría de dependencias y comprobación de sintaxis JavaScript correctas.
+- La revisión de los módulos de parser, composición, comparación, tendencia y persistencia de snapshots no ha identificado otra corrección de código respaldada por evidencia que deba añadirse en esta tanda. Los datos no comparables continúan mostrándose como parciales/no disponibles; no se inventan conversiones históricas.
+- No se ha actualizado el Preview ni se ha accedido a Vercel/Neon/Trading 212 durante esta tanda. No se ha ejecutado la migración SQL, no se ha cambiado `main` y el PR #2 continúa abierto en borrador, sin fusionar.
