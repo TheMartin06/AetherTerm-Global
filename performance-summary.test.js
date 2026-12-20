@@ -70,6 +70,31 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency[0].amount, 2);
   });
 
+  it("uses the first valid cash-interest amount and currency and rejects an invalid account currency", () => {
+    const helpers = loadSummaryHelpers();
+    const fallback = helpers.summarizeCashInterest([{
+      type: "INTEREST_ON_FREE_CASH",
+      originalAmount: "",
+      amount: 1.5,
+      originalCurrency: "EURO",
+      currency: "EUR",
+      convertedAmount: null
+    }], "EUR");
+    assert.equal(fallback.baseTotal, 1.5);
+    assert.equal(fallback.baseCount, 1);
+    assert.equal(fallback.missingCount, 0);
+
+    const invalidBase = helpers.summarizeCashInterest([{
+      type: "INTEREST_ON_FREE_CASH",
+      amount: 1.5,
+      currency: "EUR"
+    }], "EURO");
+    assert.equal(invalidBase.baseCurrency, null);
+    assert.equal(invalidBase.baseTotal, null);
+    assert.equal(invalidBase.unconvertedCount, 1);
+    assert.deepEqual(invalidBase.foreignByCurrency, [{ currency: "EUR", amount: 1.5 }]);
+  });
+
   it("cuenta solo órdenes con estado exacto FILLED, sin incluir canceladas o pendientes", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeExecutedOrders([
