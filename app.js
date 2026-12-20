@@ -693,7 +693,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         recordDate: null,
         payDate,
         dps,
-        currency: pos?.currency || lastAccountCurrency || null,
+        currency: (() => {
+          const code = normalizeCurrencyCode(pos?.currency || lastAccountCurrency || '');
+          return /^[A-Z]{3}$/.test(code) ? code : null;
+        })(),
         shares,
         status,
         origin: 'manual'
@@ -930,7 +933,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
         function convertAmountToAccountCurrency(amount, origCurrency, accountCurrency, explicitConvertedBase = null) {
-      const amt = Number(amount);
+      if (amount === null || amount === undefined ||
+          (typeof amount !== 'number' && typeof amount !== 'string') ||
+          (typeof amount === 'string' && amount.trim() === '')) return null;
+      const amt = typeof amount === 'number' ? amount : Number(amount);
       if (!Number.isFinite(amt)) return null;
       const fromCcy = normalizeCurrencyCode(origCurrency);
       const toCcy = normalizeCurrencyCode(accountCurrency);
