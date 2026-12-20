@@ -55,7 +55,7 @@ function firstNonNegativeFinite(...values) {
   return null;
 }
 
-function mapAccountSummary(summary) {
+export function mapAccountSummary(summary) {
   const cash = summary?.cash || {};
   const investments = summary?.investments || {};
   const currency = optionalCurrency(summary?.currency || cash.currency);
@@ -78,6 +78,7 @@ function mapAccountSummary(summary) {
   if (availableToTrade === null) missingFields.push("efectivo disponible");
   if (investedValue === null) missingFields.push("valor invertido");
   if (totalValue === null) missingFields.push("valor total");
+  if (unrealizedPnl === null) missingFields.push("P&L no realizado");
   return {
     currency,
     availableToTrade,
