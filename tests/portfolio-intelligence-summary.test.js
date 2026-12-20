@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mapAccountSummary } from "../api/portfolio-intelligence.js";
+import { mapSummaryToSnapshot } from "../api/cron-snapshots.js";
 
 test("account summary is partial when unrealized P&L is absent", () => {
   const result = mapAccountSummary({
@@ -38,4 +39,48 @@ test("legacy cash P&L remains a supported fallback", () => {
 
   assert.equal(result.dataStatus, "complete");
   assert.equal(result.unrealizedPnl, -2);
+});
+
+
+test("invalid primary account currency falls back to valid cash currency in intelligence summary", () => {
+  for (const invalidCurrency of [" ", "EURO"]) {
+    const result = mapAccountSummary({
+      currency: invalidCurrency,
+      cash: { currency: "USD", availableToTrade: 10, ppl: 0 },
+      investments: { currentValue: 90 },
+      totalValue: 100
+    });
+    assert.equal(result.currency, "USD");
+    assert.equal(result.dataStatus, "complete");
+  }
+});
+
+test("cron snapshot uses valid cash currency when primary currency is invalid", () => {
+  for (const invalidCurrency of [" ", "EURO"]) {
+    const result = mapSummaryToSnapshot({
+      currency: invalidCurrency,
+      cash: { currency: "GBP", availableToTrade: 10, ppl: 0 },
+      investments: { currentValue: 90 },
+      totalValue: 100
+    });
+    assert.equal(result.currency, "GBP");
+    assert.equal(result.dataStatus, "complete");
+  }
+});
+
+test("valid primary currency keeps precedence over a different valid cash currency", () => {
+  const intelligence = mapAccountSummary({
+    currency: "EUR",
+    cash: { currency: "USD", availableToTrade: 10, ppl: 0 },
+    investments: { currentValue: 90 },
+    totalValue: 100
+  });
+  const cron = mapSummaryToSnapshot({
+    currency: "EUR",
+    cash: { currency: "USD", availableToTrade: 10, ppl: 0 },
+    investments: { currentValue: 90 },
+    totalValue: 100
+  });
+  assert.equal(intelligence.currency, "EUR");
+  assert.equal(cron.currency, "EUR");
 });
