@@ -117,3 +117,23 @@ test("Trading 212 shared account summary falls back to valid cash currency", () 
   assert.equal(noCurrency.currency, null);
   assert.equal(noCurrency.dataStatus, "partial");
 });
+
+
+test("invalid primary and cash currencies stay unavailable across all account summaries", () => {
+  const summary = {
+    currency: "EURO",
+    cash: { currency: " ", availableToTrade: 10, ppl: 0 },
+    investments: { currentValue: 90, unrealizedProfitLoss: 0 },
+    totalValue: 100
+  };
+  const intelligence = mapAccountSummary(summary);
+  const cron = mapSummaryToSnapshot(summary);
+  const shared = mapT212AccountSummary(summary);
+
+  assert.equal(intelligence.currency, null);
+  assert.equal(cron.currency, null);
+  assert.equal(shared.currency, null);
+  assert.equal(intelligence.dataStatus, "partial");
+  assert.equal(cron.dataStatus, "partial");
+  assert.equal(shared.dataStatus, "partial");
+});
