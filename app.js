@@ -1258,16 +1258,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const filtered = orders.filter((o) => {
         const explicitSide = String(o.side || '').toUpperCase();
-        const isBuy = explicitSide === 'BUY'
-          ? true
-          : explicitSide === 'SELL'
-            ? false
-            : Number(o.quantity) >= 0;
+        const inferredSide = o.quantity !== null && o.quantity !== undefined &&
+          Number.isFinite(Number(o.quantity)) ? Number(o.quantity) >= 0 : null;
+        const isBuy = explicitSide === 'BUY' ? true : explicitSide === 'SELL' ? false : inferredSide;
         const sh = String(o.short || o.ticker || '').toUpperCase();
         const st = String(o.status || '').toUpperCase();
         if (tkFilter && !sh.includes(tkFilter)) return false;
-        if (sideFilter === 'BUY' && !isBuy) return false;
-        if (sideFilter === 'SELL' && isBuy) return false;
+        if (sideFilter === 'BUY' && isBuy !== true) return false;
+        if (sideFilter === 'SELL' && isBuy !== false) return false;
         if (statusFilter !== 'ALL' && !st.includes(statusFilter)) return false;
         return true;
       });
@@ -1276,11 +1274,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? filtered.slice(0, 60).map((o) => {
             const dt = o.createdAt ? new Date(o.createdAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
             const explicitSide = String(o.side || '').toUpperCase();
-            const isBuy = explicitSide === 'BUY'
-              ? true
-              : explicitSide === 'SELL'
-                ? false
-                : (o.quantity !== null && o.quantity !== undefined && Number.isFinite(Number(o.quantity)) ? Number(o.quantity) >= 0 : null);
+            const inferredSide = o.quantity !== null && o.quantity !== undefined &&
+              Number.isFinite(Number(o.quantity)) ? Number(o.quantity) >= 0 : null;
+            const isBuy = explicitSide === 'BUY' ? true : explicitSide === 'SELL' ? false : inferredSide;
             const sideLbl = isBuy === null ? 'OPERACIÓN' : (isBuy ? 'COMPRA' : 'VENTA');
             const sideCls = isBuy === null ? 'text-slate-400' : (isBuy ? 'text-emerald-400' : 'text-rose-400');
             const ccy = o.currency ? escapeHtml(o.currency) : 'divisa no disponible';
