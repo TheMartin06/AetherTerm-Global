@@ -174,7 +174,7 @@ const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
 const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
-const HISTORY_REQUEST_MIN_INTERVAL_MS = 11_000; // 6 req/min por endpoint: margen bajo el límite publicado
+const HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200; // 20 req/min por endpoint: margen bajo el límite publicado
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
