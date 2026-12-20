@@ -10,6 +10,66 @@
     return Number.isFinite(value) ? value : null;
   }
 
+  function summarizeCashInterest(transactions, accountCurrency) {
+    const baseCurrency = String(accountCurrency || "").trim().toUpperCase();
+    const items = (Array.isArray(transactions) ? transactions : []).filter((item) =>
+      String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH"
+    );
+    let baseTotal = 0;
+    let baseCount = 0;
+    let unconvertedCount = 0;
+    let missingCount = 0;
+    const foreignByCurrency = new Map();
+
+    for (const item of items) {
+      const amountValue = item?.originalAmount ?? item?.amount;
+      if (amountValue === null || amountValue === undefined ||
+          (typeof amountValue !== "number" && typeof amountValue !== "string") ||
+          (typeof amountValue === "string" && amountValue.trim() === "") ||
+          !Number.isFinite(Number(amountValue))) {
+        missingCount += 1;
+        continue;
+      }
+
+      const amount = Number(amountValue);
+      const currency = String(item?.originalCurrency || item?.currency || "").trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) {
+        missingCount += 1;
+        continue;
+      }
+
+      const convertedValue = item?.convertedAmount;
+      const convertedCurrency = String(item?.baseCurrency || "").trim().toUpperCase();
+      const converted = convertedValue !== null && convertedValue !== undefined &&
+        (typeof convertedValue === "number" || typeof convertedValue === "string") &&
+        !(typeof convertedValue === "string" && convertedValue.trim() === "") &&
+        Number.isFinite(Number(convertedValue)) &&
+        baseCurrency && convertedCurrency === baseCurrency
+          ? Number(convertedValue)
+          : (currency === baseCurrency ? amount : null);
+
+      if (converted !== null) {
+        baseTotal += converted;
+        baseCount += 1;
+      } else {
+        unconvertedCount += 1;
+        foreignByCurrency.set(currency, (foreignByCurrency.get(currency) || 0) + amount);
+      }
+    }
+
+    return {
+      count: items.length,
+      baseCurrency,
+      baseTotal: baseCount ? Number(baseTotal.toFixed(2)) : null,
+      baseCount,
+      unconvertedCount,
+      missingCount,
+      foreignByCurrency: Array.from(foreignByCurrency.entries())
+        .map(([currency, amount]) => ({ currency, amount: Number(amount.toFixed(2)) }))
+        .sort((a, b) => a.currency.localeCompare(b.currency))
+    };
+  }
+
   function summarizeExecutedOrders(orders, historyComplete) {
     const items = Array.isArray(orders) ? orders : [];
     const count = items.reduce((total, order) => {
@@ -85,6 +145,7 @@
 
   global.AetherTermPerformanceSummary = Object.freeze({
     readRealizedPnl,
+    summarizeCashInterest,
     summarizeExecutedOrders,
     summarizeRealizedFillPnl
   });
