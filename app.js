@@ -1295,8 +1295,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function renderPerformanceDashboard() {
-      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || 'EUR') || 'EUR';
-      const safeAcc = escapeHtml(acc);
+      const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
+      const safeAcc = escapeHtml(acc || '—');
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
@@ -3272,8 +3272,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
-    async function refreshPortfolioTodayPrevCloses(positions, accountCcy = 'EUR', force = false) {
+    async function refreshPortfolioTodayPrevCloses(positions, accountCcy = '', force = false) {
       const now = Date.now();
+      if (!normalizeCurrencyCode(accountCcy)) {
+        recomputeAndRenderTodayPortfolioPnl(positions, '');
+        return;
+      }
       if (!force && (now - lastTodayQuoteFetchTs) < 45000) {
         recomputeAndRenderTodayPortfolioPnl(positions, accountCcy);
         return;
