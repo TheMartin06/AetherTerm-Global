@@ -522,7 +522,8 @@ export function mapOrdersHistory(items, accountCurrency) {
 }
 
 export function mapDividends(items, accountCurrency) {
-  const accCcy = String(accountCurrency || "EUR").toUpperCase();
+  const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
+  const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
@@ -659,7 +660,8 @@ export function mapT212AccountSummary(summary = {}) {
 }
 
 export function mapTransactions(items, accountCurrency) {
-  const accCcy = String(accountCurrency || "EUR").toUpperCase();
+  const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
+  const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
   return items.map((t) => {
     const rawCurrency = String(t?.currency || "").trim().toUpperCase();
     const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
