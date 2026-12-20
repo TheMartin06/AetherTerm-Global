@@ -155,3 +155,27 @@ test("missing dividend quantity stays unavailable instead of becoming zero", () 
   assert.equal(dividend.quantity, null);
   assert.equal(dividend.convertedAmount, 5);
 });
+
+
+test("invalid dividend currency metadata falls back only to the next valid currency", () => {
+  const [perShare] = mapDividends([{
+    amount: 5,
+    currency: "EUR",
+    tickerCurrency: "EURO",
+    instrument: { currency: "USD" },
+    grossAmountPerShare: 2,
+    quantity: 3
+  }], "EUR");
+  assert.equal(perShare.tickerCurrency, "USD");
+  assert.equal(perShare.grossCurrency, "USD");
+  assert.equal(perShare.grossAmount, 6);
+
+  const [explicitGross] = mapDividends([{
+    amount: 5,
+    currency: "EUR",
+    grossAmount: 6,
+    grossCurrency: "EURO"
+  }], "EUR");
+  assert.equal(explicitGross.grossCurrency, "EUR");
+  assert.equal(explicitGross.grossAmount, 6);
+});
