@@ -8,7 +8,8 @@ const PUBLIC_AUTH_PATHS = new Set([
   "/api/auth/session",
   "/api/cron-snapshots",
   "/logged-out.html",
-  "/logged-out.css"
+  "/logged-out.css",
+  "/demo.html"
 ]);
 
 export const config = {
