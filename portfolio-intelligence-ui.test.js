@@ -253,6 +253,6 @@ it("account currency converter rejects absent, blank and non-numeric amounts", (
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.ok(appSource.includes("if (amount === null || amount === undefined ||"));
   assert.ok(appSource.includes("(typeof amount !== 'number' && typeof amount !== 'string')"));
-  assert.ok(appSource.includes("(typeof amount === 'string' && amount.trim() === '') return null;"));
+  assert.ok(appSource.includes("(typeof amount === 'string' && amount.trim() === '')) return null;"));
   assert.ok(appSource.includes("return /^[A-Z]{3}$/.test(code) ? code : null;"));
 });
