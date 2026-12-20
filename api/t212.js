@@ -634,8 +634,11 @@ export function mapT212AccountSummary(summary = {}) {
   );
   const realized = firstOptionalFiniteNumber(investments.realizedProfitLoss, cash.result);
   const blocked = firstOptionalFiniteNumber(cash.reservedForOrders, cash.blocked);
-  const rawCurrency = String(summary?.currency || cash.currency || "").trim().toUpperCase();
-  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+  const primaryCurrency = String(summary?.currency || "").trim().toUpperCase();
+  const cashCurrency = String(cash.currency || "").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(primaryCurrency)
+    ? primaryCurrency
+    : (/^[A-Z]{3}$/.test(cashCurrency) ? cashCurrency : null);
 
   const missingFields = [];
   if (freeCash === null) missingFields.push("efectivo disponible");
