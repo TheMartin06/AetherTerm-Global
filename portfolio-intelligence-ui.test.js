@@ -228,3 +228,15 @@ test("app does not assume EUR when the Trading 212 account currency is unavailab
   assert.ok(!appSource.includes("normalizeCurrencyCode(origCurrency || accountCurrency) || 'EUR'"));
   assert.ok(!appSource.includes("normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR'"));
 });
+
+
+test("app keeps all account-level portfolio and performance labels denomination-aware", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');"));
+  assert.ok(appSource.includes("async function refreshPortfolioTodayPrevCloses(positions, accountCcy = '', force = false)"));
+  assert.ok(appSource.includes("const safeAcc = escapeHtml(acc || '—');"));
+  assert.ok(appSource.includes("const ccy = escapeHtml(lastAccountCurrency || '—');"));
+  assert.ok(!appSource.includes("lastAccountCurrency || t212AccountState?.currency || 'EUR'"));
+  assert.ok(!appSource.includes("accountCcy = 'EUR'"));
+  assert.ok(!appSource.includes("lastAccountCurrency || 'EUR'"));
+});
