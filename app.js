@@ -424,7 +424,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    const T212_HISTORY_REQUEST_INTERVAL_MS = 11_000;
+    const T212_HISTORY_REQUEST_INTERVAL_MS = 3_200; // 20 req/min por endpoint según la API pública; margen de seguridad.
 
     async function reserveT212HistoryRequestSlot(section) {
       const safeSection = ['orders', 'dividends', 'transactions'].includes(String(section))
@@ -564,10 +564,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               if (!t212ActivityState.doneSections[secName]) {
-                // Los endpoints históricos de Trading 212 permiten 6 peticiones/minuto.
-                // La reserva compartida entre pestañas aplica 11 s por sección,
-                // dejando margen también frente a latencia y reintentos.
-                await sleepMs(11_000);
+                // Los endpoints históricos permiten 20 peticiones/minuto cada uno.
+                // Aplicamos 3,2 s por sección para mantener margen bajo el límite publicado.
+                await sleepMs(T212_HISTORY_REQUEST_INTERVAL_MS);
               }
             }
             if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
