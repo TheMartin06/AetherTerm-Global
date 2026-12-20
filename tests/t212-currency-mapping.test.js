@@ -144,3 +144,14 @@ test("blank gross dividend and withholding values remain unavailable", () => {
   assert.equal(dividend.grossAmountPerShare, null);
   assert.equal(dividend.withholding, null);
 });
+
+
+test("missing dividend quantity stays unavailable instead of becoming zero", () => {
+  const [dividend] = mapDividends([{
+    id: "div-without-quantity",
+    amount: 5,
+    currency: "EUR"
+  }], "EUR");
+  assert.equal(dividend.quantity, null);
+  assert.equal(dividend.convertedAmount, 5);
+});
