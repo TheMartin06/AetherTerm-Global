@@ -498,6 +498,8 @@ export function mapOrdersHistory(items, accountCurrency) {
     const orderObj = o?.order || o;
     const ticker = String(orderObj?.ticker || fill?.ticker || "").trim();
     const orderId = orderObj?.id ?? o?.id ?? null;
+    const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
+    const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
     const fallbackFillId = fill && Object.keys(fill).length > 0 &&
       orderId !== null && orderId !== undefined
       ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
@@ -513,11 +515,9 @@ export function mapOrdersHistory(items, accountCurrency) {
       fillPrice: Number(fill?.price ?? orderObj?.limitPrice ?? orderObj?.stopPrice ?? 0),
       fillCost: Number(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue ?? 0),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
-      realizedCurrency: String(fill?.walletImpact?.currency || "").toUpperCase() || null,
+      realizedCurrency: walletCurrency,
       hasFill: Boolean(o?.fill && Object.keys(fill).length > 0),
-      currency: /^[A-Z]{3}$/.test(String(fill?.walletImpact?.currency || "").trim().toUpperCase())
-        ? String(fill.walletImpact.currency).trim().toUpperCase()
-        : null,
+      currency: walletCurrency,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
