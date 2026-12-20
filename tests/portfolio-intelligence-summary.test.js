@@ -137,3 +137,21 @@ test("invalid primary and cash currencies stay unavailable across all account su
   assert.equal(cron.dataStatus, "partial");
   assert.equal(shared.dataStatus, "partial");
 });
+
+
+test("legacy positive cash.total takes precedence over a zero primary total in all account mappers", () => {
+  const summary = {
+    currency: "EUR",
+    totalValue: 0,
+    cash: { currency: "EUR", total: 25, availableToTrade: 5, ppl: 0 },
+    investments: { currentValue: 20, unrealizedProfitLoss: 0 }
+  };
+
+  const intelligence = mapAccountSummary(summary);
+  const cron = mapSummaryToSnapshot(summary);
+  const shared = mapT212AccountSummary(summary);
+
+  assert.equal(intelligence.totalValue, 25);
+  assert.equal(cron.totalValue, 25);
+  assert.equal(shared.cash.total, 25);
+});
