@@ -494,14 +494,14 @@ function normalizeShort(ticker) {
 
 export function mapOrdersHistory(items, accountCurrency) {
   return items.map((o) => {
-    const fill = o?.fill || {};
-    const orderObj = o?.order || o;
+    const fill = o?.fill && typeof o.fill === "object" ? o.fill : {};
+    const orderObj = o?.order && typeof o.order === "object" ? o.order : o;
     const ticker = String(orderObj?.ticker || fill?.ticker || "").trim();
     const orderId = orderObj?.id ?? o?.id ?? null;
     const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
     const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
-    const fallbackFillId = fill && Object.keys(fill).length > 0 &&
-      orderId !== null && orderId !== undefined
+    const hasFill = Boolean(o?.fill && typeof o.fill === "object" && Object.keys(fill).length > 0);
+    const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
       ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
       : null;
     return {
@@ -511,12 +511,12 @@ export function mapOrdersHistory(items, accountCurrency) {
       side: String(orderObj?.side || o?.side || "").toUpperCase(),
       status: String(orderObj?.status || o?.status || ""),
       type: String(orderObj?.type || ""),
-      quantity: Number(fill?.quantity ?? orderObj?.quantity ?? 0),
-      fillPrice: Number(fill?.price ?? orderObj?.limitPrice ?? orderObj?.stopPrice ?? 0),
-      fillCost: Number(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue ?? 0),
+      quantity: toOptionalFiniteNumber(hasFill ? fill.quantity : orderObj?.quantity),
+      fillPrice: toOptionalFiniteNumber(hasFill ? fill.price : (orderObj?.limitPrice ?? orderObj?.stopPrice)),
+      fillCost: toOptionalFiniteNumber(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
       realizedCurrency: walletCurrency,
-      hasFill: Boolean(o?.fill && Object.keys(fill).length > 0),
+      hasFill,
       currency: walletCurrency,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
