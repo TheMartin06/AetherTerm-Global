@@ -218,7 +218,7 @@ describe("UI v1.12 — inteligencia de cartera", () => {
 });
 
 
-test("app does not assume EUR when the Trading 212 account currency is unavailable", () => {
+it("app does not assume EUR when the Trading 212 account currency is unavailable", () => {
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.ok(appSource.includes("let lastAccountCurrency = ''"));
   assert.ok(appSource.includes("if (!/^[A-Z]{3}$/.test(fromCcy) || !/^[A-Z]{3}$/.test(toCcy)) return null;"));
@@ -230,7 +230,7 @@ test("app does not assume EUR when the Trading 212 account currency is unavailab
 });
 
 
-test("app keeps all account-level portfolio and performance labels denomination-aware", () => {
+it("app keeps all account-level portfolio and performance labels denomination-aware", () => {
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.ok(appSource.includes("const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');"));
   assert.ok(appSource.includes("async function refreshPortfolioTodayPrevCloses(positions, accountCcy = '', force = false)"));
@@ -242,7 +242,7 @@ test("app keeps all account-level portfolio and performance labels denomination-
 });
 
 
-test("quote currency control starts unknown instead of assuming EUR or USD", () => {
+it("quote currency control starts unknown instead of assuming EUR or USD", () => {
   const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.match(htmlSource, /Divisa → cuenta/);
   assert.match(htmlSource, /id="t212-ccy-label"[^>]*>—<\/span>/);
