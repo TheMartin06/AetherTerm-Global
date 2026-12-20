@@ -1430,7 +1430,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      const cashInterestSummary = performanceSummary?.summarizeCashInterest(transactions, acc);
+      const cashInterestSummary = window.AetherTermPerformanceSummary?.summarizeCashInterest(transactions, acc);
       const cashInterestTotalEl = document.getElementById('perf-cash-interest-total');
       const cashInterestDetailEl = document.getElementById('perf-cash-interest-detail');
       if (cashInterestTotalEl && cashInterestDetailEl) {
