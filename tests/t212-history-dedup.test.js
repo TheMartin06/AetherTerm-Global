@@ -144,3 +144,31 @@ test("order history UI does not label unknown fill currency as account currency 
   assert.match(source, /const ccy = o\.currency \? escapeHtml\(o\.currency\) : 'divisa no disponible'/);
   assert.doesNotMatch(source, /o\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
 });
+
+test("missing order fill values remain null and are not exported or rendered as zero", () => {
+  const [partialFill, pendingOrder] = mapOrdersHistory([
+    {
+      order: { id: 810, ticker: "ABC_US_EQ", status: "PARTIALLY_FILLED", side: "BUY", quantity: 5 },
+      fill: { id: 9010, walletImpact: { currency: "EUR" } }
+    },
+    {
+      order: { id: 811, ticker: "ABC_US_EQ", status: "NEW", side: "BUY", quantity: 3, limitPrice: 12.5 }
+    }
+  ], "EUR");
+
+  assert.equal(partialFill.hasFill, true);
+  assert.equal(partialFill.quantity, null);
+  assert.equal(partialFill.fillPrice, null);
+  assert.equal(partialFill.fillCost, null);
+
+  assert.equal(pendingOrder.hasFill, false);
+  assert.equal(pendingOrder.quantity, 3);
+  assert.equal(pendingOrder.fillPrice, 12.5);
+  assert.equal(pendingOrder.fillCost, null);
+
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(appSource, /cantidad no disponible/);
+  assert.match(appSource, /o\.fillPrice !== null/);
+  assert.match(appSource, /o\.fillCost !== null/);
+  assert.match(appSource, /o\.quantity \?\? ''/);
+});
