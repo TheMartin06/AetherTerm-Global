@@ -424,36 +424,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    const T212_HISTORY_REQUEST_INTERVAL_MS = 3_200; // 20 req/min por endpoint según la API pública; margen de seguridad.
-
     async function reserveT212HistoryRequestSlot(section) {
       const safeSection = ['orders', 'dividends', 'transactions'].includes(String(section))
         ? String(section)
         : 'unknown';
-      const storageKey = `aetherterm:t212-history:${safeSection}:last-request`;
       const lockName = `aetherterm-t212-history-${safeSection}`;
 
-      const reserve = async () => {
-        const previousAt = Number(localStorage.getItem(storageKey) || 0);
-        const waitMs = Number.isFinite(previousAt)
-          ? T212_HISTORY_REQUEST_INTERVAL_MS - (Date.now() - previousAt)
-          : 0;
-        if (waitMs > 0) await sleepMs(waitMs);
-        const requestAt = Date.now();
-        localStorage.setItem(storageKey, String(requestAt));
-        return requestAt;
-      };
-
+      // El navegador solo serializa pestañas del mismo perfil. La espera de
+      // 3,2 s se aplica una sola vez en el proxy, evitando duplicarla aquí.
       try {
         if (navigator?.locks?.request) {
-          return await navigator.locks.request(lockName, reserve);
+          return await navigator.locks.request(lockName, async () => Date.now());
         }
-        return await reserve();
-      } catch {
-        // Si storage/Web Locks falla, conserva una cadencia prudente en esta pestaña.
-        await sleepMs(T212_HISTORY_REQUEST_INTERVAL_MS);
-        return Date.now();
-      }
+      } catch {}
+      return Date.now();
     }
 
     async function fetchTrading212HistoryIfNeeded(force = false) {
@@ -563,11 +547,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderPerformanceDashboard();
               renderDossierPendingOrders();
 
-              if (!t212ActivityState.doneSections[secName]) {
-                // Los endpoints históricos permiten 20 peticiones/minuto cada uno.
-                // Aplicamos 3,2 s por sección para mantener margen bajo el límite publicado.
-                await sleepMs(T212_HISTORY_REQUEST_INTERVAL_MS);
-              }
+              // El proxy aplica la cadencia de 3,2 s; no duplicar la espera en el navegador.
             }
             if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
           }
