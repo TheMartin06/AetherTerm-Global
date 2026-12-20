@@ -1430,6 +1430,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
+      const cashInterestSummary = performanceSummary?.summarizeCashInterest(transactions, acc);
+      const cashInterestTotalEl = document.getElementById('perf-cash-interest-total');
+      const cashInterestDetailEl = document.getElementById('perf-cash-interest-detail');
+      if (cashInterestTotalEl && cashInterestDetailEl) {
+        if (cashInterestSummary?.baseTotal !== null && cashInterestSummary?.baseTotal !== undefined) {
+          const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
+          cashInterestTotalEl.textContent = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
+        } else {
+          cashInterestTotalEl.textContent = '—';
+        }
+        const foreignInterest = (cashInterestSummary?.foreignByCurrency || [])
+          .map((item) => `${item.amount >= 0 ? '+' : ''}${item.amount.toFixed(2)} ${item.currency}`)
+          .join(' · ');
+        const detailParts = [];
+        if (cashInterestSummary?.count) detailParts.push(`${cashInterestSummary.count} abono(s) de interés`);
+        if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
+        if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
+        if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
+        cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
+      }
+
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
       if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
