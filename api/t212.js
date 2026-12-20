@@ -515,7 +515,9 @@ export function mapOrdersHistory(items, accountCurrency) {
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
       realizedCurrency: String(fill?.walletImpact?.currency || "").toUpperCase() || null,
       hasFill: Boolean(o?.fill && Object.keys(fill).length > 0),
-      currency: String(fill?.walletImpact?.currency || accountCurrency),
+      currency: /^[A-Z]{3}$/.test(String(fill?.walletImpact?.currency || "").trim().toUpperCase())
+        ? String(fill.walletImpact.currency).trim().toUpperCase()
+        : null,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
