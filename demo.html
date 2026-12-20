@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121210">
+<title>AetherTerm GLOBAL · Demo pública</title>
+<style>
+:root{color-scheme:dark;--bg:#10100f;--panel:#171715;--card:#1d1d1a;--line:#34332d;--muted:#99978d;--text:#eeeae0;--amber:#f5b52e;--green:#42c99a;--red:#e77b83;--cyan:#69cbd0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#29251a 0,#10100f 52%);color:var(--text);font:14px Inter,ui-sans-serif,system-ui,sans-serif}
+header{border-bottom:1px solid var(--line);background:#121210eF;position:sticky;top:0;z-index:2;backdrop-filter:blur(12px)}
+.wrap{max-width:1450px;margin:auto;padding:16px 22px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand{font-size:19px;font-weight:800;letter-spacing:-.04em}.brand b{color:var(--amber)}.sub{font-size:11px;color:var(--muted);margin-top:4px}
+.demo{border:1px solid #8a6924;color:#ffd77b;background:#302512;padding:7px 10px;border-radius:6px;font:700 10px ui-monospace,monospace;letter-spacing:.08em}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}nav a{color:#c7c2b5;text-decoration:none;padding:8px 11px;border:1px solid transparent;border-radius:6px;font-size:12px}nav a:first-child,nav a:hover{color:var(--amber);background:#302512;border-color:#70551f}
+main{max-width:1450px;margin:22px auto;padding:0 22px 40px}.eyebrow{color:var(--amber);font:700 10px ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase}.heading{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:10px 0 18px}.heading h1{font-size:25px;margin:5px 0 0;letter-spacing:-.04em}.muted{color:var(--muted)}
+.notice{border:1px solid #6c5527;background:#241e12;color:#dfc58c;border-radius:8px;padding:11px 14px;font-size:12px;line-height:1.55;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.card{background:linear-gradient(145deg,#1d1d1a,#171715);border:1px solid var(--line);border-radius:8px;padding:15px;min-width:0}.label{font-size:11px;color:#b9b5a9}.value{font:700 24px ui-monospace,monospace;margin:10px 0 5px;letter-spacing:-.04em}.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}.cyan{color:var(--cyan)}.hint{font-size:10px;color:var(--muted);line-height:1.5}.section{margin-top:28px;scroll-margin-top:130px}.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.section-title h2{font-size:16px;margin:0}.pill{font:10px ui-monospace,monospace;border:1px solid var(--line);padding:4px 7px;border-radius:5px;color:#c5c0b4}
+.columns{display:grid;grid-template-columns:1.25fr .75fr;gap:10px}.bars{height:170px;display:flex;align-items:end;gap:9px;padding:15px 4px 0;border-bottom:1px solid var(--line)}.bar{flex:1;background:linear-gradient(0deg,#805b18,#d9a83b);border-radius:4px 4px 0 0;min-width:10px;opacity:.9}.months{display:flex;justify-content:space-between;color:var(--muted);font:10px ui-monospace,monospace;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #302f2a}th{color:var(--muted);font-size:10px;font-weight:600}td:last-child,th:last-child{text-align:right}.asset{font-weight:700}.tag{font:10px ui-monospace,monospace;color:var(--cyan)}
+.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.feature h3{font-size:13px;margin:0 0 7px}.feature p{font-size:11px;line-height:1.6;color:var(--muted);margin:0}
+footer{border-top:1px solid var(--line);padding:18px 22px;color:var(--muted);font-size:10px;text-align:center}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}.features{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.wrap,main{padding-left:13px;padding-right:13px}.grid{gap:7px}.card{padding:11px}.value{font-size:19px}.heading h1{font-size:21px}.features{grid-template-columns:1fr}nav{gap:2px}nav a{padding:7px 8px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="top"><div><div class="brand">AetherTerm <b>GLOBAL</b></div><div class="sub">Terminal financiera · Vista de demostración</div></div><div class="demo">DEMO PÚBLICA · DATOS FICTICIOS</div></div>
+ <nav aria-label="Secciones de demostración"><a href="#resumen">Resumen</a><a href="#cartera">Cartera</a><a href="#rendimiento">Rendimiento</a><a href="#diario">Diario</a><a href="#herramientas">Herramientas</a></nav>
+</div></header>
+<main>
+ <div class="heading" id="resumen"><div><div class="eyebrow">Portfolio intelligence</div><h1>Visión global de cartera</h1></div><span class="pill">ENTORNO DE EJEMPLO · EUR</span></div>
+ <div class="notice"><strong>Entorno de demostración.</strong> Todas las cifras, posiciones y operaciones de esta página son inventadas y se muestran únicamente para enseñar la interfaz. No hay conexión a cuentas de inversión, brokers, credenciales ni bases de datos personales.</div>
+ <div class="grid">
+  <article class="card"><div class="label">Valor de cartera</div><div class="value">24.860,45 €</div><div class="hint green">+3,82% · evolución simulada</div></article>
+  <article class="card"><div class="label">Capital aportado neto</div><div class="value">22.000,00 €</div><div class="hint">Aportaciones menos retiradas ficticias</div></article>
+  <article class="card"><div class="label">Resultado total</div><div class="value green">+2.860,45 €</div><div class="hint">Realizado + no realizado + dividendos</div></article>
+  <article class="card"><div class="label">Efectivo disponible</div><div class="value">1.245,80 €</div><div class="hint">Saldo de ejemplo</div></article>
+ </div>
+ <section class="section" id="cartera"><div class="section-title"><h2>Distribución de cartera</h2><span class="pill">5 posiciones ficticias</span></div>
+  <div class="columns"><div class="card"><div class="label">Principales posiciones</div><table><thead><tr><th>Activo</th><th>Unidades</th><th>Valor</th><th>Resultado</th></tr></thead><tbody>
+  <tr><td class="asset">MSFT <span class="tag">NASDAQ</span></td><td>12</td><td>4.820,00 €</td><td class="green">+12,4%</td></tr>
+  <tr><td class="asset">VWCE <span class="tag">XETRA</span></td><td>35</td><td>4.510,25 €</td><td class="green">+6,1%</td></tr>
+  <tr><td class="asset">SAN <span class="tag">BME</span></td><td>420</td><td>2.940,00 €</td><td class="red">−1,8%</td></tr>
+  <tr><td class="asset">AAPL <span class="tag">NASDAQ</span></td><td>16</td><td>2.720,20 €</td><td class="green">+8,7%</td></tr>
+  <tr><td class="asset">EUNL <span class="tag">XETRA</span></td><td>22</td><td>2.310,00 €</td><td class="green">+4,2%</td></tr>
+  </tbody></table></div>
+  <div class="card"><div class="label">Asignación por clase de activo</div><div class="value">68% <span class="muted" style="font-size:12px">Renta variable</span></div><div style="height:9px;background:#34332d;border-radius:9px;overflow:hidden;margin:12px 0"><div style="width:68%;height:100%;background:#d6a53c"></div></div><div class="hint">Renta variable 68% · ETF 22% · Efectivo 10%</div><div class="value cyan" style="margin-top:22px">EUR · USD · GBP</div><div class="hint">Vista multidivisa ilustrativa</div></div></div>
+ </section>
+ <section class="section" id="rendimiento"><div class="section-title"><h2>Rendimiento y dividendos</h2><span class="pill">12 MESES · SIMULADO</span></div>
+  <div class="columns"><div class="card"><div class="label">Evolución del valor de cartera</div><div class="bars"><div class="bar" style="height:30%"></div><div class="bar" style="height:35%"></div><div class="bar" style="height:33%"></div><div class="bar" style="height:42%"></div><div class="bar" style="height:47%"></div><div class="bar" style="height:44%"></div><div class="bar" style="height:53%"></div><div class="bar" style="height:59%"></div><div class="bar" style="height:55%"></div><div class="bar" style="height:68%"></div><div class="bar" style="height:74%"></div><div class="bar" style="height:88%"></div></div><div class="months"><span>ENE</span><span>MAR</span><span>MAY</span><span>JUL</span><span>SEP</span><span>NOV</span></div></div>
+  <div class="card"><div class="label">Dividendos cobrados</div><div class="value green">+186,42 €</div><div class="hint">Total anual de ejemplo</div><div class="label" style="margin-top:20px">P&amp;L realizado</div><div class="value">+412,18 €</div><div class="label" style="margin-top:20px">P&amp;L no realizado</div><div class="value green">+2.261,85 €</div></div></div>
+ </section>
+ <section class="section" id="diario"><div class="section-title"><h2>Diario de operaciones</h2><span class="pill">MOVIMIENTOS DE MUESTRA</span></div>
+  <div class="card"><table><thead><tr><th>Fecha</th><th>Activo</th><th>Operación</th><th>Importe</th><th>Estado</th></tr></thead><tbody>
+  <tr><td>18/12/2026</td><td class="asset">VWCE</td><td>Compra</td><td>250,00 €</td><td class="green">Ejecutada</td></tr>
+  <tr><td>12/12/2026</td><td class="asset">MSFT</td><td>Dividendo</td><td>8,42 €</td><td class="green">Abonado</td></tr>
+  <tr><td>04/12/2026</td><td class="asset">SAN</td><td>Compra</td><td>180,00 €</td><td class="green">Ejecutada</td></tr>
+  <tr><td>27/11/2026</td><td class="asset">AAPL</td><td>Venta</td><td>320,00 €</td><td class="green">Ejecutada</td></tr>
+  </tbody></table></div>
+ </section>
+ <section class="section" id="herramientas"><div class="section-title"><h2>Herramientas de AetherTerm</h2><span class="pill">VISTA GENERAL</span></div>
+  <div class="features">
+   <article class="card feature"><h3>Radar de mercados</h3><p>Seguimiento visual de activos, índices y mercados internacionales.</p></article>
+   <article class="card feature"><h3>Mapa global</h3><p>Contexto geográfico de mercados y compañías en una vista interactiva.</p></article>
+   <article class="card feature"><h3>Gráficos de velas</h3><p>Consulta técnica de activos y evolución de precios.</p></article>
+   <article class="card feature"><h3>Divisas y conversión</h3><p>Lectura multidivisa con valores expresados en moneda de referencia.</p></article>
+   <article class="card feature"><h3>Calculadora de reinversión</h3><p>Escenarios ilustrativos de dividendos y crecimiento compuesto.</p></article>
+   <article class="card feature"><h3>Inteligencia de cartera</h3><p>Resumen de exposición, rendimiento y composición de posiciones.</p></article>
+  </div>
+ </section>
+</main>
+<footer>AetherTerm GLOBAL · Demo de interfaz · Sin conexión a brokers ni servicios privados · No constituye asesoramiento financiero.</footer>
+</body></html>
