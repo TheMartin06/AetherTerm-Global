@@ -529,18 +529,21 @@ export function mapDividends(items, accountCurrency) {
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
     const rawCurrency = String(d?.currency || "").trim().toUpperCase();
     const ccy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
-    const tickerCurrency = String(d?.tickerCurrency || d?.instrument?.currency || "").trim().toUpperCase();
-    const tickerCcy = /^[A-Z]{3}$/.test(tickerCurrency) ? tickerCurrency : ccy;
+    const rawTickerCurrency = String(d?.tickerCurrency || "").trim().toUpperCase();
+    const rawInstrumentCurrency = String(d?.instrument?.currency || "").trim().toUpperCase();
+    const tickerCcy = /^[A-Z]{3}$/.test(rawTickerCurrency)
+      ? rawTickerCurrency
+      : (/^[A-Z]{3}$/.test(rawInstrumentCurrency) ? rawInstrumentCurrency : ccy);
     const netAmt = toOptionalFiniteNumber(d?.amount);
     const explicitGrossAmount = toOptionalFiniteNumber(d?.grossAmount);
     const hasExplicitGrossAmount = explicitGrossAmount !== null;
     const grossAmountPerShare = toOptionalFiniteNumber(d?.grossAmountPerShare);
     const hasGrossAmountPerShare = grossAmountPerShare !== null && grossAmountPerShare > 0;
     const quantity = toOptionalFiniteNumber(d?.quantity);
-    const rawGrossCurrency = String(
-      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy)) || ""
-    ).trim().toUpperCase();
-    const grossCurrency = /^[A-Z]{3}$/.test(rawGrossCurrency) ? rawGrossCurrency : null;
+    const rawGrossCurrency = String(d?.grossCurrency || "").trim().toUpperCase();
+    const grossCurrency = /^[A-Z]{3}$/.test(rawGrossCurrency)
+      ? rawGrossCurrency
+      : (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy));
     const grossAmt = hasExplicitGrossAmount
       ? explicitGrossAmount
       : (hasGrossAmountPerShare && quantity !== null && quantity > 0
