@@ -1274,7 +1274,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 : Number(o.quantity) >= 0;
             const sideLbl = isBuy ? 'COMPRA' : 'VENTA';
             const sideCls = isBuy ? 'text-emerald-400' : 'text-rose-400';
-            const ccy = escapeHtml(o.currency || lastAccountCurrency || 'EUR');
+            const ccy = o.currency ? escapeHtml(o.currency) : 'divisa no disponible';
             const costStr = Number.isFinite(Number(o.fillCost)) && Number(o.fillCost) !== 0
               ? ` · Neto ${Number(o.fillCost).toFixed(2)} ${ccy}`
               : '';
