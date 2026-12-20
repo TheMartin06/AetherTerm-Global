@@ -246,3 +246,12 @@ No se puede deducir sólo de la divisa de cotización:
 - GitHub Actions en el mismo HEAD: run 1374 (push) y run 1375 (pull request), ambos success. Suite completa: **276/276 pruebas aprobadas, 0 fallos, 0 omitidas**; npm audit: **0 vulnerabilidades**; compilación CSS reproducible y sintaxis JS correcta.
 - La diferencia de 0,88 EUR entre capturas no se ha corregido por código: se mantiene como discrepancia no reproducida, con la hipótesis de que las capturas comparadas no correspondían exactamente al mismo instante. No se debe declarar conciliada hasta comparar timestamps iguales.
 - El deployment es Preview, no Production. No se ha fusionado el PR ni se ha modificado main. No se ha ejecutado SQL/migración en Neon ni se ha accedido a Trading 212.
+
+## Guardas de API y divisa base del historial — 20-12-2026
+
+- `api/snapshots.js` rechaza métodos HTTP distintos de GET/POST inmediatamente después de validar la sesión de propietario y antes de cualquier consulta o DDL en Neon. La respuesta 405 incluye `Allow: GET, POST`. Se añade una prueba que verifica que una petición PUT no provoca ninguna llamada a Neon.
+- `api/t212.js` ya no sustituye una divisa base ausente o inválida por EUR en `mapTransactions` ni `mapDividends`. Sin un código ISO de tres letras explícito, la conversión queda pendiente y `baseCurrency` permanece null; tampoco se acepta `amountInEuro` como conversión de cuenta cuando no se ha confirmado que la base sea EUR.
+- Se añaden pruebas de regresión para historial sin divisa base y para códigos de divisa inválidos.
+- HEAD de estas correcciones: `41afb6cec5957e5dedb2a77af135bdcfeba53a95`.
+- GitHub Actions: run 1382 (push) y run 1383 (pull request), ambos completados con `success`. En el run 1383 finalizaron correctamente compilación CSS, verificación de reproducibilidad, auditoría de dependencias, sintaxis JavaScript y suite de pruebas.
+- No se ha actualizado el Preview con estas correcciones posteriores al deployment documentado arriba. No se ha cambiado `main`, no se ha fusionado el PR, no se ha desplegado Production, no se ha ejecutado SQL en Neon ni se ha accedido a la cuenta Trading 212.
