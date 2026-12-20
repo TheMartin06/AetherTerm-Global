@@ -1,6 +1,25 @@
 (function exposePerformanceSummary(global) {
   "use strict";
 
+  function firstFiniteNumber(...values) {
+    for (const value of values) {
+      if (value === null || value === undefined ||
+          (typeof value !== "number" && typeof value !== "string") ||
+          (typeof value === "string" && value.trim() === "")) continue;
+      const number = Number(value);
+      if (Number.isFinite(number)) return number;
+    }
+    return null;
+  }
+
+  function firstCurrencyCode(...values) {
+    for (const value of values) {
+      const currency = String(value || "").trim().toUpperCase();
+      if (/^[A-Z]{3}$/.test(currency)) return currency;
+    }
+    return null;
+  }
+
   function readRealizedPnl(cashSummary) {
     const raw = cashSummary && cashSummary.result;
     if (raw === null || raw === undefined) return null;
@@ -11,7 +30,7 @@
   }
 
   function summarizeCashInterest(transactions, accountCurrency) {
-    const baseCurrency = String(accountCurrency || "").trim().toUpperCase();
+    const baseCurrency = firstCurrencyCode(accountCurrency);
     const items = (Array.isArray(transactions) ? transactions : []).filter((item) =>
       String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH"
     );
@@ -22,24 +41,20 @@
     const foreignByCurrency = new Map();
 
     for (const item of items) {
-      const amountValue = item?.originalAmount ?? item?.amount;
-      if (amountValue === null || amountValue === undefined ||
-          (typeof amountValue !== "number" && typeof amountValue !== "string") ||
-          (typeof amountValue === "string" && amountValue.trim() === "") ||
-          !Number.isFinite(Number(amountValue))) {
+      const amount = firstFiniteNumber(item?.originalAmount, item?.amount);
+      if (amount === null) {
         missingCount += 1;
         continue;
       }
 
-      const amount = Number(amountValue);
-      const currency = String(item?.originalCurrency || item?.currency || "").trim().toUpperCase();
-      if (!/^[A-Z]{3}$/.test(currency)) {
+      const currency = firstCurrencyCode(item?.originalCurrency, item?.currency);
+      if (!currency) {
         missingCount += 1;
         continue;
       }
 
       const convertedValue = item?.convertedAmount;
-      const convertedCurrency = String(item?.baseCurrency || "").trim().toUpperCase();
+      const convertedCurrency = firstCurrencyCode(item?.baseCurrency);
       const converted = convertedValue !== null && convertedValue !== undefined &&
         (typeof convertedValue === "number" || typeof convertedValue === "string") &&
         !(typeof convertedValue === "string" && convertedValue.trim() === "") &&
