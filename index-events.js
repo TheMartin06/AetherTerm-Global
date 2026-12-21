@@ -294,10 +294,6 @@
     type: "click",
     run: (event) => { setEvolutionPeriod('1Y') }
   },
-  "73": {
-    type: "click",
-    run: (event) => { setEvolutionPeriod('TODO') }
-  },
   "74": {
     type: "click",
     run: (event) => { exportBackupJson() }
@@ -381,6 +377,38 @@
   "94": {
     type: "click",
     run: (event) => { closeModal('apikey-modal') }
+  },
+  "95": {
+    type: "click",
+    run: (event) => { loadPortfolioIntelligence(true) }
+  },
+  "96": {
+    type: "click",
+    run: (event) => { setMobileTab('ANALYSIS') }
+  },
+  "97": {
+    type: "click",
+    run: (event) => { loadPositionSnapshotHistory('') }
+  },
+  "98": {
+    type: "change",
+    run: (event) => { loadPositionSnapshotHistory(event.target.value) }
+  },
+  "99": {
+    type: "click",
+    run: (event) => { loadOlderPositionSnapshotHistory() }
+  },
+  "100": {
+    type: "click",
+    run: (event) => { loadPositionSnapshotComparison() }
+  },
+  "101": {
+    type: "click",
+    run: (event) => { exportSelectedPositionSnapshotCsv() }
+  },
+  "102": {
+    type: "click",
+    run: (event) => { exportPositionSnapshotComparisonCsv() }
   }
   };
 

@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.7-flash"];
+const GEMINI_MODELS = ["gemini-helium", "gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
 const BUNDLE_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -100,9 +100,17 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
     }
 
     if (response.ok) {
-      const data = await response.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      return { ok: true, parsed: raw ? JSON.parse(raw) : null, model };
+      try {
+        const data = await response.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!raw) throw new Error("empty_response");
+        return { ok: true, parsed: JSON.parse(raw), model };
+      } catch {
+        lastStatus = 502;
+        lastErrorText = "Gemini devolvió una respuesta vacía o JSON no válido.";
+        attemptErrors.push(`${model}: HTTP 502 — ${lastErrorText}`);
+        continue;
+      }
     }
 
     lastStatus = response.status;
@@ -114,7 +122,12 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
     const safeAttemptDetail = lastErrorText.replace(/\s+/g, " ").trim().slice(0, 120);
     attemptErrors.push(`${model}: HTTP ${response.status}${safeAttemptDetail ? ` — ${safeAttemptDetail}` : ""}`);
 
-    if ([403, 404, 429, 500, 502, 503, 504].includes(response.status)) {
+    if ([403, 404].includes(response.status)) {
+      // Permission failures and retired models do not recover by trying another model.
+      break;
+    }
+
+    if ([429, 500, 502, 503, 504].includes(response.status)) {
       continue;
     }
 

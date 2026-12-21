@@ -141,6 +141,25 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.truncated, true);
   });
 
+  it("actualiza la fecha más antigua durante la carga progresiva de cada sección", () => {
+    const { mergeTrading212HistoryBatch, getHistoryState, buildHistoryProgressPayload } = loadAppHelpers();
+    mergeTrading212HistoryBatch("orders", [
+      { id: 1, createdAt: "2026-08-28T08:00:00Z" },
+      { id: 2, createdAt: "2026-08-26T14:10:00Z" }
+    ]);
+    mergeTrading212HistoryBatch("dividends", [
+      { id: "d1", paidOn: "2025-12-01T10:00:00Z" }
+    ]);
+    mergeTrading212HistoryBatch("transactions", [
+      { id: "t1", dateTime: "2025-11-15T10:00:00Z" }
+    ]);
+
+    const state = getHistoryState();
+    assert.equal(state.oldestRecordAt, "2025-11-15T10:00:00.000Z");
+    const persisted = buildHistoryProgressPayload(state);
+    assert.equal(persisted.oldestRecordAt, state.oldestRecordAt);
+  });
+
   it("conserva las páginas válidas de un lote antes de un error posterior", () => {
     const { mergeTrading212HistoryBatch, getHistoryState } = loadAppHelpers();
     mergeTrading212HistoryBatch("transactions", [{ id: "tx-before-429" }]);
@@ -541,13 +560,13 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(sameCurrency.withholding, 0.5);
   });
 
-  it("verifica referencias de versión v1.11.0 y ausencia de APP_TOKEN en frontend", () => {
+  it("verifica referencias de versión v1.12.0 y ausencia de APP_TOKEN en frontend", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.11.0"));
-    assert.ok(htmlSrc.includes("Cierre v1.11.0"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.12.0"));
+    assert.ok(htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
     const newsSrc = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
@@ -642,6 +661,34 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
       assert.equal(result.retryAfterSeconds, 30);
       assert.equal(result.nextCursor, "/api/v0/equity/history/transactions?limit=50");
       assert.match(result.error, /HTTP 429/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("usa x-ratelimit-reset como respaldo cuando un 429 no incluye Retry-After", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 429,
+      headers: {
+        get: (name) => name.toLowerCase() === "x-ratelimit-reset"
+          ? String(Math.ceil((Date.now() + 45_000) / 1000))
+          : null
+      }
+    });
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/orders",
+        { Authorization: "Basic test-secret" },
+        null,
+        1
+      );
+      assert.equal(result.statusCode, 429);
+      assert.equal(result.retryable, true);
+      assert.ok(result.retryAfterSeconds >= 45 && result.retryAfterSeconds <= 46);
+      assert.equal(result.nextCursor, "/api/v0/equity/history/orders?limit=50");
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -765,6 +812,29 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
 });
 
 describe("Trading 212 — conversión y divisa base del historial", () => {
+  it("no presupone EUR cuando falta o es inválida la divisa base", () => {
+    const [transactionWithoutCurrency] = mapTransactions([{
+      type: "DEPOSIT", amount: 25, currency: "USD"
+    }]);
+    assert.equal(transactionWithoutCurrency.baseCurrency, null);
+    assert.equal(transactionWithoutCurrency.convertedAmount, null);
+    assert.equal(transactionWithoutCurrency.pendingConversion, true);
+
+    const [dividendWithoutCurrency] = mapDividends([{
+      ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
+    }]);
+    assert.equal(dividendWithoutCurrency.baseCurrency, null);
+    assert.equal(dividendWithoutCurrency.convertedAmount, null);
+    assert.equal(dividendWithoutCurrency.pendingConversion, true);
+
+    const [invalidBaseCurrency] = mapTransactions([{
+      type: "DEPOSIT", amount: 25, currency: "EUR"
+    }], "EURO");
+    assert.equal(invalidBaseCurrency.baseCurrency, null);
+    assert.equal(invalidBaseCurrency.convertedAmount, null);
+  });
+
+
   it("no etiqueta amountInEuro como USD y conserva los importes de la divisa base", () => {
     const usdDividend = mapDividends([{
       ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3

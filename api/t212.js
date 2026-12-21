@@ -173,7 +173,8 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
-const PROGRESSIVE_PAGES_PER_CALL = 3; // Hasta 3 páginas por llamada progresiva
+const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
+const HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200; // 20 req/min por endpoint: margen bajo el límite publicado
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
@@ -183,27 +184,76 @@ const HISTORY_SECTIONS = {
 
 const sectionCache = new Map(); // `${huella}:${sección}` -> { ts, data }
 
+// Reserva secuencial por cuenta y endpoint dentro de esta instancia serverless.
+// El navegador también aplica la misma separación entre pestañas; esta cola
+// evita que dos rutas concurrentes de esta instancia pisen la ventana.
+const historyLastRequestAt = new Map();
+const historyRequestQueues = new Map();
+
+async function waitForHistoryRequestSlot(host, path, headers) {
+  const fingerprint = accountFingerprint(headers?.Authorization || "", host);
+  const endpoint = new URL(path, host).pathname;
+  const key = `${fingerprint}:${endpoint}`;
+  const previous = historyRequestQueues.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  const queued = previous.then(() => current);
+  historyRequestQueues.set(key, queued);
+
+  await previous;
+  try {
+    const last = historyLastRequestAt.get(key);
+    const waitMs = last === undefined
+      ? 0
+      : HISTORY_REQUEST_MIN_INTERVAL_MS - (Date.now() - last);
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    historyLastRequestAt.set(key, Date.now());
+  } finally {
+    release();
+    if (historyRequestQueues.get(key) === queued) historyRequestQueues.delete(key);
+  }
+}
+
 function accountFingerprint(authHeader, envMode) {
   return createHash("sha256").update(`${envMode}|${authHeader}`).digest("hex").slice(0, 16);
 }
 
 function buildRecordDedupKey(item, idx) {
   if (!item || typeof item !== "object") return `idx:${idx}`;
-  const id = item.id ?? item.reference ?? item.order?.id ?? null;
-  const ts = item.dateTime ?? item.paidOn ?? item.createdAt ?? item.order?.createdAt ?? item.fill?.timestamp ?? "";
-  const tkr = item.ticker ?? item.order?.ticker ?? item.fill?.ticker ?? "";
-  const amt = item.amount ?? item.fill?.walletImpact?.netValue ?? item.fill?.price ?? "";
-  if (id !== null && id !== undefined && String(id).trim() !== "") {
-    return `id:${String(id).trim()}|${String(ts)}|${String(tkr)}|${String(amt)}`;
+
+  // Una orden puede contener fills distintos. El ID del fill identifica cada
+  // ejecución individual y evita colapsar dos ejecuciones de la misma orden.
+  const fillId = item.fill?.id;
+  if (fillId !== null && fillId !== undefined && String(fillId).trim() !== "") {
+    return `fill:${String(fillId).trim()}`;
   }
-  return `cmp:${String(ts)}|${String(tkr)}|${String(amt)}|${idx}`;
+
+  const id = item.id ?? item.reference ?? item.order?.id ?? null;
+  if (id !== null && id !== undefined && String(id).trim() !== "") {
+    if (item.fill && item.order?.id !== undefined && item.order?.id !== null) {
+      // Compatibilidad si una respuesta antigua omite fill.id: conservar la
+      // identidad de la ejecución usando sus campos temporales y económicos.
+      const fill = item.fill;
+      const fillAt = fill.filledAt ?? fill.timestamp ?? "";
+      const ticker = item.order?.ticker ?? item.ticker ?? "";
+      const quantity = fill.quantity ?? "";
+      const price = fill.price ?? "";
+      const netValue = fill.walletImpact?.netValue ?? "";
+      return `order-fill:${String(item.order.id)}|${String(fillAt)}|${String(ticker)}|${String(quantity)}|${String(price)}|${String(netValue)}`;
+    }
+    return `id:${String(id).trim()}`;
+  }
+
+  // Sin ID estable no podemos afirmar que dos operaciones aparentemente iguales
+  // sean la misma: se conservan ambas para no borrar movimientos legítimos.
+  return `idx:${idx}`;
 }
 
 function extractOldestTimestamp(items) {
   let oldestMs = null;
   let oldestIso = null;
   for (const it of items) {
-    const rawTs = it?.dateTime ?? it?.paidOn ?? it?.createdAt ?? it?.order?.createdAt ?? it?.fill?.timestamp ?? null;
+    const rawTs = it?.dateTime ?? it?.paidOn ?? it?.fill?.filledAt ?? it?.fill?.timestamp ?? it?.createdAt ?? it?.order?.createdAt ?? null;
     if (!rawTs) continue;
     const ms = Date.parse(String(rawTs));
     if (Number.isFinite(ms) && (oldestMs === null || ms < oldestMs)) {
@@ -214,7 +264,7 @@ function extractOldestTimestamp(items) {
   return oldestIso;
 }
 
-function deduplicateHistoryRecords(rawItems) {
+export function deduplicateHistoryRecords(rawItems) {
   const deduped = [];
   const seenKeys = new Set();
   let duplicatesRemoved = 0;
@@ -282,6 +332,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     }
     let res;
     try {
+      await waitForHistoryRequestSlot(host, path, headers);
       res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
@@ -298,6 +349,22 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
         retryAfterSeconds = Number.isFinite(seconds) && seconds >= 0
           ? Math.min(3600, Math.ceil(seconds))
           : (Number.isFinite(dateDelay) && dateDelay > 0 ? Math.min(3600, Math.ceil(dateDelay / 1000)) : null);
+      }
+      // Trading 212 publica el instante Unix exacto del reinicio del cupo.
+      // Usarlo como respaldo evita reintentar cada pocos segundos mientras
+      // el mismo límite por cuenta sigue activo.
+      const resetHeader = res.headers?.get?.("x-ratelimit-reset");
+      const resetSeconds = resetHeader === null || resetHeader === undefined
+        ? null
+        : Number(resetHeader);
+      const resetDelayMs = Number.isFinite(resetSeconds) && resetSeconds > 0
+        ? resetSeconds * 1000 - Date.now()
+        : 0;
+      if (resetDelayMs > 0) {
+        const resetDelaySeconds = Math.min(3600, Math.ceil(resetDelayMs / 1000));
+        retryAfterSeconds = retryAfterSeconds === null
+          ? resetDelaySeconds
+          : Math.max(retryAfterSeconds, resetDelaySeconds);
       }
       error = res.status === 429 ? "Límite de peticiones T212 (HTTP 429)" : `HTTP ${res.status}`;
       break;
@@ -364,6 +431,7 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     }
     let res;
     try {
+      await waitForHistoryRequestSlot(host, path, headers);
       res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
     } catch (e) {
       error = e?.message || "red";
@@ -424,58 +492,82 @@ function normalizeShort(ticker) {
   return cleanBaseTicker(ticker);
 }
 
-function mapOrdersHistory(items, accountCurrency) {
+export function mapOrdersHistory(items, accountCurrency) {
   return items.map((o) => {
-    const fill = o?.fill || {};
-    const orderObj = o?.order || o;
+    const fill = o?.fill && typeof o.fill === "object" ? o.fill : {};
+    const orderObj = o?.order && typeof o.order === "object" ? o.order : o;
     const ticker = String(orderObj?.ticker || fill?.ticker || "").trim();
+    const orderId = orderObj?.id ?? o?.id ?? null;
+    const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
+    const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
+    const hasFill = Boolean(o?.fill && typeof o.fill === "object" && Object.keys(fill).length > 0);
+    const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
+      ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
+      : null;
     return {
-      id: o?.id ?? orderObj?.id ?? null,
+      id: fill?.id ?? fallbackFillId ?? orderId ?? null,
       ticker,
       short: normalizeShort(ticker),
+      side: String(orderObj?.side || o?.side || "").toUpperCase(),
       status: String(orderObj?.status || o?.status || ""),
       type: String(orderObj?.type || ""),
-      quantity: Number(fill?.quantity ?? orderObj?.quantity ?? 0),
-      fillPrice: Number(fill?.price ?? orderObj?.limitPrice ?? orderObj?.stopPrice ?? 0),
-      fillCost: Number(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue ?? 0),
-      currency: String(fill?.walletImpact?.currency || accountCurrency),
-      createdAt: orderObj?.createdAt || fill?.filledAt || fill?.timestamp || null
+      quantity: toOptionalFiniteNumber(hasFill ? fill.quantity : orderObj?.quantity),
+      fillPrice: toOptionalFiniteNumber(hasFill ? fill.price : (orderObj?.limitPrice ?? orderObj?.stopPrice)),
+      fillCost: toOptionalFiniteNumber(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue),
+      realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
+      realizedCurrency: walletCurrency,
+      hasFill,
+      currency: walletCurrency,
+      createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
 }
 
 export function mapDividends(items, accountCurrency) {
-  const accCcy = String(accountCurrency || "EUR").toUpperCase();
+  const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
+  const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
   return items.map((d) => {
     const ticker = String(d?.ticker || "").trim();
     const mapped = mapT212TickerToMarkets(ticker, d?.companyName || d?.name || "");
-    const ccy = String(d?.currency || accCcy).toUpperCase();
-    const tickerCcy = String(d?.tickerCurrency || d?.instrument?.currency || ccy).toUpperCase();
-    const netAmt = Number(d?.amount ?? 0);
-    const hasExplicitGrossAmount = d?.grossAmount !== undefined && d?.grossAmount !== null && Number.isFinite(Number(d.grossAmount));
-    const hasGrossAmountPerShare = d?.grossAmountPerShare !== undefined && d?.grossAmountPerShare !== null &&
-      Number.isFinite(Number(d.grossAmountPerShare)) && Number(d.grossAmountPerShare) > 0;
-    const grossCurrency = String(
-      d?.grossCurrency || (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy))
-    ).toUpperCase();
+    const rawCurrency = String(d?.currency || "").trim().toUpperCase();
+    const ccy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+    const rawTickerCurrency = String(d?.tickerCurrency || "").trim().toUpperCase();
+    const rawInstrumentCurrency = String(d?.instrument?.currency || "").trim().toUpperCase();
+    const tickerCcy = /^[A-Z]{3}$/.test(rawTickerCurrency)
+      ? rawTickerCurrency
+      : (/^[A-Z]{3}$/.test(rawInstrumentCurrency) ? rawInstrumentCurrency : ccy);
+    const netAmt = toOptionalFiniteNumber(d?.amount);
+    const explicitGrossAmount = toOptionalFiniteNumber(d?.grossAmount);
+    const hasExplicitGrossAmount = explicitGrossAmount !== null;
+    const grossAmountPerShare = toOptionalFiniteNumber(d?.grossAmountPerShare);
+    const hasGrossAmountPerShare = grossAmountPerShare !== null && grossAmountPerShare > 0;
+    const quantity = toOptionalFiniteNumber(d?.quantity);
+    const rawGrossCurrency = String(d?.grossCurrency || "").trim().toUpperCase();
+    const grossCurrency = /^[A-Z]{3}$/.test(rawGrossCurrency)
+      ? rawGrossCurrency
+      : (hasExplicitGrossAmount ? ccy : (hasGrossAmountPerShare ? tickerCcy : ccy));
     const grossAmt = hasExplicitGrossAmount
-      ? Number(d.grossAmount)
-      : (hasGrossAmountPerShare && Number(d?.quantity || 0) > 0
-        ? Number((Number(d.grossAmountPerShare) * Number(d.quantity)).toFixed(4))
+      ? explicitGrossAmount
+      : (hasGrossAmountPerShare && quantity !== null && quantity > 0
+        ? Number((grossAmountPerShare * quantity).toFixed(4))
         : null);
-    const taxAmt = d?.withholdingTax !== undefined && d?.withholdingTax !== null
-      ? Number(d.withholdingTax)
-      : (grossAmt !== null && grossCurrency === ccy && Number.isFinite(netAmt) && grossAmt >= netAmt
+    const explicitWithholdingTax = toOptionalFiniteNumber(d?.withholdingTax);
+    const taxAmt = explicitWithholdingTax !== null
+      ? explicitWithholdingTax
+      : (grossAmt !== null && grossCurrency && grossCurrency === ccy && netAmt !== null && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
     // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
-    const hasEuroConversion = d?.amountInEuro !== undefined && d?.amountInEuro !== null && Number.isFinite(Number(d.amountInEuro));
-    const convAmt = accCcy === "EUR" && hasEuroConversion
-      ? Number(d.amountInEuro)
-      : (ccy === accCcy && Number.isFinite(netAmt) ? netAmt : null);
-    const fxUsed = convAmt !== null && Number.isFinite(netAmt) && netAmt !== 0
+    const euroConversion = toOptionalFiniteNumber(d?.amountInEuro);
+    const hasEuroConversion = euroConversion !== null;
+    const convAmt = netAmt !== null && ccy
+      ? (accCcy === "EUR" && hasEuroConversion
+        ? euroConversion
+        : (ccy === accCcy ? netAmt : null))
+      : null;
+    const fxUsed = convAmt !== null && netAmt !== null && netAmt !== 0
       ? Number((convAmt / netAmt).toFixed(6))
-      : (ccy === accCcy ? 1 : null);
+      : (ccy === accCcy && netAmt !== null ? 1 : null);
 
     return {
       id: d?.reference || d?.id || null,
@@ -493,8 +585,8 @@ export function mapDividends(items, accountCurrency) {
       baseCurrency: accCcy,
       fxRate: fxUsed,
       pendingConversion: convAmt === null,
-      grossAmountPerShare: hasGrossAmountPerShare ? Number(d.grossAmountPerShare) : null,
-      quantity: Number(d?.quantity ?? 0),
+      grossAmountPerShare: hasGrossAmountPerShare ? grossAmountPerShare : null,
+      quantity,
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
       type: String(d?.type || "DIVIDEND")
@@ -503,25 +595,97 @@ export function mapDividends(items, accountCurrency) {
 }
 
 export function toOptionalFiniteNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
+function firstOptionalFiniteNumber(...values) {
+  for (const value of values) {
+    const number = toOptionalFiniteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
+function roundOptionalMoney(value) {
+  return value === null ? null : Number(value.toFixed(2));
+}
+
+export function mapT212AccountSummary(summary = {}) {
+  const cash = summary?.cash || {};
+  const investments = summary?.investments || {};
+  const freeCash = firstOptionalFiniteNumber(cash.availableToTrade, cash.free);
+  const rawInvestedValue = firstOptionalFiniteNumber(investments.currentValue, cash.invested);
+  const investedValue = rawInvestedValue !== null && rawInvestedValue >= 0
+    ? rawInvestedValue
+    : null;
+
+  const primaryTotal = toOptionalFiniteNumber(summary?.totalValue);
+  const legacyTotal = toOptionalFiniteNumber(cash.total);
+  const totalValue = primaryTotal !== null && primaryTotal > 0
+    ? primaryTotal
+    : legacyTotal !== null && legacyTotal > 0
+      ? legacyTotal
+      : primaryTotal === 0 || legacyTotal === 0
+        ? 0
+        : null;
+
+  const unrealizedPnl = firstOptionalFiniteNumber(
+    investments.unrealizedProfitLoss,
+    cash.ppl
+  );
+  const realized = firstOptionalFiniteNumber(investments.realizedProfitLoss, cash.result);
+  const blocked = firstOptionalFiniteNumber(cash.reservedForOrders, cash.blocked);
+  const primaryCurrency = String(summary?.currency || "").trim().toUpperCase();
+  const cashCurrency = String(cash.currency || "").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(primaryCurrency)
+    ? primaryCurrency
+    : (/^[A-Z]{3}$/.test(cashCurrency) ? cashCurrency : null);
+
+  const missingFields = [];
+  if (freeCash === null) missingFields.push("efectivo disponible");
+  if (investedValue === null) missingFields.push("valor invertido");
+  if (totalValue === null) missingFields.push("valor total");
+  if (unrealizedPnl === null) missingFields.push("P&L no realizado");
+  if (!currency) missingFields.push("divisa de cuenta");
+
+  return {
+    currency,
+    cash: {
+      free: roundOptionalMoney(freeCash),
+      invested: roundOptionalMoney(investedValue),
+      total: roundOptionalMoney(totalValue),
+      ppl: roundOptionalMoney(unrealizedPnl),
+      result: roundOptionalMoney(realized),
+      blocked: roundOptionalMoney(blocked)
+    },
+    dataStatus: missingFields.length ? "partial" : "complete",
+    missingFields
+  };
+}
+
 export function mapTransactions(items, accountCurrency) {
-  const accCcy = String(accountCurrency || "EUR").toUpperCase();
+  const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
+  const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
   return items.map((t) => {
-    const origCcy = String(t?.currency || accCcy).toUpperCase();
-    const origAmt = Number(t?.amount ?? 0);
+    const rawCurrency = String(t?.currency || "").trim().toUpperCase();
+    const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+    const origAmt = toOptionalFiniteNumber(t?.amount);
     // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
-    const hasExplicitEuroConv = t?.amountInEuro !== undefined && t?.amountInEuro !== null && Number.isFinite(Number(t.amountInEuro));
-    const convertedAmt = accCcy === "EUR" && hasExplicitEuroConv
-      ? Number(t.amountInEuro)
-      : (origCcy === accCcy && Number.isFinite(origAmt) ? origAmt : null);
-    const hasExplicitConv = accCcy === "EUR" && hasExplicitEuroConv;
-    const fxRate = convertedAmt !== null && Number.isFinite(origAmt) && origAmt !== 0
+    const euroConversion = toOptionalFiniteNumber(t?.amountInEuro);
+    const hasExplicitEuroConv = euroConversion !== null;
+    const convertedAmt = origAmt !== null && origCcy
+      ? (accCcy === "EUR" && hasExplicitEuroConv
+        ? euroConversion
+        : (origCcy === accCcy ? origAmt : null))
+      : null;
+    const hasExplicitConv = origAmt !== null && origCcy !== null && accCcy === "EUR" && hasExplicitEuroConv;
+    const fxRate = convertedAmt !== null && origAmt !== null && origAmt !== 0
       ? Number((convertedAmt / origAmt).toFixed(6))
-      : (origCcy === accCcy ? 1 : null);
+      : (origCcy === accCcy && origAmt !== null ? 1 : null);
 
     return {
       id: t?.reference || t?.id || null,
@@ -533,7 +697,7 @@ export function mapTransactions(items, accountCurrency) {
       baseCurrency: accCcy,
       fxRate,
       fxDate: t?.dateTime || null,
-      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy ? "account_base" : "missing_fx"),
+      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy && origAmt !== null ? "account_base" : "missing_fx"),
       pendingConversion: convertedAmt === null,
       currency: origCcy,
       dateTime: t?.dateTime || null
@@ -653,12 +817,18 @@ export default async function handler(req, res) {
     // Solo historial (llamada aparte, sin tocar cartera ni efectivo)
     if (section === "history") {
       const histName = String(req.query?.name || "").toLowerCase();
+      const requestedCurrency = String(req.query?.currency || "").trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(requestedCurrency)) {
+        return res.status(400).json({
+          connected: false,
+          error: "Se necesita una divisa base válida para convertir el historial."
+        });
+      }
       if (histName && Object.prototype.hasOwnProperty.call(HISTORY_SECTIONS, histName)) {
         const cfg = HISTORY_SECTIONS[histName];
         const cursor = req.query?.cursor ? String(req.query.cursor) : null;
         const batch = await fetchPaginatedBatch(host, `/api/v0${cfg.path}`, headers, cursor, PROGRESSIVE_PAGES_PER_CALL);
-        const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
-        const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+        const historyCurrency = requestedCurrency;
         const mappedItems = histName === "orders"
           ? mapOrdersHistory(batch.items, historyCurrency)
           : histName === "dividends"
@@ -691,9 +861,7 @@ export default async function handler(req, res) {
           syncedAt: new Date().toISOString()
         });
       }
-      const requestedCurrency = String(req.query?.currency || "EUR").toUpperCase();
-      const historyCurrency = /^[A-Z]{3,5}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
-      const bundle = await loadHistoryBundle(host, headers, fp, historyCurrency);
+      const bundle = await loadHistoryBundle(host, headers, fp, requestedCurrency);
       res.setHeader("Cache-Control", "no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
     }
@@ -728,7 +896,7 @@ export default async function handler(req, res) {
         return res.status(cashFallback.status).json({ connected: false, error: `Trading 212 HTTP ${cashFallback.status}` });
       }
       const cashObj = await cashFallback.json();
-      summaryData = { cash: cashObj, currency: String(cashObj?.currency || "EUR"), investments: {} };
+      summaryData = { cash: cashObj, currency: String(cashObj?.currency || ""), investments: {} };
     }
 
     const rawPortfolio = await portfolioRes.json();
@@ -740,15 +908,8 @@ export default async function handler(req, res) {
     }
     const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
 
-    const cash = summaryData?.cash || {};
-    const inv = summaryData?.investments || {};
-    const freeCash = Number(cash.availableToTrade ?? cash.free ?? 0);
-    const investedCash = Number(inv.currentValue ?? cash.invested ?? 0);
-    const totalValue = Number(summaryData?.totalValue ?? cash.total ?? (freeCash + investedCash));
-    const totalPpl = toOptionalFiniteNumber(inv.unrealizedProfitLoss ?? cash.ppl);
-    const realized = inv.realizedProfitLoss ?? cash.result;
-    const blocked = cash.reservedForOrders ?? cash.blocked;
-    const currency = String(summaryData?.currency || cash.currency || "EUR").toUpperCase();
+    const accountSummary = mapT212AccountSummary(summaryData);
+    const { cash, currency, dataStatus, missingFields } = accountSummary;
 
     const positions = (Array.isArray(rawPortfolio) ? rawPortfolio : []).map((pos) => {
       const meta = instrumentMap[pos.ticker] || {};
@@ -776,13 +937,19 @@ export default async function handler(req, res) {
 
     let extra = { pendingOrders: [], history: { orders: [], dividends: [], transactions: [], truncated: false, transactionsTruncated: false } };
     if (wantHistory) {
-      try {
-        extra = await loadHistoryBundle(host, headers, fp, currency);
-      } catch (histErr) {
-        // Un fallo en el historial nunca debe tumbar la cartera
-        extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+      if (!currency) {
+        extra.history.errors = ["No se pudo determinar la divisa base; se omite la conversión del historial."];
         extra.history.truncated = true;
         extra.history.transactionsTruncated = true;
+      } else {
+        try {
+          extra = await loadHistoryBundle(host, headers, fp, currency);
+        } catch (histErr) {
+          // Un fallo en el historial nunca debe tumbar la cartera
+          extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+          extra.history.truncated = true;
+          extra.history.transactionsTruncated = true;
+        }
       }
     }
 
@@ -791,14 +958,9 @@ export default async function handler(req, res) {
       connected: true,
       env: envMode,
       currency,
-      cash: {
-        free: Number(freeCash.toFixed(2)),
-        invested: Number(investedCash.toFixed(2)),
-        total: Number(totalValue.toFixed(2)),
-        ppl: totalPpl !== null ? Number(totalPpl.toFixed(2)) : null,
-        result: realized !== undefined && realized !== null ? Number(Number(realized).toFixed(2)) : null,
-        blocked: blocked !== undefined && blocked !== null ? Number(Number(blocked).toFixed(2)) : null
-      },
+      cash,
+      dataStatus,
+      missingFields,
       positions,
       pendingOrders: extra.pendingOrders,
       history: extra.history,

@@ -3,11 +3,15 @@ import { generateKeyPairSync, sign as signJwt } from "node:crypto";
 import assert from "node:assert/strict";
 import { createSessionToken, signPayload, getSessionFromCookie, requireOwnerSession, SESSION_COOKIE, verifyAuth0IdToken } from "./lib/auth.js";
 import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
-import t212Handler, { mapTransactions, toOptionalFiniteNumber } from "./api/t212.js";
+import t212Handler, {
+  mapTransactions,
+  mapT212AccountSummary,
+  toOptionalFiniteNumber
+} from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
 import { resolveSnapshotIdentity, ensureSnapshotAccountAliases } from "./lib/snapshot-identity.js";
-import cronSnapshotsHandler from "./api/cron-snapshots.js";
+import cronSnapshotsHandler, { mapSummaryToSnapshot } from "./api/cron-snapshots.js";
 
 const env = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -160,6 +164,36 @@ describe("Integraciones — credenciales solo en servidor", () => {
     });
   });
 
+  it("rechaza la lectura del historial cuando no se especifica la divisa base", async () => {
+    await withEnv({
+      ...env,
+      T212_API_KEY: "test-server-key",
+      T212_API_SECRET: "test-server-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      let upstreamCalls = 0;
+      globalThis.fetch = async () => {
+        upstreamCalls += 1;
+        throw new Error("No debe consultar Trading 212 sin una divisa base válida.");
+      };
+
+      try {
+        const req = makeOwnerRequest("GET");
+        req.query = { section: "history", name: "transactions" };
+        const res = makeResponse();
+        await t212Handler(req, res);
+
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.body.connected, false);
+        assert.match(res.body.error, /divisa base válida/i);
+        assert.equal(upstreamCalls, 0);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
   it("rechaza credenciales Trading 212 enviadas en cabeceras del navegador", async () => {
     await withEnv({ ...env, T212_API_KEY: null, T212_API_SECRET: null }, async () => {
       const req = makeOwnerRequest("GET", { "x-t212-key": "CLIENT-T212-SECRET" });
@@ -264,9 +298,12 @@ describe("Integraciones — credenciales solo en servidor", () => {
     const news = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
     const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 
-    assert.match(analyze, /gemini-3\.5-flash-lite.*gemini-3\.7-flash/);
-    assert.match(analyze, /\[403, 404, 429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
+    assert.match(analyze, /gemini-helium.*gemini-3\.5-flash-lite.*gemini-3\.8-flash/);
+    assert.doesNotMatch(analyze, /gemini-2\.5-flash/);
+    assert.match(analyze, /\[403, 404\]\.includes\(response\.status\)/);
+    assert.match(analyze, /\[429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
     assert.match(analyze, /AbortSignal\.timeout\(12000\)/);
+    assert.match(analyze, /respuesta vacía o JSON no válido/);
     assert.match(news, /geminiErrorNotice/);
     assert.match(news, /serverRes\.status/);
     assert.match(app, /label\.textContent = 'IA Config\.'/);
@@ -455,9 +492,69 @@ describe("Trading 212 — métricas opcionales de cuenta", () => {
     assert.equal(toOptionalFiniteNumber(undefined), null);
     assert.equal(toOptionalFiniteNumber(null), null);
     assert.equal(toOptionalFiniteNumber(""), null);
+    assert.equal(toOptionalFiniteNumber("   "), null);
+    assert.equal(toOptionalFiniteNumber(false), null);
+    assert.equal(toOptionalFiniteNumber(true), null);
     assert.equal(toOptionalFiniteNumber(0), 0);
     assert.equal(toOptionalFiniteNumber("12.34"), 12.34);
     assert.equal(toOptionalFiniteNumber("not-a-number"), null);
+
+    const cronSummary = mapSummaryToSnapshot({
+      currency: "EUR",
+      totalValue: "   ",
+      cash: { availableToTrade: " ", total: " " },
+      investments: { currentValue: " ", unrealizedProfitLoss: " " }
+    });
+    assert.equal(cronSummary.totalValue, null);
+    assert.equal(cronSummary.cashBalance, null);
+    assert.equal(cronSummary.investedValue, null);
+    assert.equal(cronSummary.unrealizedPnl, null);
+    assert.equal(cronSummary.dataStatus, "partial");
+  });
+
+  it("mantiene null cuando faltan datos de efectivo, inversión, total o divisa", () => {
+    const mapped = mapT212AccountSummary({
+      cash: { availableToTrade: null, total: undefined },
+      investments: { currentValue: undefined, unrealizedProfitLoss: undefined }
+    });
+    assert.deepEqual(mapped.cash, {
+      free: null,
+      invested: null,
+      total: null,
+      ppl: null,
+      result: null,
+      blocked: null
+    });
+    assert.equal(mapped.currency, null);
+    assert.equal(mapped.dataStatus, "partial");
+    assert.ok(mapped.missingFields.includes("divisa de cuenta"));
+  });
+
+  it("conserva ceros confirmados y P&L negativo sin reconstruir el total", () => {
+    const mapped = mapT212AccountSummary({
+      currency: "EUR",
+      totalValue: 0,
+      cash: { availableToTrade: 0, total: 0 },
+      investments: { currentValue: 0, unrealizedProfitLoss: -4.25 }
+    });
+    assert.equal(mapped.currency, "EUR");
+    assert.equal(mapped.cash.free, 0);
+    assert.equal(mapped.cash.invested, 0);
+    assert.equal(mapped.cash.total, 0);
+    assert.equal(mapped.cash.ppl, -4.25);
+    assert.equal(mapped.dataStatus, "complete");
+  });
+
+  it("prioriza un total positivo disponible y descarta importes negativos de inversión", () => {
+    const mapped = mapT212AccountSummary({
+      currency: "USD",
+      totalValue: 250,
+      cash: { availableToTrade: 50, total: 240, invested: -1 },
+      investments: { currentValue: -1, unrealizedProfitLoss: 5 }
+    });
+    assert.equal(mapped.cash.total, 250);
+    assert.equal(mapped.cash.invested, null);
+    assert.equal(mapped.dataStatus, "partial");
   });
 });
 
@@ -467,10 +564,13 @@ describe("Snapshots — métricas ausentes", () => {
     const fs = await import("node:fs");
     const snapshots = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
-    assert.match(snapshots, /ppl: r\.data_status === "partial" \? null : Number/);
+    assert.match(snapshots, /ppl: dataStatus === "complete"\s*\? optionalSnapshotNumber\(row\.unrealized_pnl\)\s*:\s*null/);
+    assert.match(snapshots, /free: isUnavailable\("efectivo disponible"\)[\s\S]*?optionalSnapshotNumber\(row\.cash_balance\)/);
+    assert.match(snapshots, /invested: isUnavailable\("valor invertido"\)[\s\S]*?optionalSnapshotNumber\(row\.invested_value\)/);
     assert.match(app, /const hasPpl = s\.ppl !== null && s\.ppl !== undefined/);
     assert.match(app, /'P&L —'/);
-    assert.match(app, /dataStatus: ppl === null \? 'partial' : 'complete'/);
+    assert.match(app, /dataStatus: missingSnapshotFields\.length \? 'partial' : 'complete'/);
+    assert.match(app, /free: free !== null \? Number\(free\.toFixed\(2\)\) : null/);
   });
 
   it("no permite que una escritura marcada completa fabrique P&L, efectivo o inversión ausentes", async () => {

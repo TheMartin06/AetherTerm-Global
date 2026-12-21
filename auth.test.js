@@ -160,7 +160,12 @@ describe("Auth0 — validación criptográfica de ID token", () => {
       const wrongAzpInput = head + "." + wrongAzpBody;
       const wrongAzpSignature = signJwt("RSA-SHA256", Buffer.from(wrongAzpInput), privateKey).toString("base64url");
       await assert.rejects(() => verifyAuth0IdToken(wrongAzpInput + "." + wrongAzpSignature, config, nonce));
-      await assert.rejects(() => verifyAuth0IdToken(token.slice(0, -2) + "xx", config, nonce));
+      const tokenParts = token.split(".");
+      const signatureWithOneSignificantBitChanged =
+        (tokenParts[2][0] === "A" ? "B" : "A") + tokenParts[2].slice(1);
+      await assert.rejects(
+        () => verifyAuth0IdToken(tokenParts[0] + "." + tokenParts[1] + "." + signatureWithOneSignificantBitChanged, config, nonce)
+      );
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -228,7 +233,7 @@ describe("Auth0 — protección de rutas y caché", () => {
     const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
     assert.doesNotMatch(sw, /"\.\/index\.html"/);
     assert.doesNotMatch(sw, /"\.\/",/);
-    assert.match(sw, /aetherterm-v1\.11\.0-compiled-tailwind-static-assets-only/);
+    assert.match(sw, /aetherterm-v1.12.10-compiled-tailwind-static-assets-only/);
     assert.match(sw, /request\.mode === "navigate"/);
     assert.match(sw, /request\.destination === "document"/);
     assert.match(sw, /!isCacheableStaticAsset\(req, url\)/);

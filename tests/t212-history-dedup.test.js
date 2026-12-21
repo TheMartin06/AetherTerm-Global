@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { deduplicateHistoryRecords, mapOrdersHistory } from "../api/t212.js";
+
+test("history deduplication uses the stable T212 record ID", () => {
+  const first = { id: "tx-1", dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
+  const duplicateWithUpdatedFields = { id: "tx-1", dateTime: "2026-01-01T10:00:01Z", ticker: "ABC", amount: 10.01 };
+  const distinct = { id: "tx-2", dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
+
+  const result = deduplicateHistoryRecords([first, duplicateWithUpdatedFields, distinct]);
+
+  assert.deepEqual(result.deduped, [first, distinct]);
+  assert.equal(result.duplicatesRemoved, 1);
+});
+
+test("history records without a stable ID are preserved rather than guessed duplicates", () => {
+  const first = { dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
+  const second = { dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
+
+  const result = deduplicateHistoryRecords([first, second]);
+
+  assert.deepEqual(result.deduped, [first, second]);
+  assert.equal(result.duplicatesRemoved, 0);
+});
+
+test("distinct fills from one order are kept and repeated fill IDs are deduplicated", () => {
+  const firstFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9001, filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10 }
+  };
+  const duplicateFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9001, filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10.01 }
+  };
+  const secondFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", side: "BUY" },
+    fill: { id: 9002, filledAt: "2026-01-01T10:00:02Z", quantity: 2, price: 10.02 }
+  };
+
+  const result = deduplicateHistoryRecords([firstFill, duplicateFill, secondFill]);
+
+  assert.deepEqual(result.deduped, [firstFill, secondFill]);
+  assert.equal(result.duplicatesRemoved, 1);
+});
+
+test("mapped historical orders retain the fill ID and explicit BUY/SELL side", () => {
+  const [buy, sell] = mapOrdersHistory([
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY", quantity: 1 },
+      fill: {
+        id: 9001,
+        filledAt: "2026-01-01T10:01:00Z",
+        quantity: 1,
+        price: 10,
+        walletImpact: { netValue: 10, currency: "EUR", realisedProfitLoss: 0.07 }
+      }
+    },
+    {
+      order: { id: 701, ticker: "ABC_US_EQ", status: "FILLED", side: "SELL", quantity: 1 },
+      fill: { id: 9002, quantity: -1, price: 11, walletImpact: { netValue: 11, currency: "EUR" } }
+    }
+  ], "EUR");
+
+  assert.equal(buy.id, 9001);
+  assert.equal(buy.side, "BUY");
+  assert.equal(buy.createdAt, "2026-01-01T10:01:00Z");
+  assert.equal(buy.realizedProfitLoss, 0.07);
+  assert.equal(sell.id, 9002);
+  assert.equal(sell.side, "SELL");
+});
+
+test("legacy fills without fill.id keep distinct stable identities and are not collapsed", () => {
+  const raw = [
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+      fill: { filledAt: "2026-01-01T10:00:00Z", quantity: 1, price: 10, walletImpact: { netValue: 10 } }
+    },
+    {
+      order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+      fill: { filledAt: "2026-01-01T10:00:02Z", quantity: 2, price: 10.02, walletImpact: { netValue: 20.04 } }
+    }
+  ];
+  const mapped = mapOrdersHistory(raw, "EUR");
+
+  assert.equal(mapped.length, 2);
+  assert.notEqual(mapped[0].id, mapped[1].id);
+  assert.equal(mapped[0].id, "order-fill:700|2026-01-01T10:00:00Z|ABC_US_EQ|1|10|10");
+  assert.equal(mapped[1].id, "order-fill:700|2026-01-01T10:00:02Z|ABC_US_EQ|2|10.02|20.04");
+});
+
+test("history pagination resumes the same cursor after a bounded 429 cooldown", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /consecutiveRateLimitRetries < 2/);
+  assert.match(appSource, /retryDelaySeconds \* 1000 \+ 500/);
+  assert.match(appSource, /if \(data\?\.nextCursor\) t212ActivityState\.cursors\[secName\] = data\.nextCursor/);
+});
+
+test("history pagination stays below the documented per-minute request ceiling", () => {
+  const apiSource = fs.readFileSync(new URL("../api/t212.js", import.meta.url), "utf8");
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(apiSource, /PROGRESSIVE_PAGES_PER_CALL = 1/);
+  assert.match(apiSource, /HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200/);
+  assert.match(apiSource, /waitForHistoryRequestSlot\(host, path, headers\)/);
+  assert.doesNotMatch(appSource, /T212_HISTORY_REQUEST_INTERVAL_MS/);
+  assert.match(appSource, /reserveT212HistoryRequestSlot\(secName\)/);
+  assert.match(appSource, /if \(navigator\?\.locks\?\.request\) \{\s*return await navigator\.locks\.request\(lockName, async \(\) => Date\.now\(\)\);/);
+  assert.match(appSource, /El proxy aplica la cadencia de 3,2 s/);
+  assert.match(appSource, /reserveT212AccountSummarySlot\(\)/);
+});
+
+test("client history deduplication preserves records without IDs without referencing removed fields", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const start = appSource.indexOf("function buildClientHistoryRecordKey");
+  assert.notEqual(start, -1, "client history key helper must exist");
+  const end = appSource.indexOf("\n    }\n", start);
+  assert.notEqual(end, -1, "client history key helper must be complete");
+  const helper = appSource.slice(start, end);
+  assert.match(helper, /return `idx:/);
+  assert.doesNotMatch(helper, /\b(?:ts|tkr|amt)\b/);
+});
+
+
+test("mapped fills do not assume the account currency when wallet currency is absent or invalid", () => {
+  const [missing] = mapOrdersHistory([{
+    order: { id: 800, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+    fill: { id: 9003, quantity: 1, price: 10, walletImpact: { netValue: 10 } }
+  }], "EUR");
+  assert.equal(missing.currency, null);
+  assert.equal(missing.realizedCurrency, null);
+
+  const [invalid] = mapOrdersHistory([{
+    order: { id: 801, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+    fill: { id: 9004, quantity: 1, price: 10, walletImpact: { netValue: 10, currency: "EURO" } }
+  }], "EUR");
+  assert.equal(invalid.currency, null);
+  assert.equal(invalid.realizedCurrency, null);
+});
+
+test("order history UI does not label unknown fill currency as account currency or EUR", () => {
+  const source = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(source, /const ccy = o\.currency \? escapeHtml\(o\.currency\) : 'divisa no disponible'/);
+  assert.doesNotMatch(source, /o\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
+});
+
+test("missing order fill values remain null and are not exported or rendered as zero", () => {
+  const [partialFill, pendingOrder] = mapOrdersHistory([
+    {
+      order: { id: 810, ticker: "ABC_US_EQ", status: "PARTIALLY_FILLED", side: "BUY", quantity: 5 },
+      fill: { id: 9010, walletImpact: { currency: "EUR" } }
+    },
+    {
+      order: { id: 811, ticker: "ABC_US_EQ", status: "NEW", side: "BUY", quantity: 3, limitPrice: 12.5 }
+    }
+  ], "EUR");
+
+  assert.equal(partialFill.hasFill, true);
+  assert.equal(partialFill.quantity, null);
+  assert.equal(partialFill.fillPrice, null);
+  assert.equal(partialFill.fillCost, null);
+
+  assert.equal(pendingOrder.hasFill, false);
+  assert.equal(pendingOrder.quantity, 3);
+  assert.equal(pendingOrder.fillPrice, 12.5);
+  assert.equal(pendingOrder.fillCost, null);
+
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(appSource, /cantidad no disponible/);
+  assert.match(appSource, /o\.fillPrice !== null/);
+  assert.match(appSource, /o\.fillCost !== null/);
+  assert.match(appSource, /o\.quantity \?\? ''/);
+});

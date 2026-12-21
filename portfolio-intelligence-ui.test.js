@@ -1,0 +1,266 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
+const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
+
+describe("UI v1.12 — inteligencia de cartera", () => {
+  it("exporta las copias nuevas con el metadato de versión v1.12.0", () => {
+    assert.match(app, /version: 'v1\.12\.0'/);
+    assert.doesNotMatch(app, /version: 'v1\.10\.0'/);
+  });
+
+  it("usa el normalizador puro compartido para restaurar backups legacy", () => {
+    assert.match(app, /window\.normalizeBackupImportPayload/);
+    assert.match(app, /normalizeBackupImportPayload\(parsed, MAX_DAILY_SNAPSHOTS\)/);
+    assert.match(browserModules, /from "\.\/lib\/backup-import\.js"/);
+    assert.match(browserModules, /window\.normalizeBackupImportPayload = normalizeBackupImportPayload/);
+    assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
+  });
+
+  it("añade una sección de análisis sin sustituir el globo, el gráfico ni la cartera actual", () => {
+    assert.match(html, /id="portfolio-intelligence-section"/);
+    assert.match(html, /id="portfolio-section"/);
+    assert.match(html, /id="portfolio-positions-grid"/);
+    assert.match(html, /id="globe-container"/);
+    assert.match(html, /TradingView Official Widget Script/);
+    assert.match(html, /id="portfolio-evolution-canvas"/);
+  });
+
+  it("expone los indicadores y gráficos que ya calcula el endpoint", () => {
+    for (const id of [
+      "portfolio-intel-invested",
+      "portfolio-intel-cash",
+      "portfolio-intel-count",
+      "portfolio-intel-top1",
+      "portfolio-intel-top5",
+      "portfolio-intel-effective",
+      "portfolio-intel-hhi",
+      "portfolio-intel-currency-breakdown",
+      "portfolio-intel-type-breakdown",
+      "portfolio-intel-top-holdings"
+    ]) {
+      assert.ok(html.includes(`id="${id}"`), `Falta el elemento ${id}`);
+    }
+  });
+
+  it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
+    assert.match(app, /fetch\(endpoint/);
+    assert.match(app, /'\/api\/portfolio-intelligence\?refresh=1'/);
+    assert.match(app, /elapsedSinceRequest < 5500/);
+    assert.match(app, /reserveT212AccountSummarySlot\(\)/);
+    assert.match(app, /navigator\.locks[\s\S]*?navigator\.locks\.request/);
+    assert.match(app, /localStorage\.getItem/);
+    assert.match(app, /localStorage\.setItem/);
+    assert.match(app, /Otra pestaña ha consultado Trading 212 hace poco/);
+    assert.match(app, /aetherterm:t212-account-summary:last-request/);
+    assert.match(app, /navigator\.locks\.request\(T212_SUMMARY_REQUEST_LOCK, reserve\)/);
+    const syncStart = app.indexOf('async function syncTrading212Account');
+    const syncSnippet = app.slice(syncStart, syncStart + 1800);
+    assert.match(syncSnippet, /reserveT212AccountSummarySlot\(\)/);
+    assert.match(syncSnippet, /!sharedSlot\.allowed/);
+    assert.match(app, /localCacheTtlMs = portfolioIntelligenceState\.data\?\.dataStatus === 'complete'/);
+    assert.match(app, /const fetchedAtMs = Date\.parse\(String\(payload\.fetchedAt/);
+    assert.match(app, /loadedAt = Number\.isFinite\(fetchedAtMs\)[\s\S]*?Date\.now\(\)/);
+    assert.match(app, /45000[\s\S]*: 5000/);
+    assert.match(app, /if \(tab === 'ANALYSIS'\) loadPortfolioIntelligence\(false\)/);
+    assert.match(actions, /"95"[\s\S]*loadPortfolioIntelligence\(true\)/);
+    assert.match(actions, /"96"[\s\S]*setMobileTab\('ANALYSIS'\)/);
+    assert.doesNotMatch(app.slice(app.indexOf("DOMContentLoaded")), /loadPortfolioIntelligence\(true\)/);
+  });
+
+  it("conecta el histórico diario de posiciones con carga manual y selector de fecha", () => {
+    for (const id of [
+      "position-snapshot-history-load",
+      "position-snapshot-history-status",
+      "position-snapshot-history-content",
+      "position-snapshot-history-date",
+      "position-snapshot-history-summary",
+      "position-snapshot-history-positions",
+      "position-snapshot-history-older",
+      "position-snapshot-history-trend",
+      "position-snapshot-history-analytics",
+      "position-snapshot-history-analysis-top10",
+      "position-snapshot-history-analysis-top-holdings",
+      "position-snapshot-history-compare",
+      "position-snapshot-history-export",
+      "position-snapshot-history-comparison",
+      "position-snapshot-history-comparison-status",
+      "position-snapshot-history-comparison-table",
+      "position-snapshot-history-comparison-export"
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'), 'Falta el elemento ' + id);
+    }
+    assert.match(app, /const endpoint = '\/api\/position-snapshots\?limit=90&offset=' \+ offset \+ suffix/);
+    assert.match(app, /payload\.migrationRequired/);
+    assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
+    assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.pageOffset : 0/);
+    assert.match(app, /positionSnapshotHistoryState\.pageOffset \+= fetchedPageRows\.length/);
+    assert.match(app, /if \(selected && !snapshots\.some\(\(row\) => row\.snapshotDate === selected\.snapshotDate\)\)/);
+    assert.match(app, /function loadOlderPositionSnapshotHistory\(\)/);
+    assert.match(app, /positionSnapshotHistoryState\.hasMore = payload\.hasMore === true/);
+    assert.match(app, /Esta lectura no consulta Trading 212/);
+    assert.match(app, /function renderPositionSnapshotHistory\(payload\)/);
+    assert.match(app, /function loadPositionSnapshotComparison\(\)/);
+    assert.match(app, /function exportSelectedPositionSnapshotCsv\(\)/);
+    assert.match(app, /function exportPositionSnapshotComparisonCsv\(\)/);
+    assert.match(app, /aetherterm-comparacion-posiciones-/);
+    assert.match(app, /aetherterm-historico-posiciones-/);
+    assert.match(actions, /"102"[\s\S]*exportPositionSnapshotComparisonCsv\(\)/);
+    assert.match(app, /function escapeCsvSpreadsheetTextCell\(value\)/);
+    assert.match(app, /escapeCsvSpreadsheetTextCell\(value\)/);
+    assert.match(app, /\^\\s\*\[=\+\\-@\]/);
+    assert.match(app, /safePositionFields/);
+    assert.match(actions, /"101"[\s\S]*exportSelectedPositionSnapshotCsv\(\)/);
+    assert.match(app, /includePrevious=1/);
+    assert.match(app, /position\.previousWeightPct/);
+    assert.match(app, /position\.currentWeightPct/);
+    assert.match(app, /position\.weightChangePp/);
+    assert.match(app, /position\.quantityChange/);
+    assert.match(app, /position\.quantityChange > 0 \? '\+' : position\.quantityChange < 0 \? '-' : ''/);
+    assert.match(app, /CantidadAnterior/);
+    assert.match(app, /CambioUnidades/);
+    assert.match(app, /PesoAnteriorPct/);
+    assert.match(app, /CambioPesoPuntosPorcentuales/);
+    assert.match(app, /window\.comparePositionSnapshots/);
+    assert.match(app, /positionSnapshotHistoryState\.comparisonInFlight/);
+    assert.match(actions, /"100"[\s\S]*loadPositionSnapshotComparison\(\)/);
+    assert.match(app, /function renderPositionSnapshotTrend\(containerId, snapshots, baseCurrency\)/);
+    assert.match(app, /window\.buildPositionSnapshotTrend/);
+    assert.match(app, /position-snapshot-trend-swatch-invested/);
+    assert.match(app, /position-snapshot-trend-swatch-positions/);
+    assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
+    assert.match(app, /No hay capturas comparables suficientes/);
+    assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
+    assert.match(serviceWorker, /aetherterm-v1.12.10-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
+    assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
+    assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
+    assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
+    assert.match(serviceWorker, /aetherterm-v1.12.10-compiled-tailwind-static-assets-only/);
+    const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+    assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
+    assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
+    assert.match(app, /position-snapshot-history-analysis-top10/);
+    assert.match(app, /concentration\.top10WeightPct/);
+    assert.match(app, /Array\.isArray\(result\.topHoldings\)[\s\S]*?slice\(0, 10\)/);
+    assert.match(app, /position-snapshot-history-analysis-top-holdings/);
+    assert.match(app, /const name = escapeHtml\(holding\.name/);
+    assert.match(app, /selected\.dataStatus !== 'complete'/);
+    assert.match(app, /calculatePortfolioComposition/);
+    assert.match(app, /const name = escapeHtml\(position\.instrumentName/);
+    assert.match(actions, /"97"[\s\S]*loadPositionSnapshotHistory\(''\)/);
+    assert.match(actions, /"98"[\s\S]*loadPositionSnapshotHistory\(event\.target\.value\)/);
+    assert.match(actions, /"99"[\s\S]*loadOlderPositionSnapshotHistory\(\)/);
+  });
+
+  it("muestra por separado las diferencias de conciliación frente al resumen de T212", () => {
+    assert.match(app, /data\.reconciliationStatus === 'difference'/);
+    assert.match(app, /data\.reconciliationDifference/);
+    assert.match(app, /difiere del valor invertido de Trading 212/);
+  });
+
+  it("no presenta campos ausentes como cero y escapa los nombres de instrumentos", () => {
+    assert.match(app, /function toPortfolioIntelligenceNumber\(value\)[\s\S]*typeof value !== 'number' && typeof value !== 'string'[\s\S]*value\.trim\(\) === ''/);
+    assert.match(app, /const name = escapeHtml\(holding\.name/);
+    assert.match(app, /formatPortfolioIntelligenceMoney\(position\.positionValueAccount, walletCurrency\)/);
+    assert.match(app, /formatPortfolioIntelligenceMoney\(position\.unrealizedPnlAccount, walletCurrency\)/);
+    assert.match(app, /Valor wallet/);
+    assert.match(app, /const label = escapeHtml\(group\.label/);
+  });
+
+  it("no convierte campos ausentes del resumen T212 en capital cero ni asume EUR", () => {
+    assert.match(app, /const freeVal = toOptionalSnapshotNumber\(t212AccountState\.cash\.free\)/);
+    assert.match(app, /const totalVal = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
+    assert.match(app, /Total T212 no disponible/);
+    assert.match(app, /Libre T212 no disponible/);
+    assert.match(app, /if \(!\/\^\[A-Z\]\{3\}\$\/\.test\(accountCurrency\)\)/);
+    assert.match(app, /getElementById\('strip-total-val'\)\.textContent = totalLabel === null/);
+    assert.match(app, /getElementById\('strip-free-cash'\)\.textContent = freeLabel === null/);
+    assert.match(app, /const historyCurrency = normalizeCurrencyCode\(t212AccountState\?\.currency \|\| ''\)/);
+    assert.match(app, /No se consulta el historial hasta disponer de una divisa base válida/);
+    assert.doesNotMatch(app, /t212AccountState\?\.currency \|\| lastAccountCurrency \|\| 'EUR'/);
+  });
+
+  it("conserva capturas cuyo total confirmado es cero sin convertir campos ausentes en cero", () => {
+    assert.match(app, /function toOptionalSnapshotNumber\(value\)[\s\S]*?value === null \|\| value === undefined/);
+    assert.match(app, /typeof value !== 'number' && typeof value !== 'string'/);
+    assert.match(app, /typeof value === 'string' && value\.trim\(\) === ''/);
+    assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
+    assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
+    assert.match(app, /\.filter\(s => Number\.isFinite\(s\._ms\) &&\s+hasUsableSnapshotTotal\(s\) &&\s+normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency\)/);
+    assert.match(app, /const total = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
+    assert.match(app, /if \(total === null \|\| total < 0 \|\| !acc\)/);
+    assert.match(app, /free: free !== null \? Number\(free\.toFixed\(2\)\) : null/);
+    assert.match(app, /dataStatus: missingSnapshotFields\.length \? 'partial' : 'complete'/);
+  });
+
+  it("usa barras CSS definidas sin insertar estilos en línea", () => {
+    assert.match(app, /portfolio-intel-bar-fill/);
+    assert.match(styles, /\.portfolio-intel-bar-track/);
+    assert.match(styles, /\.portfolio-intel-bar-fill/);
+    assert.doesNotMatch(app, /portfolio-intel-bar-fill[^\n]*style=/);
+  });
+
+  it("permite llegar a la sección desde la navegación móvil sin quitar los otros destinos", () => {
+    assert.match(html, /id="mtab-analysis" data-csp-action="96"/);
+    assert.match(app, /ANALYSIS: 'portfolio-intelligence-section'/);
+    assert.match(app, /\['CHART', 'NEWS', 'GLOBE', 'PORTFOLIO', 'ANALYSIS'\]/);
+    for (const id of ["mtab-chart", "mtab-news", "mtab-globe", "mtab-portfolio"]) {
+      assert.ok(html.includes(`id="${id}"`), `Se perdió la navegación ${id}`);
+    }
+  });
+});
+
+
+it("app does not assume EUR when the Trading 212 account currency is unavailable", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("let lastAccountCurrency = ''"));
+  assert.ok(appSource.includes("if (!/^[A-Z]{3}$/.test(fromCcy) || !/^[A-Z]{3}$/.test(toCcy)) return null;"));
+  assert.ok(appSource.includes("function ensureAccountFxMap(accountCurrency = '')"));
+  assert.ok(appSource.includes("if (!acc) return;"));
+  assert.ok(appSource.includes("No se puede exportar: falta una divisa base válida de la cuenta."));
+  assert.ok(!appSource.includes("normalizeCurrencyCode(origCurrency || accountCurrency) || 'EUR'"));
+  assert.ok(!appSource.includes("normalizeCurrencyCode(accountCurrency || 'EUR') || 'EUR'"));
+});
+
+
+it("app keeps all account-level portfolio and performance labels denomination-aware", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');"));
+  assert.ok(appSource.includes("async function refreshPortfolioTodayPrevCloses(positions, accountCcy = '', force = false)"));
+  assert.ok(appSource.includes("const safeAcc = escapeHtml(acc || '—');"));
+  assert.ok(appSource.includes("const ccy = escapeHtml(lastAccountCurrency || '—');"));
+  assert.ok(!appSource.includes("lastAccountCurrency || t212AccountState?.currency || 'EUR'"));
+  assert.ok(!appSource.includes("accountCcy = 'EUR'"));
+  assert.ok(!appSource.includes("lastAccountCurrency || 'EUR'"));
+});
+
+
+it("quote currency control starts unknown instead of assuming EUR or USD", () => {
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.match(htmlSource, /Divisa → cuenta/);
+  assert.match(htmlSource, /id="t212-ccy-label"[^>]*>—<\/span>/);
+});
+
+
+it("account currency converter rejects absent, blank and non-numeric amounts", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("if (amount === null || amount === undefined ||"));
+  assert.ok(appSource.includes("(typeof amount !== 'number' && typeof amount !== 'string')"));
+  assert.ok(appSource.includes("(typeof amount === 'string' && amount.trim() === '')) return null;"));
+  assert.ok(appSource.includes("return /^[A-Z]{3}$/.test(code) ? code : null;"));
+});
+
+
+it("manual dividend event uses a valid account currency when position currency is invalid", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const positionCurrency = normalizeCurrencyCode(pos?.currency || '');"));
+  assert.ok(appSource.includes("const accountCurrency = normalizeCurrencyCode(lastAccountCurrency || '');"));
+  assert.ok(appSource.includes("const code = /^[A-Z]{3}$/.test(positionCurrency) ? positionCurrency : accountCurrency;"));
+});
