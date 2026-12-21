@@ -300,7 +300,8 @@ describe("Integraciones — credenciales solo en servidor", () => {
 
     assert.match(analyze, /gemini-3\.5-flash-lite.*gemini-3\.8-flash/);
     assert.match(analyze, /\[403, 404, 429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
-    assert.match(analyze, /AbortSignal\.timeout\(12000\)/);\n    assert.match(analyze, /respuesta vacía o JSON no válido/);
+    assert.match(analyze, /AbortSignal\.timeout\(12000\)/);
+    assert.match(analyze, /respuesta vacía o JSON no válido/);
     assert.match(news, /geminiErrorNotice/);
     assert.match(news, /serverRes\.status/);
     assert.match(app, /label\.textContent = 'IA Config\.'/);
