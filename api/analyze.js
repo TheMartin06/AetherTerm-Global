@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "../lib/auth.js";
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
 const BUNDLE_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -122,7 +122,13 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
     const safeAttemptDetail = lastErrorText.replace(/\s+/g, " ").trim().slice(0, 120);
     attemptErrors.push(`${model}: HTTP ${response.status}${safeAttemptDetail ? ` — ${safeAttemptDetail}` : ""}`);
 
-    if ([403, 404, 429, 500, 502, 503, 504].includes(response.status)) {
+    if ([403, 404].includes(response.status)) {
+      // A retired model or invalid key will not recover by trying more models.
+      // Keep actionable provider details in the response for diagnosis.
+      break;
+    }
+
+    if ([429, 500, 502, 503, 504].includes(response.status)) {
       continue;
     }
 
