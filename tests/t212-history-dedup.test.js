@@ -351,3 +351,18 @@ test("keeps the broker EUR equivalent separate for a non-EUR primary account", (
   assert.equal(mapped.baseCurrency, "GBP");
   assert.equal(mapped.fxRate, 1);
 });
+
+
+test("duplicate counter measures stable IDs repeated inside one sync, not the existing cache baseline", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /function createHistorySyncIdentitySets\(\)/);
+  assert.match(appSource, /function countHistorySyncDuplicates\(section, items\)/);
+  assert.match(appSource, /item\.sourceIdReliable === false\) continue/);
+  assert.match(appSource, /const duplicatesInSync = countHistorySyncDuplicates\(section, items\)/);
+  assert.match(appSource, /historySyncSeenIds = createHistorySyncIdentitySets\(\)/);
+  assert.match(appSource, /t212ActivityState\.duplicatesRemoved = 0/);
+  assert.match(appSource, /Duplicados omitidos \(carga\):/);
+  assert.doesNotMatch(appSource, /duplicatesRemoved = Number\(t212ActivityState\.duplicatesRemoved \|\| 0\) \+ merged\.dupes/);
+  assert.doesNotMatch(appSource, /mOrders\.dupes \+ mDivs\.dupes \+ mTx\.dupes/);
+});
