@@ -354,3 +354,24 @@ test("requires explicit complete flow history before producing a chained series"
   assert.equal(result.ok, false);
   assert.equal(result.reason, "incomplete_external_flow_history");
 });
+
+
+test("breaks a chained return when snapshots are separated by a long gap", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-10T00:00:00.000Z", 1100),
+      snapshot("2026-01-11T00:00:00.000Z", 1210)
+    ],
+    externalFlows: [],
+    maxIntervalDays: 2
+  });
+
+  assert.equal(result.status, "partial");
+  assert.equal(result.intervals[0].reason, "snapshot_gap_too_large");
+  assert.equal(result.intervals[0].maxIntervalDays, 2);
+  assert.equal(result.intervals[1].ok, true);
+  assert.equal(result.segments.length, 1);
+  assert.equal(result.overallReturnPct, null);
+});
