@@ -505,8 +505,9 @@ export function mapOrdersHistory(items, accountCurrency) {
     const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
       ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
       : null;
-    const taxes = Array.isArray(fill?.walletImpact?.taxes)
-      ? fill.walletImpact.taxes.filter((tax) => tax && typeof tax === "object").map((tax) => {
+    const rawTaxes = fill?.walletImpact?.taxes;
+    const taxes = Array.isArray(rawTaxes)
+      ? rawTaxes.filter((tax) => tax && typeof tax === "object").map((tax) => {
           const rawCurrency = String(tax.currency || "").trim().toUpperCase();
           return {
             name: String(tax.name || "").trim().toUpperCase() || null,
@@ -515,7 +516,7 @@ export function mapOrdersHistory(items, accountCurrency) {
             chargedAt: typeof tax.chargedAt === "string" && tax.chargedAt.trim() ? tax.chargedAt : null
           };
         })
-      : [];
+      : null;
     return {
       id: fill?.id ?? fallbackFillId ?? orderId ?? null,
       ticker,
