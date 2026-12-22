@@ -251,10 +251,18 @@ describe("Historial — integridad de persistencia local", () => {
 describe("Rentabilidad — total conocido y datos incompletos", () => {
   it("suma realizado, no realizado, dividendos e intereses comparables", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
-    const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37 });
+    const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37, incomeComponentsReconciled: true });
     assert.equal(result.value, 170.37);
     assert.equal(result.complete, true);
     assert.equal(result.reason, "");
+  });
+
+  it("mantiene parcial el total hasta conciliar dividendos e intereses frente al P&L de T212", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37 });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /pendiente de confirmar la conciliación anti-duplicidad/i);
   });
 
   it("marca como parcial el total si hay dividendos sin convertir", () => {
