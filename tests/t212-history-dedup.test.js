@@ -74,6 +74,7 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(buy.createdAt, "2026-01-01T10:01:00Z");
   assert.equal(buy.realizedProfitLoss, 0.07);
   assert.equal(buy.fillEventType, "TRADE");
+  assert.equal(buy.sourceIdReliable, true);
   assert.equal(buy.fillFxRate, 1.08);
   assert.deepEqual(buy.taxes, [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T10:01:00Z" }]);
   assert.equal(sell.id, 9002);
@@ -96,6 +97,8 @@ test("legacy fills without fill.id keep distinct stable identities and are not c
 
   assert.equal(mapped.length, 2);
   assert.notEqual(mapped[0].id, mapped[1].id);
+  assert.equal(mapped[0].sourceIdReliable, false);
+  assert.equal(mapped[1].sourceIdReliable, false);
   assert.equal(mapped[0].id, "order-fill:700|2026-01-01T10:00:00Z|ABC_US_EQ|1|10|10");
   assert.equal(mapped[1].id, "order-fill:700|2026-01-01T10:00:02Z|ABC_US_EQ|2|10.02|20.04");
 });
