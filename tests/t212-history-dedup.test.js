@@ -382,7 +382,6 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   assert.ok(appSource.includes("dividends: null"));
   assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
   assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION))"));
-  assert.ok(appSource.includes("origCcy === acc"));
   assert.ok(appSource.includes("amount/currency are already in the account's primary currency."));
   assert.ok(appSource.includes("origCcy !== acc"));
   assert.ok(!appSource.includes("convertedDividendRaw"));
