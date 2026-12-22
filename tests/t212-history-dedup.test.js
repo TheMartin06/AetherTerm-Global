@@ -183,3 +183,27 @@ test("missing order fill values remain null and are not exported or rendered as 
   assert.match(appSource, /o\.fillCost !== null/);
   assert.match(appSource, /o\.quantity \?\? ''/);
 });
+
+
+test("does not substitute order creation time for a missing fill execution timestamp", () => {
+  const [mapped] = mapOrdersHistory([{
+    order: {
+      id: 880,
+      ticker: "ABC_US_EQ",
+      status: "FILLED",
+      side: "BUY",
+      createdAt: "2026-01-16T08:00:00Z"
+    },
+    fill: {
+      id: 9901,
+      type: "TRADE",
+      quantity: 1,
+      price: 20,
+      walletImpact: { netValue: 20, currency: "EUR" }
+    }
+  }], "EUR");
+
+  assert.equal(mapped.fillEventType, "TRADE");
+  assert.equal(mapped.fillOccurredAt, null);
+  assert.equal(mapped.createdAt, "2026-01-16T08:00:00Z");
+});
