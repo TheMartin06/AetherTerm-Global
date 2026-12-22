@@ -162,6 +162,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
+    const T212_DIVIDEND_MAPPING_VERSION = 2;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
 
     function buildClientHistoryRecordKey(item, idx = 0) {
@@ -257,7 +258,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cursors: { ...(state.cursors || {}) },
         doneSections: { ...(state.doneSections || {}) },
         oldestRecordAt: state.oldestRecordAt || null,
-        updatedAt: Number(state.updatedAt || 0)
+        updatedAt: Number(state.updatedAt || 0),
+        dividendMappingVersion: T212_DIVIDEND_MAPPING_VERSION
       };
       for (const section of Object.keys(caps)) {
         const items = Array.isArray(state[section]) ? state[section] : [];
@@ -408,9 +410,34 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
         t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
-        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
         t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+
+        // A mapper correction changes the meaning of converted historical dividend
+        // fields. Re-fetch that section from Trading 212 instead of trusting
+        // rows previously normalized with the older mapper. Keep transactions
+        // and orders untouched, and let the normal pagination/rate-limit path run.
+        const storedDividendMappingVersion = Number(raw.dividendMappingVersion || 0);
+        if (storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION) {
+          t212ActivityState.dividends = [];
+          t212ActivityState.cursors = {
+            ...(t212ActivityState.cursors || {}),
+            dividends: null
+          };
+          t212ActivityState.doneSections = {
+            ...(t212ActivityState.doneSections || {}),
+            dividends: false
+          };
+          t212ActivityState.updatedAt = 0;
+          t212ActivityState.dividendMappingVersion = T212_DIVIDEND_MAPPING_VERSION;
+          Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
+          refreshHistoryOldestTimestamp();
+          saveHistoryProgressToStorage();
+          return;
+        }
+
+        t212ActivityState.dividendMappingVersion = storedDividendMappingVersion;
+        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         refreshHistoryOldestTimestamp();
       } catch (e) {}
     }
