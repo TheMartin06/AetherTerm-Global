@@ -1237,3 +1237,58 @@ test("keeps otherwise complete dividend attribution partial until broker P&L inc
   assert.equal(reconciled.componentAttributionStatus, "complete");
   assert.equal(reconciled.componentHistoryIssues.includes("unreconciled_income_components"), false);
 });
+
+
+test("reports the exact blockers represented by the current partial-history indicator", () => {
+  const transactions = [
+    ...Array.from({ length: 106 }, (_, index) => ({
+      id: `foreign-deposit-${index}`,
+      type: "DEPOSIT",
+      amount: 10,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    })),
+    ...Array.from({ length: 56 }, (_, index) => ({
+      id: `ambiguous-transfer-${index}`,
+      type: "TRANSFER",
+      amount: 10,
+      currency: "EUR",
+      convertedAmount: 10,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    })),
+    ...Array.from({ length: 106 }, (_, index) => ({
+      id: `fee-${index}`,
+      type: "FEE",
+      amount: -0.1,
+      currency: "EUR",
+      convertedAmount: -0.1,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }))
+  ];
+
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.unresolvedExternalFlowCount, 106);
+  assert.equal(result.ambiguousTransactionCount, 56);
+  assert.equal(result.unreconciledFeeCount, 106);
+  assert.ok(result.flowIssues.includes("unresolved_external_flows"));
+  assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+});
