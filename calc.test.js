@@ -307,6 +307,18 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.equal(result.value, null);
     assert.equal(result.complete, false);
     assert.match(result.reason, /Faltan datos/);
+
+    const blankRealized = computeKnownPerformanceTotal("", 35, 10, { incomeComponentsReconciled: true });
+    assert.equal(blankRealized.value, null);
+    assert.equal(blankRealized.complete, false);
+
+    const booleanUnrealized = computeKnownPerformanceTotal(120, true, 10, { incomeComponentsReconciled: true });
+    assert.equal(booleanUnrealized.value, null);
+    assert.equal(booleanUnrealized.complete, false);
+
+    const blankDividends = computeKnownPerformanceTotal(120, 35, "", { incomeComponentsReconciled: true });
+    assert.equal(blankDividends.value, null);
+    assert.equal(blankDividends.complete, false);
   });
 });
 
