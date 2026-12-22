@@ -64,6 +64,28 @@ test("does not choose an arbitrary root when cash flows admit multiple sign chan
   assert.equal(result, null);
 });
 
+test("accepts a unique XIRR exactly at the lower supported rate boundary", () => {
+  const compute = loadXirr();
+  const result = compute(
+    [{ amount: -100, dateTime: "2025-01-01T00:00:00.000Z" }],
+    20,
+    "2026-01-01T06:00:00.000Z"
+  );
+
+  assert.equal(result, -80);
+});
+
+test("accepts a unique XIRR exactly at the upper supported rate boundary", () => {
+  const compute = loadXirr();
+  const result = compute(
+    [{ amount: -100, dateTime: "2025-01-01T00:00:00.000Z" }],
+    300,
+    "2026-01-01T06:00:00.000Z"
+  );
+
+  assert.equal(result, 200);
+});
+
 test("rejects non-positive or malformed terminal values and dates", () => {
   const compute = loadXirr();
   const flows = [{ amount: -100, dateTime: "2025-01-01T00:00:00.000Z" }];
