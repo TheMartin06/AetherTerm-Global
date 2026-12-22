@@ -2394,6 +2394,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
+    let serverSnapshotsHistoryComplete = false;
+    let serverSnapshotsHistoryPeriod = null;
     let neonServerConfigured = false;
     let neonStableIdentityConfigured = false;
 
@@ -2468,8 +2470,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
       let offset = 0;
+      let paginationComplete = false;
+      serverSnapshotsHistoryComplete = false;
+      serverSnapshotsHistoryPeriod = period;
       // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
-      // cubren el histórico anual de la cadencia de 15 minutos sin truncarlo.
+      // cubren el histórico anual habitual de la cadencia de 15 minutos.
+      // Si el límite se agota y quedan páginas, no se declara completa la serie.
       const pageLimit = 5000;
       const maxPages = 10;
 
@@ -2480,6 +2486,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (!res.ok) {
             neonServerConfigured = false;
             neonStableIdentityConfigured = false;
+            serverSnapshotsHistoryComplete = false;
             return;
           }
           const data = await res.json();
@@ -2487,12 +2494,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
           const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
           allRows.push(...batch);
-          if (!data?.hasMore || batch.length < pageLimit) break;
+          if (!data?.hasMore || batch.length < pageLimit) {
+            paginationComplete = true;
+            break;
+          }
           offset += batch.length;
         }
         serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
+        serverSnapshotsHistoryComplete = paginationComplete;
         renderSnapshotsAndEvolutionChart();
-      } catch (e) {}
+      } catch (e) {
+        serverSnapshotsHistoryComplete = false;
+      }
     }
 
     async function persistSnapshotToServer(_snap) {
