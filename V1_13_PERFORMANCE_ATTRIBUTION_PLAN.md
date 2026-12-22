@@ -276,8 +276,10 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 **Estado:** calculador puro inicial implementado; falta conectarlo a los snapshots y al historial de la aplicación.
 
-- `lib/modified-dietz.js` calcula el retorno de un único intervalo con la fórmula Modified Dietz.
+- `lib/modified-dietz.js` calcula el retorno de un único intervalo con la fórmula Modified Dietz y encadena intervalos comparables mediante `buildModifiedDietzSeries`.
 - Usa flujos desde la perspectiva de la cartera: aportaciones positivas y retiradas negativas; pondera por el tiempo restante hasta la valoración final.
+- La serie asigna los flujos al intervalo `(inicio, fin]`: un flujo en el instante del snapshot inicial se considera ya reflejado en ese snapshot; un flujo en el instante final pertenece al intervalo que termina ahí. Así no se duplica un flujo en dos intervalos.
+- Un intervalo no comparable rompe la cadena acumulada. Los segmentos siguientes pueden volver a calcularse, pero nunca se presenta un acumulado que cruce el hueco.
 - Rechaza snapshots parciales, monedas diferentes, flujos no convertidos, fechas ausentes, historia incompleta y movimientos fuera del intervalo.
 - Construir intervalos entre snapshots agregados completos.
 - No construir resultados a través de cambios de moneda base ni huecos largos.
