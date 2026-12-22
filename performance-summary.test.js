@@ -90,6 +90,8 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.classifyDividendEvent("RETURN_OF_CAPITAL_NON_US"), "return_of_capital");
     assert.equal(helpers.classifyDividendEvent("DEMERGER"), "return_of_capital");
     assert.equal(helpers.classifyDividendEvent("TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES_MANUFACTURED_PAYMENT"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("MULTIPLE_1042S_TAX_COMPONENTS_MANUFACTURED_PAYMENT"), "tax_adjustment");
     assert.equal(helpers.classifyDividendEvent("NEW_UNKNOWN_DISTRIBUTION"), "unclassified");
     assert.equal(helpers.classifyDividendEvent(null), "unclassified");
   });
