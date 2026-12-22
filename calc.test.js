@@ -69,8 +69,8 @@ function loadAppHelpers(customFxMap = {}) {
   );
 }
 
-describe("Rentabilidad — conversión histórica de aportaciones", () => {
-  it("no utiliza el tipo de cambio actual para un depósito extranjero", () => {
+describe("Rentabilidad â€” conversiÃ³n histÃ³rica de aportaciones", () => {
+  it("no utiliza el tipo de cambio actual para un depÃ³sito extranjero", () => {
     const { convertTransactionAmountToAccountCurrency } = loadAppHelpers({ GBP: 1.25 });
     const [transaction] = mapTransactions([
       { reference: "foreign-deposit", type: "DEPOSIT", amount: 100, currency: "GBP", dateTime: "2024-01-01T00:00:00Z" }
@@ -78,7 +78,7 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
     assert.equal(convertTransactionAmountToAccountCurrency(transaction, "EUR"), null);
   });
 
-  it("conserva el importe original cuando el movimiento ya está en la moneda de cuenta", () => {
+  it("conserva el importe original cuando el movimiento ya estÃ¡ en la moneda de cuenta", () => {
     const { convertTransactionAmountToAccountCurrency } = loadAppHelpers({ GBP: 1.25 });
     const [transaction] = mapTransactions([
       { reference: "account-deposit", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2024-01-01T00:00:00Z" }
@@ -86,7 +86,7 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
     assert.equal(convertTransactionAmountToAccountCurrency(transaction, "EUR"), 100);
   });
 
-  it("acepta una conversión explícita solo si está declarada en la moneda de cuenta", () => {
+  it("acepta una conversiÃ³n explÃ­cita solo si estÃ¡ declarada en la moneda de cuenta", () => {
     const { convertTransactionAmountToAccountCurrency } = loadAppHelpers();
     assert.equal(convertTransactionAmountToAccountCurrency({
       originalAmount: 100, originalCurrency: "GBP", convertedAmount: 118, baseCurrency: "EUR"
@@ -97,8 +97,8 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
   });
 });
 
-describe("Historial — integridad de persistencia local", () => {
-  it("no conserva la marca de completo si el límite local descarta dividendos", () => {
+describe("Historial â€” integridad de persistencia local", () => {
+  it("no conserva la marca de completo si el lÃ­mite local descarta dividendos", () => {
     const { buildHistoryProgressPayload } = loadAppHelpers();
     const payload = buildHistoryProgressPayload({
       orders: [],
@@ -122,7 +122,7 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(flags.truncatedSections.dividends, true);
     assert.equal(flags.truncatedSections.orders, false);
   });
-  it("ingiere los indicadores de truncado por sección que devuelve el servidor", () => {
+  it("ingiere los indicadores de truncado por secciÃ³n que devuelve el servidor", () => {
     const { ingestTrading212HistoryPayload, getHistoryState } = loadAppHelpers();
     ingestTrading212HistoryPayload({
       history: {
@@ -141,7 +141,7 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.truncated, true);
   });
 
-  it("actualiza la fecha más antigua durante la carga progresiva de cada sección", () => {
+  it("actualiza la fecha mÃ¡s antigua durante la carga progresiva de cada secciÃ³n", () => {
     const { mergeTrading212HistoryBatch, getHistoryState, buildHistoryProgressPayload } = loadAppHelpers();
     mergeTrading212HistoryBatch("orders", [
       { id: 1, createdAt: "2026-08-28T08:00:00Z" },
@@ -160,7 +160,7 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(persisted.oldestRecordAt, state.oldestRecordAt);
   });
 
-  it("conserva las páginas válidas de un lote antes de un error posterior", () => {
+  it("conserva las pÃ¡ginas vÃ¡lidas de un lote antes de un error posterior", () => {
     const { mergeTrading212HistoryBatch, getHistoryState } = loadAppHelpers();
     mergeTrading212HistoryBatch("transactions", [{ id: "tx-before-429" }]);
     assert.equal(getHistoryState().transactions.length, 1);
@@ -179,7 +179,7 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(state.updatedAt, 0);
   });
 
-  it("una sincronización de cartera sin historial no borra avisos ni conversiones pendientes", () => {
+  it("una sincronizaciÃ³n de cartera sin historial no borra avisos ni conversiones pendientes", () => {
     const { ingestTrading212HistoryPayload, getHistoryState } = loadAppHelpers();
     ingestTrading212HistoryPayload({
       history: {
@@ -190,18 +190,18 @@ describe("Historial — integridad de persistencia local", () => {
       }
     });
     const state = getHistoryState();
-    state.lastError = "Límite de peticiones T212 (HTTP 429)";
+    state.lastError = "LÃ­mite de peticiones T212 (HTTP 429)";
     const previousUpdatedAt = state.updatedAt;
     ingestTrading212HistoryPayload({
       history: { orders: [], dividends: [], transactions: [], truncated: false }
     });
     const after = getHistoryState();
     assert.equal(after.pendingConversionCount, 3);
-    assert.equal(after.lastError, "Límite de peticiones T212 (HTTP 429)");
+    assert.equal(after.lastError, "LÃ­mite de peticiones T212 (HTTP 429)");
     assert.equal(after.updatedAt, previousUpdatedAt);
   });
 
-  it("vuelve a solicitar el historial cuando vence la caché de diez minutos", () => {
+  it("vuelve a solicitar el historial cuando vence la cachÃ© de diez minutos", () => {
     const { isHistoryCacheFresh } = loadAppHelpers();
     const now = 1_000_000;
     assert.equal(isHistoryCacheFresh({ updatedAt: now - 9 * 60 * 1000 }, now), true);
@@ -210,7 +210,7 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(isHistoryCacheFresh({ updatedAt: now + 1000 }, now), false);
   });
 
-  it("el estado de órdenes o dividendos incompletos no bloquea el cálculo basado en transacciones", () => {
+  it("el estado de Ã³rdenes o dividendos incompletos no bloquea el cÃ¡lculo basado en transacciones", () => {
     const { isTransactionHistoryIncomplete } = loadAppHelpers();
     assert.equal(isTransactionHistoryIncomplete({
       doneSections: { transactions: true, dividends: false, orders: false }
@@ -223,7 +223,7 @@ describe("Historial — integridad de persistencia local", () => {
     }, 1), true);
   });
 
-  it("mantiene completo un historial que cabe íntegro en el almacenamiento local", () => {
+  it("mantiene completo un historial que cabe Ã­ntegro en el almacenamiento local", () => {
     const { buildHistoryProgressPayload } = loadAppHelpers();
     const payload = buildHistoryProgressPayload({
       orders: [{ id: "o1" }], dividends: [{ id: "d1" }], transactions: [{ id: "t1" }],
@@ -236,11 +236,11 @@ describe("Historial — integridad de persistencia local", () => {
   });
 });
 
-describe("Rentabilidad — total conocido y datos incompletos", () => {
-  it("suma realizado, no realizado y dividendos cuando todos los datos están disponibles", () => {
+describe("Rentabilidad â€” total conocido y datos incompletos", () => {
+  it("suma realizado, no realizado, dividendos e intereses comparables", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
-    const result = computeKnownPerformanceTotal(120, 35, 15);
-    assert.equal(result.value, 170);
+    const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37 });
+    assert.equal(result.value, 170.37);
     assert.equal(result.complete, true);
     assert.equal(result.reason, "");
   });
@@ -253,12 +253,25 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.match(result.reason, /2 dividendo/);
   });
 
-  it("marca como parcial el total si el historial de dividendos está truncado", () => {
+  it("marca como parcial el total si el historial de dividendos estÃ¡ truncado", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 10, { dividendsTruncated: true });
     assert.equal(result.value, 165);
     assert.equal(result.complete, false);
     assert.match(result.reason, /incompleto/);
+  });
+
+  it("marca como parcial los intereses sin convertir o con historial incompleto", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      unconvertedInterest: 2,
+      transactionsTruncated: true
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /sin convertir/);
+    assert.match(result.reason, /historial de transacciones incompleto/);
   });
 
   it("no sustituye datos ausentes de Trading 212 por cero", () => {
@@ -270,7 +283,7 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
   });
 });
 
-describe("Rentabilidad — cálculo XIRR", () => {
+describe("Rentabilidad â€” cÃ¡lculo XIRR", () => {
   it("calcula una rentabilidad anualizada simple con fechas reales", () => {
     const { computeMoneyWeightedXirr } = loadAppHelpers();
     const result = computeMoneyWeightedXirr(
@@ -283,7 +296,7 @@ describe("Rentabilidad — cálculo XIRR", () => {
     assert.ok(Math.abs(result - expectedPct) < 0.01);
   });
 
-  it("no devuelve una XIRR cuando los flujos no tienen una raíz en el intervalo admitido", () => {
+  it("no devuelve una XIRR cuando los flujos no tienen una raÃ­z en el intervalo admitido", () => {
     const { computeMoneyWeightedXirr } = loadAppHelpers();
     const result = computeMoneyWeightedXirr(
       [{ amount: 100, dateTime: "2025-01-01T00:00:00.000Z" }],
@@ -293,7 +306,7 @@ describe("Rentabilidad — cálculo XIRR", () => {
     assert.equal(result, null);
   });
 
-  it("no fuerza una única XIRR cuando el flujo presenta dos raíces dentro del intervalo", () => {
+  it("no fuerza una Ãºnica XIRR cuando el flujo presenta dos raÃ­ces dentro del intervalo", () => {
     const { computeMoneyWeightedXirr } = loadAppHelpers();
     const result = computeMoneyWeightedXirr(
       [
@@ -306,7 +319,7 @@ describe("Rentabilidad — cálculo XIRR", () => {
     );
     assert.equal(result, null);
   });
-  it("no devuelve una XIRR arbitraria cuando existen tres raíces posibles", () => {
+  it("no devuelve una XIRR arbitraria cuando existen tres raÃ­ces posibles", () => {
     const { computeMoneyWeightedXirr } = loadAppHelpers();
     const result = computeMoneyWeightedXirr(
       [
@@ -323,8 +336,8 @@ describe("Rentabilidad — cálculo XIRR", () => {
 
 });
 
-describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
-  it("calcula el mismo account_id en snapshots y cron-snapshots y aísla cuentas distintas", () => {
+describe("AetherTerm v1.11.0 â€” RevisiÃ³n tÃ©cnica final", () => {
+  it("calcula el mismo account_id en snapshots y cron-snapshots y aÃ­sla cuentas distintas", () => {
     const idCron = deriveCanonicalAccountId({
       apiKey: "key_account_alpha_123",
       envMode: "live",
@@ -346,7 +359,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.notEqual(idCron, idOtherAccount);
   });
 
-  it("simula reinversión en horizontes de 1 a 70 años separando cartera y efectivo acumulado", () => {
+  it("simula reinversiÃ³n en horizontes de 1 a 70 aÃ±os separando cartera y efectivo acumulado", () => {
     const { computeDividendCompoundSimulation } = loadAppHelpers();
     for (const yr of [1, 10, 20, 30, 40, 50, 60, 70]) {
       const res = computeDividendCompoundSimulation({
@@ -481,13 +494,13 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       9.2
     );
 
-    // Sin FX en tiempo real (por ejemplo, un activo vendido), se conserva una conversión plausible.
+    // Sin FX en tiempo real (por ejemplo, un activo vendido), se conserva una conversiÃ³n plausible.
     const noLiveFx = loadAppHelpers().convertDividendAmountToAccountCurrency;
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), 2.36);
     // Pero no se acepta un valor imposible de 105 EUR para un abono de 2 GBP.
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"), null);
 
-    // El neto está en GBP, pero el bruto por acción está en USD: no se escala amountInEuro como si compartieran divisa.
+    // El neto estÃ¡ en GBP, pero el bruto por acciÃ³n estÃ¡ en USD: no se escala amountInEuro como si compartieran divisa.
     const grossCrossCurrency = convertDividendAmountToAccountCurrency({
       netAmount: 12.5,
       grossAmount: 15.72,
@@ -508,7 +521,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       null
     );
 
-    // La previsión usa la divisa del bruto por acción (instrumento), no la divisa del abono neto.
+    // La previsiÃ³n usa la divisa del bruto por acciÃ³n (instrumento), no la divisa del abono neto.
     const paidOn = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
     const projected = buildProjectedDividendCalendar([{
       short: "AAPL",
@@ -526,7 +539,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(projected.estimatedTotal, 2.4);
   });
 
-  it("mapea el bruto de dividendos en la divisa del instrumento y no calcula retención entre divisas distintas", () => {
+  it("mapea el bruto de dividendos en la divisa del instrumento y no calcula retenciÃ³n entre divisas distintas", () => {
     const [crossCurrency] = mapDividends([{
       ticker: "AAPL_US_EQ",
       instrument: { currency: "USD" },
@@ -560,7 +573,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(sameCurrency.withholding, 0.5);
   });
 
-  it("verifica referencias de versión v1.12.0 y ausencia de APP_TOKEN en frontend", () => {
+  it("verifica referencias de versiÃ³n v1.12.0 y ausencia de APP_TOKEN en frontend", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
@@ -577,8 +590,8 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
   });
 });
 
-describe("F01 — Carga progresiva del historial y Resultado total conocido", () => {
-  it("fusiona lotes sucesivos sin duplicados y detecta finalización por cursor", () => {
+describe("F01 â€” Carga progresiva del historial y Resultado total conocido", () => {
+  it("fusiona lotes sucesivos sin duplicados y detecta finalizaciÃ³n por cursor", () => {
     const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const sandbox = {
       window: { appState: { activeSymbol: "OANDA:XAUUSD", activeDecimals: 2 } },
@@ -615,13 +628,13 @@ describe("F01 — Carga progresiva del historial y Resultado total conocido", ()
   });
 });
 
-describe("Trading 212 — protección de la paginación autenticada", () => {
-  it("no realiza ninguna petición autenticada cuando el cursor apunta fuera de T212", async () => {
+describe("Trading 212 â€” protecciÃ³n de la paginaciÃ³n autenticada", () => {
+  it("no realiza ninguna peticiÃ³n autenticada cuando el cursor apunta fuera de T212", async () => {
     const originalFetch = globalThis.fetch;
     let fetchCalls = 0;
     globalThis.fetch = async () => {
       fetchCalls += 1;
-      throw new Error("No debería realizarse ninguna petición externa.");
+      throw new Error("No deberÃ­a realizarse ninguna peticiÃ³n externa.");
     };
     try {
       const result = await fetchPaginatedBatch(
@@ -632,7 +645,7 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
         3
       );
       assert.equal(fetchCalls, 0);
-      assert.equal(result.error, "Ruta de paginación de Trading 212 no válida");
+      assert.equal(result.error, "Ruta de paginaciÃ³n de Trading 212 no vÃ¡lida");
       assert.equal(result.nextCursor, null);
       assert.equal(result.truncated, true);
     } finally {
@@ -694,7 +707,7 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     }
   });
 
-  it("devuelve las páginas ya obtenidas y el cursor fallido si aparece un 429 a mitad del lote", async () => {
+  it("devuelve las pÃ¡ginas ya obtenidas y el cursor fallido si aparece un 429 a mitad del lote", async () => {
     const originalFetch = globalThis.fetch;
     let calls = 0;
     globalThis.fetch = async (url) => {
@@ -760,7 +773,7 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     }
   });
 
-  it("anula un cursor repetido para que la interfaz no quede atrapada reintentándolo", async () => {
+  it("anula un cursor repetido para que la interfaz no quede atrapada reintentÃ¡ndolo", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => ({
       ok: true,
@@ -811,8 +824,8 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
   });
 });
 
-describe("Trading 212 — conversión y divisa base del historial", () => {
-  it("no presupone EUR cuando falta o es inválida la divisa base", () => {
+describe("Trading 212 â€” conversiÃ³n y divisa base del historial", () => {
+  it("no presupone EUR cuando falta o es invÃ¡lida la divisa base", () => {
     const [transactionWithoutCurrency] = mapTransactions([{
       type: "DEPOSIT", amount: 25, currency: "USD"
     }]);
@@ -868,7 +881,7 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
     assert.equal(usdNativeTransaction.fxSource, "account_base");
   });
 
-  it("limita métodos y longitudes de entrada en proxies públicos", () => {
+  it("limita mÃ©todos y longitudes de entrada en proxies pÃºblicos", () => {
     const quoteSrc = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
     const resolveSrc = fs.readFileSync(new URL("./api/resolve.js", import.meta.url), "utf8");
     const newsSrc = fs.readFileSync(new URL("./api/news.js", import.meta.url), "utf8");
@@ -897,8 +910,8 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
   });
 });
 
-describe("Snapshots programados — integridad por tramo", () => {
-  it("permite que un éxito reemplace un error previo, pero nunca que un error reemplace un éxito", () => {
+describe("Snapshots programados â€” integridad por tramo", () => {
+  it("permite que un Ã©xito reemplace un error previo, pero nunca que un error reemplace un Ã©xito", () => {
     const cronSrc = fs.readFileSync(new URL("./api/cron-snapshots.js", import.meta.url), "utf8");
     assert.match(
       cronSrc,
@@ -912,7 +925,7 @@ describe("Snapshots programados — integridad por tramo", () => {
 });
 
 
-describe("Snapshots programados — cadencia horaria y horario de Madrid", () => {
+describe("Snapshots programados â€” cadencia horaria y horario de Madrid", () => {
   it("interpreta correctamente la hora local de Madrid en invierno y verano", () => {
     const winter = getMadridParts(new Date("2026-01-05T07:00:00.000Z"));
     const summer = getMadridParts(new Date("2026-07-06T06:00:00.000Z"));
@@ -920,7 +933,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.deepEqual(summer, { isWeekend: false, hr: 8, min: 0 });
   });
 
-  it("usa ce-vsscheduledat para fijar la ranura aunque la ejecución llegue con retraso", () => {
+  it("usa ce-vsscheduledat para fijar la ranura aunque la ejecuciÃ³n llegue con retraso", () => {
     const fallback = new Date("2026-01-10T07:14:00.000Z");
     const resolved = resolveScheduledAt({
       "ce-vsscheduledat": "2026-01-10T07:00:00.000Z"
@@ -939,14 +952,14 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     );
   });
 
-  it("rechaza un encabezado de hora programada que no sea una fecha válida", () => {
+  it("rechaza un encabezado de hora programada que no sea una fecha vÃ¡lida", () => {
     const resolved = resolveScheduledAt({ "ce-vsscheduledat": "not-a-date" }, new Date());
     assert.equal(resolved.isScheduled, true);
     assert.equal(resolved.scheduledAt, null);
-    assert.match(resolved.error, /fecha válida/);
+    assert.match(resolved.error, /fecha vÃ¡lida/);
   });
 
-  it("respeta los límites de la ventana entre semana", () => {
+  it("respeta los lÃ­mites de la ventana entre semana", () => {
     assert.equal(shouldRunNow(new Date("2026-01-05T06:45:00.000Z")).allowed, false); // 07:45 Madrid
     assert.equal(shouldRunNow(new Date("2026-01-05T07:00:00.000Z")).allowed, true);  // 08:00 Madrid
     assert.equal(shouldRunNow(new Date("2026-01-05T22:45:00.000Z")).allowed, true); // 23:45 Madrid
@@ -955,15 +968,15 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
 
   it("ejecuta solo en el primer cuarto de hora de cada tramo de dos horas en fin de semana", () => {
     assert.equal(shouldRunNow(new Date("2026-01-10T07:00:00.000Z")).allowed, true);  // 08:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T07:15:00.000Z")).allowed, true);  // 08:15, límite de jitter de 15 min
+    assert.equal(shouldRunNow(new Date("2026-01-10T07:15:00.000Z")).allowed, true);  // 08:15, lÃ­mite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T09:00:00.000Z")).allowed, true);  // 10:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T09:15:00.000Z")).allowed, true);  // 10:15, límite de jitter de 15 min
+    assert.equal(shouldRunNow(new Date("2026-01-10T09:15:00.000Z")).allowed, true);  // 10:15, lÃ­mite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T21:00:00.000Z")).allowed, true);  // 22:00
-    assert.equal(shouldRunNow(new Date("2026-01-10T21:15:00.000Z")).allowed, true);  // 22:15, límite de jitter de 15 min
+    assert.equal(shouldRunNow(new Date("2026-01-10T21:15:00.000Z")).allowed, true);  // 22:15, lÃ­mite de jitter de 15 min
     assert.equal(shouldRunNow(new Date("2026-01-10T22:00:00.000Z")).allowed, false); // 23:00
   });
 
-  it("aplica la cadencia intradía de 30 minutos sin duplicar ejecuciones", () => {
+  it("aplica la cadencia intradÃ­a de 30 minutos sin duplicar ejecuciones", () => {
     const previous = process.env.SNAPSHOT_CADENCE_MODE;
     process.env.SNAPSHOT_CADENCE_MODE = "intraday_30m";
     try {
@@ -979,7 +992,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     }
   });
 
-  it("mantiene buckets distintos durante la repetición de la hora del cambio otoñal", () => {
+  it("mantiene buckets distintos durante la repeticiÃ³n de la hora del cambio otoÃ±al", () => {
     const before = computeBucketIso(new Date("2026-10-25T00:15:00.000Z"), "weekday_15m");
     const after = computeBucketIso(new Date("2026-10-25T01:15:00.000Z"), "weekday_15m");
     assert.notEqual(before, after);
@@ -997,7 +1010,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     );
   });
 
-  it("distingue las dos horas locales repetidas durante el cambio otoñal", () => {
+  it("distingue las dos horas locales repetidas durante el cambio otoÃ±al", () => {
     const firstTwo = computeBucketIso(new Date("2026-10-25T00:15:00.000Z"), "weekend_2h");
     const secondTwo = computeBucketIso(new Date("2026-10-25T01:15:00.000Z"), "weekend_2h");
     assert.equal(firstTwo, "2026-10-25T00:00:00.000Z");
@@ -1023,7 +1036,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     }
   });
 
-  it("marca como parcial un resumen sin P&L, efectivo o inversión en lugar de fabricar ceros", () => {
+  it("marca como parcial un resumen sin P&L, efectivo o inversiÃ³n en lugar de fabricar ceros", () => {
     const partial = mapSummaryToSnapshot({
       totalValue: 1250,
       currency: "EUR",
@@ -1038,7 +1051,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.deepEqual(partial.missingFields, ["P&L no realizado"]);
   });
 
-  it("no inventa la valoración total ni la divisa si faltan en la respuesta", () => {
+  it("no inventa la valoraciÃ³n total ni la divisa si faltan en la respuesta", () => {
     const missingTotal = mapSummaryToSnapshot({ currency: "EUR", cash: { availableToTrade: 100 }, investments: { currentValue: 200, unrealizedProfitLoss: 10 } });
     assert.equal(missingTotal.totalValue, null);
     const missingCurrency = mapSummaryToSnapshot({
@@ -1050,7 +1063,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.equal(missingCurrency.dataStatus, "partial");
   });
 
-  it("usa el siguiente campo válido cuando el campo preferido llega vacío", () => {
+  it("usa el siguiente campo vÃ¡lido cuando el campo preferido llega vacÃ­o", () => {
     const snapshot = mapSummaryToSnapshot({
       totalValue: "",
       currency: "EUR",
@@ -1076,7 +1089,7 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.deepEqual(snapshot.missingFields, []);
   });
 
-  it("acepta un resumen completo y calcula el total solo con componentes válidos", () => {
+  it("acepta un resumen completo y calcula el total solo con componentes vÃ¡lidos", () => {
     const complete = mapSummaryToSnapshot({
       totalValue: 500,
       currency: "USD",
@@ -1089,3 +1102,4 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.deepEqual(complete.missingFields, []);
   });
 });
+
