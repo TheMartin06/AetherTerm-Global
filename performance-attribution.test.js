@@ -943,3 +943,16 @@ test("does not compute XIRR from a historical valuation that predates an externa
   assert.equal(result.xirrReason, "external_flow_after_terminal_snapshot");
   assert.equal(result.modifiedDietz.status, "not_comparable");
 });
+
+
+test("rechecks Modified Dietz immediately when the user changes the evolution period", () => {
+  const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const periodStart = appSource.indexOf("function setEvolutionPeriod(");
+  const paginationStart = appSource.indexOf("function isSnapshotPaginationResponseComplete", periodStart);
+  assert.notEqual(periodStart, -1);
+  assert.ok(paginationStart > periodStart);
+
+  const periodFunction = appSource.slice(periodStart, paginationStart);
+  assert.match(periodFunction, /fetchServerSnapshots\\(activeEvolutionPeriod\\)/);
+  assert.match(periodFunction, /void renderPerformanceAttributionPanel\\(/);
+});
