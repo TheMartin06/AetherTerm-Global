@@ -72,25 +72,32 @@
     const maxRate = 2.0;
     const scanSteps = 2048;
     const brackets = [];
+    const npvScale = (rate) => dated.reduce((sum, item) =>
+      sum + Math.abs(item.amount / Math.pow(1 + rate, item.years)), 0);
+    const isNumericalZero = (rate, value) =>
+      Math.abs(value) <= Math.max(1e-12, npvScale(rate) * 1e-12);
     let previousRate = minRate;
     let previousValue = npv(previousRate);
     if (!Number.isFinite(previousValue)) return null;
-    if (previousValue === 0) brackets.push({ exact: minRate });
+    let previousIsZero = isNumericalZero(previousRate, previousValue);
+    if (previousIsZero) brackets.push({ exact: minRate });
   
     for (let i = 1; i <= scanSteps; i++) {
       const rate = minRate + ((maxRate - minRate) * i / scanSteps);
       const value = npv(rate);
       if (!Number.isFinite(value)) return null;
+      const currentIsZero = isNumericalZero(rate, value);
   
-      if (value === 0) {
-        if (previousValue !== 0) brackets.push({ exact: rate });
-      } else if (previousValue !== 0 &&
+      if (currentIsZero) {
+        if (!previousIsZero) brackets.push({ exact: rate });
+      } else if (!previousIsZero &&
         ((previousValue < 0 && value > 0) || (previousValue > 0 && value < 0))) {
         brackets.push({ low: previousRate, high: rate, fLow: previousValue });
       }
   
       previousRate = rate;
       previousValue = value;
+      previousIsZero = currentIsZero;
     }
   
     if (brackets.length !== 1) return null;
