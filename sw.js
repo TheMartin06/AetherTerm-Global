@@ -37,14 +37,14 @@ self.addEventListener("activate", (event) => {
 });
 
 function isCacheableStaticAsset(request, url) {
-  // Nunca guardar documentos HTML: pueden estar protegidos por sesiÃ³n.
+  // Nunca guardar documentos HTML: pueden estar protegidos por sesión.
   if (request.mode === "navigate" || request.destination === "document") return false;
 
   if (["script", "style", "image", "font"].includes(request.destination)) {
     return true;
   }
 
-  // El manifiesto suele tener destination vacÃ­o en algunos navegadores.
+  // El manifiesto suele tener destination vacío en algunos navegadores.
   return url.pathname === "/manifest.json" || url.pathname.endsWith("/manifest.json");
 }
 
@@ -74,4 +74,3 @@ self.addEventListener("fetch", (event) => {
       .catch(() => caches.match(req))
   );
 });
-
