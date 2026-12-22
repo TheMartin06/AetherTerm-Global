@@ -12,8 +12,13 @@ function snapshot(capturedAt, total, overrides = {}) {
   };
 }
 
+function calculate(options) {
+  return calculate({ historyComplete: true, ...options });
+}
+
+
 test("computes Modified Dietz with a midpoint contribution using portfolio-flow signs", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-01-31T00:00:00.000Z", 1200),
     externalFlows: [{
@@ -34,7 +39,7 @@ test("computes Modified Dietz with a midpoint contribution using portfolio-flow 
 });
 
 test("handles a midpoint withdrawal as a negative portfolio cash flow", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-03-03T00:00:00.000Z", 800),
     externalFlows: [{
@@ -53,7 +58,7 @@ test("handles a midpoint withdrawal as a negative portfolio cash flow", () => {
 });
 
 test("weights a contribution at the start fully and a flow at the end at zero", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-04-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-05-01T00:00:00.000Z", 1200),
     externalFlows: [
@@ -70,7 +75,7 @@ test("weights a contribution at the start fully and a flow at the end at zero", 
 });
 
 test("does not compute a return across incomplete snapshots", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000, { dataStatus: "partial" }),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200),
     externalFlows: []
@@ -82,7 +87,7 @@ test("does not compute a return across incomplete snapshots", () => {
 });
 
 test("does not compare snapshots with different or invalid base currencies", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000, { currency: "EUR" }),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200, { currency: "USD" }),
     externalFlows: []
@@ -93,7 +98,7 @@ test("does not compare snapshots with different or invalid base currencies", () 
 });
 
 test("does not use a partial or truncated external transaction history", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200),
     externalFlows: [],
@@ -105,7 +110,7 @@ test("does not use a partial or truncated external transaction history", () => {
 });
 
 test("rejects an unconverted ledger event without silently dropping it", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200),
     externalFlows: [{
@@ -113,6 +118,8 @@ test("rejects an unconverted ledger event without silently dropping it", () => {
       accountCurrency: null,
       originalAmount: 100,
       originalCurrency: "USD",
+      amount: 100,
+      currency: "USD",
       occurredAt: "2026-01-15T00:00:00.000Z"
     }]
   });
@@ -125,21 +132,21 @@ test("rejects external flows with missing dates, bad amounts or mismatched curre
   const start = snapshot("2026-01-01T00:00:00.000Z", 1000);
   const end = snapshot("2026-02-01T00:00:00.000Z", 1200);
 
-  const missingDate = computeModifiedDietz({
+  const missingDate = calculate({
     startSnapshot: start,
     endSnapshot: end,
     externalFlows: [{ amount: 100, currency: "EUR", occurredAt: null }]
   });
   assert.equal(missingDate.reason, "unavailable_external_flow_date");
 
-  const badAmount = computeModifiedDietz({
+  const badAmount = calculate({
     startSnapshot: start,
     endSnapshot: end,
     externalFlows: [{ amount: " ", currency: "EUR", occurredAt: "2026-01-15T00:00:00Z" }]
   });
   assert.equal(badAmount.reason, "unavailable_external_flow_amount");
 
-  const wrongCurrency = computeModifiedDietz({
+  const wrongCurrency = calculate({
     startSnapshot: start,
     endSnapshot: end,
     externalFlows: [{ amount: 100, currency: "USD", occurredAt: "2026-01-15T00:00:00Z" }]
@@ -150,14 +157,14 @@ test("rejects external flows with missing dates, bad amounts or mismatched curre
 test("rejects flows outside the valuation interval and malformed snapshot dates", () => {
   const start = snapshot("2026-01-01T00:00:00.000Z", 1000);
   const end = snapshot("2026-02-01T00:00:00.000Z", 1200);
-  const outside = computeModifiedDietz({
+  const outside = calculate({
     startSnapshot: start,
     endSnapshot: end,
     externalFlows: [{ amount: 100, currency: "EUR", occurredAt: "2025-12-31T23:59:59Z" }]
   });
   assert.equal(outside.reason, "external_flow_outside_period");
 
-  const malformed = computeModifiedDietz({
+  const malformed = calculate({
     startSnapshot: snapshot("not-a-date", 1000),
     endSnapshot: end,
     externalFlows: []
@@ -166,7 +173,7 @@ test("rejects flows outside the valuation interval and malformed snapshot dates"
 });
 
 test("rejects a zero or negative Dietz denominator instead of producing an extreme return", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 0),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 10),
     externalFlows: [{ amount: -100, currency: "EUR", occurredAt: "2026-01-01T00:00:00.000Z" }]
@@ -178,7 +185,7 @@ test("rejects a zero or negative Dietz denominator instead of producing an extre
 });
 
 test("does not accept an empty or reversed valuation period", () => {
-  const result = computeModifiedDietz({
+  const result = calculate({
     startSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1200),
     externalFlows: []
@@ -186,4 +193,15 @@ test("does not accept an empty or reversed valuation period", () => {
 
   assert.equal(result.ok, false);
   assert.equal(result.reason, "invalid_period");
+});
+
+test("requires explicit confirmation that the external-flow history is complete", () => {
+  const result = computeModifiedDietz({
+    startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000),
+    endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200),
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "incomplete_external_flow_history");
 });
