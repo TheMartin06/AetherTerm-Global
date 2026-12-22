@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.9-primary-currency-dividends";
+const CACHE_NAME = "aetherterm-v1.13.10-history-diagnostics";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.13.9",
+  "./app.js?v=1.13.10",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
