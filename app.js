@@ -1381,11 +1381,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             const sideLbl = isBuy === null ? 'OPERACIÓN' : (isBuy ? 'COMPRA' : 'VENTA');
             const sideCls = isBuy === null ? 'text-slate-400' : (isBuy ? 'text-emerald-400' : 'text-rose-400');
             const ccy = o.currency ? escapeHtml(o.currency) : 'divisa no disponible';
+            const priceCcy = o.fillPriceCurrency ? escapeHtml(o.fillPriceCurrency) : '';
             const hasQuantity = o.quantity !== null && o.quantity !== undefined && Number.isFinite(Number(o.quantity));
             const hasPrice = o.fillPrice !== null && o.fillPrice !== undefined && Number.isFinite(Number(o.fillPrice));
             const hasCost = o.fillCost !== null && o.fillCost !== undefined && Number.isFinite(Number(o.fillCost));
             const quantityLabel = hasQuantity ? `${formatCleanQty(Math.abs(Number(o.quantity)))} uds` : 'cantidad no disponible';
-            const priceLabel = hasPrice ? ` @ ${Number(o.fillPrice).toFixed(2)} ${ccy}` : '';
+            const priceLabel = hasPrice ? ` @ ${Number(o.fillPrice).toFixed(2)}${priceCcy ? ` ${priceCcy}` : ''}` : '';
             const costStr = hasCost ? ` · Neto ${Number(o.fillCost).toFixed(2)} ${ccy}` : '';
             return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
               <div class="flex items-center gap-2 flex-wrap">
