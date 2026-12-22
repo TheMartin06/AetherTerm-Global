@@ -49,6 +49,7 @@ function loadAppHelpers(customFxMap = {}) {
       return {
         computeMoneyWeightedXirr,
         buildExternalCashFlows,
+        isSnapshotPaginationResponseComplete,
         isServerSnapshotHistoryComplete,
         isTransactionHistoryIncomplete,
         compactDailySnapshotsForHistory,
@@ -1166,6 +1167,16 @@ describe("Rentabilidad — integridad de flujos externos", () => {
 });
 
 describe("Snapshots servidor — integridad de paginación", () => {
+
+  it("only accepts an explicit exhausted-page signal from the snapshot API", () => {
+    const { isSnapshotPaginationResponseComplete } = loadAppHelpers();
+    assert.equal(isSnapshotPaginationResponseComplete({ snapshots: [], hasMore: false }), true);
+    assert.equal(isSnapshotPaginationResponseComplete({ snapshots: [{ total: 1 }], hasMore: false }), true);
+    assert.equal(isSnapshotPaginationResponseComplete({ snapshots: [{ total: 1 }], hasMore: true }), false);
+    assert.equal(isSnapshotPaginationResponseComplete({ snapshots: [{ total: 1 }] }), false);
+    assert.equal(isSnapshotPaginationResponseComplete({ hasMore: false }), false);
+  });
+
   it("solo declara completa la serie paginada si no quedan páginas y la identidad es estable", () => {
     const { isServerSnapshotHistoryComplete } = loadAppHelpers();
     assert.equal(isServerSnapshotHistoryComplete({
