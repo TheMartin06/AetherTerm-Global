@@ -58,3 +58,5 @@ La release se publicó desde el merge commit `3dd4ded617622546baa9adb3e87b6ea07d
 
 La línea propuesta en la planificación es explicar mejor el rendimiento a través del tiempo y preparar el producto para más usuarios y brokers. Antes de anunciar conectores o resultados financieros como completos, hay que definir el modelo de eventos, conciliarlo con los datos originales y verificar límites, permisos y aislamiento. DEGIRO y Trade Republic están en evaluación; no se anuncian como integraciones disponibles.
 
+El alcance técnico y los criterios de aceptación están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). La PR de trabajo permanece abierta y no está publicada.
+
