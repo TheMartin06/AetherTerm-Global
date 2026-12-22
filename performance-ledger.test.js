@@ -372,3 +372,67 @@ test("does not substitute order creation time for a missing fill execution time"
   assert.equal(event.realizedPnlAccountAmount, 1);
   assert.equal(event.dataStatus, "partial");
 });
+
+
+test("keeps return-of-capital and tax distributions out of dividend income attribution", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    dividends: [
+      {
+        id: "ordinary-dividend",
+        type: "ORDINARY",
+        ticker: "ABC",
+        amount: 8,
+        currency: "EUR",
+        convertedAmount: 8,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-05T08:00:00Z"
+      },
+      {
+        id: "capital-return",
+        type: "RETURN_OF_CAPITAL_NON_US",
+        ticker: "ABC",
+        amount: 4,
+        currency: "EUR",
+        convertedAmount: 4,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-06T08:00:00Z"
+      },
+      {
+        id: "tax-adjustment",
+        type: "TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES",
+        ticker: "XYZ",
+        amount: -2,
+        currency: "EUR",
+        convertedAmount: -2,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-07T08:00:00Z"
+      },
+      {
+        id: "unknown-distribution",
+        type: "NEW_FUTURE_DISTRIBUTION_TYPE",
+        ticker: "XYZ",
+        amount: 10,
+        currency: "EUR",
+        convertedAmount: 10,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-08T08:00:00Z"
+      }
+    ]
+  });
+
+  assert.deepEqual(result.entries.map((entry) => entry.kind), [
+    "dividend_income",
+    "return_of_capital_distribution",
+    "tax_adjustment_distribution",
+    "unclassified_distribution"
+  ]);
+  assert.equal(result.entries[0].accountAmount, 8);
+  assert.equal(result.entries[1].accountAmount, 4);
+  assert.equal(result.entries[2].accountAmount, -2);
+  assert.equal(result.entries[3].dataStatus, "partial");
+  assert.equal(result.summary.nonIncomeDistributions, 1);
+  assert.equal(result.summary.taxAdjustmentDistributions, 1);
+  assert.equal(result.summary.unclassifiedDistributions, 1);
+  assert.equal(result.summary.partialEntries, 1);
+});
