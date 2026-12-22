@@ -373,3 +373,34 @@ test("separates return integrity from incomplete component attribution data", ()
   assert.equal(result.componentAttributionIncompleteEntryCount, 1);
   assert.equal(result.unclassifiedFillCount, 1);
 });
+
+
+test("blocks duplicate stable source identities instead of double-counting cash flows", () => {
+  const deposit = {
+    id: "deposit-duplicate",
+    type: "DEPOSIT",
+    amount: 100,
+    currency: "EUR",
+    convertedAmount: 100,
+    baseCurrency: "EUR",
+    dateTime: "2026-01-01T12:00:00.000Z"
+  };
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [deposit, { ...deposit }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1200)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.duplicateExternalFlowIdentityCount, 2);
+  assert.ok(result.flowIssues.includes("duplicate_external_flow_identity"));
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirr, null);
+});
