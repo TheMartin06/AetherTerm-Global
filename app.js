@@ -1628,7 +1628,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const seenDivIds = new Set();
 
       for (const d of dividends) {
-        const dedupId = d.id ? `${d.id}|${d.paidOn || ''}|${d.ticker || ''}` : null;
+        const dividendIdentity = [d.id, d.reference].find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+        const dedupId = dividendIdentity === undefined ? null : String(dividendIdentity).trim();
         if (dedupId && seenDivIds.has(dedupId)) continue;
         if (dedupId) seenDivIds.add(dedupId);
 
