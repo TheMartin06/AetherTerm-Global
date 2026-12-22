@@ -342,7 +342,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 - Exigir que el historial de transacciones, dividendos y órdenes esté completo antes de etiquetar la atribución por componentes como completa; una carga parcial de transacciones también puede ocultar intereses, comisiones o ajustes.
 - Desglosar contribución de P&L realizado y no realizado.
-- Separar dividendos brutos, retenciones y netos.
+- Separar dividendos brutos, retenciones y netos. Las devoluciones de capital y los ajustes fiscales permanecen fuera del ingreso por dividendos y mantienen la atribución parcial hasta conciliar su efecto con el P&L y la base de coste del broker.
 - Desglosar intereses de efectivo y lending.
 - Mostrar comisiones y efecto de divisa con su procedencia.
 - Atribuir variaciones por posición únicamente cuando las snapshots y unidades permiten distinguir cambios de cantidad de cambios de valoración.
