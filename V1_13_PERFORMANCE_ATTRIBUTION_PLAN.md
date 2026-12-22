@@ -175,7 +175,7 @@ Fuentes oficiales:
 - [Account summary — `investments.realizedProfitLoss`](https://docs.trading212.com/api/accounts/getaccountsummary).
 - [Historical transactions — tipos de transacción](https://docs.trading212.com/api/historical-events/transactions).
 
-Antes de etiquetar el agregado como rendimiento total definitivo, aún hay que cotejar una muestra/exportación real autorizada y revisar dividendos, comisiones y ajustes. Hasta entonces, se mantiene el desglose visible y el estado conocido/parcial cuando falte cualquier componente.
+Antes de etiquetar el agregado como rendimiento total definitivo, aún hay que cotejar una muestra/exportación real autorizada y revisar dividendos, comisiones y ajustes. Por eso, el total combinado conserva el valor calculado, pero permanece marcado como parcial cuando hay dividendos o intereses incluidos y no se ha demostrado que no estén ya dentro del P&L del broker. Si el historial está completo y no existe ningún ingreso de esos tipos, el gate anti-duplicidad no bloquea por sí solo el total. La conciliación solo podrá habilitarse con evidencia real y comparable, nunca por asumir que los endpoints son independientes.
 
 ---
 
