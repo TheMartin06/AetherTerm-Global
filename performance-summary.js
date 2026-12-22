@@ -85,6 +85,36 @@
     };
   }
 
+  function summarizeInterestIncome(transactions, accountCurrency) {
+    const items = Array.isArray(transactions) ? transactions : [];
+    const cash = summarizeCashInterest(items, accountCurrency);
+    const lending = summarizeCashInterest(items
+      .filter((item) => String(item?.type || "").trim().toUpperCase() === "LENDING_INTEREST")
+      .map((item) => ({ ...item, type: "INTEREST_ON_FREE_CASH" })), accountCurrency);
+    const baseCount = cash.baseCount + lending.baseCount;
+    const foreignByCurrency = new Map();
+    for (const item of [...cash.foreignByCurrency, ...lending.foreignByCurrency]) {
+      foreignByCurrency.set(item.currency, (foreignByCurrency.get(item.currency) || 0) + item.amount);
+    }
+    const cashItems = items.filter((item) => String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH");
+    const lendingItems = items.filter((item) => String(item?.type || "").trim().toUpperCase() === "LENDING_INTEREST");
+    return {
+      count: cash.count + lending.count,
+      baseCurrency: cash.baseCurrency || lending.baseCurrency,
+      baseTotal: baseCount ? Number(((cash.baseTotal || 0) + (lending.baseTotal || 0)).toFixed(2)) : null,
+      baseCount,
+      unconvertedCount: cash.unconvertedCount + lending.unconvertedCount,
+      missingCount: cash.missingCount + lending.missingCount,
+      cashBaseTotal: cash.baseCount ? cash.baseTotal : null,
+      lendingBaseTotal: lending.baseCount ? lending.baseTotal : null,
+      cashCount: cashItems.length,
+      lendingCount: lendingItems.length,
+      foreignByCurrency: Array.from(foreignByCurrency.entries())
+        .map(([currency, amount]) => ({ currency, amount: Number(amount.toFixed(2)) }))
+        .sort((a, b) => a.currency.localeCompare(b.currency))
+    };
+  }
+
   function summarizeExecutedOrders(orders, historyComplete) {
     const items = Array.isArray(orders) ? orders : [];
     const count = items.reduce((total, order) => {
@@ -94,11 +124,11 @@
 
     let label;
     if (historyComplete === true) {
-      label = count === 1 ? "1 orden ejecutada" : `${count} órdenes ejecutadas`;
+      label = count === 1 ? "1 orden ejecutada" : `${count} Ã³rdenes ejecutadas`;
     } else if (count > 0) {
-      label = `${count} órdenes FILLED cargadas · historial parcial`;
+      label = `${count} Ã³rdenes FILLED cargadas Â· historial parcial`;
     } else {
-      label = "Conteo pendiente · historial de órdenes parcial";
+      label = "Conteo pendiente Â· historial de Ã³rdenes parcial";
     }
 
     return { count, complete: historyComplete === true, label };
@@ -161,7 +191,9 @@
   global.AetherTermPerformanceSummary = Object.freeze({
     readRealizedPnl,
     summarizeCashInterest,
+    summarizeInterestIncome,
     summarizeExecutedOrders,
     summarizeRealizedFillPnl
   });
 })(typeof window !== "undefined" ? window : globalThis);
+
