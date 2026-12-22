@@ -1039,3 +1039,39 @@ test("rejects terminal valuations that are stale, future-dated, partial or malfo
     capturedAt: "invalid-date"
   }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
 });
+
+
+test("does not use a historical XIRR terminal until snapshot pagination is complete", () => {
+  let calculatorCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: false,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => {
+      calculatorCalled = true;
+      return 10;
+    }
+  });
+
+  assert.equal(calculatorCalled, false);
+  assert.equal(result.terminalSnapshotAt, null);
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirrReason, "invalid_terminal_snapshot");
+  assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
+});
