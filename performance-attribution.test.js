@@ -723,3 +723,45 @@ test("flags duplicate dividend source identities without changing total-return m
   assert.equal(result.componentAttributionStatus, "partial");
   assert.equal(result.duplicateComponentSourceRecordCount, 2);
 });
+
+
+test("keeps component attribution partial when a fill uses a synthesized identity", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    orders: [{
+      id: "order-fill:700|2026-01-01T14:00:00Z|ABC_US_EQ|1|10|10",
+      sourceIdReliable: false,
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "ABC_US_EQ",
+      fillCost: -10,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      fillOccurredAt: "2026-01-01T14:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.unreliableComponentSourceIdCount, 1);
+});
