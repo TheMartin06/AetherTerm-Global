@@ -196,6 +196,8 @@ El desglose de impuestos se conserva como evidencia por fill, pero no se vuelve 
 2. Importe original cuando la moneda original coincide con la moneda de cuenta.
 3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como `null`.
 
+Para dividendos históricos, la conversión explícita `amountInEuro` solo se utiliza cuando la moneda base solicitada es EUR y la tasa implícita supera los controles de plausibilidad. Si el bruto y el neto están en monedas distintas, no se escala una conversión neta para estimar el bruto. No se utiliza el mapa FX actual como sustituto de una conversión histórica; un importe sospechoso queda sin convertir y se refleja como parcial.
+
 No se utilizará el tipo de cambio actual para completar registros históricos.
 
 ### Evaluación de una referencia gratuita del BCE
