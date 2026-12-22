@@ -1200,3 +1200,21 @@ describe("Snapshots servidor — integridad de paginación", () => {
     }, "1Y"), false);
   });
 });
+
+describe("Rentabilidad — tipos de transacción incompletos", () => {
+  it("blocks external-flow completeness for ambiguous transfers and unknown transaction types", () => {
+    const { isTransactionHistoryIncomplete } = loadAppHelpers();
+    const completeState = { doneSections: { transactions: true } };
+    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 0), false);
+    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 1, 0), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 1), true);
+  });
+
+  it("marks the known performance subtotal partial while broker fees remain unreconciled", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 10, { unreconciledFees: 2 });
+    assert.equal(result.value, 165);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /2 comisión/);
+  });
+});
