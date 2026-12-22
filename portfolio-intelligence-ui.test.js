@@ -280,6 +280,8 @@ it("explains incomplete transaction history in the performance attribution panel
   assert.match(appSource, /incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes\."/);
   assert.ok(appSource.includes("incomplete_dividend_history:"));
   assert.ok(appSource.includes("incomplete_order_history:"));
+  assert.ok(appSource.includes("unreconciled_income_components:"));
+  assert.ok(appSource.includes("incomeComponentsReconciled: false"));
 });
 
 
