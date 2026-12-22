@@ -1504,7 +1504,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           capturedAt: lastT212SummaryAt,
           total: t212AccountState?.cash?.total,
           currency: t212AccountState?.currency,
-          dataStatus: "complete",
+          dataStatus: t212AccountState?.dataStatus === "complete" ? "complete" : "partial",
           source: "trading212_live_account_summary"
         }, {
           now: Date.now(),
