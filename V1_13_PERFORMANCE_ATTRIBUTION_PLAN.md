@@ -88,6 +88,17 @@ Estas reglas se consideran contratos del proyecto:
 | Account summary T212 | Valor de cuenta, efectivo, invertido, P&L realizado y no realizado, moneda | Totales reportados por el broker y control de conciliación |
 | Snapshots AetherTerm | Capturas agregadas y por instrumento con fecha y estado de calidad | Evolución histórica y cálculo de rendimiento ajustado por flujos |
 
+### Contratos de la API de Trading 212 verificados
+
+Consulta de documentación oficial realizada el 22 de diciembre de 2026:
+
+- [Transacciones](https://docs.trading212.com/api/historical-events/transactions): `amount` está expresado en la moneda de la transacción; `currency` y `dateTime` deben conservarse; `reference` es su identificador. Los tipos documentados incluyen `WITHDRAW`, `DEPOSIT`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`. Límite publicado: 20 solicitudes por minuto.
+- [Órdenes históricas](https://docs.trading212.com/api/historical-events/orders_1): cada registro separa `order` y `fill`; el fill incluye `id`, `filledAt`, `quantity`, `price` y `walletImpact`, con `currency`, `fxRate`, `netValue` y `realisedProfitLoss`. El lado de la orden es `BUY` o `SELL`. Límite publicado: 20 solicitudes por minuto.
+- [Dividendos pagados](https://docs.trading212.com/api/historical-events/dividends): `amount` y `currency` corresponden a la moneda primaria de la cuenta; `grossAmountPerShare` está en la moneda del instrumento y `amountInEuro` es un campo separado. Límite publicado: 20 solicitudes por minuto.
+- Los tres endpoints usan paginación por cursor, con máximo de 50 registros por página. No asumir que una respuesta parcial contiene todo el historial.
+
+Por tanto, el ledger conserva por separado la moneda de transacción, la moneda wallet y la moneda del instrumento cuando la fuente las distingue. No deriva moneda, sentido de flujo ni conversión a partir del ticker.
+
 ### Contrato canónico propuesto
 
 Cada evento normalizado debe conservar, como mínimo:
