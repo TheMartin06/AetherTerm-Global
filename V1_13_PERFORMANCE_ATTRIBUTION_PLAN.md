@@ -48,7 +48,7 @@ El PR #3 trabaja en:
 - La presentación explícita de ingresos no convertidos o de historial incompleto.
 - El ajuste de la documentación para que v1.12.0 figure como versión publicada.
 
-La rama incorpora `lib/performance-ledger.js`, `xirr.js` y `lib/modified-dietz.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz ya cuenta con un calculador puro que exige snapshots completos, moneda homogénea, historial completo de flujos y fechas dentro del intervalo. Ninguno de estos módulos añade persistencia ni consulta Trading 212; Modified Dietz aún no está conectado a la interfaz.
+La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
 
 ### Lo que no debe confundirse
 
@@ -288,10 +288,11 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase C — Flujos externos y XIRR
 
-- Extraer depósitos/retiradas desde el ledger.
+- `lib/performance-attribution.js` ya orquesta ledger, flujos externos, Modified Dietz y XIRR mediante inyección del calculador XIRR.
+- Extraer depósitos/retiradas desde el ledger y exigir que la carga completa de transacciones esté confirmada.
+- Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
 - Añadir conversión explícita o aprobada con procedencia.
-- Utilizar el valor total del snapshot final (efectivo + inversión), no únicamente posiciones abiertas.
-- Reutilizar la lógica XIRR existente tras extraerla a una función pura.
+- Utilizar el valor total del snapshot final (efectivo + inversión), no únicamente posiciones abiertas; no retroceder a un snapshot completo antiguo si la valoración más reciente es parcial.
 - Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
 
 ### Fase D — Modified Dietz y serie histórica
@@ -303,6 +304,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - La serie asigna los flujos al intervalo `(inicio, fin]`: un flujo en el instante del snapshot inicial se considera ya reflejado en ese snapshot; un flujo en el instante final pertenece al intervalo que termina ahí. Así no se duplica un flujo en dos intervalos.
 - Un intervalo no comparable rompe la cadena acumulada. Los segmentos siguientes pueden volver a calcularse, pero nunca se presenta un acumulado que cruce el hueco.
 - Rechaza snapshots parciales, monedas diferentes, flujos no convertidos, fechas ausentes, historia incompleta y movimientos fuera del intervalo.
+- `buildModifiedDietzSeries` usa 2 días como intervalo máximo predeterminado para snapshots diarios, configurable por el llamador. Un hueco superior rompe el segmento acumulado; no se interpola ni se enlaza el rendimiento a través de él.
 - Construir intervalos entre snapshots agregados completos.
 - No construir resultados a través de cambios de moneda base ni huecos largos.
 - Permitir vistas mensual, anual y desde inicio solo cuando los intervalos correspondientes son válidos.
