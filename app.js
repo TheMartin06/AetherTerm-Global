@@ -1165,60 +1165,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const netAmount = parseOptionalAmount(dividend?.netAmount ?? dividend?.amount);
       const grossAmount = parseOptionalAmount(dividend?.grossAmount);
-      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
+      const grossCurrency = normalizeCurrencyCode(
+        dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency
+      ) || netCurrency;
       const useGross = String(amountType).toUpperCase() === 'GROSS';
       if (useGross && grossAmount === null) return null;
 
       const sourceAmount = useGross ? grossAmount : netAmount;
       const sourceCurrency = useGross ? grossCurrency : netCurrency;
       if (sourceAmount === null || !Number.isFinite(sourceAmount)) return null;
-      if (sourceCurrency === targetCurrency) return sourceAmount;
 
-      // Historical dividend FX must come from an explicit broker conversion.
-      // Never use today's quote FX to revalue an old cash movement.
-      const declaredBase = normalizeCurrencyCode(dividend?.baseCurrency || '');
-      const explicitConverted = parseOptionalAmount(dividend?.convertedAmount);
-      const amountInEuro = parseOptionalAmount(dividend?.amountInEuro);
-      let explicitBase = explicitConverted !== null && declaredBase === targetCurrency
-        ? explicitConverted
-        : (targetCurrency === 'EUR' ? amountInEuro : null);
-      if (explicitBase === null) return null;
-      // A broker conversion may change magnitude, never the sign of a paid
-      // dividend. Reject contradictory FX metadata instead of showing income
-      // as an outflow.
-      if (Math.abs(sourceAmount) > 1e-12 && Math.sign(explicitBase) !== Math.sign(sourceAmount)) return null;
+      // Trading 212 returns amount/currency in the account's primary currency.
+      // amountInEuro is a separate EUR-side field, not a conversion rate and not
+      // an alternate account-currency amount. Without an explicit FX rate and
+      // conversion date, never use it to translate a historical payment.
+      if (sourceCurrency !== targetCurrency) return null;
 
-      // Trading 212's explicit conversion applies to the net payment. It can
-      // be scaled to gross only when gross and net are in the same currency.
-      if (useGross) {
-        if (grossCurrency !== netCurrency || netAmount === null || Math.abs(netAmount) < 1e-12) return null;
-        explicitBase *= grossAmount / netAmount;
-      }
-
-      // Reject malformed/scale-broken broker conversions without substituting
-      // a live FX quote. These broad bounds are plausibility checks, not FX rates.
-      if (targetCurrency === 'EUR') {
-        const eurRateBounds = {
-          USD: [0.5, 2], GBP: [0.5, 2], GBX: [0.005, 0.02], CHF: [0.5, 2],
-          CAD: [0.3, 1.5], AUD: [0.3, 1.5], NZD: [0.3, 1.5], SGD: [0.5, 2],
-          JPY: [0.001, 0.02], CNY: [0.05, 0.5], HKD: [0.05, 0.5],
-          SEK: [0.05, 0.2], NOK: [0.05, 0.2], DKK: [0.05, 0.5],
-          PLN: [0.1, 0.5], CZK: [0.02, 0.2], HUF: [0.001, 0.02],
-          INR: [0.005, 0.05], ZAR: [0.02, 0.2], MXN: [0.02, 0.2],
-          BRL: [0.1, 0.5], TRY: [0.005, 0.2], ILS: [0.1, 0.5],
-          AED: [0.1, 0.5], SAR: [0.1, 0.5], THB: [0.01, 0.2],
-          IDR: [0.00001, 0.01], VND: [0.000001, 0.001]
-        };
-        const bounds = eurRateBounds[sourceCurrency];
-        const impliedRate = Math.abs(sourceAmount) > 1e-12
-          ? Math.abs(explicitBase / sourceAmount)
-          : NaN;
-        if (!bounds || !Number.isFinite(impliedRate) ||
-            impliedRate < bounds[0] || impliedRate > bounds[1]) return null;
-      }
-
-      return Number.isFinite(explicitBase) ? explicitBase : null;
+      return sourceAmount;
     }
+
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
@@ -1935,20 +1900,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 : (distributionClass === 'return_of_capital'
                   ? 'text-amber-300'
                   : (distributionClass === 'tax_adjustment' ? 'text-cyan-300' : 'text-slate-400'));
-              const convertedDividendRaw = isIncomeDistribution
-                ? convertDividendAmountToAccountCurrency(d, acc, 'NET')
-                : null;
-              const convertedDividend = isIncomeDistribution && Number.isFinite(origAmt)
-                ? (origCcy === acc
-                  ? origAmt
-                  : (convertedDividendRaw !== null && Number.isFinite(convertedDividendRaw) &&
-                    (Math.abs(origAmt) < 1e-12 || Math.sign(convertedDividendRaw) === Math.sign(origAmt))
-                    ? convertedDividendRaw
-                    : null))
-                : null;
-              const convStr = isIncomeDistribution && convertedDividend !== null && Number.isFinite(convertedDividend)
-                ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
-                : (isIncomeDistribution && origCcy !== acc ? ' · No sumado al total' : '');
+              // amount/currency are already in the account's primary currency.
+              // Do not display amountInEuro as a second, potentially contradictory FX amount.
+              const convStr = isIncomeDistribution && origCcy !== acc
+                ? ' · No sumado al total'
+                : '';
               const originalAmountLabel = Number.isFinite(origAmt)
                 ? `${origAmt.toFixed(2)} ${escapeHtml(origCcy)}`
                 : `Importe no disponible (${escapeHtml(origCcy)})`;
