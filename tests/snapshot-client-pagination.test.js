@@ -15,5 +15,10 @@ test("client snapshot history pagination can retrieve the full annual series", (
   assert.match(appSource, /const maxPages = 10/);
   assert.match(appSource, /page < maxPages/);
   assert.match(appSource, /offset \+= batch\.length/);
-  assert.match(appSource, /if \(!data\?\.hasMore \|\| batch\.length < pageLimit\) break/);
+  assert.match(appSource, /function isSnapshotPaginationResponseComplete\(response = \{\}\)/);
+  assert.match(appSource, /if \(isSnapshotPaginationResponseComplete\(data\)\)/);
+  assert.match(appSource, /if \(batch\.length < pageLimit\) break/);
+  assert.match(appSource, /serverSnapshotsHistoryComplete = paginationComplete/);
+  assert.match(appSource, /serverSnapshotsHistoryPeriod = period/);
+  assert.match(appSource, /state\?\.stableIdentityConfigured === true/);
 });
