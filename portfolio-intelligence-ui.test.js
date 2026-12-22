@@ -273,3 +273,9 @@ it("keeps the known performance total partial only when income components are pr
   assert.match(appSource, /returnOfCapitalDistributions: returnOfCapitalCount/);
   assert.match(appSource, /pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker/);
 });
+
+
+it("explains incomplete transaction history in the performance attribution panel", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes\."/);
+});
