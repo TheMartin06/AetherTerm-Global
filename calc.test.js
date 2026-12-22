@@ -276,6 +276,17 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.match(result.reason, /devolución.*capital.*pendiente.*conciliación/i);
   });
 
+  it("marks the known performance subtotal partial when duplicate distribution IDs were omitted", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 10, {
+      duplicateDividends: 1,
+      incomeComponentsReconciled: true
+    });
+    assert.equal(result.value, 165);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /1 distribución.*duplicada.*ID de origen/i);
+  });
+
   it("marca como parcial el total si hay dividendos sin convertir", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 10, { unconvertedDividends: 2 });
