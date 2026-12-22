@@ -980,13 +980,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
-      const realizedValue = realized !== null && realized !== undefined && Number.isFinite(Number(realized)) ? Number(realized) : null;
-      const unrealizedValue = unrealized !== null && unrealized !== undefined && Number.isFinite(Number(unrealized)) ? Number(unrealized) : null;
+      const parseOptionalFiniteNumber = (value) => {
+        if (value === null || value === undefined) return null;
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && value.trim() === '') return null;
+        const number = typeof value === 'number' ? value : Number(value);
+        return Number.isFinite(number) ? number : null;
+      };
+      const realizedValue = parseOptionalFiniteNumber(realized);
+      const unrealizedValue = parseOptionalFiniteNumber(unrealized);
       if (realizedValue === null || unrealizedValue === null) {
         return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
       }
-      const dividendValue = Number(dividends);
-      if (!Number.isFinite(dividendValue)) {
+      const dividendValue = parseOptionalFiniteNumber(dividends);
+      if (dividendValue === null) {
         return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
       }
       const incompleteReasons = [];
@@ -994,7 +1001,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
       if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
-      const interestValue = Number.isFinite(Number(options.interestIncome)) ? Number(options.interestIncome) : 0;
+      const interestValue = options.interestIncome === null || options.interestIncome === undefined
+        ? 0
+        : parseOptionalFiniteNumber(options.interestIncome);
+      if (interestValue === null) {
+        incompleteReasons.push('el total de intereses no es válido');
+      }
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
       // Aunque los importes estén disponibles, no declararlos definitivos sin conciliar
@@ -1003,8 +1015,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incompleteReasons.push('pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker');
       }
       return {
-        value: realizedValue + unrealizedValue + dividendValue + interestValue,
-        complete: incompleteReasons.length === 0,
+        value: interestValue === null ? null : realizedValue + unrealizedValue + dividendValue + interestValue,
+        complete: interestValue !== null && incompleteReasons.length === 0,
         reason: incompleteReasons.join(' · ')
       };
     }
