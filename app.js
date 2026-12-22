@@ -78,6 +78,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
+        Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
         Number(totalsMeta.ambiguousTransferCount || 0) > 0 ||
         Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
@@ -112,6 +113,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
+        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
         if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
         if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es) sin conciliar por separado`);
@@ -1664,6 +1666,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unconvertedTxCount,
         undatedExternalTxCount,
         unconvertedDivCount,
+        returnOfCapitalCount,
         unclassifiedDistributionCount,
         ambiguousTransferCount,
         unreconciledFeeCount,
