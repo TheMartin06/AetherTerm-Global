@@ -1082,3 +1082,38 @@ test("does not use a historical XIRR terminal until snapshot pagination is compl
   assert.equal(result.xirrReason, "incomplete_snapshot_history");
   assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
 });
+
+
+test("keeps component attribution partial when transaction history is incomplete", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: false,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions: [],
+    dividends: [{
+      id: "dividend-1",
+      type: "DIVIDEND",
+      amount: 2,
+      grossAmount: 2.5,
+      grossCurrency: "EUR",
+      withholding: 0.5,
+      currency: "EUR",
+      convertedAmount: 2,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-01T10:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.ok(result.componentHistoryIssues.includes("incomplete_transaction_history"));
+  assert.equal(result.componentHistoryIssues.includes("incomplete_dividend_history"), false);
+  assert.equal(result.componentHistoryIssues.includes("incomplete_order_history"), false);
+});
