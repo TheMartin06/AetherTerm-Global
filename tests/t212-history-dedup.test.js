@@ -50,15 +50,22 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
       order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY", quantity: 1 },
       fill: {
         id: 9001,
+        type: "TRADE",
         filledAt: "2026-01-01T10:01:00Z",
         quantity: 1,
         price: 10,
-        walletImpact: { netValue: 10, currency: "EUR", realisedProfitLoss: 0.07 }
+        walletImpact: {
+          netValue: 10,
+          currency: "EUR",
+          fxRate: 1.08,
+          realisedProfitLoss: 0.07,
+          taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T10:01:00Z" }]
+        }
       }
     },
     {
       order: { id: 701, ticker: "ABC_US_EQ", status: "FILLED", side: "SELL", quantity: 1 },
-      fill: { id: 9002, quantity: -1, price: 11, walletImpact: { netValue: 11, currency: "EUR" } }
+      fill: { id: 9002, type: "TRADE", quantity: -1, price: 11, walletImpact: { netValue: 11, currency: "EUR" } }
     }
   ], "EUR");
 
@@ -66,7 +73,11 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(buy.side, "BUY");
   assert.equal(buy.createdAt, "2026-01-01T10:01:00Z");
   assert.equal(buy.realizedProfitLoss, 0.07);
+  assert.equal(buy.fillEventType, "TRADE");
+  assert.equal(buy.fillFxRate, 1.08);
+  assert.deepEqual(buy.taxes, [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T10:01:00Z" }]);
   assert.equal(sell.id, 9002);
+  assert.equal(sell.fillEventType, "TRADE");
   assert.equal(sell.side, "SELL");
 });
 
