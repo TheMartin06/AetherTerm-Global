@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.13.1-performance-attribution";
+const CACHE_NAME = "aetherterm-v1.13.2-performance-attribution";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
