@@ -183,7 +183,7 @@ Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y
 `mapOrdersHistory` conserva el `fillEventType` original de Trading 212, el `walletImpact.fxRate` y los componentes de impuestos disponibles. El ledger clasifica de forma explícita:
 
 - `TRADE`: ejecución de compra/venta. Puede aportar P&L realizado a la conciliación si la cantidad, moneda, timestamp y estado del historial son válidos.
-- Tipos conocidos distintos de `TRADE` (por ejemplo, `STOCK_SPLIT` o `STOCK_DISTRIBUTION`): se preservan como `non_trade_fill`; no se suman al P&L realizado de compraventa.
+- Tipos conocidos distintos de `TRADE` (`STOCK_SPLIT`, `STOCK_DISTRIBUTION`, `FOP`, `FOP_CORRECTION`, `CUSTOM_STOCK_DISTRIBUTION`, `EQUITY_RIGHTS`, `SCRIP_STOCK_DIVIDENDS`, `STOCK_DIVIDENDS`, `STOCK_ACQUISITION`, `CASH_AND_STOCK_ACQUISITION`, `SPIN_OFF`): se preservan como `non_trade_fill`; no se suman al P&L realizado de compraventa.
 - Tipo ausente o desconocido: `unclassified_fill`; no se presume que sea una operación ordinaria y la conciliación se mantiene incompleta.
 
 El desglose de impuestos se conserva como evidencia por fill, pero no se vuelve a restar del P&L hasta determinar si ya está incluido en `walletImpact.realisedProfitLoss`.
