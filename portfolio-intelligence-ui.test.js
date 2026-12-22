@@ -278,6 +278,8 @@ it("keeps the known performance total partial only when income components are pr
 it("explains incomplete transaction history in the performance attribution panel", () => {
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.match(appSource, /incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes\."/);
+  assert.ok(appSource.includes("incomplete_dividend_history:"));
+  assert.ok(appSource.includes("incomplete_order_history:"));
 });
 
 
