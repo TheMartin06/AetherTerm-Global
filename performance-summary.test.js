@@ -299,6 +299,23 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(partial.label, /historial parcial/i);
   });
 
+  it("mantiene parcial el total conocido hasta validar la anti-duplicidad de dividendos e intereses", () => {
+    const helpers = loadSummaryHelpers();
+    const pending = helpers.computeKnownPerformanceTotal(12, 8, 3, { interestIncome: 1.5 });
+
+    assert.equal(pending.value, 24.5);
+    assert.equal(pending.complete, false);
+    assert.match(pending.reason, /pendiente de confirmar la conciliación anti-duplicidad/i);
+
+    const reconciled = helpers.computeKnownPerformanceTotal(12, 8, 3, {
+      interestIncome: 1.5,
+      incomeComponentsReconciled: true
+    });
+    assert.equal(reconciled.value, 24.5);
+    assert.equal(reconciled.complete, true);
+    assert.equal(reconciled.reason, "");
+  });
+
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
     assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
