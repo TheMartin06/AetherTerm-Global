@@ -76,6 +76,7 @@ test("mapped historical orders retain the fill ID and explicit BUY/SELL side", (
   assert.equal(buy.fillEventType, "TRADE");
   assert.equal(buy.sourceIdReliable, true);
   assert.equal(buy.fillFxRate, 1.08);
+  assert.equal(buy.fillPriceCurrency, null);
   assert.deepEqual(buy.taxes, [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T10:01:00Z" }]);
   assert.equal(sell.id, 9002);
   assert.equal(sell.fillEventType, "TRADE");
@@ -243,4 +244,67 @@ test("dividend mapper preserves explicit distribution type and never invents DIV
 
   assert.equal(missingType.type, null);
   assert.equal(returnOfCapital.type, "RETURN_OF_CAPITAL_NON_US");
+});
+
+
+test("maps unit fill price to instrument currency and wallet impact to account currency", () => {
+  const [mapped] = mapOrdersHistory([{
+    order: {
+      id: 920,
+      ticker: "ABC_US_EQ",
+      side: "BUY",
+      status: "FILLED",
+      currency: "EUR",
+      instrument: { currency: "USD" }
+    },
+    fill: {
+      id: 9920,
+      type: "TRADE",
+      quantity: 1,
+      price: 25,
+      filledAt: "2026-01-02T10:00:00Z",
+      walletImpact: { netValue: -21.5, currency: "EUR" }
+    }
+  }], "EUR");
+
+  assert.equal(mapped.fillPrice, 25);
+  assert.equal(mapped.fillPriceCurrency, "USD");
+  assert.equal(mapped.fillCost, -21.5);
+  assert.equal(mapped.currency, "EUR");
+
+  const [fallback] = mapOrdersHistory([{
+    order: {
+      id: 921,
+      ticker: "XYZ_US_EQ",
+      side: "BUY",
+      status: "FILLED",
+      currency: "GBP"
+    },
+    fill: {
+      id: 9921,
+      type: "TRADE",
+      quantity: 1,
+      price: 10,
+      walletImpact: { netValue: -8, currency: "EUR" }
+    }
+  }], "EUR");
+
+  assert.equal(fallback.fillPriceCurrency, "GBP");
+  assert.equal(fallback.currency, "EUR");
+});
+
+test("does not guess the unit fill-price currency from wallet impact", () => {
+  const [mapped] = mapOrdersHistory([{
+    order: { id: 922, ticker: "UNKNOWN_EQ", side: "BUY", status: "FILLED" },
+    fill: {
+      id: 9922,
+      type: "TRADE",
+      quantity: 1,
+      price: 10,
+      walletImpact: { netValue: -10, currency: "EUR" }
+    }
+  }], "EUR");
+
+  assert.equal(mapped.fillPriceCurrency, null);
+  assert.equal(mapped.currency, "EUR");
 });
