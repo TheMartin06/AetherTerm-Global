@@ -368,3 +368,17 @@ test("duplicate counter measures stable IDs repeated inside one sync, not the ex
   assert.doesNotMatch(appSource, /duplicatesRemoved = Number\(t212ActivityState\.duplicatesRemoved \|\| 0\) \+ merged\.dupes/);
   assert.doesNotMatch(appSource, /mOrders\.dupes \+ mDivs\.dupes \+ mTx\.dupes/);
 });
+
+
+test("invalidates only cached dividends when the dividend mapper version changes", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const T212_DIVIDEND_MAPPING_VERSION = 2/);
+  assert.match(appSource, /dividendMappingVersion: T212_DIVIDEND_MAPPING_VERSION/);
+  assert.match(appSource, /const storedDividendMappingVersion = Number\(raw\.dividendMappingVersion \|\| 0\)/);
+  assert.match(appSource, /t212ActivityState\.dividends = \[\]/);
+  assert.match(appSource, /dividends: false/);
+  assert.match(appSource, /dividends: null/);
+  assert.match(appSource, /t212ActivityState\.updatedAt = 0/);
+  assert.match(appSource, /saveHistoryProgressToStorage\(\)/);
+});
