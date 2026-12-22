@@ -1560,6 +1560,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
       const ambiguousTransferCount = transactions.filter((item) => classifyTransaction(item) === 'ambiguous_transfer').length;
@@ -2816,6 +2817,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
         serverSnapshotsHistoryComplete = paginationComplete;
         renderSnapshotsAndEvolutionChart();
+        renderPerformanceDashboard();
       } catch (e) {
         serverSnapshotsHistoryComplete = false;
       }
