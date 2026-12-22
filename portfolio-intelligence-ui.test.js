@@ -279,3 +279,14 @@ it("explains incomplete transaction history in the performance attribution panel
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.match(appSource, /incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes\."/);
 });
+
+
+it("does not display capital returns or tax adjustments as dividend income", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /Devolución de capital/);
+  assert.match(appSource, /Ajuste fiscal/);
+  assert.match(appSource, /Sin clasificar/);
+  assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
+  assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
+  assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
+});
