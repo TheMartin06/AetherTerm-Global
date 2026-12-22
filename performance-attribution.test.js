@@ -138,6 +138,8 @@ test("blocks return attribution while transaction types such as TRANSFER remain 
   assert.equal(result.flowHistoryComplete, false);
   assert.equal(result.ambiguousTransactionCount, 1);
   assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
   assert.equal(result.xirr, null);
 });
 
