@@ -194,7 +194,7 @@ El endpoint histórico de transacciones documenta los tipos `DEPOSIT`, `WITHDRAW
 El endpoint de dividendos de Trading 212 puede devolver conceptos que no son dividendos ordinarios. El mapper conserva el `type` original; no infiere `DIVIDEND` cuando falta el campo:
 
 - Tipos de ingreso reconocidos (por ejemplo, `ORDINARY`, `BONUS`, `PROPERTY_INCOME`, `INTEREST`, `DIVIDEND` y los componentes de ingresos/manufactured payments documentados): entran en la suma de ingresos solo si la conversión a moneda de cuenta es válida.
-- Devoluciones de capital, desmembraciones y liquidaciones (`RETURN_OF_CAPITAL_*`, `DEMERGER*`, `INTERIM_LIQUIDATION*`): se conservan y se muestran separadas; no se suman a dividendos ni a rendimiento por ingresos.
+- Devoluciones de capital, desmembraciones y liquidaciones (`RETURN_OF_CAPITAL_*`, `DEMERGER*`, `INTERIM_LIQUIDATION*`): se conservan y se muestran separadas; no se suman a dividendos ni a rendimiento por ingresos. Si hay devoluciones de capital, el agregado conocido no se etiqueta como completo hasta conciliarlas con el P&L del broker, porque permanecen fuera de la suma de ingresos.
 - Ajustes fiscales (`TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES`, `MULTIPLE_1042S_TAX_COMPONENTS` y sus variantes `_MANUFACTURED_PAYMENT`): se conservan por separado y no se tratan como ingreso.
 - Tipos no reconocidos o ausentes: se conservan como `unclassified_distribution`, quedan fuera de ingresos/previsiones y marcan el desglose como parcial hasta clasificarlos.
 
