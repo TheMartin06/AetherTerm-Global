@@ -1526,6 +1526,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (result.duplicateComponentSourceRecordCount > 0) {
           componentIssues.push(result.duplicateComponentSourceRecordCount + " registro(s) con identidad de origen repetida");
         }
+        if (result.ambiguousTransactionCount > 0) {
+          componentIssues.push(result.ambiguousTransactionCount + " transferencia(s) o movimiento(s) sin clasificación fiable");
+        }
         if (result.unreliableComponentSourceIdCount > 0) {
           componentIssues.push(result.unreliableComponentSourceIdCount + " evento(s) sin ID original fiable");
         }
@@ -1543,6 +1546,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       } catch (error) {
         if (sequence !== performanceAttributionRenderSequence) return;
+        performanceAttributionModulePromise = null;
         setStatus(statusEl, "No disponible", "warning");
         setStatus(xirrStatusEl, "No disponible", "neutral");
         setText(xirrEl, "—");
