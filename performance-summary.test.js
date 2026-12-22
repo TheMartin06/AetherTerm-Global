@@ -296,6 +296,10 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
     assert.match(appSource, /unclassifiedDividends: unclassifiedDistributionCount/);
     assert.match(htmlSource, /id="div-classification-note"/);
+    assert.match(appSource, /returnOfCapitalBaseTotal/);
+    assert.match(appSource, /taxAdjustmentBaseTotal/);
+    assert.match(appSource, /const dividends = allDistributions\.filter\(\(item\) => classifyDistribution\(item\) === 'income'\)/);
+    assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
     assert.match(appSource, /window\.AetherTermXirr\?\.computeMoneyWeightedXirr/);
     assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeInterestIncome\(transactions, acc\)/);
     assert.match(htmlSource, /id="perf-cash-interest-total"/);
