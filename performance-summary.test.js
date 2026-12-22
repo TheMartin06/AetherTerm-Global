@@ -70,6 +70,18 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency[0].amount, 2);
   });
 
+  it("classifies income, return-of-capital and tax distributions separately", () => {
+    const helpers = loadSummaryHelpers();
+    assert.equal(helpers.classifyDividendEvent("DIVIDEND"), "income");
+    assert.equal(helpers.classifyDividendEvent("INTEREST"), "income");
+    assert.equal(helpers.classifyDividendEvent("ORDINARY_MANUFACTURED_PAYMENT"), "income");
+    assert.equal(helpers.classifyDividendEvent("RETURN_OF_CAPITAL_NON_US"), "return_of_capital");
+    assert.equal(helpers.classifyDividendEvent("DEMERGER"), "return_of_capital");
+    assert.equal(helpers.classifyDividendEvent("TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("NEW_UNKNOWN_DISTRIBUTION"), "unclassified");
+    assert.equal(helpers.classifyDividendEvent(null), "unclassified");
+  });
+
   it("incluye intereses de efectivo y préstamo cuando la divisa es comparable", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeInterestIncome([
