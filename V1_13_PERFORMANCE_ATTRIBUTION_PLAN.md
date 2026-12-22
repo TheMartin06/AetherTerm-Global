@@ -2,8 +2,8 @@
 
 **Estado:** documento de diseño y continuidad; no constituye una release ni autoriza cambios de producción.  
 **Fecha de revisión:** 22 de diciembre de 2026.  
-**Base publicada:** v1.12.0, merge commit \`3dd4ded617622546baa9adb3e87b6ea07d43c4e4\`.  
-**Rama de trabajo v1.13:** \`codex/v1-13-foundation-readme\`.  
+**Base publicada:** v1.12.0, merge commit `3dd4ded617622546baa9adb3e87b6ea07d43c4e4`.  
+**Rama de trabajo v1.13:** `codex/v1-13-foundation-readme`.  
 **PR de trabajo:** [#3 — incorporar ingresos por intereses comparables](https://github.com/TheMartin06/AetherTerm-Global/pull/3).
 
 ---
@@ -32,7 +32,7 @@ La meta inmediata no es añadir muchos indicadores ni construir una plataforma d
 
 ### Base estable v1.12.0
 
-- La release \`v1.12.0\` existe y apunta al merge commit indicado arriba.
+- La release `v1.12.0` existe y apunta al merge commit indicado arriba.
 - El PR #2 de v1.12 está fusionado.
 - La migración de snapshots detallados se aplicó y verificó en Neon en el cierre de v1.12.
 - La producción de v1.12 se publicó desde el merge commit documentado en la release.
@@ -42,13 +42,13 @@ La meta inmediata no es añadir muchos indicadores ni construir una plataforma d
 
 El PR #3 trabaja en:
 
-- El resumen de ingresos por intereses sobre efectivo (\`INTEREST_ON_FREE_CASH\`).
-- Los ingresos por préstamo de acciones (\`LENDING_INTEREST\`).
+- El resumen de ingresos por intereses sobre efectivo (`INTEREST_ON_FREE_CASH`).
+- Los ingresos por préstamo de acciones (`LENDING_INTEREST`).
 - Su inclusión en el rendimiento conocido solo cuando la cantidad se puede expresar en la divisa de cuenta.
 - La presentación explícita de ingresos no convertidos o de historial incompleto.
 - El ajuste de la documentación para que v1.12.0 figure como versión publicada.
 
-La rama incorpora además \`lib/performance-ledger.js\` y \`performance-ledger.test.js\`. Esta primera pieza es un **normalizador de solo lectura** de datos ya cargados. No persiste eventos, no consulta Trading 212, no altera la API, no calcula todavía rentabilidad temporal y no está conectada a la interfaz.
+La rama incorpora `lib/performance-ledger.js`, `xirr.js` y `lib/modified-dietz.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz ya cuenta con un calculador puro que exige snapshots completos, moneda homogénea, historial completo de flujos y fechas dentro del intervalo. Ninguno de estos módulos añade persistencia ni consulta Trading 212; Modified Dietz aún no está conectado a la interfaz.
 
 ### Lo que no debe confundirse
 
@@ -63,7 +63,7 @@ La rama incorpora además \`lib/performance-ledger.js\` y \`performance-ledger.t
 
 Estas reglas se consideran contratos del proyecto:
 
-1. **Los datos desconocidos permanecen desconocidos.** No convertir \`null\`, cadena vacía o campo ausente en cero.
+1. **Los datos desconocidos permanecen desconocidos.** No convertir `null`, cadena vacía o campo ausente en cero.
 2. **Cada importe conserva moneda y fecha.** No sumar importes originales de monedas distintas.
 3. **Nunca usar FX spot actual para revalorar movimientos históricos.**
 4. **No convertir dos veces.** Si Trading 212 ya entrega un valor de posición en la moneda wallet/cuenta, no volver a convertirlo.
@@ -92,32 +92,32 @@ Estas reglas se consideran contratos del proyecto:
 
 Cada evento normalizado debe conservar, como mínimo:
 
-- \`id\`: identidad interna compuesta por fuente e identificador de origen.
-- \`source\` y \`sourceId\`: procedencia e identificador original.
-- \`sourceIdReliable\`: indica si la fuente entregó una identidad estable o se usó un índice local.
-- \`occurredAt\`: fecha/hora normalizada, o \`null\` si falta o no es válida.
-- \`kind\`: categoría financiera normalizada.
-- \`sourceType\`: tipo original comunicado por Trading 212.
-- \`originalAmount\` y \`originalCurrency\`.
-- \`accountAmount\` y \`accountCurrency\`, solo cuando hay conversión explícita válida o la moneda ya coincide.
-- \`fxRate\`, \`fxSource\` y, en la siguiente fase, \`fxRateDate\` y \`fxMethod\`.
-- \`dataStatus\`: \`complete\` o \`partial\`.
-- \`conversionStatus\`: \`converted\` o \`missing\`.
+- `id`: identidad interna compuesta por fuente e identificador de origen.
+- `source` y `sourceId`: procedencia e identificador original.
+- `sourceIdReliable`: indica si la fuente entregó una identidad estable o se usó un índice local.
+- `occurredAt`: fecha/hora normalizada, o `null` si falta o no es válida.
+- `kind`: categoría financiera normalizada.
+- `sourceType`: tipo original comunicado por Trading 212.
+- `originalAmount` y `originalCurrency`.
+- `accountAmount` y `accountCurrency`, solo cuando hay conversión explícita válida o la moneda ya coincide.
+- `fxRate`, `fxSource` y, en la siguiente fase, `fxRateDate` y `fxMethod`.
+- `dataStatus`: `complete` o `partial`.
+- `conversionStatus`: `converted` o `missing`.
 - Referencias adicionales: ticker, lado, cantidad, bruto, retención, neto, impacto de efectivo o P&L realizado, cuando existan.
 
 El primer módulo implementado es intencionalmente conservador. Los eventos de transacción, dividendo y fill conservan los campos de su fuente; el resultado es una lista de hechos, no un total contable.
 
 ### Categorías
 
-- \`external_contribution\`: aportación del titular.
-- \`external_withdrawal\`: retirada hacia el titular.
-- \`trade_execution\`: ejecución de compra o venta.
-- \`dividend_income\`: dividendo.
-- \`cash_interest\`: interés sobre efectivo.
-- \`securities_lending_income\`: ingreso por préstamo de acciones.
-- \`fee\`: comisión/coste identificado.
-- \`transfer_unclassified\`: transferencia cuyo carácter externo o interno no se ha demostrado.
-- \`unclassified_transaction\`: tipo no reconocido.
+- `external_contribution`: aportación del titular.
+- `external_withdrawal`: retirada hacia el titular.
+- `trade_execution`: ejecución de compra o venta.
+- `dividend_income`: dividendo.
+- `cash_interest`: interés sobre efectivo.
+- `securities_lending_income`: ingreso por préstamo de acciones.
+- `fee`: comisión/coste identificado.
+- `transfer_unclassified`: transferencia cuyo carácter externo o interno no se ha demostrado.
+- `unclassified_transaction`: tipo no reconocido.
 
 ### Signos de los flujos externos para XIRR
 
@@ -155,10 +155,10 @@ No se debe construir un total sumando todas las filas de esta tabla sin antes de
 
 ### Gate específico de intereses
 
-El PR #3 añade ingresos comparables al rendimiento conocido. Antes de declarar esta métrica como rendimiento total definitivo hay que verificar con la documentación de T212 y una muestra real autorizada si \`investments.realizedProfitLoss\` incluye o excluye:
+El PR #3 añade ingresos comparables al rendimiento conocido. Antes de declarar esta métrica como rendimiento total definitivo hay que verificar con la documentación de T212 y una muestra real autorizada si `investments.realizedProfitLoss` incluye o excluye:
 
-- \`INTEREST_ON_FREE_CASH\`.
-- \`LENDING_INTEREST\`.
+- `INTEREST_ON_FREE_CASH`.
+- `LENDING_INTEREST`.
 - Dividendos ya pagados.
 - Comisiones y ajustes.
 
@@ -172,7 +172,7 @@ Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y
 
 1. Conversión explícita del propio broker, cuando la fuente y la moneda base están identificadas.
 2. Importe original cuando la moneda original coincide con la moneda de cuenta.
-3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como \`null\`.
+3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como `null`.
 
 No se utilizará el tipo de cambio actual para completar registros históricos.
 
@@ -218,7 +218,7 @@ Mide la rentabilidad experimentada por el inversor teniendo en cuenta fechas e i
 - Si falta un flujo externo o su conversión, el resultado debe quedar como no disponible o explícitamente parcial; no calcular una XIRR definitiva con un historial truncado.
 - Si los flujos tienen múltiples cambios de signo y puede haber múltiples raíces, no escoger una raíz arbitrariamente.
 
-La función XIRR existente en \`app.js\` debe revisarse y trasladarse a una librería pura cuando se aborde esta fase, manteniendo las pruebas de raíces múltiples, orden temporal, precisión y casos sin solución.
+La función XIRR existente en `app.js` debe revisarse y trasladarse a una librería pura cuando se aborde esta fase, manteniendo las pruebas de raíces múltiples, orden temporal, precisión y casos sin solución.
 
 ### TWR / Modified Dietz — rentabilidad ajustada por flujos
 
@@ -250,9 +250,10 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 **Estado:** iniciada en la rama v1.13.
 
-- Mantener \`lib/performance-ledger.js\` como función pura y de solo lectura.
+- Mantener `lib/performance-ledger.js` como función pura y de solo lectura; conserva importes originales y separa flujos desde la perspectiva del inversor y de la cartera.
 - Completar pruebas de identificadores ausentes, fechas, signos, moneda, importes cero y negativos, conversiones explícitas y tipos desconocidos.
-- Asegurar que un evento incompleto no se convierta en flujo externo calculable.
+- Asegurar que un evento incompleto o sin timestamp no se convierta en flujo externo calculable.
+- XIRR está extraída a `xirr.js`; rechaza importes/fechas inválidos y movimientos posteriores a la fecha de valoración final, y conserva la protección frente a múltiples raíces detectables.
 - No persistir ni enviar eventos a servicios externos en esta fase.
 
 ### Fase B — Conciliación de fuentes
@@ -273,8 +274,12 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase D — Modified Dietz y serie histórica
 
+**Estado:** calculador puro inicial implementado; falta conectarlo a los snapshots y al historial de la aplicación.
+
+- `lib/modified-dietz.js` calcula el retorno de un único intervalo con la fórmula Modified Dietz.
+- Usa flujos desde la perspectiva de la cartera: aportaciones positivas y retiradas negativas; pondera por el tiempo restante hasta la valoración final.
+- Rechaza snapshots parciales, monedas diferentes, flujos no convertidos, fechas ausentes, historia incompleta y movimientos fuera del intervalo.
 - Construir intervalos entre snapshots agregados completos.
-- Ajustar por depósitos/retiradas con fecha válida.
 - No construir resultados a través de cambios de moneda base ni huecos largos.
 - Permitir vistas mensual, anual y desde inicio solo cuando los intervalos correspondientes son válidos.
 - Contrastar el resultado acumulado con XIRR; ambos pueden diferir legítimamente por ponderar el tiempo de forma distinta.
@@ -324,7 +329,7 @@ No se ejecutará DDL ni se modificará la identidad actual de snapshots durante 
 - No usar datos de producción en fixtures.
 - No realizar operaciones de compraventa.
 - No añadir permisos de escritura al broker.
-- No tocar \`main\`, no fusionar PR y no desplegar en Vercel como parte de pruebas automáticas de esta fase.
+- No tocar `main`, no fusionar PR y no desplegar en Vercel como parte de pruebas automáticas de esta fase.
 - No ejecutar migraciones Neon sin autorización expresa.
 
 ---
@@ -333,9 +338,9 @@ No se ejecutará DDL ni se modificará la identidad actual de snapshots durante 
 
 La primera entrega de rendimiento/ingresos no se considera lista hasta cumplir:
 
-1. Los 300 tests existentes siguen pasando; todas las pruebas nuevas del ledger también.
+1. La suite completa de Node.js pasa; las pruebas cubren ledger, XIRR defensiva y Modified Dietz.
 2. CI de push y pull request pasa en el SHA exacto que se revisará.
-3. \`npm audit\` sin vulnerabilidades, sintaxis JS correcta y CSS reproducible.
+3. `npm audit` sin vulnerabilidades, sintaxis JS correcta y CSS reproducible.
 4. No se convierte ningún importe histórico usando FX spot actual.
 5. El ledger conserva el origen, fecha, cantidad y moneda de los eventos.
 6. Los fills no se convierten en aportaciones/retiradas externas.
@@ -351,7 +356,7 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 ## 11. Orden recomendado de trabajo inmediato
 
 1. Cerrar el CI y la revisión funcional del PR #3.
-2. Revisar el contrato y las pruebas de \`lib/performance-ledger.js\`.
+2. Revisar el contrato y las pruebas de `lib/performance-ledger.js`.
 3. Hacer una conciliación sintética completa por transacciones, dividendos y fills.
 4. Extraer la normalización de flujos externos y probar sus signos.
 5. Revisar la función XIRR existente y crear pruebas unitarias independientes.
