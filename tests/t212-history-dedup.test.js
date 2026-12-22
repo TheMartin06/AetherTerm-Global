@@ -373,20 +373,20 @@ test("duplicate counter measures stable IDs repeated inside one sync, not the ex
 test("invalidates cached dividends until the current mapper finishes a complete refetch", () => {
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
-  assert.match(appSource, /const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version'/);
-  assert.match(appSource, /const T212_DIVIDEND_MAPPING_VERSION = 3/);
-  assert.match(appSource, /localStorage\\.getItem\\(T212_DIVIDEND_MAPPING_STORAGE \\|\\| 0\\)/);
-  assert.match(appSource, /t212ActivityState\\.dividendMappingRefreshPending/);
-  assert.match(appSource, /t212ActivityState\\.dividends = \\[\\]/);
-  assert.match(appSource, /dividends: false/);
-  assert.match(appSource, /dividends: null/);
-  assert.match(appSource, /secName === 'dividends' && data\\.done === true/);
-  assert.match(appSource, /localStorage\\.setItem\\(T212_DIVIDEND_MAPPING_STORAGE, String\\(T212_DIVIDEND_MAPPING_VERSION\\)\\)/);
-  assert.match(appSource, /origCcy === acc \\? origAmt/);
-  assert.match(appSource, /Math\\.sign\\(convertedDividendRaw\\) === Math\\.sign\\(origAmt\\)/);
+  assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version'"));
+  assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 3"));
+  assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE || 0)"));
+  assert.ok(appSource.includes("t212ActivityState.dividendMappingRefreshPending"));
+  assert.ok(appSource.includes("t212ActivityState.dividends = []"));
+  assert.ok(appSource.includes("dividends: false"));
+  assert.ok(appSource.includes("dividends: null"));
+  assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
+  assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION))"));
+  assert.ok(appSource.includes("origCcy === acc"));
+  assert.ok(appSource.includes("Math.sign(convertedDividendRaw) === Math.sign(origAmt)"));
 
-  const payloadStart = appSource.indexOf('function buildHistoryProgressPayload');
-  const payloadEnd = appSource.indexOf('function saveHistoryProgressToStorage', payloadStart);
+  const payloadStart = appSource.indexOf("function buildHistoryProgressPayload");
+  const payloadEnd = appSource.indexOf("function saveHistoryProgressToStorage", payloadStart);
   const payloadSource = appSource.slice(payloadStart, payloadEnd);
   assert.doesNotMatch(payloadSource, /dividendMappingVersion/);
 });
