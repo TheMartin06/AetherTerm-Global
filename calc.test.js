@@ -1206,6 +1206,22 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 1), true);
   });
 
+  it("deduplicates external cash flows by stable broker ID and marks the history partial", () => {
+    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildExternalCashFlows([
+      { id: "deposit-duplicate", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { id: "deposit-duplicate", type: "DEPOSIT", amount: 200, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { reference: "withdrawal-1", type: "WITHDRAW", amount: 20, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(result.depositsSum, 100);
+    assert.equal(result.withdrawalsSum, 20);
+    assert.equal(result.txMatchedCount, 2);
+    assert.equal(result.duplicateExternalTxCount, 1);
+    assert.equal(result.cashFlowSeries.length, 2);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 1), true);
+  });
+
   it("keeps missing amounts and foreign flows out of the account-currency cash-flow series", () => {
     const { buildExternalCashFlows } = loadAppHelpers();
     const result = buildExternalCashFlows([
