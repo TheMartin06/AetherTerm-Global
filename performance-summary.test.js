@@ -291,6 +291,11 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(workerSource, /aetherterm-v1.13.0-performance-ledger-xirr/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
+    assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
+    assert.match(appSource, /allDistributions\.filter\(\(item\) => classifyDistribution\(item\) === 'income'\)/);
+    assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
+    assert.match(appSource, /unclassifiedDividends: unclassifiedDistributionCount/);
+    assert.match(htmlSource, /id="div-classification-note"/);
     assert.match(appSource, /window\.AetherTermXirr\?\.computeMoneyWeightedXirr/);
     assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeInterestIncome\(transactions, acc\)/);
     assert.match(htmlSource, /id="perf-cash-interest-total"/);
