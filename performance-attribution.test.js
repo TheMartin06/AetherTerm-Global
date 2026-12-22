@@ -243,3 +243,30 @@ test("requires a valid base currency and an XIRR terminal snapshot", () => {
   assert.equal(missingTerminal.xirr, null);
   assert.equal(missingTerminal.xirrReason, "terminal_snapshot_currency_mismatch");
 });
+
+
+test("blocks definitive returns when an external flow has no stable broker identity", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.unreliableExternalFlowIdentityCount, 1);
+  assert.ok(result.flowIssues.includes("unreliable_external_flow_identity"));
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+  assert.equal(result.xirr, null);
+});
