@@ -855,3 +855,37 @@ test("does not fall back around a newer partial snapshot to an older supplied va
   assert.equal(result.xirrReason, "incomplete_terminal_snapshot");
   assert.equal(result.xirr, null);
 });
+
+
+test("keeps total-return methods separate from incomplete dividend and order histories", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: false,
+    ordersComplete: false,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.deepEqual(result.componentHistoryIssues, [
+    "incomplete_dividend_history",
+    "incomplete_order_history"
+  ]);
+});
