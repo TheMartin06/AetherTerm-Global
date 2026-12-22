@@ -1162,8 +1162,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
   it("incluye depósitos y retiradas exactos con fecha normalizada y signo de inversor", () => {
     const { buildExternalCashFlows } = loadAppHelpers();
     const result = buildExternalCashFlows([
-      { type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00+01:00" },
-      { type: "WITHDRAW", amount: -25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
+      { id: "deposit-1", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00+01:00" },
+      { id: "withdrawal-1", type: "WITHDRAW", amount: -25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
       { type: "INTEREST_ON_FREE_CASH", amount: 4, currency: "EUR", dateTime: "2026-01-04T10:00:00Z" },
       { type: "DEPOSIT_ADJUSTMENT", amount: 8, currency: "EUR", dateTime: "2026-01-05T10:00:00Z" }
     ], "EUR");
@@ -1173,6 +1173,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.unconvertedTxCount, 0);
     assert.equal(result.undatedExternalTxCount, 0);
+    assert.equal(result.unreliableExternalTxCount, 0);
     assert.equal(result.cashFlowSeries[0].amount, -100);
     assert.equal(result.cashFlowSeries[1].amount, 25);
     assert.equal(result.cashFlowSeries[0].dateTime, "2026-01-02T09:00:00.000Z");
@@ -1181,8 +1182,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
   it("marks external deposits or withdrawals without valid dates as incomplete", () => {
     const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
     const result = buildExternalCashFlows([
-      { type: "DEPOSIT", amount: 100, currency: "EUR" },
-      { type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "not-a-date" }
+      { id: "deposit-no-date", type: "DEPOSIT", amount: 100, currency: "EUR" },
+      { id: "withdraw-no-date", type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "not-a-date" }
     ], "EUR");
 
     assert.equal(result.txMatchedCount, 2);
@@ -1191,11 +1192,25 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 2), true);
   });
 
+  it("blocks legacy external-flow returns when a non-zero movement lacks a stable broker ID", () => {
+    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildExternalCashFlows([
+      { type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { reference: "withdrawal-1", type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
+      { type: "DEPOSIT", amount: 0, currency: "EUR", dateTime: "2026-01-04T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(result.txMatchedCount, 2);
+    assert.equal(result.unreliableExternalTxCount, 1);
+    assert.equal(result.cashFlowSeries.length, 2);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 1), true);
+  });
+
   it("keeps missing amounts and foreign flows out of the account-currency cash-flow series", () => {
     const { buildExternalCashFlows } = loadAppHelpers();
     const result = buildExternalCashFlows([
-      { type: "DEPOSIT", amount: " ", currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
-      { type: "WITHDRAW", amount: 50, currency: "USD", convertedAmount: null, baseCurrency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
+      { id: "deposit-no-amount", type: "DEPOSIT", amount: " ", currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { id: "withdraw-no-fx", type: "WITHDRAW", amount: 50, currency: "USD", convertedAmount: null, baseCurrency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
     ], "EUR");
 
     assert.equal(result.txMatchedCount, 2);
@@ -1239,6 +1254,7 @@ describe("Rentabilidad — tipos de transacción incompletos", () => {
     assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 0), false);
     assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 1, 0), true);
     assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 1), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 0, 1), true);
   });
 
   it("marks the known performance subtotal partial while broker fees remain unreconciled", () => {
