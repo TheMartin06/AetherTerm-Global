@@ -1072,6 +1072,6 @@ test("does not use a historical XIRR terminal until snapshot pagination is compl
   assert.equal(result.terminalSnapshotAt, null);
   assert.equal(result.xirr, null);
   assert.equal(result.xirrStatus, "not_comparable");
-  assert.equal(result.xirrReason, "invalid_terminal_snapshot");
+  assert.equal(result.xirrReason, "incomplete_snapshot_history");
   assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
 });
