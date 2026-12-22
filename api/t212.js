@@ -605,7 +605,7 @@ export function mapDividends(items, accountCurrency) {
       quantity,
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
-      type: String(d?.type || "DIVIDEND")
+      type: typeof d?.type === "string" && d.type.trim() ? d.type.trim().toUpperCase() : null
     };
   });
 }
