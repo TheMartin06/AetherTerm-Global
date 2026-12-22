@@ -360,6 +360,8 @@ test("duplicate counter measures stable IDs repeated inside one sync, not the ex
   assert.match(appSource, /function countHistorySyncDuplicates\(section, items\)/);
   assert.match(appSource, /item\.sourceIdReliable === false\) continue/);
   assert.match(appSource, /const duplicatesInSync = countHistorySyncDuplicates\(section, items\)/);
+  assert.match(appSource, /const safeServerDuplicateCount = Number\(serverDuplicateCount\)/);
+  assert.match(appSource, /data\?\.duplicatesRemoved/);
   assert.match(appSource, /historySyncSeenIds = createHistorySyncIdentitySets\(\)/);
   assert.match(appSource, /t212ActivityState\.duplicatesRemoved = 0/);
   assert.match(appSource, /Duplicados omitidos \(carga\):/);
