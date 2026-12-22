@@ -108,7 +108,7 @@ Cada evento normalizado debe conservar, como mínimo:
 - `source` y `sourceId`: procedencia e identificador original.
 - `sourceIdReliable`: indica si la fuente entregó una identidad estable o se usó un índice local.
 
-En fills legacy sin `fill.id`, el mapper puede conservar una identidad sintética determinista basada en la orden y los campos de ejecución para evitar colapsar dos fills distintos. Esa identidad sirve para continuidad/deduplicación local, pero no se etiqueta como ID oficial del broker (`sourceIdReliable=false`) ni permite declarar completa la atribución por componentes.
+En fills legacy sin `fill.id`, el mapper puede conservar una identidad sintética determinista basada en la orden y los campos de ejecución para evitar colapsar dos fills distintos. Esa identidad sirve para continuidad/deduplicación local, pero no se etiqueta como ID oficial del broker (`sourceIdReliable=false`) ni permite declarar completa la atribución por componentes. La fusión progresiva en el cliente también conserva cada fill con `sourceIdReliable=false`; no debe usar el ID sintético para deduplicar filas que solo parecen iguales. Solo un `fill.id` original del broker permite deduplicación fiable.
 - `occurredAt`: fecha/hora normalizada, o `null` si falta o no es válida.
 - `kind`: categoría financiera normalizada.
 - `sourceType`: tipo original comunicado por Trading 212.
