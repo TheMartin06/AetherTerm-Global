@@ -265,6 +265,17 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.match(result.reason, /pendiente de confirmar la conciliación anti-duplicidad/i);
   });
 
+  it("mantiene parcial el total cuando hay devoluciones de capital fuera del agregado de ingresos", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 0, {
+      returnOfCapitalDistributions: 1,
+      incomeComponentsReconciled: true
+    });
+    assert.equal(result.value, 155);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /devolución.*capital.*pendiente.*conciliación/i);
+  });
+
   it("marca como parcial el total si hay dividendos sin convertir", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 10, { unconvertedDividends: 2 });
