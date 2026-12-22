@@ -150,6 +150,7 @@ test("does not fall back to an older complete snapshot when the latest snapshot 
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
+    snapshotsComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -175,6 +176,7 @@ test("keeps dividends and internal fills out of the external XIRR cash-flow seri
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
+    snapshotsComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -230,6 +232,7 @@ test("requires a valid base currency and an XIRR terminal snapshot", () => {
   const missingTerminal = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
+    snapshotsComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -302,8 +305,9 @@ test("does not compute a complete Modified Dietz series when snapshot pagination
 
   assert.equal(result.modifiedDietz.ok, false);
   assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
-  assert.equal(result.xirrStatus, "complete");
-  assert.equal(result.xirr, 10);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirrReason, "incomplete_snapshot_history");
+  assert.equal(result.xirr, null);
 });
 
 
