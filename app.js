@@ -1148,6 +1148,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? explicitConverted
         : (targetCurrency === 'EUR' ? amountInEuro : null);
       if (explicitBase === null) return null;
+      // A broker conversion may change magnitude, never the sign of a paid
+      // dividend. Reject contradictory FX metadata instead of showing income
+      // as an outflow.
+      if (Math.abs(sourceAmount) > 1e-12 && Math.sign(explicitBase) !== Math.sign(sourceAmount)) return null;
 
       // Trading 212's explicit conversion applies to the net payment. It can
       // be scaled to gross only when gross and net are in the same currency.
