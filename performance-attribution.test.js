@@ -181,6 +181,7 @@ test("keeps dividends and internal fills out of the external XIRR cash-flow seri
     }],
     dividends: [{
       id: "dividend-1",
+      type: "DIVIDEND",
       amount: 5,
       currency: "EUR",
       convertedAmount: 5,
