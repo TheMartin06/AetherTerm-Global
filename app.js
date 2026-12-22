@@ -163,7 +163,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
     const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
-    const T212_DIVIDEND_MAPPING_VERSION = 3;
+    const T212_DIVIDEND_MAPPING_VERSION = 4;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
 
     function buildClientHistoryRecordKey(item, idx = 0) {
