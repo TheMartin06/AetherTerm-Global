@@ -1362,6 +1362,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
         currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
         external_flow_after_last_snapshot: "Hay un flujo posterior a la última valoración histórica.",
+        external_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito o retirada.",
         unavailable_external_flow_date: "Un flujo externo no tiene una fecha válida.",
         unavailable_external_flow_amount: "Un flujo externo no tiene un importe disponible.",
         external_flow_currency_mismatch: "Un flujo externo no está en la divisa de cuenta.",
