@@ -155,6 +155,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function buildClientHistoryRecordKey(item, idx = 0) {
       if (!item || typeof item !== 'object') return `idx:${idx}`;
+      // A synthesized legacy fill ID keeps the row identifiable within its
+      // batch, but is not a broker ID. It must not be used to collapse two
+      // different executions that happen to share the same visible fields.
+      if (item.sourceIdReliable === false) return `unreliable:${idx}`;
       const id = item.id ?? item.reference ?? null;
       // Orders, dividends and transactions are merged separately, so the T212
       // record ID alone is the stable deduplication key.
