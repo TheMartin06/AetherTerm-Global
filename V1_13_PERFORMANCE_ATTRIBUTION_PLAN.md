@@ -54,8 +54,9 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 - GitHub Actions #1793, commit `f022ddbc1ae667d5fe0878867ebfdd744927d785`: **421/421 pruebas**, 0 fallos y 0 omitidas; `npm audit` sin vulnerabilidades, sintaxis JS y build CSS correctos.
 - Preview Vercel del mismo commit: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a esta rama/commit. Sigue siendo Preview, no Production.
-- El mapper de dividendos toma `amount` y `currency` como importe y divisa primaria de la cuenta según el esquema oficial; conserva `amountInEuro` como campo EUR separado y no permite que lo sustituya cuando la cuenta ya está en EUR.
-- Una conversión explícita de dividendos debe conservar el signo del pago. Si el dato de conversión invierte el signo, se rechaza y el ingreso queda sin convertir, no como una salida de efectivo.
+- El mapper de dividendos conserva `amount` y `currency` como importe y divisa primaria de la cuenta. `amountInEuro` queda preservado exclusivamente como dato de auditoría; no es una tasa FX y no se utiliza para convertir dividendos históricos.
+- El conversor de ingresos solo acepta importes cuya divisa coincide con la moneda primaria de la cuenta. Si no coincide, el importe no se suma y se identifica como pendiente de conversión, sin recurrir a `amountInEuro` ni a FX spot actual.
+- La lista «Desglose Histórico por Empresa y Cobros Reales» muestra un solo importe autoritativo en la divisa del broker/cuenta. Ya no presenta un segundo equivalente entre paréntesis que pueda contradecir el importe cobrado.
 - El contador de duplicados se mide por IDs estables repetidos durante la sincronización en curso y suma también los duplicados que elimina el proxy dentro de cada página. No cuenta como duplicado nuevo el mero solapamiento con la copia local anterior.
 - La validación visual autenticada sigue abierta: comprobar que la lista real de dividendos ya no muestra un equivalente con signo opuesto y que el contador de duplicados no crece por reutilizar el historial almacenado.
 
@@ -227,7 +228,7 @@ El desglose de impuestos se conserva como evidencia por fill, pero no se vuelve 
 2. Importe original cuando la moneda original coincide con la moneda de cuenta.
 3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como `null`.
 
-Para dividendos históricos, `amount` y `currency` representan el importe y la moneda primaria de la cuenta; ese importe es la referencia para el rendimiento en moneda de cuenta. `amountInEuro` se conserva como campo EUR separado y solo puede utilizarse como conversión explícita auxiliar cuando se solicite EUR desde otra moneda. La conversión debe respetar el signo del pago y superar los controles de plausibilidad. Si el bruto y el neto están en monedas distintas, no se escala una conversión neta para estimar el bruto. No se utiliza el mapa FX actual como sustituto de una conversión histórica; un importe sospechoso queda sin convertir y se refleja como parcial.
+Para dividendos históricos, `amount` y `currency` son el importe y la divisa primaria de la cuenta según el contrato de Trading 212. `amountInEuro` se conserva en bruto para auditoría, pero no se trata como tasa de cambio ni como valor de cuenta alternativo: el endpoint no proporciona junto a ese campo una tasa FX y su interpretación no debe desplazar el importe autoritativo. El rendimiento en moneda de cuenta solo suma pagos cuya `currency` coincide con la divisa primaria. Si no coincide, se conservan como pendientes de conversión; no se utilizan FX actuales ni equivalentes implícitos. Los importes brutos en divisa del instrumento se mantienen separados y no se suman a netos de otra moneda.
 
 No se utilizará el tipo de cambio actual para completar registros históricos.
 
@@ -420,13 +421,12 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 
 ## 11. Orden recomendado de trabajo inmediato
 
-1. Cerrar el CI y la revisión funcional del PR #3.
-2. Revisar el contrato y las pruebas de `lib/performance-ledger.js`.
-3. Hacer una conciliación sintética completa por transacciones, dividendos y fills.
-4. Extraer la normalización de flujos externos y probar sus signos.
-5. Revisar la función XIRR existente y crear pruebas unitarias independientes.
-6. Diseñar Modified Dietz sobre snapshots completos y movimientos externos.
-7. Evaluar la fuente histórica del BCE, sin activarla por defecto.
-8. Revisar el panel de atribución en Preview cuando el usuario autorice pruebas; diseñar persistencia adicional solo si se demuestra necesaria.
+1. Mantener el CI verde en el SHA que se despliegue a Preview.
+2. Confirmar visualmente en Chrome el panel XIRR/Modified Dietz, diario de órdenes y la lista de dividendos con el nuevo importe único en moneda de cuenta.
+3. Revisar el contrato y las pruebas de `lib/performance-ledger.js` y cerrar los casos de identidades no fiables.
+4. Hacer una conciliación sintética completa por transacciones, dividendos, fills, comisiones e intereses.
+5. Conciliar una muestra real autorizada y anonimizada para validar el P&L de Trading 212.
+6. Resolver los 106 movimientos históricos sin FX explícito y la diferencia detectada de 0,88 EUR, solo con evidencia histórica suficiente.
+7. Diseñar cualquier persistencia adicional únicamente si se demuestra necesaria; no añadir migraciones Neon por anticipado.
 
 **Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
