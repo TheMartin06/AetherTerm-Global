@@ -81,6 +81,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.duplicateExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
         Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
+        Number(totalsMeta.duplicateDividendCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
         Number(totalsMeta.ambiguousTransferCount || 0) > 0 ||
         Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
@@ -118,6 +119,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) externo(s) duplicado(s) por ID`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
+        if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
         if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
         if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es) sin conciliar por separado`);
@@ -1028,6 +1030,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
       if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
       if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
+      if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
       if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
@@ -1655,15 +1658,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       let unconvertedDivCount = 0;
       let returnOfCapitalCount = 0;
       let unclassifiedDistributionCount = 0;
+      let duplicateDividendCount = 0;
       const foreignDivByCcy = new Map();
       const byTickerMap = new Map();
       const seenDivIds = new Set();
+      const dedupedDividends = [];
 
       for (const d of dividends) {
         const dividendIdentity = [d.id, d.reference].find((value) => value !== null && value !== undefined && String(value).trim() !== '');
         const dedupId = dividendIdentity === undefined ? null : String(dividendIdentity).trim();
-        if (dedupId && seenDivIds.has(dedupId)) continue;
+        if (dedupId && seenDivIds.has(dedupId)) {
+          duplicateDividendCount += 1;
+          continue;
+        }
         if (dedupId) seenDivIds.add(dedupId);
+        dedupedDividends.push(d);
 
         const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
         if (distributionClass === 'return_of_capital') {
@@ -1702,6 +1711,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         duplicateExternalTxCount,
         unconvertedDivCount,
         returnOfCapitalCount,
+        duplicateDividendCount,
         unclassifiedDistributionCount,
         ambiguousTransferCount,
         unreconciledFeeCount,
@@ -1808,8 +1818,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (incomeDividendCount > 0) distributionCounts.push(`${incomeDividendCount} de ingreso`);
         if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
         if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
-        divCntEl.textContent = dividends.length
-          ? `${dividends.length} distribuciones · ${distributionCounts.join(' · ')}${extraForeign}`
+        divCntEl.textContent = dedupedDividends.length
+          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}`
           : 'Sin distribuciones registradas';
       }
 
@@ -1828,8 +1838,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const divListEl = document.getElementById('perf-dividends-list');
       if (divListEl) {
-        divListEl.innerHTML = dividends.length
-          ? dividends.slice(0, 40).map((d) => {
+        divListEl.innerHTML = dedupedDividends.length
+          ? dedupedDividends.slice(0, 40).map((d) => {
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
               const origCcy = normalizeCurrencyCode(d.currency || '') || '—';
               const rawOrigAmt = d.netAmount ?? d.amount;
@@ -1973,6 +1983,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
           returnOfCapitalDistributions: returnOfCapitalCount,
+          duplicateDividends: duplicateDividendCount,
           unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
