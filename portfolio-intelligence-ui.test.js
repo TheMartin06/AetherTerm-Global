@@ -314,3 +314,11 @@ it("surfaces duplicate and unidentified interest records in the performance deta
   assert.ok(appSource.includes("cashInterestSummary?.unreliableIdentityCount"));
   assert.ok(appSource.includes("duplicado(s) omitido(s) por ID de origen"));
 });
+
+
+it("labels the income distribution metric without calling every distribution a dividend", () => {
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.ok(htmlSource.includes("Ingresos por distribuciones"));
+  assert.ok(htmlSource.includes("distribuciones clasificadas como ingreso y ya liquidadas"));
+  assert.ok(!htmlSource.includes(">Dividendos cobrados<"));
+});
