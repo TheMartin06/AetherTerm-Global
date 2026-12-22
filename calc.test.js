@@ -930,7 +930,9 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
     const eurDividend = mapDividends([{
       ticker: "ABC", amount: 2, currency: "GBP", amountInEuro: 2.3
     }], "EUR")[0];
-    assert.equal(eurDividend.convertedAmount, 2.3);
+    assert.equal(eurDividend.convertedAmount, null,
+      "La currency del endpoint identifica la divisa primaria de la cuenta; no se reasigna amountInEuro ante una discrepancia.");
+    assert.equal(eurDividend.pendingConversion, true);
 
     const usdTransaction = mapTransactions([{
       type: "DIVIDEND", amount: 2, currency: "GBP", amountInEuro: 2.3
