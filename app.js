@@ -1758,7 +1758,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
-      if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
+      if (divTotEl) divTotEl.textContent = incomeDividendCount > 0
+        ? `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`
+        : '0.00 ' + safeAcc;
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
           ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} ${c}`).join(', ')})`
