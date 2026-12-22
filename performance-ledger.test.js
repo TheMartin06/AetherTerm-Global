@@ -1,0 +1,223 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildPerformanceLedger } from "./lib/performance-ledger.js";
+
+test("normalizes deposits and withdrawals as investor cash flows without changing source amounts", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      {
+        id: "deposit-1",
+        type: "DEPOSIT",
+        originalAmount: 1000,
+        originalCurrency: "EUR",
+        convertedAmount: 1000,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-02T10:00:00Z"
+      },
+      {
+        id: "withdraw-1",
+        type: "WITHDRAW",
+        originalAmount: 250,
+        originalCurrency: "EUR",
+        convertedAmount: 250,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-03T10:00:00Z"
+      }
+    ]
+  });
+
+  const [deposit, withdrawal] = result.entries;
+  assert.equal(deposit.kind, "external_contribution");
+  assert.equal(deposit.originalAmount, 1000);
+  assert.equal(deposit.investorCashFlow, -1000);
+  assert.equal(withdrawal.kind, "external_withdrawal");
+  assert.equal(withdrawal.originalAmount, 250);
+  assert.equal(withdrawal.investorCashFlow, 250);
+  assert.equal(result.summary.unconvertedEntries, 0);
+});
+
+test("keeps a foreign-currency cash movement unconverted instead of using current FX", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "foreign-withdrawal",
+      type: "WITHDRAW",
+      originalAmount: 100,
+      originalCurrency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-04T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.originalAmount, 100);
+  assert.equal(event.originalCurrency, "USD");
+  assert.equal(event.accountAmount, null);
+  assert.equal(event.investorCashFlow, null);
+  assert.equal(event.conversionStatus, "missing");
+  assert.equal(result.summary.unconvertedEntries, 1);
+});
+
+test("preserves dividend net, gross and withholding facts without making them external flows", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    dividends: [{
+      id: "div-1",
+      ticker: "ABC",
+      amount: 8,
+      netAmount: 8,
+      currency: "EUR",
+      convertedAmount: 8,
+      baseCurrency: "EUR",
+      grossAmount: 10,
+      grossCurrency: "EUR",
+      withholding: 2,
+      paidOn: "2026-01-05T08:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.kind, "dividend_income");
+  assert.equal(event.accountAmount, 8);
+  assert.equal(event.grossAmount, 10);
+  assert.equal(event.withholdingAmount, 2);
+  assert.equal(event.withholdingCurrency, "EUR");
+  assert.equal(event.investorCashFlow, null);
+});
+
+test("keeps a foreign dividend's base amount unavailable and labels the conversion missing", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    dividends: [{
+      id: "div-usd",
+      ticker: "XYZ",
+      amount: 4,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-05T08:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.accountAmount, null);
+  assert.equal(event.accountCurrency, null);
+  assert.equal(event.conversionStatus, "missing");
+  assert.equal(result.summary.unconvertedEntries, 1);
+});
+
+test("represents fills as internal trade events, never as external investor cash flows", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-1",
+      hasFill: true,
+      side: "BUY",
+      ticker: "ABC_US_EQ",
+      quantity: 2,
+      fillPrice: 50,
+      fillCost: -100,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      createdAt: "2026-01-06T09:30:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.kind, "trade_execution");
+  assert.equal(event.cashImpactAmount, -100);
+  assert.equal(event.cashImpactAccountAmount, -100);
+  assert.equal(event.realizedPnlAccountAmount, 0);
+  assert.equal(event.investorCashFlow, null);
+});
+
+test("does not treat a fill in an unknown or foreign currency as account-currency value", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-usd",
+      hasFill: true,
+      side: "SELL",
+      ticker: "XYZ_US_EQ",
+      fillCost: 80,
+      currency: "USD",
+      realizedProfitLoss: 5,
+      realizedCurrency: "USD",
+      createdAt: "2026-01-07T09:30:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.cashImpactAccountAmount, null);
+  assert.equal(event.realizedPnlAccountAmount, null);
+  assert.equal(event.investorCashFlow, null);
+});
+
+test("does not turn blank amounts or invalid timestamps into zero or synthetic dates", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "incomplete",
+      type: "DEPOSIT",
+      amount: " ",
+      currency: "EUR",
+      dateTime: "not-a-date"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.originalAmount, null);
+  assert.equal(event.occurredAt, null);
+  assert.equal(event.accountAmount, null);
+  assert.equal(event.investorCashFlow, null);
+  assert.equal(event.dataStatus, "partial");
+});
+
+test("keeps events with missing IDs separate and does not deduplicate similar source rows", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-01-08T10:00:00Z" },
+      { type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-01-08T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.entries.length, 2);
+  assert.notEqual(result.entries[0].id, result.entries[1].id);
+  assert.equal(result.summary.unreliableSourceIds, 2);
+});
+
+test("sorts normalized source events chronologically and leaves transfers unclassified as external flows", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "later", type: "TRANSFER", amount: 10, currency: "EUR", dateTime: "2026-01-10T10:00:00Z" },
+      { id: "earlier", type: "FEE", amount: 1, currency: "EUR", dateTime: "2026-01-09T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.entries[0].sourceId, "earlier");
+  assert.equal(result.entries[1].kind, "transfer_unclassified");
+  assert.equal(result.entries[1].investorCashFlow, null);
+});
+
+test("does not infer an account currency from malformed or missing metadata", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EURO",
+    transactions: [{
+      id: "eur-item",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      dateTime: "2026-01-11T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(result.accountCurrency, null);
+  assert.equal(event.accountAmount, null);
+  assert.equal(event.investorCashFlow, null);
+});
