@@ -1603,6 +1603,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
+      let incomeDividendCount = 0;
       let unconvertedDivCount = 0;
       let returnOfCapitalCount = 0;
       let unclassifiedDistributionCount = 0;
@@ -1624,6 +1625,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unclassifiedDistributionCount += 1;
           continue;
         }
+        incomeDividendCount += 1;
 
         const ccy = normalizeCurrencyCode(d.currency || '') || '—';
         const rawNetAmt = d.netAmount ?? d.amount;
@@ -1894,7 +1896,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || ambiguousTransferCount > 0 || unclassifiedTransactionCount > 0,
-          incomeComponentsReconciled: false
+          incomeComponentsReconciled: incomeDividendCount === 0 && Number(cashInterestSummary?.count || 0) === 0
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
