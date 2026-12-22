@@ -74,7 +74,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
-        Number(totalsMeta.unclassifiedDistributionCount || 0) > 0;
+        Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
+        Number(totalsMeta.ambiguousTransferCount || 0) > 0 ||
+        Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
+        Number(totalsMeta.unclassifiedTransactionCount || 0) > 0;
 
       let statusLabel = 'Pendiente de sincronización';
       let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
@@ -106,11 +109,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
+        if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es) sin conciliar por separado`);
+        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
         if (hasError) reasons.push('aviso en última petición');
         const transactionStatus = isTransactionHistoryIncomplete(
           t212ActivityState,
           totalsMeta.unconvertedTxCount,
-          totalsMeta.undatedExternalTxCount
+          totalsMeta.undatedExternalTxCount,
+          totalsMeta.ambiguousTransferCount,
+          totalsMeta.unclassifiedTransactionCount
         )
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones completas.';
@@ -226,10 +234,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
-    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0, undatedExternalTxCount = 0) {
+    function isTransactionHistoryIncomplete(
+      state,
+      unconvertedTxCount = 0,
+      undatedExternalTxCount = 0,
+      ambiguousTransferCount = 0,
+      unclassifiedTransactionCount = 0
+    ) {
       return !Boolean(state?.doneSections?.transactions) ||
         Number(unconvertedTxCount || 0) > 0 ||
-        Number(undatedExternalTxCount || 0) > 0;
+        Number(undatedExternalTxCount || 0) > 0 ||
+        Number(ambiguousTransferCount || 0) > 0 ||
+        Number(unclassifiedTransactionCount || 0) > 0;
     }
 
     function buildExternalCashFlows(transactions, accountCurrency) {
@@ -969,6 +985,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
       if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
       const interestValue = Number.isFinite(Number(options.interestIncome)) ? Number(options.interestIncome) : 0;
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
@@ -1334,6 +1351,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      const classifyTransaction = (transaction) =>
+        window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
+      const ambiguousTransferCount = transactions.filter((item) => classifyTransaction(item) === 'ambiguous_transfer').length;
+      const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
+      const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
 
       // 1. Flujos externos: solo DEPOSIT/WITHDRAW exactos, convertidos y fechados.
       const externalFlows = buildExternalCashFlows(transactions, acc);
@@ -1393,14 +1415,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unconvertedTxCount,
         undatedExternalTxCount,
         unconvertedDivCount,
-        unclassifiedDistributionCount
+        unclassifiedDistributionCount,
+        ambiguousTransferCount,
+        unreconciledFeeCount,
+        unclassifiedTransactionCount
       });
 
       const netDeposits = depositsSum - withdrawalsSum;
       const isHistoryIncomplete = isTransactionHistoryIncomplete(
         t212ActivityState,
         unconvertedTxCount,
-        undatedExternalTxCount
+        undatedExternalTxCount,
+        ambiguousTransferCount,
+        unclassifiedTransactionCount
       );
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
@@ -1630,6 +1657,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           interestIncome: interestVal,
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
+          unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions)
