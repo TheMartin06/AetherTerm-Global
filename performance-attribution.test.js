@@ -913,6 +913,9 @@ test("connects the pure attribution engine to the performance panel using comple
   assert.match(appSource, /distributionSummary\.nonIncomeDistributions/);
   assert.match(appSource, /distributionSummary\.taxAdjustmentDistributions/);
   assert.match(appSource, /distributionSummary\.unclassifiedDistributions/);
+  assert.match(appSource, /result\.terminalValuationUsed/);
+  assert.match(appSource, /último snapshot histórico/);
+  assert.match(appSource, /valoración actual sincronizada/);
   assert.match(htmlSource, /id="perf-attribution-panel"/);
   assert.match(htmlSource, /id="perf-attribution-xirr"/);
   assert.match(htmlSource, /id="perf-attribution-dietz"/);
