@@ -270,5 +270,6 @@ it("keeps the known performance total partial only when income components are pr
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.match(appSource, /incomeDividendCount \+= 1/);
   assert.match(appSource, /incomeComponentsReconciled: incomeDividendCount === 0 && Number\(cashInterestSummary\?\.count \|\| 0\) === 0/);
+  assert.match(appSource, /returnOfCapitalDistributions: returnOfCapitalCount/);
   assert.match(appSource, /pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker/);
 });
