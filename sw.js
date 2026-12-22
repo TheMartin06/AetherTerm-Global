@@ -1,10 +1,13 @@
-const CACHE_NAME = "aetherterm-v1.13.0-performance-ledger-xirr";
+const CACHE_NAME = "aetherterm-v1.13.1-performance-attribution";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
   "./app.js",
   "./performance-summary.js",
   "./xirr.js",
+  "./lib/performance-ledger.js",
+  "./lib/modified-dietz.js",
+  "./lib/performance-attribution.js",
   "./position-snapshot-trend-browser.js",
   "./lib/position-snapshot-trend.js",
   "./lib/position-snapshot-comparison.js",
