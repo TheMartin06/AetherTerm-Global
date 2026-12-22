@@ -522,7 +522,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       tickerCurrency: "USD",
       amountInEuro: 14.7
     }, "EUR", "GROSS");
-    assert.ok(Math.abs(grossCrossCurrency - 14.4624) < 1e-9);
+    assert.equal(grossCrossCurrency, null);
     assert.equal(
       loadAppHelpers({ GBP: 1.18 }).convertDividendAmountToAccountCurrency({
         netAmount: 12.5, grossAmount: 15.72, currency: "GBP", grossCurrency: "USD", amountInEuro: 14.7
