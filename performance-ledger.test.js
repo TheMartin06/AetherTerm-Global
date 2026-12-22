@@ -125,6 +125,7 @@ test("represents fills as internal trade events, never as external investor cash
       currency: "EUR",
       realizedProfitLoss: 0,
       realizedCurrency: "EUR",
+      taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
       createdAt: "2026-01-06T09:30:00Z"
     }]
   });
@@ -134,6 +135,7 @@ test("represents fills as internal trade events, never as external investor cash
   assert.equal(event.cashImpactAmount, -100);
   assert.equal(event.cashImpactAccountAmount, -100);
   assert.equal(event.realizedPnlAccountAmount, 0);
+  assert.deepEqual(event.taxes, [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00.000Z" }]);
   assert.equal(event.investorCashFlow, null);
 });
 
