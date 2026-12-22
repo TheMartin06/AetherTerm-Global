@@ -374,7 +374,7 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version'"));
-  assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 3"));
+  assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 4"));
   assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.dividendMappingRefreshPending"));
   assert.ok(appSource.includes("t212ActivityState.dividends = []"));
@@ -383,7 +383,9 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
   assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION))"));
   assert.ok(appSource.includes("origCcy === acc"));
-  assert.ok(appSource.includes("Math.sign(convertedDividendRaw) === Math.sign(origAmt)"));
+  assert.ok(appSource.includes("amount/currency are already in the account's primary currency."));
+  assert.ok(appSource.includes("origCcy !== acc"));
+  assert.ok(!appSource.includes("convertedDividendRaw"));
 
   const payloadStart = appSource.indexOf("function buildHistoryProgressPayload");
   const payloadEnd = appSource.indexOf("function saveHistoryProgressToStorage", payloadStart);
