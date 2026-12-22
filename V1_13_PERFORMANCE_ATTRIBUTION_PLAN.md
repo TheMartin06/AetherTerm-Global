@@ -178,6 +178,16 @@ Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y
 
 ---
 
+### Clasificación de transacciones
+
+El endpoint histórico de transacciones documenta los tipos `DEPOSIT`, `WITHDRAW`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`.
+
+- `DEPOSIT` y `WITHDRAW`: flujos externos, con importe original, conversión y timestamp necesarios para calcular XIRR/Modified Dietz.
+- `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`: ingresos, sujetos a validación de moneda y a la comprobación anti-duplicidad con el P&L oficial.
+- `FEE`: coste reconocido, pero la contribución al desglose sigue parcial hasta conciliarlo con los importes de P&L del broker. No se vuelve a restar automáticamente.
+- `TRANSFER`: se conserva como ambiguo hasta saber si es interno o externo; bloquea la afirmación de que el historial de flujos externos está completo.
+- Tipo ausente o no reconocido: se conserva como `unclassified_transaction` y bloquea la atribución completa.
+
 ### Clasificación de distribuciones
 
 El endpoint de dividendos de Trading 212 puede devolver conceptos que no son dividendos ordinarios. El mapper conserva el `type` original; no infiere `DIVIDEND` cuando falta el campo:
