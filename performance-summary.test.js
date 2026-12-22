@@ -302,7 +302,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
     assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.13.0-performance-ledger-xirr/);
+    assert.match(workerSource, /aetherterm-v1.13.1-performance-attribution/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
