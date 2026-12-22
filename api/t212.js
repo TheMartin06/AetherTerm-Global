@@ -228,19 +228,13 @@ function buildRecordDedupKey(item, idx) {
     return `fill:${String(fillId).trim()}`;
   }
 
-  const id = item.id ?? item.reference ?? item.order?.id ?? null;
+  // Without a broker fill ID, the order ID is not a unique execution ID.
+  // Two legitimate fills can have identical timestamps and economics; keep
+  // both rather than guessing that matching payloads are duplicate records.
+  if (item.fill && typeof item.fill === "object") return `idx:${idx}`;
+
+  const id = item.id ?? item.reference ?? null;
   if (id !== null && id !== undefined && String(id).trim() !== "") {
-    if (item.fill && item.order?.id !== undefined && item.order?.id !== null) {
-      // Compatibilidad si una respuesta antigua omite fill.id: conservar la
-      // identidad de la ejecución usando sus campos temporales y económicos.
-      const fill = item.fill;
-      const fillAt = fill.filledAt ?? fill.timestamp ?? "";
-      const ticker = item.order?.ticker ?? item.ticker ?? "";
-      const quantity = fill.quantity ?? "";
-      const price = fill.price ?? "";
-      const netValue = fill.walletImpact?.netValue ?? "";
-      return `order-fill:${String(item.order.id)}|${String(fillAt)}|${String(ticker)}|${String(quantity)}|${String(price)}|${String(netValue)}`;
-    }
     return `id:${String(id).trim()}`;
   }
 
