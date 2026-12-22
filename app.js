@@ -2797,6 +2797,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             neonServerConfigured = false;
             neonStableIdentityConfigured = false;
             serverSnapshotsHistoryComplete = false;
+            renderPerformanceDashboard();
             return;
           }
           const data = await res.json();
@@ -2820,6 +2821,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderPerformanceDashboard();
       } catch (e) {
         serverSnapshotsHistoryComplete = false;
+        renderPerformanceDashboard();
       }
     }
 
