@@ -308,3 +308,46 @@ test("does not guess the unit fill-price currency from wallet impact", () => {
   assert.equal(mapped.fillPriceCurrency, null);
   assert.equal(mapped.currency, "EUR");
 });
+
+
+test("uses T212 dividend amount in the primary account currency instead of overriding it with amountInEuro", () => {
+  const [mapped] = mapDividends([{
+    reference: "dividend-eur-sign-check",
+    ticker: "ABC_US_EQ",
+    type: "DIVIDEND",
+    amount: 2.24,
+    amountInEuro: -2.24,
+    currency: "EUR",
+    tickerCurrency: "USD",
+    paidOn: "2026-12-22T10:00:00Z"
+  }], "EUR");
+
+  assert.equal(mapped.amount, 2.24);
+  assert.equal(mapped.netAmount, 2.24);
+  assert.equal(mapped.currency, "EUR");
+  assert.equal(mapped.amountInEuro, -2.24, "raw EUR-side broker field stays available for inspection");
+  assert.equal(mapped.convertedAmount, 2.24, "primary-currency amount is authoritative for an EUR account");
+  assert.equal(mapped.baseCurrency, "EUR");
+  assert.equal(mapped.fxRate, 1);
+  assert.equal(mapped.pendingConversion, false);
+});
+
+test("keeps the broker EUR equivalent separate for a non-EUR primary account", () => {
+  const [mapped] = mapDividends([{
+    reference: "dividend-gbp-eur-check",
+    ticker: "ABC_GB_EQ",
+    type: "DIVIDEND",
+    amount: 5.2,
+    amountInEuro: 6.1,
+    currency: "GBP",
+    tickerCurrency: "GBP",
+    paidOn: "2026-12-22T10:00:00Z"
+  }], "GBP");
+
+  assert.equal(mapped.amount, 5.2);
+  assert.equal(mapped.currency, "GBP");
+  assert.equal(mapped.amountInEuro, 6.1);
+  assert.equal(mapped.convertedAmount, 5.2);
+  assert.equal(mapped.baseCurrency, "GBP");
+  assert.equal(mapped.fxRate, 1);
+});
