@@ -31,15 +31,15 @@ const env = {
   AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
 };
 
-describe("Auth0 â€” configuraciÃ³n y sesiÃ³n privada", () => {
-  it("solo considera vÃ¡lida una configuraciÃ³n HTTPS completa", () => {
+describe("Auth0 — configuración y sesión privada", () => {
+  it("solo considera válida una configuración HTTPS completa", () => {
     assert.equal(getAuthConfig(env).callbackUrl, "https://aetherterm-preview.example/api/auth/callback");
     assert.equal(getAuthConfig({ ...env, AUTH0_BASE_URL: "http://aetherterm-preview.example" }), null);
     assert.equal(getAuthConfig({ ...env, AUTH_SESSION_SECRET: "short" }), null);
     assert.equal(getAuthConfig({ ...env, AUTH0_ALLOWED_EMAIL: "" }), null);
   });
 
-  it("firma cookies de sesiÃ³n, valida caducidad y restringe al correo propietario", () => {
+  it("firma cookies de sesión, valida caducidad y restringe al correo propietario", () => {
     const now = Math.floor(Date.now() / 1000);
     const token = signPayload({
       sub: "auth0|owner",
@@ -77,7 +77,7 @@ describe("Auth0 â€” configuraciÃ³n y sesiÃ³n privada", () => {
     });
   });
 
-  it("exige sesiÃ³n y mismo origen para peticiones que cambian estado", () => {
+  it("exige sesión y mismo origen para peticiones que cambian estado", () => {
     const token = createSessionToken({ sub: "auth0|owner", email: "owner@example.com" }, env.AUTH_SESSION_SECRET);
     const response = {
       statusCode: 0,
@@ -98,14 +98,14 @@ describe("Auth0 â€” configuraciÃ³n y sesiÃ³n privada", () => {
     assert.equal(blockedResponse.statusCode, 403);
   });
 
-  it("genera un par PKCE S256 vÃ¡lido", () => {
+  it("genera un par PKCE S256 válido", () => {
     const pair = createPkcePair();
     assert.ok(pair.verifier.length >= 43 && pair.verifier.length <= 128);
     assert.equal(pair.challenge, createHash("sha256").update(pair.verifier).digest("base64url"));
   });
 });
 
-describe("Auth0 â€” validaciÃ³n criptogrÃ¡fica de ID token", () => {
+describe("Auth0 — validación criptográfica de ID token", () => {
   it("valida firma RS256, issuer, audience, nonce y correo verificado del propietario", async () => {
     const domain = "auth0-jwks-test.example";
     const config = {
@@ -173,8 +173,8 @@ describe("Auth0 â€” validaciÃ³n criptogrÃ¡fica de ID token", () => {
 });
 
 
-describe("Auth0 â€” protecciÃ³n de rutas y cachÃ©", () => {
-  it("exige sesiÃ³n en todas las API privadas y mantiene el cron con su secreto independiente", async () => {
+describe("Auth0 — protección de rutas y caché", () => {
+  it("exige sesión en todas las API privadas y mantiene el cron con su secreto independiente", async () => {
     const fs = await import("node:fs");
     for (const path of [
       "api/analyze.js",
@@ -198,7 +198,7 @@ describe("Auth0 â€” protecciÃ³n de rutas y cachÃ©", () => {
   });
 
 
-  it("finaliza el logout en una pÃ¡gina pÃºblica en lugar de volver a iniciar sesiÃ³n automÃ¡ticamente", () => {
+  it("finaliza el logout en una página pública en lugar de volver a iniciar sesión automáticamente", () => {
     const keys = ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_BASE_URL", "AUTH0_ALLOWED_EMAIL", "AUTH_SESSION_SECRET"];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     for (const [key, value] of Object.entries(env)) process.env[key] = value;
@@ -228,7 +228,7 @@ describe("Auth0 â€” protecciÃ³n de rutas y cachÃ©", () => {
     }
   });
 
-  it("no incluye el HTML principal en la cachÃ© offline del service worker", async () => {
+  it("no incluye el HTML principal en la caché offline del service worker", async () => {
     const fs = await import("node:fs");
     const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
     assert.doesNotMatch(sw, /"\.\/index\.html"/);
@@ -241,8 +241,8 @@ describe("Auth0 â€” protecciÃ³n de rutas y cachÃ©", () => {
 });
 
 
-describe("Auth0 â€” enrutado compacto para Vercel Hobby", () => {
-  it("mantiene las cuatro rutas Auth0 bajo un Ãºnico endpoint dinÃ¡mico", () => {
+describe("Auth0 — enrutado compacto para Vercel Hobby", () => {
+  it("mantiene las cuatro rutas Auth0 bajo un único endpoint dinámico", () => {
     const keys = [
       "AUTH0_DOMAIN",
       "AUTH0_CLIENT_ID",
@@ -280,4 +280,3 @@ describe("Auth0 â€” enrutado compacto para Vercel Hobby", () => {
     }
   });
 });
-
