@@ -31,9 +31,11 @@ test("normalizes deposits and withdrawals as investor cash flows without changin
   assert.equal(deposit.kind, "external_contribution");
   assert.equal(deposit.originalAmount, 1000);
   assert.equal(deposit.investorCashFlow, -1000);
+  assert.equal(deposit.portfolioCashFlow, 1000);
   assert.equal(withdrawal.kind, "external_withdrawal");
   assert.equal(withdrawal.originalAmount, 250);
   assert.equal(withdrawal.investorCashFlow, 250);
+  assert.equal(withdrawal.portfolioCashFlow, -250);
   assert.equal(result.summary.unconvertedEntries, 0);
 });
 
