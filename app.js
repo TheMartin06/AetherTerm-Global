@@ -22,7 +22,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       { description: "NASDAQ 100", proName: "NASDAQ:NDX" },
       { description: "EUR/USD", proName: "FX:EURUSD" },
       { description: "INDRA (BME)", proName: "BME:IDR" },
-      { description: "PETRÃ“LEO BRENT", proName: "TVC:UKOIL" },
+      { description: "PETRÓLEO BRENT", proName: "TVC:UKOIL" },
       { description: "BITCOIN", proName: "BINANCE:BTCUSDT" }
     ];
 
@@ -78,8 +78,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const maxYears = Math.max(...dated.map(item => item.years));
       if (!(hasNeg || hasPos) || maxYears <= 0.002) return null;
 
-      // Con mÃ¡s de un cambio de signo en los flujos ordenados pueden existir
-      // varias XIRR (o raÃ­ces tangentes). En ese caso no se elige una al azar.
+      // Con más de un cambio de signo en los flujos ordenados pueden existir
+      // varias XIRR (o raíces tangentes). En ese caso no se elige una al azar.
       const orderedFlows = allFlows
         .map(item => ({ amount: item.amount, ms: item.ms }))
         .sort((a, b) => a.ms - b.ms);
@@ -103,8 +103,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
       };
 
-      // Buscar todas las raÃ­ces detectables en el intervalo admitido. Si hay mÃ¡s
-      // de una, la rentabilidad no es Ãºnica y no debemos escoger una arbitrariamente.
+      // Buscar todas las raíces detectables en el intervalo admitido. Si hay más
+      // de una, la rentabilidad no es única y no debemos escoger una arbitrariamente.
       const minRate = -0.8;
       const maxRate = 2.0;
       const scanSteps = 2048;
@@ -164,12 +164,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0;
 
-      let statusLabel = 'Pendiente de sincronizaciÃ³n';
+      let statusLabel = 'Pendiente de sincronización';
       let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
       let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
 
       if (hasError && !hasSyncedHistory) {
-        statusLabel = 'Error de sincronizaciÃ³n';
+        statusLabel = 'Error de sincronización';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40';
         summaryText = `Fallo al obtener historial: ${escapeHtml(t212ActivityState.lastError || t212ActivityState.errors[0] || 'error de red')}.`;
       } else if (t212ActivityState.loadingInProgress) {
@@ -180,27 +180,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         summaryText = `Cargando historial: ${loadedCount} movimientos`;
       } else if (!hasSyncedHistory) {
-        statusLabel = 'Pendiente de sincronizaciÃ³n';
+        statusLabel = 'Pendiente de sincronización';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
-        summaryText = 'Historial aÃºn no consultado. Haz clic en el panel o en una pestaÃ±a para cargarlo.';
+        summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
       } else if (isPartial) {
         statusLabel = 'Parcial';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
-        if (!t212ActivityState.doneSections?.orders) reasons.push('Ã³rdenes pendientes');
+        if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
-        if (hasError) reasons.push('aviso en Ãºltima peticiÃ³n');
+        if (hasError) reasons.push('aviso en última petición');
         const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta.unconvertedTxCount)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones completas.';
-        summaryText = `Historial parcial (${reasons.join(' Â· ')}). ${transactionStatus}`;
+        summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
-        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversiÃ³n.';
+        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión.';
       }
 
       badgeEl.textContent = statusLabel;
@@ -212,12 +212,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         (t212ActivityState.transactions?.length || 0);
       const syncTime = hasSyncedHistory
         ? new Date(t212ActivityState.updatedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-        : 'â€”';
+        : '—';
       const oldestStr = t212ActivityState.oldestRecordAt
         ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
-        : 'â€”';
+        : '—';
       const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
-      metaEl.textContent = `Movimientos: ${countTotal} Â· MÃ¡s antiguo: ${oldestStr} Â· Duplicados omitidos: ${dupes} Â· Sync: ${syncTime}`;
+      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos: ${dupes} · Sync: ${syncTime}`;
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
@@ -232,7 +232,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return `id:${String(id).trim()}`;
       }
       // Sin ID estable no deduplicamos por semejanza: conservamos cada registro.
-      // El Ã­ndice local evita colisiones dentro del lote combinado.
+      // El índice local evita colisiones dentro del lote combinado.
       return `idx:${idx}`;
     }
 
@@ -290,7 +290,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         payload[section] = items.slice(-caps[section]);
         if (wasTruncated) {
           // El navegador no conserva todo el historial: no heredar una marca de completo
-          // ni un cursor final, porque al recargar faltarÃ­an los registros descartados.
+          // ni un cursor final, porque al recargar faltarían los registros descartados.
           payload.doneSections[section] = false;
           payload.cursors[section] = null;
         } else {
@@ -430,8 +430,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : 'unknown';
       const lockName = `aetherterm-t212-history-${safeSection}`;
 
-      // El navegador solo serializa pestaÃ±as del mismo perfil. La espera de
-      // 3,2 s se aplica una sola vez en el proxy, evitando duplicarla aquÃ­.
+      // El navegador solo serializa pestañas del mismo perfil. La espera de
+      // 3,2 s se aplica una sola vez en el proxy, evitando duplicarla aquí.
       try {
         if (navigator?.locks?.request) {
           return await navigator.locks.request(lockName, async () => Date.now());
@@ -459,7 +459,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const historyCurrency = normalizeCurrencyCode(t212AccountState?.currency || '');
       if (!/^[A-Z]{3}$/.test(historyCurrency)) {
-        t212ActivityState.lastError = 'No se consulta el historial hasta disponer de una divisa base vÃ¡lida de Trading 212.';
+        t212ActivityState.lastError = 'No se consulta el historial hasta disponer de una divisa base válida de Trading 212.';
         renderPerformanceDashboard();
         return false;
       }
@@ -498,10 +498,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               if (!res.ok || !data || data.error || data.connected === false) {
                 const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
                 t212ActivityState.lastError = res.status === 429
-                  ? `LÃ­mite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudarÃ¡ en ${Math.ceil(retryAfter)} s.` : '. Se reintentarÃ¡ tras la ventana de espera.'}`
+                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
                   : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
                 // Si la respuesta incluye filas previas a un error, se conservan.
-                // El cursor apunta a la pÃ¡gina fallida y se reanuda desde ahÃ­.
+                // El cursor apunta a la página fallida y se reanuda desde ahí.
                 const partialItems = Array.isArray(data?.items) ? data.items : [];
                 if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
                 if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
@@ -511,9 +511,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
                 if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
                   consecutiveRateLimitRetries += 1;
-                  // Preferimos el reinicio exacto que comunica T212. Si no estÃ¡
+                  // Preferimos el reinicio exacto que comunica T212. Si no está
                   // disponible, esperamos un minuto completo; nunca hacemos
-                  // reintentos rÃ¡pidos que agraven el lÃ­mite por cuenta.
+                  // reintentos rápidos que agraven el límite por cuenta.
                   const retryDelaySeconds = retryAfter > 0
                     ? Math.min(3600, Math.ceil(retryAfter))
                     : 60;
@@ -531,7 +531,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
               t212ActivityState.updatedAt = Date.now();
               if (data.done !== true && !data.nextCursor) {
-                t212ActivityState.lastError = 'Trading 212 no devolviÃ³ un cursor ni confirmÃ³ el final del historial. La secciÃ³n queda pendiente.';
+                t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
                 saveHistoryProgressToStorage();
                 renderPerformanceDashboard();
                 break;
@@ -585,7 +585,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function detectMarketLabelFromTvSymbol(tvSymbol) {
       const s = String(tvSymbol || '').toUpperCase();
-      if (s.startsWith('BME:')) return 'EspaÃ±a (BME)';
+      if (s.startsWith('BME:')) return 'España (BME)';
       if (s.startsWith('NASDAQ:')) return 'EE. UU. (NASDAQ)';
       if (s.startsWith('NYSE:')) return 'EE. UU. (NYSE)';
       if (s.startsWith('LSE:')) return 'Reino Unido (LSE)';
@@ -609,17 +609,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
 
       if (!matching.length) {
-        box.innerHTML = `<span class="text-slate-400">Sin Ã³rdenes pendientes en este activo</span>`;
+        box.innerHTML = `<span class="text-slate-400">Sin órdenes pendientes en este activo</span>`;
         return;
       }
 
       box.innerHTML = matching.map((o) => {
         const side = Number(o.quantity) >= 0 ? 'COMPRA' : 'VENTA';
         const sideCls = Number(o.quantity) >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        const target = o.limitPrice != null ? `LÃ­m ${o.limitPrice}` : (o.stopPrice != null ? `Stop ${o.stopPrice}` : o.type);
+        const target = o.limitPrice != null ? `Lím ${o.limitPrice}` : (o.stopPrice != null ? `Stop ${o.stopPrice}` : o.type);
         return `<div class="flex items-center justify-between gap-2 py-1 border-b border-term-border/50 last:border-b-0">
           <span class="font-bold ${sideCls}">${escapeHtml(side)} ${formatCleanQty(Math.abs(o.quantity))} uds</span>
-          <span class="text-amber-300">${escapeHtml(target)} Â· ${escapeHtml(o.status)}</span>
+          <span class="text-amber-300">${escapeHtml(target)} · ${escapeHtml(o.status)}</span>
         </div>`;
       }).join('');
     }
@@ -686,7 +686,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ev.target.reset();
       toggleDividendManualForm();
       renderDividendsAdvancedModule();
-      showToast(`Evento de dividendo aÃ±adido para ${ticker}`, 'success');
+      showToast(`Evento de dividendo añadido para ${ticker}`, 'success');
     }
 
     function removeManualDividendEvent(id) {
@@ -717,7 +717,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         });
       }
 
-      // 2. Proyecciones automÃ¡ticas a partir de cobros histÃ³ricos recurrentes de posiciones aÃºn abiertas
+      // 2. Proyecciones automáticas a partir de cobros históricos recurrentes de posiciones aún abiertas
       const byShort = new Map();
       for (const d of (dividends || [])) {
         const sh = String(d.short || d.ticker || '').toUpperCase();
@@ -792,8 +792,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const years = Math.min(70, Math.max(1, Math.floor(Number(params.years || 10))));
       const taxRatio = Math.min(0.8, Math.max(0, Number(params.taxPct || 0) / 100));
 
-      // Modelo por acciones: el precio evoluciona con la revalorizaciÃ³n y el
-      // dividendo por acciÃ³n crece solo con growthPct. AsÃ­ no se confunden ambos.
+      // Modelo por acciones: el precio evoluciona con la revalorización y el
+      // dividendo por acción crece solo con growthPct. Así no se confunden ambos.
       // Las aportaciones entran al cierre de mes y generan rendimiento desde el siguiente.
       const monthlyAppreciation = Math.pow(1 + appreciationPct, 1 / 12) - 1;
       const monthsPerPayout = 12 / freq;
@@ -888,7 +888,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         taxPct: document.getElementById('dcalc-tax')?.value
       });
 
-      const acc = normalizeCurrencyCode(lastAccountCurrency) || 'â€”';
+      const acc = normalizeCurrencyCode(lastAccountCurrency) || '—';
       const capEl = document.getElementById('dcalc-out-capital');
       const annEl = document.getElementById('dcalc-out-annual-div');
       const cumEl = document.getElementById('dcalc-out-cum-div');
@@ -897,7 +897,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const tblEl = document.getElementById('dcalc-yearly-table');
 
       if (capEl) capEl.textContent = `${sim.finalCapitalReinv.toFixed(2)} ${acc}`;
-      if (annEl) annEl.textContent = `${sim.finalAnnualDividend.toFixed(2)} ${acc}/aÃ±o`;
+      if (annEl) annEl.textContent = `${sim.finalAnnualDividend.toFixed(2)} ${acc}/año`;
       if (cumEl) cumEl.textContent = `${sim.cumulativeDividends.toFixed(2)} ${acc}`;
       if (diffEl) diffEl.textContent = `+${sim.extraFromReinvest.toFixed(2)} ${acc}`;
       if (cashEl) cashEl.textContent = `${sim.cashAccumulated.toFixed(2)} ${acc}`;
@@ -905,9 +905,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (tblEl) {
         tblEl.innerHTML = sim.yearlyRows.map((r) => `
           <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/70 border border-term-border/60">
-            <span class="text-slate-300">AÃ±o ${r.year}</span>
+            <span class="text-slate-300">Año ${r.year}</span>
             <span class="text-white font-bold">Cap: ${r.capitalReinv.toFixed(0)} ${acc}</span>
-            <span class="text-emerald-400">Div/aÃ±o: ${r.annualDivNet.toFixed(2)} ${acc}</span>
+            <span class="text-emerald-400">Div/año: ${r.annualDivNet.toFixed(2)} ${acc}</span>
           </div>
         `).join('');
       }
@@ -947,7 +947,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
           // Sin FX disponible (por ejemplo, un activo ya vendido), no aceptar importes
           // absurdos de amountInEuro. Los rangos son deliberadamente amplios y solo
-          // sirven para detectar errores de escala; no sustituyen un tipo histÃ³rico.
+          // sirven para detectar errores de escala; no sustituyen un tipo histórico.
           const eurRateBounds = {
             USD: [0.5, 2], GBP: [0.5, 2], GBX: [0.005, 0.02], CHF: [0.5, 2],
             CAD: [0.3, 1.5], AUD: [0.3, 1.5], NZD: [0.3, 1.5], SGD: [0.5, 2],
@@ -980,7 +980,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const dividendValue = Number(dividends);
       if (!Number.isFinite(dividendValue)) {
-        return { value: null, complete: false, reason: 'El total de dividendos no es vÃ¡lido.' };
+        return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
       }
       const incompleteReasons = [];
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
@@ -991,7 +991,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return {
         value: realizedValue + unrealizedValue + dividendValue + interestValue,
         complete: incompleteReasons.length === 0,
-        reason: incompleteReasons.join(' Â· ')
+        reason: incompleteReasons.join(' · ')
       };
     }
 
@@ -1015,7 +1015,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return Number(explicitConverted);
       }
 
-      // No usar el FX actual para revalorar un depÃ³sito/retirada histÃ³rico.
+      // No usar el FX actual para revalorar un depósito/retirada histórico.
       return originalCurrency === targetCurrency ? originalAmount : null;
     }
 
@@ -1040,7 +1040,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const sourceCurrency = useGross ? grossCurrency : netCurrency;
       if (!Number.isFinite(sourceAmount)) return null;
 
-      // amountInEuro es una conversiÃ³n del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
+      // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
       const canScaleNetConversion = !useGross || (grossCurrency === netCurrency && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12);
       const explicitRaw = canScaleNetConversion
         ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
@@ -1063,7 +1063,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
-      const safeAcc = escapeHtml(acc || 'â€”');
+      const safeAcc = escapeHtml(acc || '—');
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
 
       const tkSel = document.getElementById('div-filter-ticker');
@@ -1089,7 +1089,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const selectedTk = tkSel?.value || 'ALL';
       const selectedCcy = ccySel?.value || 'ALL';
 
-      // F11.4 Comparativa histÃ³rica (aÃ±o actual vs aÃ±o anterior, media mensual, resto aÃ±o)
+      // F11.4 Comparativa histórica (año actual vs año anterior, media mensual, resto año)
       const now = new Date();
       const curYear = now.getFullYear();
       const prevYear = curYear - 1;
@@ -1145,7 +1145,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (mAvgEl) mAvgEl.textContent = `${mAvg.toFixed(2)} ${safeAcc}/mes`;
       if (restEl) restEl.textContent = `~${restOfYearEst.toFixed(2)} ${safeAcc}`;
 
-      // F11.2 PrevisiÃ³n de ingresos filtrada por empresa/divisa y bruto/neto
+      // F11.2 Previsión de ingresos filtrada por empresa/divisa y bruto/neto
       const filteredDivs = dividends.filter((d) => {
         const sh = String(d.short || d.ticker || '').toUpperCase();
         const ccy = normalizeCurrencyCode(d.currency || acc) || acc;
@@ -1184,26 +1184,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (portTotal > 0 && annualEst > 0) {
           yieldEl.textContent = `~${((annualEst / portTotal) * 100).toFixed(2)}%`;
         } else {
-          yieldEl.textContent = 'â€”';
+          yieldEl.textContent = '—';
         }
       }
 
-      // F11.1 Render calendario de prÃ³ximos dividendos
+      // F11.1 Render calendario de próximos dividendos
       const calEl = document.getElementById('div-calendar-list');
       if (calEl) {
         const statusLabels = {
           CONFIRMED: { text: 'Confirmado', cls: 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40' },
           ANNOUNCED: { text: 'Anunciado', cls: 'text-amber-300 border-amber-500/40 bg-amber-950/40' },
-          ESTIMATED: { text: 'EstimaciÃ³n', cls: 'text-slate-300 border-term-border bg-term-card' },
-          PROJECTION: { text: 'ProyecciÃ³n propia', cls: 'text-amber-200 border-amber-500/30 bg-term-card' }
+          ESTIMATED: { text: 'Estimación', cls: 'text-slate-300 border-term-border bg-term-card' },
+          PROJECTION: { text: 'Proyección propia', cls: 'text-amber-200 border-amber-500/30 bg-term-card' }
         };
         calEl.innerHTML = calendarEvents.length
           ? calendarEvents.map((ev) => {
               const st = statusLabels[ev.status] || statusLabels.ESTIMATED;
               const delBtn = ev.origin === 'manual'
-                ? `<button type="button" data-remove-manual-dividend="${escapeHtml(ev.id)}" class="text-rose-400 hover:text-rose-200 ml-1">âœ•</button>`
+                ? `<button type="button" data-remove-manual-dividend="${escapeHtml(ev.id)}" class="text-rose-400 hover:text-rose-200 ml-1">✕</button>`
                 : '';
-              const exPart = ev.exDate ? ` Â· Ex-div: ${escapeHtml(ev.exDate)}` : '';
+              const exPart = ev.exDate ? ` · Ex-div: ${escapeHtml(ev.exDate)}` : '';
               return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-card/70 border border-term-border/70">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
@@ -1212,7 +1212,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                     <span class="px-1.5 py-0.5 rounded text-[10px] border ${st.cls}">${st.text}</span>
                   </div>
                   <div class="text-[10px] text-slate-400 mt-0.5">
-                    Pago est.: ${escapeHtml(ev.payDate || 'â€”')}${exPart} Â· ${Number(ev.dps).toFixed(3)} ${escapeHtml(ev.currency)}/acc Ã— ${formatCleanQty(ev.shares)} acc
+                    Pago est.: ${escapeHtml(ev.payDate || '—')}${exPart} · ${Number(ev.dps).toFixed(3)} ${escapeHtml(ev.currency)}/acc × ${formatCleanQty(ev.shares)} acc
                   </div>
                 </div>
                 <div class="flex items-center gap-1 whitespace-nowrap">
@@ -1221,7 +1221,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 </div>
               </div>`;
             }).join('')
-          : `<div class="text-slate-400">No hay eventos futuros estimados todavÃ­a. Puedes aÃ±adir uno manualmente arriba.</div>`;
+          : `<div class="text-slate-400">No hay eventos futuros estimados todavía. Puedes añadir uno manualmente arriba.</div>`;
         calEl.querySelectorAll('[data-remove-manual-dividend]').forEach((button) => {
           button.addEventListener('click', () => removeManualDividendEvent(button.getAttribute('data-remove-manual-dividend') || ''));
         });
@@ -1254,12 +1254,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       ordersPaneEl.innerHTML = filtered.length
         ? filtered.slice(0, 60).map((o) => {
-            const dt = o.createdAt ? new Date(o.createdAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'â€”';
+            const dt = o.createdAt ? new Date(o.createdAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
             const explicitSide = String(o.side || '').toUpperCase();
             const inferredSide = o.quantity !== null && o.quantity !== undefined &&
               Number.isFinite(Number(o.quantity)) ? Number(o.quantity) >= 0 : null;
             const isBuy = explicitSide === 'BUY' ? true : explicitSide === 'SELL' ? false : inferredSide;
-            const sideLbl = isBuy === null ? 'OPERACIÃ“N' : (isBuy ? 'COMPRA' : 'VENTA');
+            const sideLbl = isBuy === null ? 'OPERACIÓN' : (isBuy ? 'COMPRA' : 'VENTA');
             const sideCls = isBuy === null ? 'text-slate-400' : (isBuy ? 'text-emerald-400' : 'text-rose-400');
             const ccy = o.currency ? escapeHtml(o.currency) : 'divisa no disponible';
             const hasQuantity = o.quantity !== null && o.quantity !== undefined && Number.isFinite(Number(o.quantity));
@@ -1267,7 +1267,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             const hasCost = o.fillCost !== null && o.fillCost !== undefined && Number.isFinite(Number(o.fillCost));
             const quantityLabel = hasQuantity ? `${formatCleanQty(Math.abs(Number(o.quantity)))} uds` : 'cantidad no disponible';
             const priceLabel = hasPrice ? ` @ ${Number(o.fillPrice).toFixed(2)} ${ccy}` : '';
-            const costStr = hasCost ? ` Â· Neto ${Number(o.fillCost).toFixed(2)} ${ccy}` : '';
+            const costStr = hasCost ? ` · Neto ${Number(o.fillCost).toFixed(2)} ${ccy}` : '';
             return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="font-bold ${sideCls}">${sideLbl}</span>
@@ -1275,17 +1275,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="text-slate-400">${quantityLabel}${priceLabel}${escapeHtml(costStr)}</span>
               </div>
               <div class="flex items-center gap-3 text-slate-300">
-                <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-card border border-term-border">${escapeHtml(o.status || 'â€”')}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-card border border-term-border">${escapeHtml(o.status || '—')}</span>
                 <span class="text-slate-400 text-[11px]">${escapeHtml(dt)}</span>
               </div>
             </div>`;
           }).join('')
-        : `<div class="text-slate-400">No hay Ã³rdenes que coincidan con los filtros seleccionados.</div>`;
+        : `<div class="text-slate-400">No hay órdenes que coincidan con los filtros seleccionados.</div>`;
     }
 
     function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
-      const safeAcc = escapeHtml(acc || 'â€”');
+      const safeAcc = escapeHtml(acc || '—');
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
@@ -1332,7 +1332,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      // 2. Dividendos cobrados (bruto/retenciÃ³n/neto y conversiÃ³n sin perder extranjeros)
+      // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
       let unconvertedDivCount = 0;
       const foreignDivByCcy = new Map();
@@ -1344,7 +1344,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (dedupId && seenDivIds.has(dedupId)) continue;
         if (dedupId) seenDivIds.add(dedupId);
 
-        const ccy = normalizeCurrencyCode(d.currency || '') || 'â€”';
+        const ccy = normalizeCurrencyCode(d.currency || '') || '—';
         const rawNetAmt = d.netAmount ?? d.amount;
         const netAmt = rawNetAmt === null || rawNetAmt === undefined || rawNetAmt === ''
           ? NaN
@@ -1383,16 +1383,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
-          depEl.textContent = 'â€”';
+          depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           depDetEl.textContent = 'Historial incompleto';
-          realRetEl.textContent = 'â€”';
+          realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Historial incompleto';
         } else if (txMatchedCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} Â· Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
           if (currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
@@ -1403,18 +1403,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const xSign = xirrPct >= 0 ? '+' : '';
               realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
             } else {
-              realRetPctEl.textContent = 'Rentabilidad % no computable con precisiÃ³n (faltan fechas/flujos)';
+              realRetPctEl.textContent = 'Rentabilidad % no computable con precisión (faltan fechas/flujos)';
             }
           } else {
-            realRetEl.textContent = 'â€”';
+            realRetEl.textContent = '—';
             realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
             realRetPctEl.textContent = 'Valor actual vs aportado';
           }
         } else {
-          depEl.textContent = 'â€”';
+          depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          depDetEl.textContent = 'Sin depÃ³sitos/retiradas en historial';
-          realRetEl.textContent = 'â€”';
+          depDetEl.textContent = 'Sin depósitos/retiradas en historial';
+          realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Valor actual vs aportado';
         }
@@ -1428,18 +1428,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
           cashInterestTotalEl.textContent = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
         } else {
-          cashInterestTotalEl.textContent = 'â€”';
+          cashInterestTotalEl.textContent = '—';
         }
         const foreignInterest = (cashInterestSummary?.foreignByCurrency || [])
           .map((item) => `${item.amount >= 0 ? '+' : ''}${item.amount.toFixed(2)} ${item.currency}`)
-          .join(' Â· ');
+          .join(' · ');
         const detailParts = [];
-        if (cashInterestSummary?.cashCount) detailParts.push(`${cashInterestSummary.cashCount} abono(s) de interÃ©s sobre efectivo`);
-        if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de prÃ©stamo de acciones`);
+        if (cashInterestSummary?.cashCount) detailParts.push(`${cashInterestSummary.cashCount} abono(s) de interés sobre efectivo`);
+        if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de préstamo de acciones`);
         if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
         if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
-        if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa vÃ¡lida`);
-        cashInterestDetailEl.textContent = detailParts.join(' Â· ') || 'No hay abonos de interÃ©s sobre efectivo en el historial cargado.';
+        if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
+        cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
       }
 
       const divTotEl = document.getElementById('perf-dividends-total');
@@ -1447,7 +1447,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
-          ? ` Â· +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v.toFixed(2)} ${c}`).join(', ')})`
+          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v.toFixed(2)} ${c}`).join(', ')})`
           : '';
         divCntEl.textContent = `${dividends.length} cobros registrados${extraForeign}`;
       }
@@ -1462,15 +1462,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold text-emerald-400">+${val.toFixed(2)} ${safeAcc}</span>
               </div>
             `).join('')
-          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversiÃ³n a ' + safeAcc + '.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
+          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
       }
 
       const divListEl = document.getElementById('perf-dividends-list');
       if (divListEl) {
         divListEl.innerHTML = dividends.length
           ? dividends.slice(0, 40).map((d) => {
-              const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : 'â€”';
-              const origCcy = normalizeCurrencyCode(d.currency || '') || 'â€”';
+              const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+              const origCcy = normalizeCurrencyCode(d.currency || '') || '—';
               const rawOrigAmt = d.netAmount ?? d.amount;
               const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
                 ? NaN
@@ -1478,11 +1478,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
               const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
                 ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
-                : (origCcy !== acc ? ' Â· No sumado al total' : '');
+                : (origCcy !== acc ? ' · No sumado al total' : '');
               const originalAmountLabel = Number.isFinite(origAmt)
                 ? `${origAmt.toFixed(2)} ${escapeHtml(origCcy)}`
                 : `Importe no disponible (${escapeHtml(origCcy)})`;
-              const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` Â· Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
+              const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
                   <span class="font-bold text-white">${escapeHtml(d.company || d.short || d.ticker)}</span>
@@ -1513,7 +1513,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             ? 'text-base font-extrabold text-emerald-400 mt-1'
             : 'text-base font-extrabold text-rose-400 mt-1';
         } else {
-          realPnlEl.textContent = 'â€”';
+          realPnlEl.textContent = '—';
           realPnlEl.className = 'text-base font-extrabold text-slate-400 mt-1';
         }
       }
@@ -1522,7 +1522,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (ordCntEl) {
         const executionSummary = performanceSummary
           ? performanceSummary.summarizeExecutedOrders(orders, ordersComplete)
-          : { label: 'Conteo de Ã³rdenes no disponible' };
+          : { label: 'Conteo de órdenes no disponible' };
         ordCntEl.textContent = executionSummary.label;
       }
 
@@ -1537,19 +1537,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!fillAudit || fillAudit.value === null) {
           realizedDetailEl.textContent = fillAudit?.count
             ? `P&L por fills no comparable: ${fillAudit.missingCount} sin resultado y ${fillAudit.currencyMismatchCount} sin divisa de cuenta coincidente.`
-            : 'ConciliaciÃ³n por fills pendiente de cargar.';
+            : 'Conciliación por fills pendiente de cargar.';
         } else {
           const fillSign = fillAudit.value >= 0 ? '+' : '';
           const fillValue = `${fillSign}${fillAudit.value.toFixed(2)} ${safeAcc}`;
           if (!fillAudit.complete) {
-            realizedDetailEl.textContent = `P&L disponible en ${fillAudit.validCount}/${fillAudit.count} fills: ${fillValue} Â· historial parcial.`;
+            realizedDetailEl.textContent = `P&L disponible en ${fillAudit.validCount}/${fillAudit.count} fills: ${fillValue} · historial parcial.`;
           } else if (fillAudit.reconciles) {
-            realizedDetailEl.textContent = `P&L por fills: ${fillValue} Â· conciliado con el resumen T212.`;
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · conciliado con el resumen T212.`;
           } else if (fillAudit.difference !== null) {
             const diffSign = fillAudit.difference >= 0 ? '+' : '';
-            realizedDetailEl.textContent = `P&L por fills: ${fillValue} Â· diferencia ${diffSign}${fillAudit.difference.toFixed(2)} ${safeAcc} frente al resumen T212.`;
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · diferencia ${diffSign}${fillAudit.difference.toFixed(2)} ${safeAcc} frente al resumen T212.`;
           } else {
-            realizedDetailEl.textContent = `P&L por fills: ${fillValue} Â· sin resumen T212 comparable.`;
+            realizedDetailEl.textContent = `P&L por fills: ${fillValue} · sin resumen T212 comparable.`;
           }
         }
       }
@@ -1561,7 +1561,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unrealEl.textContent = `${uSign}${uNum.toFixed(2)} ${safeAcc}`;
           unrealEl.className = uNum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
         } else {
-          unrealEl.textContent = 'â€”';
+          unrealEl.textContent = '—';
         }
       }
 
@@ -1578,11 +1578,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const fSign = fxSum >= 0 ? '+' : '';
           fxEffEl.textContent = `${fSign}${fxSum.toFixed(2)} ${safeAcc}`;
           fxEffEl.className = fxSum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-          fxDetEl.textContent = `Calculado en ${fxCount} posiciÃ³n(es) con dato FX`;
+          fxDetEl.textContent = `Calculado en ${fxCount} posición(es) con dato FX`;
         } else {
-          fxEffEl.textContent = 'â€”';
+          fxEffEl.textContent = '—';
           fxEffEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          fxDetEl.textContent = 'Sin desglose FX por posiciÃ³n en API';
+          fxDetEl.textContent = 'Sin desglose FX por posición en API';
         }
       }
 
@@ -1599,14 +1599,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions)
         });
         if (known.value === null) {
-          knownTotalEl.textContent = 'â€”';
+          knownTotalEl.textContent = '—';
           knownTotalEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           knownDetEl.textContent = known.reason;
         } else {
           const kSign = known.value >= 0 ? '+' : '';
-          knownTotalEl.textContent = `${known.complete ? '' : 'Parcial Â· '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
+          knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` Â· ${known.reason}`}`;
+          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
         }
       }
 
@@ -1630,7 +1630,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const el = document.getElementById(targetId);
         if (!el) return;
         if (!entriesMap.size || totalValAll <= 0) {
-          el.innerHTML = `<div class="text-slate-400">Sin posiciones valoradas todavÃ­a.</div>`;
+          el.innerHTML = `<div class="text-slate-400">Sin posiciones valoradas todavía.</div>`;
           return;
         }
         const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
@@ -1659,12 +1659,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let quickBarExpanded = false;
 
     const FINANCIAL_HUBS = {
-      SHANGHAI:  { name: 'ShanghÃ¡i SGE', lat: 31.2304, lng: 121.4737 },
+      SHANGHAI:  { name: 'Shanghái SGE', lat: 31.2304, lng: 121.4737 },
       LONDON:    { name: 'Londres LBMA', lat: 51.5074, lng: -0.1278 },
       NEWYORK:   { name: 'Nueva York COMEX', lat: 40.7128, lng: -74.0060 },
-      FRANKFURT: { name: 'FrÃ¡ncfort BCE', lat: 50.1109, lng: 8.6821 },
+      FRANKFURT: { name: 'Fráncfort BCE', lat: 50.1109, lng: 8.6821 },
       TOKYO:     { name: 'Tokio TOCOM', lat: 35.6762, lng: 139.6503 },
-      SANTIAGO:  { name: 'Santiago / Lima MinerÃ­a', lat: -33.4489, lng: -70.6693 }
+      SANTIAGO:  { name: 'Santiago / Lima Minería', lat: -33.4489, lng: -70.6693 }
     };
 
     let globeNewsItems = [];
@@ -1708,7 +1708,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         for (const id of ['t212-out-size', 't212-out-risk', 't212-out-tp', 't212-out-reward']) {
           const output = document.getElementById(id);
-          if (output) output.textContent = 'â€”';
+          if (output) output.textContent = '—';
         }
         const notional = document.getElementById('t212-out-notional');
         if (notional) notional.textContent = 'Saldo no disponible';
@@ -1719,7 +1719,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (tag) {
         tag.textContent = capitalSourceMode === 'TOTAL'
           ? 'Total T212'
-          : (selectedValue === 0 ? 'Libre 0 â‚¬' : 'Libre T212');
+          : (selectedValue === 0 ? 'Libre 0 €' : 'Libre T212');
         tag.className = selectedValue === 0
           ? 'text-[11px] font-mono text-amber-300 mt-0.5'
           : 'text-[11px] font-mono text-emerald-400 mt-0.5';
@@ -1779,7 +1779,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     // -----------------------------------------------------------------------
-    // TIRA SUPERIOR DINÃMICA Y EDITABLE
+    // TIRA SUPERIOR DINÁMICA Y EDITABLE
     // -----------------------------------------------------------------------
     function loadTickerTapeConfig() {
       try {
@@ -1801,16 +1801,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function getQuoteParamsForTimeframe(tf) {
       switch (String(tf || '15')) {
-        case '5':   return { range: '1d',  interval: '5m',  tvInterval: '5',  label: '1 dÃ­a (5m)' };
-        case '15':  return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 dÃ­as (15m)' };
+        case '5':   return { range: '1d',  interval: '5m',  tvInterval: '5',  label: '1 día (5m)' };
+        case '15':  return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 días (15m)' };
         case '60':  return { range: '1mo', interval: '1h',  tvInterval: '60', label: '1 mes (1h)' };
         case 'D':   return { range: '3mo', interval: '1d',  tvInterval: 'D',  label: '3 meses (1D)' };
         case '1M':  return { range: '1mo', interval: '1d',  tvInterval: 'D',  label: '1 Mes' };
         case '6M':  return { range: '6mo', interval: '1d',  tvInterval: 'D',  label: '6 Meses' };
-        case 'YTD': return { range: 'ytd', interval: '1d',  tvInterval: 'D',  label: 'YTD (AÃ±o en curso)' };
-        case '1Y':  return { range: '1y',  interval: '1wk', tvInterval: 'W',  label: '1 AÃ±o' };
-        case '5Y':  return { range: '5y',  interval: '1wk', tvInterval: 'W',  label: '5 AÃ±os' };
-        default:    return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 dÃ­as' };
+        case 'YTD': return { range: 'ytd', interval: '1d',  tvInterval: 'D',  label: 'YTD (Año en curso)' };
+        case '1Y':  return { range: '1y',  interval: '1wk', tvInterval: 'W',  label: '1 Año' };
+        case '5Y':  return { range: '5y',  interval: '1wk', tvInterval: 'W',  label: '5 Años' };
+        default:    return { range: '5d',  interval: '15m', tvInterval: '15', label: '5 días' };
       }
     }
 
@@ -1819,7 +1819,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function isRestrictedInFreeTvEmbed(sym) {
       const s = String(sym || '').trim().toUpperCase().replace(/[^A-Z0-9._!^:-]/g, '').slice(0, 40);
-      // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el Ã­ndice NASDAQ:NDX en modo embebido
+      // El widget gratuito de TradingView suele bloquear acciones/ETFs de LSE y el índice NASDAQ:NDX en modo embebido
       return s.startsWith('LSE:') || s === 'NASDAQ:NDX' || s === 'TVC:NDX';
     }
 
@@ -1881,7 +1881,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!Array.isArray(history) || history.length < 2) {
         ctx.fillStyle = '#94a3b8';
         ctx.font = '12px JetBrains Mono, monospace';
-        ctx.fillText('Cargando serie histÃ³rica de cotizaciÃ³n...', 20, h / 2);
+        ctx.fillText('Cargando serie histórica de cotización...', 20, h / 2);
         return;
       }
 
@@ -1928,7 +1928,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Ãrea degradada bajo la lÃ­nea
+      // Área degradada bajo la línea
       ctx.lineTo(leftPad + plotW, topPad + plotH);
       ctx.lineTo(leftPad, topPad + plotH);
       ctx.closePath();
@@ -1955,7 +1955,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const tfMeta = getQuoteParamsForTimeframe(appState.timeframe);
       const subEl = document.getElementById('fallback-chart-subtitle');
-      if (subEl) subEl.textContent = `GrÃ¡fico de respaldo Â· ${tfMeta.label}`;
+      if (subEl) subEl.textContent = `Gráfico de respaldo · ${tfMeta.label}`;
     }
 
     function normalizeTvSymbolForWidgets(rawSym) {
@@ -2014,7 +2014,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       listEl.innerHTML = tickerTapeItems.map((it, i) => `
         <div class="flex items-center justify-between gap-2 bg-term-bg px-3 py-1.5 rounded-xl border border-term-border text-xs font-mono">
           <span class="text-white font-semibold truncate">${escapeHtml(it.description)} <span class="text-amber-400">(${escapeHtml(it.proName)})</span></span>
-          <button type="button" data-remove-ticker-index="${i}" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">âœ•</button>
+          <button type="button" data-remove-ticker-index="${i}" class="text-rose-400 hover:text-rose-200 font-bold px-1.5">✕</button>
         </div>
       `).join('');
       listEl.querySelectorAll('[data-remove-ticker-index]').forEach((button) => {
@@ -2035,7 +2035,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderTickerItemsModalList();
       document.getElementById('new-ticker-label').value = '';
       document.getElementById('new-ticker-proname').value = '';
-      showToast(`AÃ±adido a la tira: ${label} (${proName})`, 'success');
+      showToast(`Añadido a la tira: ${label} (${proName})`, 'success');
     }
 
     function removeTickerTapeItem(idx) {
@@ -2071,7 +2071,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     // -----------------------------------------------------------------------
-    // CANDIDATOS Y AJUSTE DE SÃMBOLO TRADINGVIEW
+    // CANDIDATOS Y AJUSTE DE SÍMBOLO TRADINGVIEW
     // -----------------------------------------------------------------------
     function getSymbolCandidates(sym, shortName = '') {
       const s = String(sym || '').toUpperCase();
@@ -2163,11 +2163,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       closeModal('exchange-fix-modal');
       selectActiveAsset(newTv, `${appState.activeNewsQuery} (${newTv})`, { yahooTicker: newYh, newsQuery: appState.activeNewsQuery });
-      showToast(`SÃ­mbolo actualizado a ${newTv}`, 'success');
+      showToast(`Símbolo actualizado a ${newTv}`, 'success');
     }
 
     // -----------------------------------------------------------------------
-    // TRADING 212: CREDENCIALES, SECCIÃ“N DE POSICIONES Y AUTO-SYNC
+    // TRADING 212: CREDENCIALES, SECCIÓN DE POSICIONES Y AUTO-SYNC
     // -----------------------------------------------------------------------
     async function refreshServerIntegrationStatus() {
       try {
@@ -2197,7 +2197,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const statusText = document.getElementById('gemini-server-status');
       if (statusText) statusText.textContent = keyConfigured
-        ? 'Clave configurada en el servidor. La disponibilidad de Gemini se comprueba al solicitar un anÃ¡lisis.'
+        ? 'Clave configurada en el servidor. La disponibilidad de Gemini se comprueba al solicitar un análisis.'
         : 'No configurada en el servidor.';
 
       if (keyConfigured) {
@@ -2214,7 +2214,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function updateT212StatusUI(connected, positionsCount = 0) {
       const statusText = document.getElementById('t212-server-status');
       if (statusText) statusText.textContent = serverIntegrationStatus.trading212?.configured
-        ? `Configurada en el servidor (${serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live'}). Las claves no se envÃ­an al navegador.`
+        ? `Configurada en el servidor (${serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live'}). Las claves no se envían al navegador.`
         : 'No configurada en el servidor.';
 
       const dot = document.getElementById('t212-status-dot');
@@ -2242,7 +2242,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     async function saveAndSyncTrading212() {
       await refreshServerIntegrationStatus();
       if (!serverIntegrationStatus.trading212?.configured) {
-        showToast('Trading 212 aÃºn no estÃ¡ configurado en el servidor. No introduzcas aquÃ­ tus claves.', 'info');
+        showToast('Trading 212 aún no está configurado en el servidor. No introduzcas aquí tus claves.', 'info');
         return;
       }
       const ok = Boolean(t212AccountState) || await syncTrading212Account(true);
@@ -2333,7 +2333,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
-          new Notification('AetherTerm â€” Alerta de Precio', { body: msg });
+          new Notification('AetherTerm — Alerta de Precio', { body: msg });
         } catch (e) {}
       }
     }
@@ -2364,7 +2364,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (countEl) countEl.textContent = `${entries.length} configuradas`;
 
       if (!entries.length) {
-        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaÃ±a "Notas & Vigilancia" de la ficha del activo para verlo aquÃ­.</div>`;
+        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
         return;
       }
 
@@ -2421,13 +2421,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         weekday: 'short'
       }).formatToParts(dateObj);
       const wd = parts.find(p => p.type === 'weekday')?.value || 'Mon';
-      const isWeekend = wd === 'Sat' || wd === 'Sun' || wd === 'sÃ¡b.' || wd === 'dom.';
+      const isWeekend = wd === 'Sat' || wd === 'Sun' || wd === 'sáb.' || wd === 'dom.';
       return isWeekend ? 'weekend_2h' : 'weekday_15m';
     }
 
     function formatMadridTimestamp(isoOrMs) {
       const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(String(isoOrMs || ''));
-      if (!Number.isFinite(ms)) return 'â€”';
+      if (!Number.isFinite(ms)) return '—';
       return new Date(ms).toLocaleString('es-ES', {
         timeZone: 'Europe/Madrid',
         day: '2-digit',
@@ -2486,8 +2486,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
       let offset = 0;
-      // /api/snapshots admite hasta 5.000 filas por pÃ¡gina. Diez pÃ¡ginas
-      // cubren el histÃ³rico anual de la cadencia de 15 minutos sin truncarlo.
+      // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
+      // cubren el histórico anual de la cadencia de 15 minutos sin truncarlo.
       const pageLimit = 5000;
       const maxPages = 10;
 
@@ -2520,7 +2520,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function compactDailySnapshotsForHistory(list) {
-      // Mantiene puntos recientes intactos y resume dÃ­as anteriores a una muestra diaria de cierre
+      // Mantiene puntos recientes intactos y resume días anteriores a una muestra diaria de cierre
       const cutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
       const recent = [];
       const byDayOlder = new Map();
@@ -2544,7 +2544,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function captureDailyPortfolioSnapshot(notify = false) {
       if (!t212AccountState || !t212AccountState.cash) {
-        if (notify) showToast('Conecta Trading 212 para guardar una fotografÃ­a.', 'info');
+        if (notify) showToast('Conecta Trading 212 para guardar una fotografía.', 'info');
         return;
       }
 
@@ -2558,7 +2558,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const invested = rawInvested !== null && rawInvested >= 0 ? rawInvested : null;
       const ppl = toOptionalSnapshotNumber(t212AccountState.cash.ppl);
       if (total === null || total < 0 || !acc) {
-        if (notify) showToast('ValoraciÃ³n o divisa no disponible; no se guarda la fotografÃ­a.', 'info');
+        if (notify) showToast('Valoración o divisa no disponible; no se guarda la fotografía.', 'info');
         return;
       }
 
@@ -2595,7 +2595,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderSnapshotsAndEvolutionChart();
 
       if (notify) {
-        showToast(`FotografÃ­a registrada (${dayKey}: ${snap.total.toFixed(2)} ${acc})`, 'success');
+        showToast(`Fotografía registrada (${dayKey}: ${snap.total.toFixed(2)} ${acc})`, 'success');
       }
     }
 
@@ -2655,21 +2655,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212AccountState?.currency || lastAccountCurrency || ''
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
-      const ccy = escapeHtml(evolutionCurrency || 'â€”');
+      const ccy = escapeHtml(evolutionCurrency || '—');
 
       if (modeEl) {
         const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
         modeEl.textContent = neonServerConfigured
-          ? `Neon activo Â· ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} Â· Cadencia: ${cadenceLabel}`
-          : `CachÃ© local Â· Cadencia: ${cadenceLabel}`;
+          ? `Neon activo · ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} · Cadencia: ${cadenceLabel}`
+          : `Caché local · Cadencia: ${cadenceLabel}`;
       }
 
       if (!periodRows.length) {
         if (metaEl) metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod}`;
-        if (deltaEl) { deltaEl.textContent = 'â€”'; deltaEl.className = 'font-bold text-slate-300'; }
-        if (prevCloseEl) { prevCloseEl.textContent = 'â€”'; prevCloseEl.className = 'font-bold text-slate-300'; }
-        if (minMaxEl) minMaxEl.textContent = 'â€”';
-        if (lastUpdEl) lastUpdEl.textContent = 'â€”';
+        if (deltaEl) { deltaEl.textContent = '—'; deltaEl.className = 'font-bold text-slate-300'; }
+        if (prevCloseEl) { prevCloseEl.textContent = '—'; prevCloseEl.className = 'font-bold text-slate-300'; }
+        if (minMaxEl) minMaxEl.textContent = '—';
+        if (lastUpdEl) lastUpdEl.textContent = '—';
       } else {
         const first = periodRows[0];
         const last = periodRows[periodRows.length - 1];
@@ -2681,7 +2681,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dSign = absDelta >= 0 ? '+' : '';
         const pctStr = pctDelta !== null ? ` (${dSign}${pctDelta.toFixed(2)}%)` : '';
 
-        if (metaEl) metaEl.textContent = `${periodRows.length} muestra(s) Â· Periodo ${activeEvolutionPeriod}`;
+        if (metaEl) metaEl.textContent = `${periodRows.length} muestra(s) · Periodo ${activeEvolutionPeriod}`;
         if (deltaEl) {
           deltaEl.textContent = `${dSign}${absDelta.toFixed(2)} ${ccy}${pctStr}`;
           deltaEl.className = absDelta >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
@@ -2689,7 +2689,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (minMaxEl) minMaxEl.textContent = `${maxV.toFixed(0)} / ${minV.toFixed(0)} ${ccy}`;
         if (lastUpdEl) lastUpdEl.textContent = formatMadridTimestamp(last._ms);
 
-        // ComparaciÃ³n frente al Ãºltimo punto del dÃ­a anterior disponible
+        // Comparación frente al último punto del día anterior disponible
         const lastDayKey = getMadridDayKey(new Date(last._ms));
         const priorDayRows = periodRows.filter(r => getMadridDayKey(new Date(r._ms)) < lastDayKey);
         if (prevCloseEl) {
@@ -2700,7 +2700,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             prevCloseEl.textContent = `${daySign}${dayDiff.toFixed(2)} ${ccy}`;
             prevCloseEl.className = dayDiff >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
           } else {
-            prevCloseEl.textContent = 'Sin dÃ­a previo';
+            prevCloseEl.textContent = 'Sin día previo';
             prevCloseEl.className = 'font-bold text-slate-400';
           }
         }
@@ -2712,15 +2712,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const hasPpl = s.ppl !== null && s.ppl !== undefined && Number.isFinite(Number(s.ppl));
               const pSign = hasPpl && Number(s.ppl) >= 0 ? '+' : '';
               const pplClass = hasPpl ? (Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400';
-              const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L â€”';
-              const statusTag = s.dataStatus === 'partial' ? ' Â· Parcial' : '';
+              const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L —';
+              const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
                 <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
-                <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || 'â€”')}</span>
+                <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || '—')}</span>
                 <span class="${pplClass}">${pplLabel}</span>
               </div>`;
             }).join('')
-          : `<div class="text-slate-400">AÃºn no hay fotografÃ­as registradas en este periodo.</div>`;
+          : `<div class="text-slate-400">Aún no hay fotografías registradas en este periodo.</div>`;
       }
 
       if (!canvas) return;
@@ -2817,7 +2817,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     const MARKET_SESSIONS_MADRID = [
       { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', startHr: 9.0, endHr: 17.5 },
-      { key: 'XETRA', name: 'XETRA / FrÃ¡ncfort', tvPrefix: 'XETR:', startHr: 9.0, endHr: 17.5 },
+      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', startHr: 9.0, endHr: 17.5 },
       { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', startHr: 9.0, endHr: 17.3 },
       { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', startHr: 15.5, endHr: 22.0 }
     ];
@@ -2832,7 +2832,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (hr >= session.startHr && hr < session.endHr) {
         return { open: true, label: 'Abierto' };
       }
-      return { open: false, label: `Cerrado (${String(Math.floor(session.startHr)).padStart(2, '0')}:${String(Math.round((session.startHr % 1) * 60)).padStart(2, '0')}â€“${String(Math.floor(session.endHr)).padStart(2, '0')}:${String(Math.round((session.endHr % 1) * 60)).padStart(2, '0')} MAD)` };
+      return { open: false, label: `Cerrado (${String(Math.floor(session.startHr)).padStart(2, '0')}:${String(Math.round((session.startHr % 1) * 60)).padStart(2, '0')}–${String(Math.floor(session.endHr)).padStart(2, '0')}:${String(Math.round((session.endHr % 1) * 60)).padStart(2, '0')} MAD)` };
     }
 
     function getPositionMarketBadgeHtml(tvSymbol) {
@@ -2911,7 +2911,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dayKey = getMadridDayKey();
       triggerFileDownload(`aetherterm-backup-${dayKey}.json`, JSON.stringify(payload, null, 2), 'application/json');
       const sumEl = document.getElementById('backup-status-summary');
-      if (sumEl) sumEl.textContent = `Copia JSON exportada el ${dayKey} (${payload.favorites.length} favoritos Â· ${Object.keys(payload.assetNotes).length} notas Â· ${payload.dailySnapshots.length} fotos).`;
+      if (sumEl) sumEl.textContent = `Copia JSON exportada el ${dayKey} (${payload.favorites.length} favoritos · ${Object.keys(payload.assetNotes).length} notas · ${payload.dailySnapshots.length} fotos).`;
       showToast('Copia de seguridad JSON descargada.', 'success');
     }
 
@@ -2928,7 +2928,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         const normalizedBackup = normalizeBackupImportPayload(parsed, MAX_DAILY_SNAPSHOTS);
         if (!normalizedBackup.ok) {
-          showToast('Archivo JSON no vÃ¡lido.', 'info');
+          showToast('Archivo JSON no válido.', 'info');
           return;
         }
         const backup = normalizedBackup.data;
@@ -2979,7 +2979,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const acc = normalizeCurrencyCode(lastAccountCurrency);
       if (!/^[A-Z]{3}$/.test(acc)) {
-        showToast('No se puede exportar: falta una divisa base vÃ¡lida de la cuenta.', 'info');
+        showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
       const totalVal = lastDedupedPositions.reduce((sum, p) => {
@@ -3014,7 +3014,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       if (!/^[A-Z]{3}$/.test(accountCcy)) {
-        showToast('No se puede exportar: falta una divisa base vÃ¡lida de la cuenta.', 'info');
+        showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
       const header = ['FechaPago', 'Ticker', 'Cantidad', 'Importe', 'Divisa', 'ImporteDivisaCuenta', 'DivisaCuenta'];
@@ -3038,7 +3038,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function exportOrdersCsv() {
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       if (!orders.length) {
-        showToast('No hay Ã³rdenes en el historial para exportar.', 'info');
+        showToast('No hay órdenes en el historial para exportar.', 'info');
         return;
       }
       const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
@@ -3054,7 +3054,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ].map(escapeCsvCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
-      showToast('CSV de Ã³rdenes descargado.', 'success');
+      showToast('CSV de órdenes descargado.', 'success');
     }
 
 
@@ -3093,7 +3093,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         showToast(`Quitado de favoritos: ${sym}`, 'info');
       } else {
         favoriteSymbolsSet.add(sym);
-        showToast(`AÃ±adido a favoritos: ${sym}`, 'success');
+        showToast(`Añadido a favoritos: ${sym}`, 'success');
       }
       saveFavoritesToStorage();
       renderQuickAssetsBar();
@@ -3104,13 +3104,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const sym = normalizeTvSymbolForWidgets(appState.activeSymbol);
       const label = (appState.activeNewsQuery || sym.split(':').pop() || sym).toUpperCase().slice(0, 14);
       if (tickerTapeItems.some(it => normalizeTvSymbolForWidgets(it.proName) === sym)) {
-        showToast(`${label} ya estÃ¡ en la tira superior.`, 'info');
+        showToast(`${label} ya está en la tira superior.`, 'info');
         return;
       }
       tickerTapeItems.unshift({ description: label, proName: sym });
       saveTickerTapeConfig();
       renderDynamicTickerTape();
-      showToast(`AÃ±adido ${label} (${sym}) a la tira superior`, 'success');
+      showToast(`Añadido ${label} (${sym}) a la tira superior`, 'success');
     }
 
     function toggleDossierDetails() {
@@ -3198,12 +3198,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const acc = ensureAccountFxMap(accountCcy);
       if (!acc) {
         if (hoyBox) hoyBox.classList.add('hidden');
-        hoyEl.textContent = 'â€”';
+        hoyEl.textContent = '—';
         hoyEl.className = 'text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap';
         return;
       }
 
-      // Primero respetar si la API ya envÃ­a todayPpl numÃ©rico explÃ­cito
+      // Primero respetar si la API ya envía todayPpl numérico explícito
       const apiToday = (t212AccountState?.cash && t212AccountState.cash.todayPpl !== undefined && t212AccountState.cash.todayPpl !== null && Number.isFinite(Number(t212AccountState.cash.todayPpl)))
         ? Number(t212AccountState.cash.todayPpl)
         : ((t212AccountState?.todayPpl !== undefined && t212AccountState.todayPpl !== null && Number.isFinite(Number(t212AccountState.todayPpl))) ? Number(t212AccountState.todayPpl) : null);
@@ -3221,7 +3221,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const list = Array.isArray(positions) ? positions : [];
       if (!list.length) {
         if (hoyBox) hoyBox.classList.add('hidden');
-        hoyEl.textContent = 'â€”';
+        hoyEl.textContent = '—';
         return;
       }
 
@@ -3261,7 +3261,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : 'text-xs sm:text-sm font-bold text-rose-400 leading-tight whitespace-nowrap';
       } else {
         if (hoyBox) hoyBox.classList.add('hidden');
-        hoyEl.textContent = 'â€”';
+        hoyEl.textContent = '—';
         hoyEl.className = 'text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap';
       }
     }
@@ -3315,7 +3315,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const curRaw = Number(pos.currentPrice || avgRaw || 0);
       const accCcy = normalizeCurrencyCode(accountCcy);
 
-      // Usar estrictamente pos.currency (o pos.currencyCode) cuando exista; sin heurÃ­sticas ni divisas inventadas
+      // Usar estrictamente pos.currency (o pos.currencyCode) cuando exista; sin heurísticas ni divisas inventadas
       const explicitCcy = normalizeCurrencyCode(pos.currency ?? pos.currencyCode ?? '');
       const isPence = explicitCcy === 'GBX';
 
@@ -3356,7 +3356,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const cost = norm.costAccount;
       const hasValidValuation = norm.hasValidValuation && val !== null && Number.isFinite(val);
 
-      // Si no hay cambio real en vivo para esa divisa, peso, valor y rentabilidad se devuelven como null ("â€”")
+      // Si no hay cambio real en vivo para esa divisa, peso, valor y rentabilidad se devuelven como null ("—")
       const pct = hasValidValuation
         ? (avg > 0 ? ((cur - avg) / avg) * 100 : (cost > 0 ? (ppl / cost) * 100 : null))
         : null;
@@ -3418,13 +3418,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const distAvgEl = document.getElementById('dossier-dist-avg');
       const fxInfoEl = document.getElementById('dossier-fx-info');
 
-      const ccy = escapeHtml(lastAccountCurrency || 'â€”');
+      const ccy = escapeHtml(lastAccountCurrency || '—');
       const currentEntry = livePriceOverride !== null
         ? Number(livePriceOverride)
         : (parseFloat(document.getElementById('t212-entry')?.value) || 0);
-      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || 'â€”';
-      const fxVal = document.getElementById('t212-fx')?.value || 'â€”';
-      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} Â· ${fxVal} ${lastAccountCurrency || 'â€”'}`;
+      const quoteCcy = document.getElementById('t212-ccy-label')?.textContent || '—';
+      const fxVal = document.getElementById('t212-fx')?.value || '—';
+      if (fxInfoEl) fxInfoEl.textContent = `${quoteCcy} · ${fxVal} ${lastAccountCurrency || '—'}`;
 
       if (pos) {
         const totalVal = lastDedupedPositions.reduce((acc, item) => {
@@ -3438,7 +3438,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
 
         if (qtyEl) qtyEl.textContent = `${formatCleanQty(m.qty)} uds`;
-        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)}${unitSuffix}` : 'â€”';
+        if (avgEl) avgEl.textContent = m.avg > 0 ? `${m.avg.toFixed(2)}${unitSuffix}` : '—';
 
         if (m.hasValidValuation && m.val !== null) {
           const pctSign = (m.pct !== null && m.pct >= 0) ? '+' : '';
@@ -3448,29 +3448,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             pnlEl.textContent = `${sign}${m.ppl.toFixed(2)} ${ccy}${pctText}`;
             pnlEl.className = `font-bold ${cls} mt-0.5`;
           }
-          if (wgtEl) wgtEl.textContent = m.weight !== null ? `${m.weight.toFixed(1)} %` : 'â€”';
+          if (wgtEl) wgtEl.textContent = m.weight !== null ? `${m.weight.toFixed(1)} %` : '—';
           if (distAvgEl) {
-            distAvgEl.textContent = m.pct !== null ? `${pctSign}${m.pct.toFixed(2)} % vs media` : 'â€”';
+            distAvgEl.textContent = m.pct !== null ? `${pctSign}${m.pct.toFixed(2)} % vs media` : '—';
             distAvgEl.className = `font-bold ${cls}`;
           }
         } else {
-          if (valEl) valEl.textContent = 'â€”';
+          if (valEl) valEl.textContent = '—';
           if (pnlEl) {
-            pnlEl.textContent = 'â€”';
+            pnlEl.textContent = '—';
             pnlEl.className = 'font-bold text-slate-400 mt-0.5';
           }
-          if (wgtEl) wgtEl.textContent = 'â€”';
+          if (wgtEl) wgtEl.textContent = '—';
           if (distAvgEl) {
             distAvgEl.textContent = 'Sin cambio FX en vivo';
             distAvgEl.className = 'font-bold text-slate-400';
           }
         }
       } else {
-        if (qtyEl) qtyEl.textContent = 'Sin posiciÃ³n';
-        if (avgEl) avgEl.textContent = 'â€”';
-        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : 'â€”';
+        if (qtyEl) qtyEl.textContent = 'Sin posición';
+        if (avgEl) avgEl.textContent = '—';
+        if (valEl) valEl.textContent = currentEntry > 0 ? `Ref: ${currentEntry.toFixed(appState.activeDecimals || 2)}` : '—';
         if (pnlEl) {
-          pnlEl.textContent = 'â€”';
+          pnlEl.textContent = '—';
           pnlEl.className = 'font-bold text-slate-400 mt-0.5';
         }
         if (wgtEl) wgtEl.textContent = '0.0 %';
@@ -3586,7 +3586,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function formatPortfolioIntelligenceMoney(value, currency) {
       const amount = toPortfolioIntelligenceNumber(value);
       const code = String(currency || '').trim().toUpperCase();
-      if (amount === null || !/^[A-Z]{3}$/.test(code)) return 'â€”';
+      if (amount === null || !/^[A-Z]{3}$/.test(code)) return '—';
       try {
         return new Intl.NumberFormat('es-ES', {
           style: 'currency',
@@ -3600,7 +3600,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function formatPortfolioIntelligencePercent(value) {
       const number = toPortfolioIntelligenceNumber(value);
-      return number !== null ? `${number.toFixed(1)} %` : 'â€”';
+      return number !== null ? `${number.toFixed(1)} %` : '—';
     }
 
     function portfolioIntelligenceBarClass(value) {
@@ -3639,7 +3639,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const container = document.getElementById(containerId);
       if (container == null) return;
       if (!Array.isArray(groups) || !groups.length) {
-        container.innerHTML = '<p class="text-xs text-slate-500">Sin datos de composiciÃ³n.</p>';
+        container.innerHTML = '<p class="text-xs text-slate-500">Sin datos de composición.</p>';
         return;
       }
 
@@ -3647,7 +3647,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const label = escapeHtml(group.label || 'Sin clasificar');
         const pct = toPortfolioIntelligenceNumber(group.weightPct);
         const value = toPortfolioIntelligenceNumber(group.value);
-        const weightLabel = pct === null ? 'â€”' : formatPortfolioIntelligencePercent(pct);
+        const weightLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
         const valueLabel = value === null ? 'Valor no comparable' : formatPortfolioIntelligenceMoney(value, currency);
         const barClass = portfolioIntelligenceBarClass(pct);
         const count = toPortfolioIntelligenceNumber(group.positions) ?? 0;
@@ -3685,7 +3685,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const ticker = escapeHtml(holding.t212Ticker || '');
         const value = formatPortfolioIntelligenceMoney(holding.value, currency);
         const pct = toPortfolioIntelligenceNumber(holding.weightPct);
-        const pctLabel = pct === null ? 'â€”' : formatPortfolioIntelligencePercent(pct);
+        const pctLabel = pct === null ? '—' : formatPortfolioIntelligencePercent(pct);
         return `
           <div class="portfolio-intel-holding-row">
             <div class="flex items-center gap-3">
@@ -3729,12 +3729,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       write('portfolio-intel-cash', formatPortfolioIntelligenceMoney(account.availableToTrade, currency));
       write('portfolio-intel-count', toPortfolioIntelligenceNumber(composition.positionCount) !== null
         ? String(composition.positionCount)
-        : 'â€”');
+        : '—');
       write('portfolio-intel-top1', formatPortfolioIntelligencePercent(concentration?.top1WeightPct));
       write('portfolio-intel-top5', formatPortfolioIntelligencePercent(concentration?.top5WeightPct));
       write('portfolio-intel-effective', concentration
         ? `${concentration.effectiveHoldings.toFixed(1)}`
-        : 'â€”');
+        : '—');
       write('portfolio-intel-hhi', concentration
         ? `HHI: ${Math.round(concentration.hhi).toLocaleString('es-ES')}`
         : 'HHI: no disponible');
@@ -3771,15 +3771,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         );
       } else if (data.dataStatus === 'complete' && valuationComplete) {
         setPortfolioIntelligenceStatus(
-          'AnÃ¡lisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentraciÃ³n se calcula Ãºnicamente sobre las posiciones abiertas.',
+          'Análisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
           'success'
         );
       } else {
         const summary = reasons.length
-          ? reasons.slice(0, 4).join(' Â· ')
-          : 'Faltan datos para calcular todas las mÃ©tricas.';
+          ? reasons.slice(0, 4).join(' · ')
+          : 'Faltan datos para calcular todas las métricas.';
         setPortfolioIntelligenceStatus(
-          `AnÃ¡lisis parcial: ${summary}. Los porcentajes y mÃ©tricas que requieren datos completos se muestran como no disponibles.`,
+          `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
           'warning'
         );
       }
@@ -3792,14 +3792,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
             })
           : 'hora desconocida';
-        updated.textContent = `Consulta: ${timeLabel}${data.cached ? ' Â· respuesta servida desde cachÃ© de servidor' : ' Â· consulta directa a T212'}.`;
+        updated.textContent = `Consulta: ${timeLabel}${data.cached ? ' · respuesta servida desde caché de servidor' : ' · consulta directa a T212'}.`;
       }
 
       const method = el('portfolio-intelligence-method');
       if (method) {
         method.textContent = valuationComplete
-          ? `El HHI es la suma de los pesos de cada posiciÃ³n elevados al cuadrado (escala 0â€“10.000). ${concentration ? `Tu cartera equivale a ${concentration.effectiveHoldings.toFixed(1)} posiciones del mismo peso.` : ''}`
-          : 'La valoraciÃ³n no estÃ¡ completa o no estÃ¡ expresada en una Ãºnica divisa de cuenta; no se publican porcentajes ni concentraciÃ³n.';
+          ? `El HHI es la suma de los pesos de cada posición elevados al cuadrado (escala 0–10.000). ${concentration ? `Tu cartera equivale a ${concentration.effectiveHoldings.toFixed(1)} posiciones del mismo peso.` : ''}`
+          : 'La valoración no está completa o no está expresada en una única divisa de cuenta; no se publican porcentajes ni concentración.';
       }
     }
 
@@ -3818,7 +3818,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const elapsedSinceRequest = requestStartedAt - portfolioIntelligenceState.lastRequestedAt;
       if (portfolioIntelligenceState.lastRequestedAt > 0 && elapsedSinceRequest < 5500) {
         const retryInSeconds = Math.ceil((5500 - elapsedSinceRequest) / 1000);
-        const message = `Para respetar el lÃ­mite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
+        const message = `Para respetar el límite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
         setPortfolioIntelligenceStatus(message, 'warning');
         return portfolioIntelligenceState.data;
       }
@@ -3830,7 +3830,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const elapsedShared = Math.max(0, Date.now() - sharedRequestSlot.lastRequestedAt);
         const retryInSeconds = Math.max(1, Math.ceil((5500 - elapsedShared) / 1000));
         setPortfolioIntelligenceStatus(
-          `Otra pestaÃ±a ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
+          `Otra pestaña ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
           'warning'
         );
         return portfolioIntelligenceState.data;
@@ -3839,9 +3839,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const button = document.getElementById('portfolio-intelligence-refresh');
       if (button) {
         button.disabled = true;
-        button.textContent = 'Consultandoâ€¦';
+        button.textContent = 'Consultando…';
       }
-      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212â€¦');
+      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
 
       portfolioIntelligenceState.inFlight = (async () => {
         try {
@@ -3856,7 +3856,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           try {
             payload = await response.json();
           } catch (error) {
-            throw new Error('El servidor devolviÃ³ una respuesta no vÃ¡lida.');
+            throw new Error('El servidor devolvió una respuesta no válida.');
           }
           if (!response.ok || !payload.connected) {
             throw new Error(payload.error || `No se pudo consultar la cartera (HTTP ${response.status}).`);
@@ -3872,7 +3872,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           renderPortfolioIntelligence(payload);
           if (payload.refreshDeferred) {
             setPortfolioIntelligenceStatus(
-              'La actualizaciÃ³n se ha aplazado unos segundos para respetar el lÃ­mite de Trading 212. Se mantiene la Ãºltima lectura disponible.',
+              'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.',
               'warning'
             );
           }
@@ -3886,7 +3886,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } finally {
           if (button) {
             button.disabled = false;
-            button.textContent = portfolioIntelligenceState.data ? 'Actualizar anÃ¡lisis' : 'Reintentar anÃ¡lisis';
+            button.textContent = portfolioIntelligenceState.data ? 'Actualizar análisis' : 'Reintentar análisis';
           }
           portfolioIntelligenceState.inFlight = null;
         }
@@ -3912,7 +3912,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function formatPositionSnapshotQuantity(value) {
       const number = toOptionalSnapshotNumber(value);
       return number === null
-        ? 'â€”'
+        ? '—'
         : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 8 }).format(number);
     }
 
@@ -3922,7 +3922,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const builder = window.buildPositionSnapshotTrend;
       if (typeof builder !== 'function') {
-        container.textContent = 'No se ha podido cargar el mÃ³dulo de anÃ¡lisis del histÃ³rico.';
+        container.textContent = 'No se ha podido cargar el módulo de análisis del histórico.';
         return;
       }
 
@@ -3934,7 +3934,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!trend.axis || !points.length) {
         container.textContent = 'No hay capturas comparables suficientes en ' +
           (trend.currency || 'la divisa seleccionada') +
-          '. Los dÃ­as sin datos o con otra divisa no se convierten ni se representan como cero.';
+          '. Los días sin datos o con otra divisa no se convierten ni se representan como cero.';
         return;
       }
 
@@ -3976,7 +3976,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             svgParts.push(
               '<circle cx="' + point.x + '" cy="' + point.y + '" r="2.8" fill="' +
               definition.color + '" stroke="#18181b" stroke-width="1">' +
-              '<title>' + escapeHtml(point.date + ' Â· ' + definition.label + ': ' + money) + '</title></circle>'
+              '<title>' + escapeHtml(point.date + ' · ' + definition.label + ': ' + money) + '</title></circle>'
             );
           }
         }
@@ -4011,7 +4011,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function exportSelectedPositionSnapshotCsv() {
       const selected = positionSnapshotHistoryState.selectedSnapshot;
       if (!selected || selected.dataStatus === 'error') {
-        showToast('No hay una captura vÃ¡lida para exportar.', 'info');
+        showToast('No hay una captura válida para exportar.', 'info');
         return;
       }
 
@@ -4100,13 +4100,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         csv,
         'text/csv;charset=utf-8;'
       );
-      showToast('Captura histÃ³rica CSV descargada.', 'success');
+      showToast('Captura histórica CSV descargada.', 'success');
     }
 
     function exportPositionSnapshotComparisonCsv() {
       const comparison = positionSnapshotHistoryState.comparison;
       if (!comparison || !comparison.ok || !Array.isArray(comparison.positions)) {
-        showToast('No hay una comparaciÃ³n vÃ¡lida para exportar.', 'info');
+        showToast('No hay una comparación válida para exportar.', 'info');
         return;
       }
 
@@ -4141,7 +4141,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           comparison.previousDate,
           comparison.currentDate,
           comparison.currency,
-          comparison.completeComparison ? 'SÃ­' : 'No',
+          comparison.completeComparison ? 'Sí' : 'No',
           comparison.positionsValueSumChange
         ];
         const textFields = [
@@ -4177,7 +4177,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         String(comparison.previousDate || 'anterior') + '-' +
         String(comparison.currentDate || 'actual') + '.csv';
       triggerFileDownload(filename, csv, 'text/csv;charset=utf-8;');
-      showToast('ComparaciÃ³n histÃ³rica CSV descargada.', 'success');
+      showToast('Comparación histórica CSV descargada.', 'success');
     }
 
     function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
@@ -4207,13 +4207,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!comparison || !comparison.ok) {
         const messages = {
           missing_snapshot: 'No existe una captura anterior para comparar.',
-          snapshot_error: 'Una de las capturas terminÃ³ con error; no se puede comparar.',
+          snapshot_error: 'Una de las capturas terminó con error; no se puede comparar.',
           currency_mismatch: 'Las capturas no comparten una misma divisa base; no se convierten importes.',
-          invalid_positions: 'El detalle de posiciones no tiene un formato vÃ¡lido.'
+          invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
         };
         table.textContent = '';
         setPositionSnapshotComparisonStatus(
-          messages[comparison && comparison.reason] || 'No se puede realizar esta comparaciÃ³n.',
+          messages[comparison && comparison.reason] || 'No se puede realizar esta comparación.',
           'warning'
         );
         return;
@@ -4221,9 +4221,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const changeLabel = formatPortfolioIntelligenceMoney(comparison.positionsValueSumChange, comparison.currency);
       setPositionSnapshotComparisonStatus(
-        (comparison.completeComparison ? 'ComparaciÃ³n completa' : 'ComparaciÃ³n parcial') +
-        ' Â· ' + comparison.previousDate + ' â†’ ' + comparison.currentDate +
-        ' Â· Cambio de la suma de posiciones: ' + changeLabel +
+        (comparison.completeComparison ? 'Comparación completa' : 'Comparación parcial') +
+        ' · ' + comparison.previousDate + ' → ' + comparison.currentDate +
+        ' · Cambio de la suma de posiciones: ' + changeLabel +
         (comparison.completeComparison
           ? '. Las aperturas y cierres se identifican porque ambas capturas son completas.'
           : '. Solo se comparan tickers presentes en ambas capturas y con valores disponibles; las ausencias no se consideran cero.'),
@@ -4242,22 +4242,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const previousValue = formatPortfolioIntelligenceMoney(position.previousValue, comparison.currency);
         const currentValue = formatPortfolioIntelligenceMoney(position.currentValue, comparison.currency);
         const delta = toOptionalSnapshotNumber(position.delta);
-        const deltaLabel = delta === null ? 'â€”' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
+        const deltaLabel = delta === null ? '—' : formatPortfolioIntelligenceMoney(delta, comparison.currency);
         const deltaClass = delta === null ? 'text-slate-500' : delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-slate-300';
-        const pct = position.deltaPct === null || position.deltaPct === undefined ? 'â€”' : formatPortfolioIntelligencePercent(position.deltaPct);
+        const pct = position.deltaPct === null || position.deltaPct === undefined ? '—' : formatPortfolioIntelligencePercent(position.deltaPct);
         const previousQuantity = formatPositionSnapshotQuantity(position.previousQuantity);
         const currentQuantity = formatPositionSnapshotQuantity(position.currentQuantity);
         const quantityChange = position.quantityChange === null || position.quantityChange === undefined
-          ? 'â€”'
+          ? '—'
           : (position.quantityChange > 0 ? '+' : position.quantityChange < 0 ? '-' : '') + formatPositionSnapshotQuantity(Math.abs(position.quantityChange));
         const previousWeight = position.previousWeightPct === null || position.previousWeightPct === undefined
-          ? 'â€”'
+          ? '—'
           : formatPortfolioIntelligencePercent(position.previousWeightPct);
         const currentWeight = position.currentWeightPct === null || position.currentWeightPct === undefined
-          ? 'â€”'
+          ? '—'
           : formatPortfolioIntelligencePercent(position.currentWeightPct);
         const weightChange = position.weightChangePp === null || position.weightChangePp === undefined
-          ? 'â€”'
+          ? '—'
           : (position.weightChangePp > 0 ? '+' : '') + position.weightChangePp.toFixed(1) + ' pp';
         const status = statusLabels[position.status] || 'No comparable';
         return [
@@ -4307,11 +4307,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const select = document.getElementById('position-snapshot-history-date');
       const olderButton = document.getElementById('position-snapshot-history-older');
       const panel = document.getElementById('position-snapshot-history-comparison');
-      if (button) { button.disabled = true; button.textContent = 'Comparandoâ€¦'; }
+      if (button) { button.disabled = true; button.textContent = 'Comparando…'; }
       if (select) select.disabled = true;
       if (olderButton) olderButton.disabled = true;
       if (panel) panel.classList.remove('hidden');
-      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212â€¦');
+      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212…');
 
       positionSnapshotHistoryState.comparisonInFlight = (async () => {
         try {
@@ -4319,7 +4319,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
           let payload = {};
           try { payload = await response.json(); }
-          catch (error) { throw new Error('El servidor devolviÃ³ una respuesta de comparaciÃ³n no vÃ¡lida.'); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de comparación no válida.'); }
           if (!response.ok || payload.configured === false) {
             throw new Error(payload.error || 'No se pudo leer la captura anterior (HTTP ' + response.status + ').');
           }
@@ -4328,7 +4328,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             return null;
           }
           const compare = window.comparePositionSnapshots;
-          if (typeof compare !== 'function') throw new Error('No se ha podido cargar el mÃ³dulo de comparaciÃ³n de capturas.');
+          if (typeof compare !== 'function') throw new Error('No se ha podido cargar el módulo de comparación de capturas.');
           const result = compare(
             payload.selectedSnapshot || selected,
             Array.isArray(payload.positions) ? payload.positions : [],
@@ -4340,7 +4340,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return result;
         } catch (error) {
           renderPositionSnapshotComparison({ ok: false, reason: 'request_error' });
-          setPositionSnapshotComparisonStatus(error && error.message ? error.message : 'No se pudo comparar el histÃ³rico.', 'error');
+          setPositionSnapshotComparisonStatus(error && error.message ? error.message : 'No se pudo comparar el histórico.', 'error');
           return null;
         } finally {
           if (button) { button.disabled = false; button.textContent = 'Comparar con la captura anterior'; }
@@ -4362,18 +4362,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       set('position-snapshot-history-analysis-count',
         selected && selected.positionCount !== null && selected.positionCount !== undefined
           ? String(selected.positionCount)
-          : 'â€”');
-      set('position-snapshot-history-analysis-top1', 'â€”');
-      set('position-snapshot-history-analysis-top5', 'â€”');
-      set('position-snapshot-history-analysis-top10', 'â€”');
-      set('position-snapshot-history-analysis-effective', 'â€”');
-      set('position-snapshot-history-analysis-hhi', 'â€”');
+          : '—');
+      set('position-snapshot-history-analysis-top1', '—');
+      set('position-snapshot-history-analysis-top5', '—');
+      set('position-snapshot-history-analysis-top10', '—');
+      set('position-snapshot-history-analysis-effective', '—');
+      set('position-snapshot-history-analysis-hhi', '—');
       const topHoldingsContainer = document.getElementById('position-snapshot-history-analysis-top-holdings');
       if (topHoldingsContainer) {
         topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No disponible para esta captura.</p>';
       }
 
-      const partialMessage = 'Captura parcial o errÃ³nea: no se publican porcentajes ni mÃ©tricas de concentraciÃ³n.';
+      const partialMessage = 'Captura parcial o errónea: no se publican porcentajes ni métricas de concentración.';
       if (!selected || selected.dataStatus !== 'complete') {
         set('position-snapshot-history-analytics-status', partialMessage);
         const unavailable = '<p class="text-xs text-slate-500">No disponible en una captura parcial.</p>';
@@ -4386,7 +4386,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const calculate = window.calculatePortfolioComposition;
       if (typeof calculate !== 'function') {
-        set('position-snapshot-history-analytics-status', 'No se ha podido cargar el motor analÃ­tico histÃ³rico.');
+        set('position-snapshot-history-analytics-status', 'No se ha podido cargar el motor analítico histórico.');
         return;
       }
 
@@ -4397,8 +4397,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
       if (!result || !result.ok || result.valuationStatus !== 'complete') {
         set('position-snapshot-history-analytics-status',
-          'La captura figura como completa, pero su valoraciÃ³n histÃ³rica no es comparable; se ocultan las mÃ©tricas.');
-        const unavailable = '<p class="text-xs text-slate-500">ValoraciÃ³n no comparable.</p>';
+          'La captura figura como completa, pero su valoración histórica no es comparable; se ocultan las métricas.');
+        const unavailable = '<p class="text-xs text-slate-500">Valoración no comparable.</p>';
         const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
         const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
         if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
@@ -4408,15 +4408,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const concentration = result.concentration;
       set('position-snapshot-history-analysis-top1',
-        concentration ? formatPortfolioIntelligencePercent(concentration.top1WeightPct) : 'â€”');
+        concentration ? formatPortfolioIntelligencePercent(concentration.top1WeightPct) : '—');
       set('position-snapshot-history-analysis-top5',
-        concentration ? formatPortfolioIntelligencePercent(concentration.top5WeightPct) : 'â€”');
+        concentration ? formatPortfolioIntelligencePercent(concentration.top5WeightPct) : '—');
       set('position-snapshot-history-analysis-top10',
-        concentration ? formatPortfolioIntelligencePercent(concentration.top10WeightPct) : 'â€”');
+        concentration ? formatPortfolioIntelligencePercent(concentration.top10WeightPct) : '—');
       set('position-snapshot-history-analysis-effective',
-        concentration ? concentration.effectiveHoldings.toFixed(1) : 'â€”');
+        concentration ? concentration.effectiveHoldings.toFixed(1) : '—');
       set('position-snapshot-history-analysis-hhi',
-        concentration ? Math.round(concentration.hhi).toLocaleString('es-ES') : 'â€”');
+        concentration ? Math.round(concentration.hhi).toLocaleString('es-ES') : '—');
       if (topHoldingsContainer) {
         const topRows = Array.isArray(result.topHoldings) ? result.topHoldings.slice(0, 10) : [];
         if (!topRows.length) {
@@ -4442,8 +4442,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       set('position-snapshot-history-analytics-status',
         concentration
-          ? 'AnÃ¡lisis de la captura completa. La concentraciÃ³n se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
-          : 'Captura completa sin posiciones valoradas; no existe concentraciÃ³n que calcular.');
+          ? 'Análisis de la captura completa. La concentración se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
+          : 'Captura completa sin posiciones valoradas; no existe concentración que calcular.');
 
       renderPortfolioIntelligenceBreakdown(
         'position-snapshot-history-analysis-currency',
@@ -4495,7 +4495,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!selected) {
         content.classList.add('hidden');
         setPositionSnapshotHistoryStatus(
-          'TodavÃ­a no hay capturas diarias guardadas. Se mostrarÃ¡n aquÃ­ cuando el cron tenga el esquema inicializado y registre la primera captura.',
+          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
           'warning'
         );
         return;
@@ -4507,19 +4507,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       select.innerHTML = selectRows.map((row) => {
         const date = escapeHtml(row.snapshotDate || 'Fecha desconocida');
         const status = statusLabels[row.dataStatus] || 'Parcial';
-        const number = row.positionCount === null || row.positionCount === undefined ? 'â€”' : String(row.positionCount);
-        return '<option value="' + date + '">' + date + ' Â· ' + status + ' Â· ' + number + ' posiciones</option>';
+        const number = row.positionCount === null || row.positionCount === undefined ? '—' : String(row.positionCount);
+        return '<option value="' + date + '">' + date + ' · ' + status + ' · ' + number + ' posiciones</option>';
       }).join('');
       select.value = String(selected.snapshotDate || '');
       if (count) {
         count.textContent = snapshots.length + ' capturas cargadas' +
-          (positionSnapshotHistoryState.hasMore ? ' Â· hay mÃ¡s antiguas' : '');
+          (positionSnapshotHistoryState.hasMore ? ' · hay más antiguas' : '');
       }
       content.classList.remove('hidden');
 
       const baseCurrency = selected.baseCurrency || '';
       const countLabel = selected.positionCount === null || selected.positionCount === undefined
-        ? 'â€”'
+        ? '—'
         : String(selected.positionCount);
       const capturedAt = Date.parse(String(selected.capturedAt || ''));
       const capturedLabel = Number.isFinite(capturedAt)
@@ -4529,14 +4529,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : 'hora desconocida';
       const statusLabel = statusLabels[selected.dataStatus] || 'Parcial';
       const summaryParts = [
-        'Captura ' + (selected.snapshotDate || 'â€”') + ' Â· ' + statusLabel + ' Â· ' + countLabel + ' posiciones',
+        'Captura ' + (selected.snapshotDate || '—') + ' · ' + statusLabel + ' · ' + countLabel + ' posiciones',
         'Registrada: ' + capturedLabel,
-        'Invertido segÃºn T212: ' + formatPortfolioIntelligenceMoney(selected.reportedInvestedValue, baseCurrency),
+        'Invertido según T212: ' + formatPortfolioIntelligenceMoney(selected.reportedInvestedValue, baseCurrency),
         'Suma de posiciones: ' + formatPortfolioIntelligenceMoney(selected.positionsValueSum, baseCurrency),
         'Diferencia: ' + formatPortfolioIntelligenceMoney(selected.reconciliationDifference, baseCurrency)
       ];
       if (selected.errorMessage) summaryParts.push(String(selected.errorMessage));
-      summary.textContent = summaryParts.join(' Â· ');
+      summary.textContent = summaryParts.join(' · ');
 
       renderPositionSnapshotTrend(
         'position-snapshot-history-trend',
@@ -4547,10 +4547,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const rows = positionSnapshotHistoryState.positions;
       if (selected.dataStatus === 'error') {
-        positionsContainer.innerHTML = '<p class="text-xs text-rose-300">Esta captura terminÃ³ con error. No hay detalle de posiciones vÃ¡lido que mostrar.</p>';
+        positionsContainer.innerHTML = '<p class="text-xs text-rose-300">Esta captura terminó con error. No hay detalle de posiciones válido que mostrar.</p>';
       } else if (!rows.length) {
         positionsContainer.innerHTML = selected.dataStatus === 'complete' && selected.positionCount === 0
-          ? '<p class="text-xs text-slate-400">La captura confirma que no habÃ­a posiciones abiertas ese dÃ­a.</p>'
+          ? '<p class="text-xs text-slate-400">La captura confirma que no había posiciones abiertas ese día.</p>'
           : '<p class="text-xs text-amber-200">Esta captura no contiene posiciones detalladas. Puede estar incompleta o no disponer de datos valorables.</p>';
       } else {
         const body = rows.map((position) => {
@@ -4565,14 +4565,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const hasWalletCurrency = /^[A-Z]{3}$/.test(walletCurrency);
           const positionValueLabel = hasWalletCurrency
             ? formatPortfolioIntelligenceMoney(position.positionValueAccount, walletCurrency)
-            : 'â€”';
+            : '—';
           const positionPnlLabel = hasWalletCurrency
             ? formatPortfolioIntelligenceMoney(position.unrealizedPnlAccount, walletCurrency)
-            : 'â€”';
+            : '—';
           return [
             '<tr class="border-t border-term-border/70">',
             '<td class="py-2 pr-3"><div class="text-xs font-semibold text-white">' + name + '</div>',
-            '<div class="text-[10px] font-mono text-slate-500">' + ticker + (type ? ' Â· ' + type : '') + '</div></td>',
+            '<div class="text-[10px] font-mono text-slate-500">' + ticker + (type ? ' · ' + type : '') + '</div></td>',
             '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPositionSnapshotQuantity(position.quantity) + '</td>',
             '<td class="py-2 px-2 text-right text-xs font-mono text-slate-300">' + formatPortfolioIntelligenceMoney(position.currentPrice, position.instrumentCurrency) + '</td>',
             '<td class="py-2 px-2 text-right text-xs font-mono text-white">' + positionValueLabel + '</td>',
@@ -4594,7 +4594,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       setPositionSnapshotHistoryStatus(
         selected.dataStatus === 'error'
-          ? 'La captura ' + selected.snapshotDate + ' terminÃ³ con error; no se presenta como una cartera vacÃ­a.'
+          ? 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.'
           : selected.dataStatus === 'partial'
             ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
             : 'Captura completa del ' + selected.snapshotDate + '.',
@@ -4607,10 +4607,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const button = document.getElementById('position-snapshot-history-load');
       const olderButton = document.getElementById('position-snapshot-history-older');
       const select = document.getElementById('position-snapshot-history-date');
-      if (button) { button.disabled = true; button.textContent = 'Consultando histÃ³ricoâ€¦'; }
-      if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargandoâ€¦'; }
+      if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
+      if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
       if (select) select.disabled = true;
-      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212â€¦');
+      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
@@ -4620,9 +4620,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
           let payload = {};
           try { payload = await response.json(); }
-          catch (error) { throw new Error('El servidor devolviÃ³ una respuesta de histÃ³rico no vÃ¡lida.'); }
+          catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
           if (!response.ok || payload.configured === false) {
-            throw new Error(payload.error || 'No se pudo leer el histÃ³rico (HTTP ' + response.status + ').');
+            throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
             positionSnapshotHistoryState.snapshots = [];
@@ -4631,7 +4631,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             positionSnapshotHistoryState.hasMore = false;
             positionSnapshotHistoryState.pageOffset = 0;
             document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
-            setPositionSnapshotHistoryStatus('El histÃ³rico detallado aÃºn no estÃ¡ inicializado. La migraciÃ³n SQL es manual y requiere autorizaciÃ³n; no se aplica desde la aplicaciÃ³n.', 'warning');
+            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
             return payload;
           }
           const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
@@ -4653,17 +4653,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           renderPositionSnapshotHistory(payload);
           return payload;
         } catch (error) {
-          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histÃ³rico diario de posiciones.', 'error');
+          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
           return null;
         } finally {
           if (button) {
             button.disabled = false;
-            button.textContent = positionSnapshotHistoryState.snapshots.length ? 'Actualizar histÃ³rico' : 'Cargar histÃ³rico diario';
+            button.textContent = positionSnapshotHistoryState.snapshots.length ? 'Actualizar histórico' : 'Cargar histórico diario';
           }
           if (select) select.disabled = false;
           if (olderButton) {
             olderButton.disabled = false;
-            olderButton.textContent = 'Cargar capturas mÃ¡s antiguas';
+            olderButton.textContent = 'Cargar capturas más antiguas';
           }
           positionSnapshotHistoryState.inFlight = null;
         }
@@ -4713,7 +4713,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return bw - aw;
       });
 
-      const safeCcy = escapeHtml(lastAccountCurrency || 'â€”');
+      const safeCcy = escapeHtml(lastAccountCurrency || '—');
       grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
@@ -4729,16 +4729,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const unitSuffix = safeUnitCcy ? ` ${safeUnitCcy}` : '';
         const isFav = isSymbolFavorite(p.tvSymbol);
 
-        const pplDisplay = m.hasValidValuation ? `${pSign}${m.ppl.toFixed(2)} ${safeCcy}` : 'â€”';
+        const pplDisplay = m.hasValidValuation ? `${pSign}${m.ppl.toFixed(2)} ${safeCcy}` : '—';
         const pctDisplay = (m.hasValidValuation && m.pct !== null)
           ? `${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(1)}%`
-          : 'â€”';
+          : '—';
         const valDisplay = (m.hasValidValuation && m.val !== null)
           ? `~${m.val.toFixed(1)} ${safeCcy}`
-          : 'â€”';
+          : '—';
         const weightDisplay = (m.hasValidValuation && m.weight !== null)
           ? `${m.weight.toFixed(1)}%`
-          : 'â€”';
+          : '—';
         const barWidth = (m.hasValidValuation && m.weight !== null)
           ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
           : '0';
@@ -4762,7 +4762,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             <div class="space-y-1 text-xs text-slate-400 pt-1.5 border-t border-term-border/70">
               <div class="flex items-center justify-between gap-2">
                 <span class="whitespace-nowrap">${qtyClean} uds</span>
-                <span class="whitespace-nowrap">Med ${m.avg > 0 ? m.avg.toFixed(2) : 'â€”'}${unitSuffix}</span>
+                <span class="whitespace-nowrap">Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span>Act ${m.cur.toFixed(2)}${unitSuffix}</span>
@@ -4826,9 +4826,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = { 'Content-Type': 'application/json' };
 
       try {
-        // La lectura del resumen de cuenta comparte el lÃ­mite de T212 con el
-        // panel de inteligencia. Coordinar pestaÃ±as y llamadas automÃ¡ticas
-        // evita que ambas rutas consulten simultÃ¡neamente la misma cuenta.
+        // La lectura del resumen de cuenta comparte el límite de T212 con el
+        // panel de inteligencia. Coordinar pestañas y llamadas automáticas
+        // evita que ambas rutas consulten simultáneamente la misma cuenta.
         const sharedSlot = await reserveT212AccountSummarySlot();
         if (!sharedSlot.allowed) {
           if (notify) showToast('Otra consulta de Trading 212 se ha realizado hace poco; se conservan los datos actuales.', 'info');
@@ -4850,7 +4850,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!/^[A-Z]{3}$/.test(accountCurrency)) {
           if (!t212AccountState) updateT212StatusUI(false);
           if (notify) showToast(
-            'Trading 212 no ha devuelto una divisa de cuenta vÃ¡lida; se conservan los datos anteriores.',
+            'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
             'info'
           );
           return false;
@@ -4885,21 +4885,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const totalLabel = toOptionalSnapshotNumber(data.cash.total);
         const freeLabel = toOptionalSnapshotNumber(data.cash.free);
         document.getElementById('strip-total-val').textContent = totalLabel === null
-          ? 'â€”'
+          ? '—'
           : `${totalLabel.toFixed(2)} ${data.currency}`;
         document.getElementById('strip-free-cash').textContent = freeLabel === null
-          ? 'â€”'
+          ? '—'
           : `${freeLabel.toFixed(2)} ${data.currency}`;
         recomputeAndRenderTodayPortfolioPnl(positions, data.currency);
         const pplEl = document.getElementById('strip-ppl');
         const hasPpl = data.cash.ppl !== null && data.cash.ppl !== undefined && Number.isFinite(Number(data.cash.ppl));
         const pplValue = hasPpl ? Number(data.cash.ppl) : null;
         const sign = hasPpl && pplValue >= 0 ? '+' : '';
-        pplEl.textContent = hasPpl ? `${sign}${pplValue.toFixed(2)} ${data.currency}` : 'â€”';
+        pplEl.textContent = hasPpl ? `${sign}${pplValue.toFixed(2)} ${data.currency}` : '—';
         pplEl.className = !hasPpl ? 'text-sm sm:text-base font-extrabold text-slate-400 leading-tight whitespace-nowrap' : (pplValue >= 0 ? 'text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap' : 'text-sm sm:text-base font-extrabold text-rose-400 leading-tight whitespace-nowrap');
 
         const timeLabel = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        document.getElementById('portfolio-last-sync').textContent = `Â· Auto-sync ${timeLabel}`;
+        document.getElementById('portfolio-last-sync').textContent = `· Auto-sync ${timeLabel}`;
 
         applyCapitalFromSourceMode();
 
@@ -4914,7 +4914,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             yahooTicker: finalYh,
             newsQuery: p.newsQuery,
             short: p.short,
-            quoteCcy: data.currency || 'â€”',
+            quoteCcy: data.currency || '—',
             fxToEur: 1.0,
             defaultEntry: p.currentPrice || p.averagePrice || 10,
             averagePrice: p.averagePrice || 0,
@@ -5002,22 +5002,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (day === 0 || day === 6) {
         dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-        lbl.textContent = 'MAD Â· CERRADO';
+        lbl.textContent = 'MAD · CERRADO';
       } else if (hr >= 15.5 && hr <= 18.5) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        lbl.textContent = 'MAD Â· SOLAPE NY/EU';
+        lbl.textContent = 'MAD · SOLAPE NY/EU';
       } else if (hr >= 9 && hr < 22) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        lbl.textContent = 'MAD Â· ACTIVO';
+        lbl.textContent = 'MAD · ACTIVO';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        lbl.textContent = 'MAD Â· ASIA';
+        lbl.textContent = 'MAD · ASIA';
       }
       renderMarketHoursGrid();
     }
 
     // -----------------------------------------------------------------------
-    // ACTIVOS RÃPIDOS (CON BOTÃ“N QUITAR PARA ACTIVOS AÃ‘ADIDOS)
+    // ACTIVOS RÁPIDOS (CON BOTÓN QUITAR PARA ACTIVOS AÑADIDOS)
     // -----------------------------------------------------------------------
     function setQuickAssetsTab(tab) {
       quickAssetsTab = tab;
@@ -5034,7 +5034,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function toggleQuickBarExpand() {
       quickBarExpanded = !quickBarExpanded;
       const btn = document.getElementById('btn-expand-quick');
-      btn.textContent = quickBarExpanded ? 'Compactar fila â–²' : 'Expandir lista â–¼';
+      btn.textContent = quickBarExpanded ? 'Compactar fila ▲' : 'Expandir lista ▼';
       renderQuickAssetsBar();
     }
 
@@ -5086,7 +5086,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : `<span class="px-1 rounded text-[10px] font-mono ${isActive ? 'text-amber-200' : 'text-slate-400'}">${safeShort}</span>`;
 
         const removeBtn = a.source === 'CUSTOM'
-          ? `<button type="button" data-remove-quick-asset-index="${realIdx}" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">Ã—</button>`
+          ? `<button type="button" data-remove-quick-asset-index="${realIdx}" title="Quitar activo" class="ml-0.5 text-rose-400 hover:text-rose-200 font-bold">×</button>`
           : '';
 
         return `
@@ -5269,7 +5269,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
         if (!res.ok) {
-          statusEl.textContent = 'Precio manual (usa SÃ­mbolo si falta)';
+          statusEl.textContent = 'Precio manual (usa Símbolo si falta)';
           return;
         }
 
@@ -5325,7 +5325,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         statusEl.textContent = `Precio real sincronizado (${timeStr})`;
       } catch (e) {
-        statusEl.textContent = 'Sin conexiÃ³n de precio en vivo';
+        statusEl.textContent = 'Sin conexión de precio en vivo';
       }
     }
 
@@ -5351,13 +5351,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
         sizeTitle.textContent = 'Contratos / Cantidad CFD';
         banner.className = 'px-3 py-1.5 rounded-lg bg-amber-950/35 border border-amber-500/40 text-[10px] text-amber-200 flex items-center justify-between gap-2';
-        banner.innerHTML = '<span><strong>Modo CFD (Control Estricto):</strong> Aunque haya apalancamiento, usa <strong>exactamente esta cantidad</strong> y pon el Stop Loss al abrir para que tu pÃ©rdida mÃ¡xima nunca pase del 1,5 %.</span>';
+        banner.innerHTML = '<span><strong>Modo CFD (Control Estricto):</strong> Aunque haya apalancamiento, usa <strong>exactamente esta cantidad</strong> y pon el Stop Loss al abrir para que tu pérdida máxima nunca pase del 1,5 %.</span>';
       } else {
         invBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500 text-slate-950 transition';
         cfdBtn.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-400 hover:text-white transition';
         sizeTitle.textContent = 'Acciones a comprar';
         banner.className = 'px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2';
-        banner.innerHTML = '<span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operaciÃ³n con el Stop Loss sugerido.</span>';
+        banner.innerHTML = '<span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>';
       }
 
       if (recalc) calculateT212Risk();
@@ -5377,11 +5377,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function renderCalcErrorState() {
-      document.getElementById('t212-out-size').textContent = 'Error de cÃ¡lculo';
-      document.getElementById('t212-out-notional').textContent = 'Error de cÃ¡lculo';
-      document.getElementById('t212-out-risk').textContent = 'Error de cÃ¡lculo';
-      document.getElementById('t212-out-tp').textContent = 'Error de cÃ¡lculo';
-      document.getElementById('t212-out-reward').textContent = 'Error de cÃ¡lculo';
+      document.getElementById('t212-out-size').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-notional').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-risk').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-tp').textContent = 'Error de cálculo';
+      document.getElementById('t212-out-reward').textContent = 'Error de cálculo';
     }
 
     function calculateT212Risk() {
@@ -5394,9 +5394,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (fxRateInvalid || !Number.isFinite(rawFx) || rawFx <= 0) {
         document.getElementById('t212-out-size').textContent = '--';
         document.getElementById('t212-out-notional').textContent = 'Falta tipo de cambio';
-        document.getElementById('t212-out-risk').textContent = '-- â‚¬';
+        document.getElementById('t212-out-risk').textContent = '-- €';
         document.getElementById('t212-out-tp').textContent = '--';
-        document.getElementById('t212-out-reward').textContent = '-- â‚¬';
+        document.getElementById('t212-out-reward').textContent = '-- €';
         return;
       }
 
@@ -5436,11 +5436,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       document.getElementById('t212-out-size').textContent = units > 0 ? unitsFormatted : '0.00';
       document.getElementById('t212-out-notional').textContent = capital <= 0
-        ? 'Saldo en 0 â‚¬ (pon saldo)'
-        : (units > 0 ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} â‚¬` : `Exp.: ~${notionalEur.toFixed(2)} â‚¬`) : 'Ajusta SL');
-      document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} â‚¬`;
+        ? 'Saldo en 0 € (pon saldo)'
+        : (units > 0 ? (cappedByCash ? `Tope saldo: ${notionalEur.toFixed(2)} €` : `Exp.: ~${notionalEur.toFixed(2)} €`) : 'Ajusta SL');
+      document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
       document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
-      document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} â‚¬`;
+      document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
     }
 
     function changeTimeframe(tf) {
@@ -5492,7 +5492,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     });
 
     // -----------------------------------------------------------------------
-    // GLOBO TERRÃQUEO 3D
+    // GLOBO TERRÁQUEO 3D
     // -----------------------------------------------------------------------
     let scene, camera, renderer, globeGroup, earthMesh;
     let pinMeshes = [], pulseRings = [], arcLines = [];
@@ -5787,7 +5787,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           tooltip.style.top = `${Math.max(12, e.clientY - rect.top - 10)}px`;
           document.getElementById('tooltip-region').textContent = hit.region;
           document.getElementById('tooltip-title').textContent = hit.title;
-          document.getElementById('tooltip-assets').textContent = (hit.impacts || []).map(i => i.label).join(' Â· ');
+          document.getElementById('tooltip-assets').textContent = (hit.impacts || []).map(i => i.label).join(' · ');
           tooltip.classList.remove('hidden');
         } else {
           canvas.style.cursor = 'grab';
@@ -5886,7 +5886,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const badge = document.getElementById('focus-badge');
       if (item.impactLevel === 'critical') {
-        badge.textContent = 'CRÃTICO';
+        badge.textContent = 'CRÍTICO';
         badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
       } else if (item.impactLevel === 'high') {
         badge.textContent = 'ALTO';
@@ -5897,7 +5897,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       const hub = FINANCIAL_HUBS[item.hubKey] || FINANCIAL_HUBS.LONDON;
-      document.getElementById('focus-location').textContent = hasCoords ? (item.region || 'Sin ubicaciÃ³n en el mapa') : 'Sin ubicaciÃ³n en el mapa';
+      document.getElementById('focus-location').textContent = hasCoords ? (item.region || 'Sin ubicación en el mapa') : 'Sin ubicación en el mapa';
       document.getElementById('focus-hub').textContent = `${hub.name}`;
       document.getElementById('focus-title').textContent = item.title;
       document.getElementById('focus-summary').textContent = item.summary;
@@ -6060,4 +6060,3 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     });
-
