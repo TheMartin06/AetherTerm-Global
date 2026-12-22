@@ -1427,24 +1427,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return;
       }
 
-      const summaryAge = lastT212SummaryAt ? Date.now() - Date.parse(lastT212SummaryAt) : Infinity;
-      const currentTotal = toOptionalSnapshotNumber(t212AccountState?.cash?.total);
-      const currentCurrency = normalizeCurrencyCode(t212AccountState?.currency || "");
-      const currentValuationIsFresh = Number.isFinite(summaryAge) &&
-        summaryAge >= 0 &&
-        summaryAge <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS &&
-        currentTotal !== null &&
-        currentTotal >= 0 &&
-        currentCurrency === currency;
-      const terminalValuation = currentValuationIsFresh
-        ? {
-            capturedAt: lastT212SummaryAt,
-            total: currentTotal,
-            currency,
-            dataStatus: "complete",
-            source: "trading212_live_account_summary"
-          }
-        : null;
 
       const snapshots = Array.isArray(serverSnapshotsList)
         ? serverSnapshotsList.map((snapshot) => ({ ...snapshot }))
@@ -1460,6 +1442,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         const module = await performanceAttributionModulePromise;
         if (sequence !== performanceAttributionRenderSequence) return;
+
+        const terminalValuation = module.normalizeFreshTerminalValuation({
+          capturedAt: lastT212SummaryAt,
+          total: t212AccountState?.cash?.total,
+          currency: t212AccountState?.currency,
+          dataStatus: "complete",
+          source: "trading212_live_account_summary"
+        }, {
+          now: Date.now(),
+          maxAgeMs: PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS
+        });
 
         const result = module.buildPortfolioPerformanceAttribution({
           accountCurrency: currency,
