@@ -1786,6 +1786,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
         if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
+        if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
+        if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
         cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
       }
 
