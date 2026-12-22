@@ -317,7 +317,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - `lib/performance-attribution.js` ya orquesta ledger, flujos externos, Modified Dietz y XIRR mediante inyección del calculador XIRR.
 - Extraer depósitos/retiradas desde el ledger y exigir que la carga completa de transacciones esté confirmada.
 - Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
-- No calcular una rentabilidad definitiva si un depósito/retirada carece de identificador estable del broker; no se deben deduplicar eventos sin identidad mediante heurísticas que puedan borrar movimientos legítimos.
+- No calcular una rentabilidad definitiva si un depósito/retirada carece de identificador estable del broker; no se deben deduplicar eventos sin identidad mediante heurísticas que puedan borrar movimientos legítimos. El panel heredado aplica la misma protección: deduplica por ID estable, excluye movimientos duplicados del subtotal y mantiene la TIR/capital en parcial si falta identidad; los movimientos de importe cero no alteran los flujos.
 - Añadir conversión explícita o aprobada con procedencia.
 - Utilizar el valor total actual del broker (efectivo + inversión), no únicamente posiciones abiertas. El orquestador admite `terminalValuation` para XIRR; si falta, usa el último snapshot y no retrocede a una captura antigua cuando la más reciente está parcial.
 - Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
@@ -343,7 +343,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - Exigir que el historial de transacciones, dividendos y órdenes esté completo antes de etiquetar la atribución por componentes como completa; una carga parcial de transacciones también puede ocultar intereses, comisiones o ajustes.
 - Desglosar contribución de P&L realizado y no realizado.
 - Separar dividendos brutos, retenciones y netos. Las devoluciones de capital y los ajustes fiscales permanecen fuera del ingreso por dividendos y mantienen la atribución parcial hasta conciliar su efecto con el P&L y la base de coste del broker.
-- Desglosar intereses de efectivo y lending.
+- Desglosar intereses de efectivo y lending. Los abonos se deduplican por ID de origen entre ambos tipos; los registros sin ID se conservan sin adivinar duplicados y se muestran como limitación de integridad.
 - Mostrar comisiones y efecto de divisa con su procedencia.
 - Atribuir variaciones por posición únicamente cuando las snapshots y unidades permiten distinguir cambios de cantidad de cambios de valoración.
 - Evitar sumar como rendimiento componentes ya incluidos en el P&L total reportado.
