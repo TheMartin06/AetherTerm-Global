@@ -162,7 +162,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
-    const T212_DIVIDEND_MAPPING_VERSION = 2;
+    const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
+    const T212_DIVIDEND_MAPPING_VERSION = 3;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
 
     function buildClientHistoryRecordKey(item, idx = 0) {
@@ -258,8 +259,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cursors: { ...(state.cursors || {}) },
         doneSections: { ...(state.doneSections || {}) },
         oldestRecordAt: state.oldestRecordAt || null,
-        updatedAt: Number(state.updatedAt || 0),
-        dividendMappingVersion: T212_DIVIDEND_MAPPING_VERSION
+        updatedAt: Number(state.updatedAt || 0)
       };
       for (const section of Object.keys(caps)) {
         const items = Array.isArray(state[section]) ? state[section] : [];
@@ -404,21 +404,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function loadHistoryProgressFromStorage() {
       try {
         const raw = JSON.parse(localStorage.getItem(T212_PROGRESS_STORAGE) || 'null');
-        if (!raw || typeof raw !== 'object') return;
-        t212ActivityState.orders = Array.isArray(raw.orders) ? raw.orders : (t212ActivityState.orders || []);
-        t212ActivityState.dividends = Array.isArray(raw.dividends) ? raw.dividends : (t212ActivityState.dividends || []);
-        t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
-        t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
-        t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
-        if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
-        t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+        if (raw && typeof raw === 'object') {
+          t212ActivityState.orders = Array.isArray(raw.orders) ? raw.orders : (t212ActivityState.orders || []);
+          t212ActivityState.dividends = Array.isArray(raw.dividends) ? raw.dividends : (t212ActivityState.dividends || []);
+          t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
+          t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
+          t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+          if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
+          t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+          Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
+        }
 
-        // A mapper correction changes the meaning of converted historical dividend
-        // fields. Re-fetch that section from Trading 212 instead of trusting
-        // rows previously normalized with the older mapper. Keep transactions
-        // and orders untouched, and let the normal pagination/rate-limit path run.
-        const storedDividendMappingVersion = Number(raw.dividendMappingVersion || 0);
-        if (storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION) {
+        // Separate durable marker: generic cache saves cannot certify that the
+        // dividend section has been re-fetched with the current mapper.
+        const storedDividendMappingVersion = Number(
+          localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0
+        );
+        t212ActivityState.dividendMappingRefreshPending =
+          storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION;
+
+        if (t212ActivityState.dividendMappingRefreshPending) {
           t212ActivityState.dividends = [];
           t212ActivityState.cursors = {
             ...(t212ActivityState.cursors || {}),
@@ -429,15 +434,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             dividends: false
           };
           t212ActivityState.updatedAt = 0;
-          t212ActivityState.dividendMappingVersion = T212_DIVIDEND_MAPPING_VERSION;
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
           refreshHistoryOldestTimestamp();
           saveHistoryProgressToStorage();
           return;
         }
 
-        t212ActivityState.dividendMappingVersion = storedDividendMappingVersion;
-        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         refreshHistoryOldestTimestamp();
       } catch (e) {}
     }
@@ -627,6 +629,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               t212ActivityState.doneSections[secName] = data.done === true;
               t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
               t212ActivityState.updatedAt = Date.now();
+              if (secName === 'dividends' && data.done === true) {
+                try {
+                  localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
+                  t212ActivityState.dividendMappingRefreshPending = false;
+                } catch (storageError) {}
+              }
               if (data.done !== true && !data.nextCursor) {
                 t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
                 saveHistoryProgressToStorage();
@@ -1927,8 +1935,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 : (distributionClass === 'return_of_capital'
                   ? 'text-amber-300'
                   : (distributionClass === 'tax_adjustment' ? 'text-cyan-300' : 'text-slate-400'));
-              const convertedDividend = isIncomeDistribution
+              const convertedDividendRaw = isIncomeDistribution
                 ? convertDividendAmountToAccountCurrency(d, acc, 'NET')
+                : null;
+              const convertedDividend = isIncomeDistribution && Number.isFinite(origAmt)
+                ? (origCcy === acc
+                  ? origAmt
+                  : (convertedDividendRaw !== null && Number.isFinite(convertedDividendRaw) &&
+                    (Math.abs(origAmt) < 1e-12 || Math.sign(convertedDividendRaw) === Math.sign(origAmt))
+                    ? convertedDividendRaw
+                    : null))
                 : null;
               const convStr = isIncomeDistribution && convertedDividend !== null && Number.isFinite(convertedDividend)
                 ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
