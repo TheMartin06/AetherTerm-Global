@@ -67,6 +67,7 @@ test("preserves dividend net, gross and withholding facts without making them ex
     accountCurrency: "EUR",
     dividends: [{
       id: "div-1",
+      type: "DIVIDEND",
       ticker: "ABC",
       amount: 8,
       netAmount: 8,
