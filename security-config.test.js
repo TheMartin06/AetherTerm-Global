@@ -24,7 +24,7 @@ test("Vercel applies baseline security headers to every route", () => {
   assert.match(headers["permissions-policy"], /geolocation=\(\)/);
 });
 
-test("CSP se entrega solo en Report-Only y no bloquea la aplicaciÃ³n durante la auditorÃ­a", () => {
+test("CSP se entrega solo en Report-Only y no bloquea la aplicación durante la auditoría", () => {
   const globalRule = vercelConfig.headers.find((rule) => rule.source === "/(.*)");
   const headers = Object.fromEntries(
     globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value])
@@ -44,7 +44,7 @@ test("CSP se entrega solo en Report-Only y no bloquea la aplicaciÃ³n durante l
 });
 
 
-test("La CSP contempla los orÃ­genes externos que usa la aplicaciÃ³n", () => {
+test("La CSP contempla los orígenes externos que usa la aplicación", () => {
   const globalRule = vercelConfig.headers.find((rule) => rule.source === "/(.*)");
   const headers = Object.fromEntries(
     globalRule.headers.map(({ key, value }) => [key.toLowerCase(), value])
@@ -68,7 +68,7 @@ test("La CSP contempla los orÃ­genes externos que usa la aplicaciÃ³n", () =>
   assert.doesNotMatch(policy, /https:\/\/cdn\.tailwindcss\.com/);
 });
 
-test("Los renderizadores dinÃ¡micos de cartera y noticias no generan manejadores inline", () => {
+test("Los renderizadores dinámicos de cartera y noticias no generan manejadores inline", () => {
   const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
   const newsSource = readFileSync(new URL("./news.js", import.meta.url), "utf8");
 
@@ -78,7 +78,7 @@ test("Los renderizadores dinÃ¡micos de cartera y noticias no generan manejador
   }
 });
 
-test("Tailwind se compila localmente y la aplicaciÃ³n no depende de su CDN", () => {
+test("Tailwind se compila localmente y la aplicación no depende de su CDN", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const tailwindConfig = readFileSync(new URL("./tailwind.config.cjs", import.meta.url), "utf8");
   const tailwindInput = readFileSync(new URL("./tailwind.input.css", import.meta.url), "utf8");
@@ -94,7 +94,7 @@ test("Tailwind se compila localmente y la aplicaciÃ³n no depende de su CDN", (
   assert.match(tailwindInput, /@tailwind base;/);
   assert.match(tailwindInput, /@tailwind components;/);
   assert.match(tailwindInput, /@tailwind utilities;/);
-  assert.ok(compiledStyles.length > 10000, "El CSS compilado no debe estar vacÃ­o ni ser un stub");
+  assert.ok(compiledStyles.length > 10000, "El CSS compilado no debe estar vacío ni ser un stub");
   for (const selector of [
     ".bg-term-bg",
     ".md\\:flex",
@@ -111,7 +111,7 @@ test("Tailwind se compila localmente y la aplicaciÃ³n no depende de su CDN", (
   assert.doesNotMatch(serviceWorker, /tailwind\.config\.js/);
 });
 
-test("El HTML estÃ¡tico no contiene manejadores inline y todas sus acciones estÃ¡n registradas externamente", () => {
+test("El HTML estático no contiene manejadores inline y todas sus acciones están registradas externamente", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const eventSource = readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
@@ -127,12 +127,12 @@ test("El HTML estÃ¡tico no contiene manejadores inline y todas sus acciones es
   const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\d+)"/g)].map((match) => match[1]));
   const registryIds = new Set([...eventSource.matchAll(/^  "(\d+)": \{/gm)].map((match) => match[1]));
 
-  assert.equal(htmlIds.size, 101, "Debe conservar las 93 acciones funcionales originales, las 2 de Inteligencia, las 3 del histÃ³rico, la comparaciÃ³n y las dos exportaciones CSV");
+  assert.equal(htmlIds.size, 101, "Debe conservar las 93 acciones funcionales originales, las 2 de Inteligencia, las 3 del histórico, la comparación y las dos exportaciones CSV");
   assert.deepEqual([...htmlIds].sort((a, b) => Number(a) - Number(b)), [...registryIds].sort((a, b) => Number(a) - Number(b)));
 });
 
 
-test("Los renderizadores dinÃ¡micos no generan atributos style inline", () => {
+test("Los renderizadores dinámicos no generan atributos style inline", () => {
   const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
   const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
@@ -145,7 +145,7 @@ test("Los renderizadores dinÃ¡micos no generan atributos style inline", () => 
 });
 
 
-test("El service worker nunca cachea documentos HTML protegidos por sesiÃ³n", () => {
+test("El service worker nunca cachea documentos HTML protegidos por sesión", () => {
   const serviceWorker = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
   assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
@@ -175,7 +175,7 @@ test("Las dependencias CDN versionables usan versiones exactas", () => {
 });
 
 
-test("La pÃ¡gina de cierre de sesiÃ³n es pÃºblica y no introduce scripts ni estilos inline", () => {
+test("La página de cierre de sesión es pública y no introduce scripts ni estilos inline", () => {
   const loggedOutHtml = readFileSync(new URL("./logged-out.html", import.meta.url), "utf8");
   const loggedOutCss = readFileSync(new URL("./logged-out.css", import.meta.url), "utf8");
   const middleware = readFileSync(new URL("./middleware.js", import.meta.url), "utf8");
@@ -201,7 +201,7 @@ test("El workflow CI fija acciones externas, limita permisos y valida el build C
   assert.match(workflow, /npm audit --audit-level=high/);
 });
 
-test("Tailwind permanece fijado a la versiÃ³n compilada y conserva dependencias de ejecuciÃ³n", () => {
+test("Tailwind permanece fijado a la versión compilada y conserva dependencias de ejecución", () => {
   const packageJson = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
   const packageLock = JSON.parse(readFileSync(new URL("./package-lock.json", import.meta.url), "utf8"));
 
@@ -210,4 +210,3 @@ test("Tailwind permanece fijado a la versiÃ³n compilada y conserva dependencia
   assert.equal(packageLock.packages["node_modules/tailwindcss"].version, "3.4.17");
   assert.equal(packageLock.packages[""].dependencies["@vercel/functions"], "3.13.0");
 });
-
