@@ -299,3 +299,37 @@ test("does not compute a complete Modified Dietz series when snapshot pagination
   assert.equal(result.xirrStatus, "complete");
   assert.equal(result.xirr, 10);
 });
+
+
+test("uses a current broker valuation for XIRR instead of a stale historical snapshot", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: false,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1050, { dataStatus: "partial" })
+    ],
+    terminalValuation: snapshot("2026-01-03T00:00:00.000Z", 1200),
+    computeXirr: (flows, terminalValue, terminalDate) => {
+      assert.equal(terminalValue, 1200);
+      assert.equal(terminalDate, "2026-01-03T00:00:00.000Z");
+      assert.equal(flows.length, 1);
+      return 14.5;
+    }
+  });
+
+  assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.xirr, 14.5);
+  assert.equal(result.terminalSnapshotAt, "2026-01-03T00:00:00.000Z");
+});
