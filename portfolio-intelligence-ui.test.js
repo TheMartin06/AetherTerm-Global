@@ -291,3 +291,12 @@ it("does not display capital returns or tax adjustments as dividend income", () 
   assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
   assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
 });
+
+
+it("marks unidentified external transactions as incomplete in the integrity indicator", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("unreliableExternalTxCount: 0"));
+  assert.ok(appSource.includes("totalsMeta.unreliableExternalTxCount || 0"));
+  assert.ok(appSource.includes("movimiento(s) externo(s) sin ID original fiable"));
+  assert.ok(appSource.includes("unclassifiedTransactionCount,\n        unreliableExternalTxCount"));
+});
