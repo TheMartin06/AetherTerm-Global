@@ -243,3 +243,23 @@ test("marks a fill partial when its amounts lack currency metadata", () => {
   assert.equal(event.cashImpactAccountAmount, null);
   assert.equal(event.realizedPnlAccountAmount, null);
 });
+
+
+test("does not create an XIRR cash flow when a deposit or withdrawal has no valid event date", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "undated-deposit",
+      type: "DEPOSIT",
+      amount: 125,
+      currency: "EUR",
+      dateTime: "not-a-date"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(event.occurredAt, null);
+  assert.equal(event.accountAmount, 125);
+  assert.equal(event.investorCashFlow, null);
+});
