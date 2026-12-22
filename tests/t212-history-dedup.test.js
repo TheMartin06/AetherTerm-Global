@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { deduplicateHistoryRecords, mapOrdersHistory } from "../api/t212.js";
+import { deduplicateHistoryRecords, mapDividends, mapOrdersHistory } from "../api/t212.js";
 
 test("history deduplication uses the stable T212 record ID", () => {
   const first = { id: "tx-1", dateTime: "2026-01-01T10:00:00Z", ticker: "ABC", amount: 10 };
@@ -206,4 +206,15 @@ test("does not substitute order creation time for a missing fill execution times
   assert.equal(mapped.fillEventType, "TRADE");
   assert.equal(mapped.fillOccurredAt, null);
   assert.equal(mapped.createdAt, "2026-01-16T08:00:00Z");
+});
+
+
+test("dividend mapper preserves explicit distribution type and never invents DIVIDEND", () => {
+  const [missingType, returnOfCapital] = mapDividends([
+    { id: "missing-type", ticker: "ABC", amount: 1, currency: "EUR", paidOn: "2026-01-01T10:00:00Z" },
+    { id: "capital-return", ticker: "ABC", type: "RETURN_OF_CAPITAL_NON_US", amount: 2, currency: "EUR", paidOn: "2026-01-02T10:00:00Z" }
+  ], "EUR");
+
+  assert.equal(missingType.type, null);
+  assert.equal(returnOfCapital.type, "RETURN_OF_CAPITAL_NON_US");
 });
