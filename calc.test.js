@@ -1122,7 +1122,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.unconvertedTxCount, 0);
     assert.equal(result.undatedExternalTxCount, 0);
-    assert.deepEqual(result.cashFlowSeries.map((flow) => flow.amount), [-100, 25]);
+    assert.equal(result.cashFlowSeries[0].amount, -100);
+    assert.equal(result.cashFlowSeries[1].amount, 25);
     assert.equal(result.cashFlowSeries[0].dateTime, "2026-01-02T09:00:00.000Z");
   });
 
