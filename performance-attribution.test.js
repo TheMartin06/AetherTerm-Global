@@ -1,0 +1,245 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildPortfolioPerformanceAttribution } from "./lib/performance-attribution.js";
+
+function snapshot(capturedAt, total, overrides = {}) {
+  return {
+    capturedAt,
+    total,
+    currency: "EUR",
+    dataStatus: "complete",
+    ...overrides
+  };
+}
+
+const xirrStub = (flows, terminalValue, terminalDate) => {
+  assert.ok(Array.isArray(flows));
+  assert.equal(terminalValue, 1200);
+  assert.equal(terminalDate, "2026-01-21T00:00:00.000Z");
+  return 12.5;
+};
+
+test("orchestrates a complete ledger, Modified Dietz series and XIRR cash-flow convention", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [
+      {
+        id: "deposit-1",
+        type: "DEPOSIT",
+        amount: 100,
+        currency: "EUR",
+        convertedAmount: 100,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-05T00:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    computeXirr: (flows, terminalValue, terminalDate) => {
+      assert.equal(flows.length, 1);
+      assert.equal(flows[0].amount, -100);
+      assert.equal(flows[0].dateTime, "2026-01-05T00:00:00.000Z");
+      return xirrStub(flows, terminalValue, terminalDate);
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "complete");
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.externalFlowCount, 1);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.modifiedDietz.intervalCount, 2);
+  assert.equal(result.xirr, 12.5);
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.ledger.entries[0].investorCashFlow, -100);
+  assert.equal(result.ledger.entries[0].portfolioCashFlow, 100);
+});
+
+test("does not produce XIRR or Modified Dietz from an incomplete transaction history", () => {
+  let xirrCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: false,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    computeXirr: () => { xirrCalled = true; return 10; }
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(xirrCalled, false);
+});
+
+test("blocks both return methods when an external flow lacks historical conversion", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      id: "usd-deposit",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.unresolvedExternalFlowCount, 1);
+  assert.ok(result.flowIssues.includes("unresolved_external_flows"));
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+  assert.equal(result.xirr, null);
+});
+
+test("blocks return attribution while transaction types such as TRANSFER remain ambiguous", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      id: "transfer-1",
+      type: "TRANSFER",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.ambiguousTransactionCount, 1);
+  assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.xirr, null);
+});
+
+test("does not fall back to an older complete snapshot when the latest snapshot is partial", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200, { dataStatus: "partial" })
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirrReason, "incomplete_terminal_snapshot");
+});
+
+test("keeps dividends and internal fills out of the external XIRR cash-flow series", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    dividends: [{
+      id: "dividend-1",
+      amount: 5,
+      currency: "EUR",
+      convertedAmount: 5,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-08T00:00:00.000Z"
+    }],
+    orders: [{
+      id: "trade-1",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      fillCost: -50,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      createdAt: "2026-01-09T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    computeXirr: (flows) => {
+      assert.equal(flows.length, 1);
+      assert.equal(flows[0].amount, -100);
+      return 8;
+    }
+  });
+
+  assert.equal(result.externalFlowCount, 1);
+  assert.equal(result.ledger.entries.length, 3);
+  assert.equal(result.xirr, 8);
+});
+
+test("requires a valid base currency and an XIRR terminal snapshot", () => {
+  const invalidCurrency = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EURO",
+    transactionsComplete: true
+  });
+  assert.equal(invalidCurrency.reason, "invalid_account_currency");
+
+  const missingTerminal = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [{
+      capturedAt: "2026-01-21T00:00:00.000Z",
+      total: 1200,
+      currency: "USD",
+      dataStatus: "complete"
+    }],
+    computeXirr: () => 10
+  });
+  assert.equal(missingTerminal.xirr, null);
+  assert.equal(missingTerminal.xirrReason, "terminal_snapshot_currency_mismatch");
+});
