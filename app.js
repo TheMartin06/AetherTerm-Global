@@ -1526,8 +1526,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (result.unreliableComponentSourceIdCount > 0) {
           componentIssues.push(result.unreliableComponentSourceIdCount + " evento(s) sin ID original fiable");
         }
+        if (result.nonTradeFillCount > 0) {
+          componentIssues.push(result.nonTradeFillCount + " evento(s) corporativo(s) separados de las compraventas");
+        }
         if (result.unclassifiedFillCount > 0) {
           componentIssues.push(result.unclassifiedFillCount + " fill(s) sin tipo reconocido");
+        }
+        const distributionSummary = result.ledger?.summary || {};
+        if (distributionSummary.nonIncomeDistributions > 0) {
+          componentIssues.push(distributionSummary.nonIncomeDistributions + " devolución(es) de capital mostradas aparte de los dividendos");
+        }
+        if (distributionSummary.taxAdjustmentDistributions > 0) {
+          componentIssues.push(distributionSummary.taxAdjustmentDistributions + " ajuste(s) fiscales separado(s) de los ingresos");
+        }
+        if (distributionSummary.unclassifiedDistributions > 0) {
+          componentIssues.push(distributionSummary.unclassifiedDistributions + " distribución(es) sin clasificar");
         }
         if (result.unreconciledFeeCount > 0) {
           componentIssues.push(result.unreconciledFeeCount + " comisión(es) pendientes de conciliar");
