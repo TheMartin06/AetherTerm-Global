@@ -116,6 +116,7 @@ test("represents fills as internal trade events, never as external investor cash
     orders: [{
       id: "fill-1",
       hasFill: true,
+      fillEventType: "TRADE",
       side: "BUY",
       ticker: "ABC_US_EQ",
       quantity: 2,
@@ -142,6 +143,7 @@ test("does not treat a fill in an unknown or foreign currency as account-currenc
     orders: [{
       id: "fill-usd",
       hasFill: true,
+      fillEventType: "TRADE",
       side: "SELL",
       ticker: "XYZ_US_EQ",
       fillCost: 80,
@@ -231,6 +233,7 @@ test("marks a fill partial when its amounts lack currency metadata", () => {
     orders: [{
       id: "fill-no-currency",
       hasFill: true,
+      fillEventType: "TRADE",
       side: "BUY",
       fillCost: -25,
       currency: null,
@@ -264,4 +267,57 @@ test("does not create an XIRR cash flow when a deposit or withdrawal has no vali
   assert.equal(event.occurredAt, null);
   assert.equal(event.accountAmount, 125);
   assert.equal(event.investorCashFlow, null);
+});
+
+
+test("classifies a non-trade corporate-action fill without attributing its values to trade P&L", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "split-1",
+      hasFill: true,
+      fillEventType: "STOCK_SPLIT",
+      ticker: "ABC_US_EQ",
+      quantity: 2,
+      fillCost: 0,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      fillFxRate: 1,
+      taxes: [],
+      createdAt: "2026-01-13T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.kind, "non_trade_fill");
+  assert.equal(event.fillEventType, "STOCK_SPLIT");
+  assert.equal(event.realizedPnlAccountAmount, null);
+  assert.equal(event.investorCashFlow, null);
+  assert.equal(result.summary.nonTradeFills, 1);
+  assert.equal(result.summary.unclassifiedFills, 0);
+});
+
+test("keeps fills with no event type unclassified and out of realized trade P&L", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-unknown-type",
+      hasFill: true,
+      ticker: "ABC_US_EQ",
+      quantity: 1,
+      fillCost: 20,
+      currency: "EUR",
+      realizedProfitLoss: 0.5,
+      realizedCurrency: "EUR",
+      createdAt: "2026-01-14T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.kind, "unclassified_fill");
+  assert.equal(event.fillEventType, null);
+  assert.equal(event.realizedPnlAccountAmount, null);
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(result.summary.unclassifiedFills, 1);
 });
