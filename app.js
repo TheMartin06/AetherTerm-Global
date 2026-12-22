@@ -225,9 +225,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return duplicates;
     }
 
-    function mergeTrading212HistoryBatch(section, batchItems) {
+    function mergeTrading212HistoryBatch(section, batchItems, serverDuplicateCount = 0) {
       const items = Array.isArray(batchItems) ? batchItems : [];
-      const duplicatesInSync = countHistorySyncDuplicates(section, items);
+      const safeServerDuplicateCount = Number(serverDuplicateCount);
+      const duplicatesInSync = countHistorySyncDuplicates(section, items) +
+        (Number.isFinite(safeServerDuplicateCount) && safeServerDuplicateCount > 0
+          ? Math.floor(safeServerDuplicateCount)
+          : 0);
       if (section === 'orders') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
         t212ActivityState.orders = merged.merged;
@@ -569,7 +573,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 // Si la respuesta incluye filas previas a un error, se conservan.
                 // El cursor apunta a la página fallida y se reanuda desde ahí.
                 const partialItems = Array.isArray(data?.items) ? data.items : [];
-                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
+                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems, data?.duplicatesRemoved);
                 if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
                 else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
                 saveHistoryProgressToStorage();
@@ -591,7 +595,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
               consecutiveRateLimitRetries = 0;
               const batchItems = Array.isArray(data.items) ? data.items : [];
-              mergeTrading212HistoryBatch(secName, batchItems);
+              mergeTrading212HistoryBatch(secName, batchItems, data?.duplicatesRemoved);
 
               t212ActivityState.doneSections[secName] = data.done === true;
               t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
