@@ -72,7 +72,8 @@ Estas reglas se consideran contratos del proyecto:
 7. **No confundir P&L con flujo de caja.** El ingreso de una venta no equivale al beneficio realizado de esa venta.
 8. **No inferir signo, moneda ni tipo a partir del ticker o de una descripción libre.** Usar el tipo y los campos explícitos de la fuente.
 9. **No inventar aperturas/cierres de posiciones desde capturas incompletas.**
-10. **Cada cifra agregada debe poder rastrearse hasta sus eventos y reglas de cálculo.**
+10. **Clasificar el tipo del fill antes de atribuir P&L.** Solo `fill.type = TRADE` se considera ejecución de mercado para la conciliación del P&L realizado. Eventos como `STOCK_SPLIT` o `STOCK_DISTRIBUTION` se conservan como fills no comerciales; un tipo ausente o desconocido queda sin clasificar y bloquea la conciliación completa.
+11. **Cada cifra agregada debe poder rastrearse hasta sus eventos y reglas de cálculo.**
 
 ---
 
@@ -83,7 +84,7 @@ Estas reglas se consideran contratos del proyecto:
 | Fuente | Datos disponibles | Uso en el ledger |
 |---|---|---|
 | Transacciones T212 | Tipo, importe, moneda, fecha/hora, referencia y posible importe convertido | Depósitos, retiradas, comisiones, transferencias e ingresos por intereses |
-| Órdenes / fills T212 | Identificador del fill, lado, ticker, cantidad, precio, impacto wallet y P&L realizado del fill cuando existe | Evidencia de ejecución y conciliación; no son flujos externos |
+| Órdenes / fills T212 | Identificador y tipo de fill, lado, ticker, cantidad, precio, impacto wallet, FX, impuestos y P&L realizado cuando existe | Distinguir ejecución de operaciones corporativas; solo los fills `TRADE` participan en la conciliación de P&L realizado; nunca son flujos externos |
 | Dividendos T212 | Empresa/ticker, fecha de pago, neto, bruto, moneda, retención y conversión disponible | Ingreso por dividendo y detalle fiscal |
 | Account summary T212 | Valor de cuenta, efectivo, invertido, P&L realizado y no realizado, moneda | Totales reportados por el broker y control de conciliación |
 | Snapshots AetherTerm | Capturas agregadas y por instrumento con fecha y estado de calidad | Evolución histórica y cálculo de rendimiento ajustado por flujos |
@@ -176,6 +177,16 @@ El PR #3 añade ingresos comparables al rendimiento conocido. Antes de declarar 
 Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y el total etiquetado como conocido/parcial, no como una verdad contable completa.
 
 ---
+
+### Clasificación de fills y conciliación de operaciones
+
+`mapOrdersHistory` conserva el `fillEventType` original de Trading 212, el `walletImpact.fxRate` y los componentes de impuestos disponibles. El ledger clasifica de forma explícita:
+
+- `TRADE`: ejecución de compra/venta. Puede aportar P&L realizado a la conciliación si la cantidad, moneda, timestamp y estado del historial son válidos.
+- Tipos conocidos distintos de `TRADE` (por ejemplo, `STOCK_SPLIT` o `STOCK_DISTRIBUTION`): se preservan como `non_trade_fill`; no se suman al P&L realizado de compraventa.
+- Tipo ausente o desconocido: `unclassified_fill`; no se presume que sea una operación ordinaria y la conciliación se mantiene incompleta.
+
+El desglose de impuestos se conserva como evidencia por fill, pero no se vuelve a restar del P&L hasta determinar si ya está incluido en `walletImpact.realisedProfitLoss`.
 
 ## 6. Conversión histórica de divisas
 
