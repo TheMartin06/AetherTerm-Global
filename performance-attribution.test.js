@@ -765,3 +765,67 @@ test("keeps component attribution partial when a fill uses a synthesized identit
   assert.equal(result.componentAttributionStatus, "partial");
   assert.equal(result.unreliableComponentSourceIdCount, 1);
 });
+
+
+test("does not use a supplied terminal valuation older than the latest historical snapshot", () => {
+  let observedTerminalValue = null;
+  let observedTerminalDate = null;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-02T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-04T00:00:00.000Z", 1200)
+    ],
+    terminalValuation: snapshot("2026-01-03T00:00:00.000Z", 1150),
+    computeXirr: (flows, terminalValue, terminalDate) => {
+      observedTerminalValue = terminalValue;
+      observedTerminalDate = terminalDate;
+      return 10;
+    }
+  });
+
+  assert.equal(observedTerminalValue, 1200);
+  assert.equal(observedTerminalDate, "2026-01-04T00:00:00.000Z");
+  assert.equal(result.terminalValuationUsed, false);
+  assert.equal(result.terminalSnapshotAt, "2026-01-04T00:00:00.000Z");
+  assert.equal(result.xirrStatus, "complete");
+});
+
+test("does not fall back around a newer partial snapshot to an older supplied valuation", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: false,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-02T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-04T00:00:00.000Z", 1200, { dataStatus: "partial" })
+    ],
+    terminalValuation: snapshot("2026-01-03T00:00:00.000Z", 1150),
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.terminalValuationUsed, false);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirrReason, "incomplete_terminal_snapshot");
+  assert.equal(result.xirr, null);
+});
