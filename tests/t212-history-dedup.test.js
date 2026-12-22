@@ -375,7 +375,7 @@ test("invalidates cached dividends until the current mapper finishes a complete 
 
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version'"));
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 3"));
-  assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE || 0)"));
+  assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.dividendMappingRefreshPending"));
   assert.ok(appSource.includes("t212ActivityState.dividends = []"));
   assert.ok(appSource.includes("dividends: false"));
