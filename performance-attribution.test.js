@@ -23,6 +23,7 @@ test("orchestrates a complete ledger, Modified Dietz series and XIRR cash-flow c
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
+    snapshotsComplete: true,
     transactions: [
       {
         id: "deposit-1",
@@ -269,4 +270,32 @@ test("blocks definitive returns when an external flow has no stable broker ident
   assert.ok(result.flowIssues.includes("unreliable_external_flow_identity"));
   assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
   assert.equal(result.xirr, null);
+});
+
+
+test("does not compute a complete Modified Dietz series when snapshot pagination is incomplete", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: false,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.ok, false);
+  assert.equal(result.modifiedDietz.reason, "incomplete_snapshot_history");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.xirr, 10);
 });
