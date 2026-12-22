@@ -1349,7 +1349,212 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : `<div class="text-slate-400">No hay órdenes que coincidan con los filtros seleccionados.</div>`;
     }
 
-    function renderPerformanceDashboard() {
+    function performanceAttributionIssueMessage(reason) {
+      const messages = {
+        incomplete_external_flow_history: "El historial de transacciones aún no está completo.",
+        unresolved_external_flows: "Hay depósitos o retiradas sin importe o conversión en la divisa de cuenta.",
+        unreliable_external_flow_identity: "Hay movimientos externos sin un identificador original fiable.",
+        duplicate_external_flow_identity: "Hay movimientos externos duplicados por identidad de origen.",
+        ambiguous_transaction_types: "Hay transferencias o tipos de movimiento pendientes de clasificar.",
+        incomplete_snapshot_history: "La paginación del histórico de snapshots no ha terminado.",
+        insufficient_snapshots: "Todavía no hay suficientes snapshots para calcular el periodo.",
+        snapshot_gap_too_large: "Hay un hueco de más de dos días entre valoraciones.",
+        incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
+        currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
+        external_flow_after_last_snapshot: "Hay un flujo posterior a la última valoración histórica.",
+        unavailable_external_flow_date: "Un flujo externo no tiene una fecha válida.",
+        unavailable_external_flow_amount: "Un flujo externo no tiene un importe disponible.",
+        external_flow_currency_mismatch: "Un flujo externo no está en la divisa de cuenta.",
+        terminal_snapshot_currency_mismatch: "La valoración final no coincide con la divisa de cuenta.",
+        incomplete_terminal_snapshot: "La valoración final es parcial.",
+        invalid_terminal_snapshot: "No hay una valoración final fechada disponible.",
+        invalid_terminal_value: "El valor final de cartera no es válido.",
+        no_unique_xirr_root_or_insufficient_flows: "No existe una XIRR única o faltan flujos para resolverla.",
+        xirr_calculator_not_supplied: "El cálculo XIRR no está disponible.",
+        invalid_account_currency: "No se conoce una divisa base válida para la cuenta."
+      };
+      return messages[reason] || "El cálculo no es comparable con los datos actuales.";
+    }
+
+    async function renderPerformanceAttributionPanel(accountCurrency, transactions, dividends, orders) {
+      const panel = document.getElementById("perf-attribution-panel");
+      if (!panel) return;
+
+      const statusEl = document.getElementById("perf-attribution-status");
+      const xirrStatusEl = document.getElementById("perf-attribution-xirr-status");
+      const xirrEl = document.getElementById("perf-attribution-xirr");
+      const xirrDetailEl = document.getElementById("perf-attribution-xirr-detail");
+      const dietzStatusEl = document.getElementById("perf-attribution-dietz-status");
+      const dietzEl = document.getElementById("perf-attribution-dietz");
+      const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
+      const detailEl = document.getElementById("perf-attribution-detail");
+      const setText = (element, value) => { if (element) element.textContent = value; };
+      const setStatus = (element, label, tone) => {
+        if (!element) return;
+        element.textContent = label;
+        const classes = {
+          success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-500/30",
+          warning: "px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-200 border border-amber-500/30",
+          neutral: "px-2 py-0.5 rounded text-[10px] font-bold bg-term-bg text-slate-400 border border-term-border"
+        };
+        element.className = classes[tone] || classes.neutral;
+      };
+
+      const sequence = ++performanceAttributionRenderSequence;
+      const currency = normalizeCurrencyCode(accountCurrency || "");
+      if (!currency || !t212AccountState) {
+        setStatus(statusEl, "Pendiente de sincronización", "neutral");
+        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
+        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
+        setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
+        return;
+      }
+
+      if (t212ActivityState.loadingInProgress) {
+        setStatus(statusEl, "Cargando historial", "warning");
+        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
+        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
+        setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
+        return;
+      }
+
+      const summaryAge = lastT212SummaryAt ? Date.now() - Date.parse(lastT212SummaryAt) : Infinity;
+      const currentTotal = toOptionalSnapshotNumber(t212AccountState?.cash?.total);
+      const currentCurrency = normalizeCurrencyCode(t212AccountState?.currency || "");
+      const currentValuationIsFresh = Number.isFinite(summaryAge) &&
+        summaryAge >= 0 &&
+        summaryAge <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS &&
+        currentTotal !== null &&
+        currentTotal >= 0 &&
+        currentCurrency === currency;
+      const terminalValuation = currentValuationIsFresh
+        ? {
+            capturedAt: lastT212SummaryAt,
+            total: currentTotal,
+            currency,
+            dataStatus: "complete",
+            source: "trading212_live_account_summary"
+          }
+        : null;
+
+      const snapshots = Array.isArray(serverSnapshotsList)
+        ? serverSnapshotsList.map((snapshot) => ({ ...snapshot }))
+        : [];
+      const snapshotsComplete = hasCompleteServerSnapshotHistory(activeEvolutionPeriod);
+      const transactionsComplete = t212ActivityState.doneSections?.transactions === true;
+      const dividendsComplete = t212ActivityState.doneSections?.dividends === true;
+      const ordersComplete = t212ActivityState.doneSections?.orders === true;
+
+      try {
+        if (!performanceAttributionModulePromise) {
+          performanceAttributionModulePromise = import("./lib/performance-attribution.js");
+        }
+        const module = await performanceAttributionModulePromise;
+        if (sequence !== performanceAttributionRenderSequence) return;
+
+        const result = module.buildPortfolioPerformanceAttribution({
+          accountCurrency: currency,
+          transactions: Array.isArray(transactions) ? transactions : [],
+          dividends: Array.isArray(dividends) ? dividends : [],
+          orders: Array.isArray(orders) ? orders : [],
+          snapshots,
+          terminalValuation,
+          transactionsComplete,
+          dividendsComplete,
+          ordersComplete,
+          snapshotsComplete,
+          computeXirr: window.AetherTermXirr?.computeMoneyWeightedXirr,
+          maxIntervalDays: 2
+        });
+
+        if (sequence !== performanceAttributionRenderSequence) return;
+
+        const fullStatus = result.status === "complete" &&
+          result.componentAttributionStatus === "complete";
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+
+        if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
+          const sign = result.xirr >= 0 ? "+" : "";
+          setStatus(xirrStatusEl, "Calculada", "success");
+          setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
+          const terminalLabel = result.terminalSnapshotAt
+            ? formatMadridTimestamp(result.terminalSnapshotAt)
+            : "valoración final";
+          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) · valor final " + terminalLabel + ".");
+        } else {
+          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setText(xirrEl, "—");
+          const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
+          setText(xirrDetailEl, performanceAttributionIssueMessage(xirrReason));
+        }
+
+        const dietz = result.modifiedDietz || {};
+        if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
+          const sign = dietz.overallReturnPct >= 0 ? "+" : "";
+          setStatus(dietzStatusEl, "Completa", "success");
+          setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
+          setText(
+            dietzDetailEl,
+            dietz.intervalCount + " intervalo(s) · " + currency + " · " + activeEvolutionPeriod +
+              (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
+          );
+        } else {
+          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setText(dietzEl, "—");
+          const failedInterval = Array.isArray(dietz.intervals)
+            ? dietz.intervals.find((interval) => !interval.ok)
+            : null;
+          const dietzReason = failedInterval?.reason || dietz.reason || "insufficient_snapshots";
+          setText(dietzDetailEl, performanceAttributionIssueMessage(dietzReason));
+        }
+
+        const componentIssues = [];
+        if (Array.isArray(result.componentHistoryIssues)) {
+          result.componentHistoryIssues.forEach((issue) => componentIssues.push(performanceAttributionIssueMessage(issue)));
+        }
+        if (result.componentAttributionIncompleteEntryCount > 0) {
+          componentIssues.push(result.componentAttributionIncompleteEntryCount + " evento(s) con campos de atribución no disponibles o sin conciliar");
+        }
+        if (result.duplicateComponentSourceRecordCount > 0) {
+          componentIssues.push(result.duplicateComponentSourceRecordCount + " registro(s) con identidad de origen repetida");
+        }
+        if (result.unreliableComponentSourceIdCount > 0) {
+          componentIssues.push(result.unreliableComponentSourceIdCount + " evento(s) sin ID original fiable");
+        }
+        if (result.unclassifiedFillCount > 0) {
+          componentIssues.push(result.unclassifiedFillCount + " fill(s) sin tipo reconocido");
+        }
+        if (result.unreconciledFeeCount > 0) {
+          componentIssues.push(result.unreconciledFeeCount + " comisión(es) pendientes de conciliar");
+        }
+        if (componentIssues.length) {
+          setText(detailEl, "Atribución por componentes parcial: " + componentIssues.join(" · ") +
+            ". Los porcentajes de XIRR y Modified Dietz no suman estos conceptos por separado.");
+        } else {
+          setText(detailEl, "Componentes cargados sin incidencias de identidad o campos. La inclusión de dividendos, intereses y comisiones en el P&L oficial sigue sujeta a conciliación anti-duplicidad.");
+        }
+      } catch (error) {
+        if (sequence !== performanceAttributionRenderSequence) return;
+        setStatus(statusEl, "No disponible", "warning");
+        setStatus(xirrStatusEl, "No disponible", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "No se pudo cargar el módulo de atribución financiera.");
+        setStatus(dietzStatusEl, "No disponible", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "No se pudo calcular Modified Dietz con esta carga.");
+        setText(detailEl, "Se conservan los indicadores anteriores; no se han modificado snapshots ni datos de cuenta.");
+      }
+    }
+
+        function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
