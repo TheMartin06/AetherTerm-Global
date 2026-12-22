@@ -210,6 +210,7 @@ test("requires explicit confirmation that the external-flow history is complete"
 test("chains comparable period returns from adjacent complete snapshots", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
@@ -232,6 +233,7 @@ test("chains comparable period returns from adjacent complete snapshots", () => 
 test("assigns a flow on a shared snapshot boundary to the ending interval exactly once", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
@@ -255,6 +257,7 @@ test("assigns a flow on a shared snapshot boundary to the ending interval exactl
 test("breaks the linked series at incomplete snapshots instead of bridging across them", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
@@ -279,6 +282,7 @@ test("breaks the linked series at incomplete snapshots instead of bridging acros
 test("marks only the interval containing an unconverted external flow as not comparable", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
@@ -303,6 +307,7 @@ test("marks only the interval containing an unconverted external flow as not com
 test("does not construct a series when one external flow has no valid date", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-21T00:00:00.000Z", 1200)
@@ -317,6 +322,7 @@ test("does not construct a series when one external flow has no valid date", () 
 test("does not bridge a base-currency change and starts a fresh segment only after it", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000, { currency: "EUR" }),
@@ -336,6 +342,7 @@ test("does not bridge a base-currency change and starts a fresh segment only aft
 test("rejects duplicated valuation timestamps rather than selecting one arbitrarily", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-01T00:00:00.000Z", 1010)
@@ -364,6 +371,7 @@ test("requires explicit complete flow history before producing a chained series"
 test("breaks a chained return when snapshots are separated by a long gap", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-10T00:00:00.000Z", 1100),
@@ -385,6 +393,7 @@ test("breaks a chained return when snapshots are separated by a long gap", () =>
 test("rejects a return series when an external flow occurs after the final snapshot", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    snapshotHistoryComplete: true,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-02T00:00:00.000Z", 1100)
@@ -399,4 +408,19 @@ test("rejects a return series when an external flow occurs after the final snaps
   assert.equal(result.ok, false);
   assert.equal(result.reason, "external_flow_after_last_snapshot");
   assert.deepEqual(result.intervals, []);
+});
+
+
+test("requires explicit snapshot pagination completeness for a chained series", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "incomplete_snapshot_history");
 });
