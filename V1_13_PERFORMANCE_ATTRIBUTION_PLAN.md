@@ -48,7 +48,7 @@ El PR #3 trabaja en:
 - La presentación explícita de ingresos no convertidos o de historial incompleto.
 - El ajuste de la documentación para que v1.12.0 figure como versión publicada.
 
-La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas, identidades externas no fiables o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
+La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final; el orquestador admite una valoración terminal actual del broker para no utilizar un snapshot antiguo como valor final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). La serie solo se considera apta cuando la paginación de snapshots del servidor confirma que no quedan páginas y la identidad de cuenta es estable. El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas, identidades externas no fiables o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
 
 ### Lo que no debe confundirse
 
@@ -295,7 +295,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
 - No calcular una rentabilidad definitiva si un depósito/retirada carece de identificador estable del broker; no se deben deduplicar eventos sin identidad mediante heurísticas que puedan borrar movimientos legítimos.
 - Añadir conversión explícita o aprobada con procedencia.
-- Utilizar el valor total del snapshot final (efectivo + inversión), no únicamente posiciones abiertas; no retroceder a un snapshot completo antiguo si la valoración más reciente es parcial.
+- Utilizar el valor total actual del broker (efectivo + inversión), no únicamente posiciones abiertas. El orquestador admite `terminalValuation` para XIRR; si falta, usa el último snapshot y no retrocede a una captura antigua cuando la más reciente está parcial.
 - Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
 
 ### Fase D — Modified Dietz y serie histórica
@@ -308,6 +308,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - Un intervalo no comparable rompe la cadena acumulada. Los segmentos siguientes pueden volver a calcularse, pero nunca se presenta un acumulado que cruce el hueco.
 - Rechaza snapshots parciales, monedas diferentes, flujos no convertidos, fechas ausentes, historia incompleta y movimientos fuera del intervalo.
 - `buildModifiedDietzSeries` usa 2 días como intervalo máximo predeterminado para snapshots diarios, configurable por el llamador. Un hueco superior rompe el segmento acumulado; no se interpola ni se enlaza el rendimiento a través de él.
+- El orquestador no declara comparable una serie Modified Dietz si la paginación del historial de snapshots no está confirmada como completa. El cliente distingue explícitamente respuesta terminal (`hasMore=false`) de una respuesta sin metadatos o con páginas restantes, y exige identidad estable de cuenta.
 - Construir intervalos entre snapshots agregados completos.
 - No construir resultados a través de cambios de moneda base ni huecos largos.
 - Permitir vistas mensual, anual y desde inicio solo cuando los intervalos correspondientes son válidos.
