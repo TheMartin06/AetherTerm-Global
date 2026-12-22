@@ -228,7 +228,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function mergeTrading212HistoryBatch(section, batchItems) {
       const items = Array.isArray(batchItems) ? batchItems : [];
       const duplicatesInSync = countHistorySyncDuplicates(section, items);
-      const items = Array.isArray(batchItems) ? batchItems : [];
       if (section === 'orders') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
         t212ActivityState.orders = merged.merged;
