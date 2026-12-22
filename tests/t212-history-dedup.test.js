@@ -120,6 +120,12 @@ test("preserves identical legacy fills when the broker omits a fill ID", () => {
   assert.equal(result.duplicatesRemoved, 0);
 });
 
+test("client history merge preserves legacy fills without broker-supplied IDs", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /if \(item\.sourceIdReliable === false\) return \`unreliable:\$\{idx\}\`/);
+});
+
 test("history pagination resumes the same cursor after a bounded 429 cooldown", () => {
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
