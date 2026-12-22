@@ -914,7 +914,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const fromRate = getRateToAccountCurrency(fromCcy);
 
-      if (explicitConvertedBase !== null && explicitConvertedBase !== undefined && Number.isFinite(Number(explicitConvertedBase))) {
+      const hasExplicitConvertedBase =
+        (typeof explicitConvertedBase === 'number' && Number.isFinite(explicitConvertedBase)) ||
+        (typeof explicitConvertedBase === 'string' && explicitConvertedBase.trim() !== '' && Number.isFinite(Number(explicitConvertedBase)));
+      if (hasExplicitConvertedBase) {
         const expVal = Number(explicitConvertedBase);
         if (toCcy === 'EUR') {
           if (fromRate !== null && Math.abs(amt) > 0) {
@@ -987,9 +990,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!targetCurrency || !originalCurrency || !Number.isFinite(originalAmount)) return null;
 
       const explicitConverted = transaction?.convertedAmount;
+      const hasExplicitConverted =
+        (typeof explicitConverted === 'number' && Number.isFinite(explicitConverted)) ||
+        (typeof explicitConverted === 'string' && explicitConverted.trim() !== '' && Number.isFinite(Number(explicitConverted)));
       const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || '') || '';
-      if (explicitConverted !== null && explicitConverted !== undefined &&
-        Number.isFinite(Number(explicitConverted)) && declaredBase === targetCurrency) {
+      if (hasExplicitConverted && declaredBase === targetCurrency) {
         return Number(explicitConverted);
       }
 
@@ -1005,9 +1010,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? Number(rawNetAmount)
           : NaN);
       const rawGrossAmount = dividend?.grossAmount;
-      const grossAmount = rawGrossAmount !== null && rawGrossAmount !== undefined && Number.isFinite(Number(rawGrossAmount))
-        ? Number(rawGrossAmount)
-        : null;
+      const hasGrossAmount =
+        (typeof rawGrossAmount === 'number' && Number.isFinite(rawGrossAmount)) ||
+        (typeof rawGrossAmount === 'string' && rawGrossAmount.trim() !== '' && Number.isFinite(Number(rawGrossAmount)));
+      const grossAmount = hasGrossAmount ? Number(rawGrossAmount) : null;
       const useGross = String(amountType).toUpperCase() === 'GROSS';
       if (useGross && grossAmount === null) return null;
 
@@ -1023,9 +1029,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const explicitRaw = canScaleNetConversion
         ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
         : null;
-      let explicitBase = explicitRaw !== null && explicitRaw !== undefined && Number.isFinite(Number(explicitRaw))
-        ? Number(explicitRaw)
-        : null;
+      const hasExplicitBase =
+        (typeof explicitRaw === 'number' && Number.isFinite(explicitRaw)) ||
+        (typeof explicitRaw === 'string' && explicitRaw.trim() !== '' && Number.isFinite(Number(explicitRaw)));
+      let explicitBase = hasExplicitBase ? Number(explicitRaw) : null;
 
       if (explicitBase !== null && useGross && grossCurrency === netCurrency && Math.abs(netAmount) > 1e-12) {
         explicitBase *= grossAmount / netAmount;
