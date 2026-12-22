@@ -218,7 +218,7 @@ El desglose de impuestos se conserva como evidencia por fill, pero no se vuelve 
 2. Importe original cuando la moneda original coincide con la moneda de cuenta.
 3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como `null`.
 
-Para dividendos históricos, la conversión explícita `amountInEuro` solo se utiliza cuando la moneda base solicitada es EUR y la tasa implícita supera los controles de plausibilidad. Si el bruto y el neto están en monedas distintas, no se escala una conversión neta para estimar el bruto. No se utiliza el mapa FX actual como sustituto de una conversión histórica; un importe sospechoso queda sin convertir y se refleja como parcial.
+Para dividendos históricos, `amount` y `currency` representan el importe y la moneda primaria de la cuenta; ese importe es la referencia para el rendimiento en moneda de cuenta. `amountInEuro` se conserva como campo EUR separado y solo puede utilizarse como conversión explícita auxiliar cuando se solicite EUR desde otra moneda. La conversión debe respetar el signo del pago y superar los controles de plausibilidad. Si el bruto y el neto están en monedas distintas, no se escala una conversión neta para estimar el bruto. No se utiliza el mapa FX actual como sustituto de una conversión histórica; un importe sospechoso queda sin convertir y se refleja como parcial.
 
 No se utilizará el tipo de cambio actual para completar registros históricos.
 
