@@ -573,17 +573,15 @@ export function mapDividends(items, accountCurrency) {
       : (grossAmt !== null && grossCurrency && grossCurrency === ccy && netAmt !== null && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
-    // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
+    // Official T212 schema: amount/currency are expressed in the account's primary currency.
+    // amountInEuro is a separate EUR value; preserve it, but never let it override amount
+    // when the account currency is already EUR (the two fields can disagree in bad records).
+    // grossAmountPerShare remains in the instrument currency.
     const euroConversion = toOptionalFiniteNumber(d?.amountInEuro);
-    const hasEuroConversion = euroConversion !== null;
-    const convAmt = netAmt !== null && ccy
-      ? (accCcy === "EUR" && hasEuroConversion
-        ? euroConversion
-        : (ccy === accCcy ? netAmt : null))
+    const convAmt = netAmt !== null && ccy && accCcy && ccy === accCcy
+      ? netAmt
       : null;
-    const fxUsed = convAmt !== null && netAmt !== null && netAmt !== 0
-      ? Number((convAmt / netAmt).toFixed(6))
-      : (ccy === accCcy && netAmt !== null ? 1 : null);
+    const fxUsed = convAmt !== null ? 1 : null;
 
     return {
       id: d?.reference || d?.id || null,
@@ -596,7 +594,7 @@ export function mapDividends(items, accountCurrency) {
       grossCurrency,
       tickerCurrency: tickerCcy,
       withholding: taxAmt,
-      amountInEuro: convAmt,
+      amountInEuro: euroConversion,
       convertedAmount: convAmt,
       baseCurrency: accCcy,
       fxRate: fxUsed,
