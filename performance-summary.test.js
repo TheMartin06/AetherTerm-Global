@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { mapOrdersHistory, mapT212AccountSummary } from "./api/t212.js";
+import { buildPerformanceLedger } from "./lib/performance-ledger.js";
 
 const helperSource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
 const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -80,6 +81,36 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.classifyTransactionEvent("LENDING_INTEREST"), "securities_lending_income");
     assert.equal(helpers.classifyTransactionEvent("NEW_UNKNOWN_TRANSACTION"), "unclassified");
     assert.equal(helpers.classifyTransactionEvent(null), "unclassified");
+  });
+
+  it("keeps UI and ledger distribution classification in sync", () => {
+    const helpers = loadSummaryHelpers();
+    const types = [
+      "DIVIDEND",
+      "ORDINARY_MANUFACTURED_PAYMENT",
+      "RETURN_OF_CAPITAL_NON_US",
+      "DEMERGER",
+      "TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES",
+      "MULTIPLE_1042S_TAX_COMPONENTS_MANUFACTURED_PAYMENT",
+      "UNDOCUMENTED_FUTURE_DISTRIBUTION",
+      null
+    ];
+
+    for (const [index, type] of types.entries()) {
+      const ledger = buildPerformanceLedger({
+        accountCurrency: "EUR",
+        dividends: [{
+          id: "distribution-" + index,
+          type,
+          amount: 1,
+          currency: "EUR",
+          convertedAmount: 1,
+          baseCurrency: "EUR",
+          paidOn: "2026-01-01T10:00:00.000Z"
+        }]
+      });
+      assert.equal(ledger.entries[0].distributionClass, helpers.classifyDividendEvent(type));
+    }
   });
 
   it("classifies income, return-of-capital and tax distributions separately", () => {
