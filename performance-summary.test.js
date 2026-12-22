@@ -173,8 +173,8 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("reconcilia el P&L de los fills solo cuando el historial y las divisas son completos", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: 0, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: 0.07, realizedCurrency: "EUR" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" }
     ], "EUR", true, 0.07);
 
     assert.equal(result.value, 0.07);
@@ -187,9 +187,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("no presenta como conciliación completa los fills incompletos o de otra divisa", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: null, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: 0.03, realizedCurrency: "USD" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: null, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.03, realizedCurrency: "USD" }
     ], "EUR", true, 0.10);
 
     assert.equal(result.value, 0.07);
@@ -203,12 +203,47 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("no compara el P&L de fills con el resumen mientras falte historial", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
     ], "EUR", false, -1.25);
 
     assert.equal(result.value, -1.25);
     assert.equal(result.complete, false);
     assert.equal(result.difference, null);
+  });
+
+
+
+  it("excludes non-trade corporate-action fills from the realized trade P&L reconciliation", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "STOCK_SPLIT", realizedProfitLoss: 50, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "STOCK_DISTRIBUTION", realizedProfitLoss: 25, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.07);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.count, 3);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.nonTradeCount, 2);
+    assert.equal(result.unclassifiedFillCount, 0);
+    assert.equal(result.complete, true);
+    assert.equal(result.difference, 0);
+    assert.equal(result.reconciles, true);
+  });
+
+  it("does not reconcile realized trade P&L while any fill type remains unclassified", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, realizedProfitLoss: 0.03, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.10);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.unclassifiedFillCount, 1);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+    assert.equal(result.reconciles, false);
   });
 
   it("no muestra cero como definitivo mientras el historial de órdenes siga parcial", () => {
