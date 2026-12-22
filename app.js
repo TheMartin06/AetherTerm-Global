@@ -979,31 +979,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return fromRate !== null ? amt * fromRate : null;
     }
 
-    function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
-      const realizedValue = realized !== null && realized !== undefined && Number.isFinite(Number(realized)) ? Number(realized) : null;
-      const unrealizedValue = unrealized !== null && unrealized !== undefined && Number.isFinite(Number(unrealized)) ? Number(unrealized) : null;
-      if (realizedValue === null || unrealizedValue === null) {
-        return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
-      }
-      const dividendValue = Number(dividends);
-      if (!Number.isFinite(dividendValue)) {
-        return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
-      }
-      const incompleteReasons = [];
-      if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
-      if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
-      if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
-      const interestValue = Number.isFinite(Number(options.interestIncome)) ? Number(options.interestIncome) : 0;
-      if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
-      if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
-      return {
-        value: realizedValue + unrealizedValue + dividendValue + interestValue,
-        complete: incompleteReasons.length === 0,
-        reason: incompleteReasons.join(' · ')
-      };
-    }
-
     function convertTransactionAmountToAccountCurrency(transaction, accountCurrency) {
       const targetCurrency = normalizeCurrencyCode(accountCurrency || '');
       const originalCurrency = normalizeCurrencyCode(
@@ -1881,7 +1856,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (knownTotalEl && knownDetEl) {
         const divVal = dividends.length ? totalDivBase : 0;
         const interestVal = Number(cashInterestSummary?.baseTotal || 0);
-        const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
+        const known = performanceSummary?.computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
           interestIncome: interestVal,
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
@@ -1889,6 +1864,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || ambiguousTransferCount > 0 || unclassifiedTransactionCount > 0
+          ,incomeComponentsReconciled: false
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
