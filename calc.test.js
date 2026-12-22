@@ -46,6 +46,8 @@ function loadAppHelpers(customFxMap = {}) {
       }
       return {
         computeMoneyWeightedXirr,
+        buildExternalCashFlows,
+        isTransactionHistoryIncomplete,
         compactDailySnapshotsForHistory,
         filterSnapshotsByPeriod,
         computeDividendCompoundSimulation,
@@ -1101,5 +1103,51 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
     assert.equal(complete.unrealizedPnl, 12.5);
     assert.equal(complete.dataStatus, "complete");
     assert.deepEqual(complete.missingFields, []);
+  });
+});
+
+
+describe("Rentabilidad — integridad de flujos externos", () => {
+  it("incluye depósitos y retiradas exactos con fecha normalizada y signo de inversor", () => {
+    const { buildExternalCashFlows } = loadAppHelpers();
+    const result = buildExternalCashFlows([
+      { type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00+01:00" },
+      { type: "WITHDRAW", amount: -25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
+      { type: "INTEREST_ON_FREE_CASH", amount: 4, currency: "EUR", dateTime: "2026-01-04T10:00:00Z" },
+      { type: "DEPOSIT_ADJUSTMENT", amount: 8, currency: "EUR", dateTime: "2026-01-05T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(result.depositsSum, 100);
+    assert.equal(result.withdrawalsSum, 25);
+    assert.equal(result.txMatchedCount, 2);
+    assert.equal(result.unconvertedTxCount, 0);
+    assert.equal(result.undatedExternalTxCount, 0);
+    assert.deepEqual(result.cashFlowSeries.map((flow) => flow.amount), [-100, 25]);
+    assert.equal(result.cashFlowSeries[0].dateTime, "2026-01-02T09:00:00.000Z");
+  });
+
+  it("marks external deposits or withdrawals without valid dates as incomplete", () => {
+    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildExternalCashFlows([
+      { type: "DEPOSIT", amount: 100, currency: "EUR" },
+      { type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "not-a-date" }
+    ], "EUR");
+
+    assert.equal(result.txMatchedCount, 2);
+    assert.equal(result.undatedExternalTxCount, 2);
+    assert.equal(result.cashFlowSeries.length, 0);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 2), true);
+  });
+
+  it("keeps missing amounts and foreign flows out of the account-currency cash-flow series", () => {
+    const { buildExternalCashFlows } = loadAppHelpers();
+    const result = buildExternalCashFlows([
+      { type: "DEPOSIT", amount: " ", currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { type: "WITHDRAW", amount: 50, currency: "USD", convertedAmount: null, baseCurrency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(result.txMatchedCount, 2);
+    assert.equal(result.unconvertedTxCount, 2);
+    assert.equal(result.cashFlowSeries.length, 0);
   });
 });
