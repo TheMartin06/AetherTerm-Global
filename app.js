@@ -1863,8 +1863,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
-          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || ambiguousTransferCount > 0 || unclassifiedTransactionCount > 0
-          ,incomeComponentsReconciled: false
+          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || ambiguousTransferCount > 0 || unclassifiedTransactionCount > 0,
+          incomeComponentsReconciled: false
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
