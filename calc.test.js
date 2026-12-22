@@ -558,6 +558,8 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     // Sin FX en tiempo real (por ejemplo, un activo vendido), se conserva una conversión plausible.
     const noLiveFx = loadAppHelpers().convertDividendAmountToAccountCurrency;
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), 2.36);
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: -2.36 }, "EUR"), null,
+      "Una conversión histórica no puede invertir el signo de un dividendo cobrado.");
     // Pero no se acepta un valor imposible de 105 EUR para un abono de 2 GBP.
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"), null);
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: "" }, "EUR"), null);
