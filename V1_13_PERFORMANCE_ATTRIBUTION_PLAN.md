@@ -167,14 +167,13 @@ No se debe construir un total sumando todas las filas de esta tabla sin antes de
 
 ### Gate específico de intereses
 
-El PR #3 añade ingresos comparables al rendimiento conocido. Antes de declarar esta métrica como rendimiento total definitivo hay que verificar con la documentación de T212 y una muestra real autorizada si `investments.realizedProfitLoss` incluye o excluye:
+El PR #3 añade ingresos comparables al rendimiento conocido. La documentación oficial consultada el 22 de diciembre de 2026 define `investments.realizedProfitLoss` como el P&L realizado histórico de las operaciones ejecutadas y enumera `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST` como tipos distintos en el endpoint de transacciones. Esto respalda tratarlos como fuentes separadas, no como parte del P&L de operaciones, pero la documentación no contiene una declaración explícita de conciliación entre ambos endpoints.
 
-- `INTEREST_ON_FREE_CASH`.
-- `LENDING_INTEREST`.
-- Dividendos ya pagados.
-- Comisiones y ajustes.
+Fuentes oficiales:
+- [Account summary — `investments.realizedProfitLoss`](https://docs.trading212.com/api/accounts/getaccountsummary).
+- [Historical transactions — tipos de transacción](https://docs.trading212.com/api/historical-events/transactions).
 
-Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y el total etiquetado como conocido/parcial, no como una verdad contable completa.
+Antes de etiquetar el agregado como rendimiento total definitivo, aún hay que cotejar una muestra/exportación real autorizada y revisar dividendos, comisiones y ajustes. Hasta entonces, se mantiene el desglose visible y el estado conocido/parcial cuando falte cualquier componente.
 
 ---
 
