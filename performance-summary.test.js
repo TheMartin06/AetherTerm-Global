@@ -113,6 +113,23 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency[0].currency, "USD");
   });
 
+  it("deduplicates cash and lending interest by stable broker ID while preserving anonymous events", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeInterestIncome([
+      { id: "cash-interest-1", type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { id: "cash-interest-1", type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { id: "lending-interest-1", type: "LENDING_INTEREST", amount: 0.5, currency: "EUR" },
+      { type: "INTEREST_ON_FREE_CASH", amount: 0.2, currency: "EUR" }
+    ], "EUR");
+
+    assert.equal(result.count, 3);
+    assert.equal(result.baseTotal, 1.95);
+    assert.equal(result.cashCount, 2);
+    assert.equal(result.lendingCount, 1);
+    assert.equal(result.duplicateCount, 1);
+    assert.equal(result.unreliableIdentityCount, 1);
+  });
+
   it("uses the first valid cash-interest amount and currency and rejects an invalid account currency", () => {
     const helpers = loadSummaryHelpers();
     const fallback = helpers.summarizeCashInterest([{
