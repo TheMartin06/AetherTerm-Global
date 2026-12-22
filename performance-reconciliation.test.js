@@ -108,6 +108,7 @@ test("reconciles Trading 212 transaction, dividend and fill mappers into one rea
   assert.equal(entries.find((entry) => entry.kind === "dividend_income").investorCashFlow, null);
   assert.equal(entries.find((entry) => entry.kind === "trade_execution").investorCashFlow, null);
   assert.equal(entries.find((entry) => entry.kind === "trade_execution").realizedPnlAccountAmount, 3);
-  assert.equal(result.componentAttributionStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
   assert.equal(result.componentAttributionIncompleteEntryCount, 0);
+  assert.ok(result.componentHistoryIssues.includes("unreconciled_income_components"));
 });
