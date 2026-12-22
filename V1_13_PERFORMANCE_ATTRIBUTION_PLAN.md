@@ -48,7 +48,7 @@ El PR #3 trabaja en:
 - La presentación explícita de ingresos no convertidos o de historial incompleto.
 - El ajuste de la documentación para que v1.12.0 figure como versión publicada.
 
-La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
+La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas, identidades externas no fiables o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
 
 ### Lo que no debe confundirse
 
@@ -293,6 +293,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - `lib/performance-attribution.js` ya orquesta ledger, flujos externos, Modified Dietz y XIRR mediante inyección del calculador XIRR.
 - Extraer depósitos/retiradas desde el ledger y exigir que la carga completa de transacciones esté confirmada.
 - Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
+- No calcular una rentabilidad definitiva si un depósito/retirada carece de identificador estable del broker; no se deben deduplicar eventos sin identidad mediante heurísticas que puedan borrar movimientos legítimos.
 - Añadir conversión explícita o aprobada con procedencia.
 - Utilizar el valor total del snapshot final (efectivo + inversión), no únicamente posiciones abiertas; no retroceder a un snapshot completo antiguo si la valoración más reciente es parcial.
 - Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
