@@ -1003,49 +1003,69 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
-      const rawNetAmount = dividend?.netAmount ?? dividend?.amount;
-      const netAmount = typeof rawNetAmount === 'number'
-        ? rawNetAmount
-        : (typeof rawNetAmount === 'string' && rawNetAmount.trim() !== ''
-          ? Number(rawNetAmount)
-          : NaN);
-      const rawGrossAmount = dividend?.grossAmount;
-      const hasGrossAmount =
-        (typeof rawGrossAmount === 'number' && Number.isFinite(rawGrossAmount)) ||
-        (typeof rawGrossAmount === 'string' && rawGrossAmount.trim() !== '' && Number.isFinite(Number(rawGrossAmount)));
-      const grossAmount = hasGrossAmount ? Number(rawGrossAmount) : null;
+      const parseOptionalAmount = (value) => {
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && value.trim() === '') return null;
+        const number = typeof value === 'number' ? value : Number(value);
+        return Number.isFinite(number) ? number : null;
+      };
+
+      const targetCurrency = normalizeCurrencyCode(accountCurrency || '');
+      const netCurrency = normalizeCurrencyCode(dividend?.currency || '');
+      if (!/^[A-Z]{3}$/.test(targetCurrency) || !/^[A-Z]{3}$/.test(netCurrency)) return null;
+
+      const netAmount = parseOptionalAmount(dividend?.netAmount ?? dividend?.amount);
+      const grossAmount = parseOptionalAmount(dividend?.grossAmount);
+      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
       const useGross = String(amountType).toUpperCase() === 'GROSS';
       if (useGross && grossAmount === null) return null;
 
-      const netCurrency = normalizeCurrencyCode(dividend?.currency || '');
-      if (!netCurrency) return null;
-      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
       const sourceAmount = useGross ? grossAmount : netAmount;
       const sourceCurrency = useGross ? grossCurrency : netCurrency;
-      if (!Number.isFinite(sourceAmount)) return null;
+      if (sourceAmount === null || !Number.isFinite(sourceAmount)) return null;
+      if (sourceCurrency === targetCurrency) return sourceAmount;
 
-      // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
-      const canScaleNetConversion = !useGross || (grossCurrency === netCurrency && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12);
-      const explicitRaw = canScaleNetConversion
-        ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
-        : null;
-      const hasExplicitBase =
-        (typeof explicitRaw === 'number' && Number.isFinite(explicitRaw)) ||
-        (typeof explicitRaw === 'string' && explicitRaw.trim() !== '' && Number.isFinite(Number(explicitRaw)));
-      let explicitBase = hasExplicitBase ? Number(explicitRaw) : null;
+      // Historical dividend FX must come from an explicit broker conversion.
+      // Never use today's quote FX to revalue an old cash movement.
+      const declaredBase = normalizeCurrencyCode(dividend?.baseCurrency || '');
+      const explicitConverted = parseOptionalAmount(dividend?.convertedAmount);
+      const amountInEuro = parseOptionalAmount(dividend?.amountInEuro);
+      let explicitBase = explicitConverted !== null && declaredBase === targetCurrency
+        ? explicitConverted
+        : (targetCurrency === 'EUR' ? amountInEuro : null);
+      if (explicitBase === null) return null;
 
-      if (explicitBase !== null && useGross && grossCurrency === netCurrency && Math.abs(netAmount) > 1e-12) {
+      // Trading 212's explicit conversion applies to the net payment. It can
+      // be scaled to gross only when gross and net are in the same currency.
+      if (useGross) {
+        if (grossCurrency !== netCurrency || netAmount === null || Math.abs(netAmount) < 1e-12) return null;
         explicitBase *= grossAmount / netAmount;
       }
 
-      return convertAmountToAccountCurrency(
-        sourceAmount,
-        sourceCurrency,
-        accountCurrency,
-        explicitBase
-      );
-    }
+      // Reject malformed/scale-broken broker conversions without substituting
+      // a live FX quote. These broad bounds are plausibility checks, not FX rates.
+      if (targetCurrency === 'EUR') {
+        const eurRateBounds = {
+          USD: [0.5, 2], GBP: [0.5, 2], GBX: [0.005, 0.02], CHF: [0.5, 2],
+          CAD: [0.3, 1.5], AUD: [0.3, 1.5], NZD: [0.3, 1.5], SGD: [0.5, 2],
+          JPY: [0.001, 0.02], CNY: [0.05, 0.5], HKD: [0.05, 0.5],
+          SEK: [0.05, 0.2], NOK: [0.05, 0.2], DKK: [0.05, 0.5],
+          PLN: [0.1, 0.5], CZK: [0.02, 0.2], HUF: [0.001, 0.02],
+          INR: [0.005, 0.05], ZAR: [0.02, 0.2], MXN: [0.02, 0.2],
+          BRL: [0.1, 0.5], TRY: [0.005, 0.2], ILS: [0.1, 0.5],
+          AED: [0.1, 0.5], SAR: [0.1, 0.5], THB: [0.01, 0.2],
+          IDR: [0.00001, 0.01], VND: [0.000001, 0.001]
+        };
+        const bounds = eurRateBounds[sourceCurrency];
+        const impliedRate = Math.abs(sourceAmount) > 1e-12
+          ? Math.abs(explicitBase / sourceAmount)
+          : NaN;
+        if (!bounds || !Number.isFinite(impliedRate) ||
+            impliedRate < bounds[0] || impliedRate > bounds[1]) return null;
+      }
 
+      return Number.isFinite(explicitBase) ? explicitBase : null;
+    }
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
