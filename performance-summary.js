@@ -135,14 +135,21 @@
   }
 
   function summarizeRealizedFillPnl(orders, accountCurrency, historyComplete, summaryRealizedPnl = null) {
-    const baseCurrency = String(accountCurrency || "").trim().toUpperCase();
+    const rawBaseCurrency = String(accountCurrency || "").trim().toUpperCase();
+    const baseCurrency = /^[A-Z]{3}$/.test(rawBaseCurrency) ? rawBaseCurrency : null;
     const fills = (Array.isArray(orders) ? orders : []).filter((order) => order?.hasFill === true);
+    const tradeFills = fills.filter((fill) => String(fill?.fillEventType || "").trim().toUpperCase() === "TRADE");
+    const nonTradeCount = fills.filter((fill) => {
+      const type = String(fill?.fillEventType || "").trim().toUpperCase();
+      return Boolean(type) && type !== "TRADE";
+    }).length;
+    const unclassifiedFillCount = fills.length - tradeFills.length - nonTradeCount;
     let value = 0;
     let validCount = 0;
     let missingCount = 0;
     let currencyMismatchCount = 0;
 
-    for (const fill of fills) {
+    for (const fill of tradeFills) {
       const realized = fill?.realizedProfitLoss;
       if (realized === null || realized === undefined ||
           (typeof realized !== "number" && typeof realized !== "string") ||
@@ -163,6 +170,7 @@
     }
 
     const complete = historyComplete === true &&
+      unclassifiedFillCount === 0 &&
       missingCount === 0 &&
       currencyMismatchCount === 0;
     const finalValue = complete ? Number(value.toFixed(2)) : (validCount ? Number(value.toFixed(2)) : null);
@@ -179,6 +187,9 @@
     return {
       value: finalValue,
       count: fills.length,
+      tradeCount: tradeFills.length,
+      nonTradeCount,
+      unclassifiedFillCount,
       validCount,
       missingCount,
       currencyMismatchCount,
@@ -187,7 +198,6 @@
       reconciles: difference !== null && Math.abs(difference) <= 0.01
     };
   }
-
   global.AetherTermPerformanceSummary = Object.freeze({
     readRealizedPnl,
     summarizeCashInterest,
