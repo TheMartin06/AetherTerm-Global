@@ -340,6 +340,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase E — Atribución por componente y posición
 
+- Exigir que el historial de transacciones, dividendos y órdenes esté completo antes de etiquetar la atribución por componentes como completa; una carga parcial de transacciones también puede ocultar intereses, comisiones o ajustes.
 - Desglosar contribución de P&L realizado y no realizado.
 - Separar dividendos brutos, retenciones y netos.
 - Desglosar intereses de efectivo y lending.
