@@ -2448,6 +2448,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderSnapshotsAndEvolutionChart();
     }
 
+    function isSnapshotPaginationResponseComplete(response = {}) {
+      return Array.isArray(response?.snapshots) && response?.hasMore === false;
+    }
+
     function isServerSnapshotHistoryComplete(state = {}, period = activeEvolutionPeriod) {
       return state?.paginationComplete === true &&
         state?.period === period &&
@@ -2506,12 +2510,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const data = await res.json();
           neonServerConfigured = Boolean(data?.configured);
           neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
-          const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
+          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') break;
+          const batch = data.snapshots;
           allRows.push(...batch);
-          if (!data?.hasMore || batch.length < pageLimit) {
+          if (isSnapshotPaginationResponseComplete(data)) {
             paginationComplete = true;
             break;
           }
+          // A true hasMore response should contain a full page; an inconsistent
+          // short page is treated as incomplete rather than as an exhausted history.
+          if (batch.length < pageLimit) break;
           offset += batch.length;
         }
         serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
