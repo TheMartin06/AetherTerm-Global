@@ -1,6 +1,20 @@
 (function exposePerformanceSummary(global) {
   "use strict";
 
+  const KNOWN_NON_TRADE_FILL_TYPES = new Set([
+    "STOCK_SPLIT",
+    "STOCK_DISTRIBUTION",
+    "FOP",
+    "FOP_CORRECTION",
+    "CUSTOM_STOCK_DISTRIBUTION",
+    "EQUITY_RIGHTS",
+    "SCRIP_STOCK_DIVIDENDS",
+    "STOCK_DIVIDENDS",
+    "STOCK_ACQUISITION",
+    "CASH_AND_STOCK_ACQUISITION",
+    "SPIN_OFF"
+  ]);
+
   function firstFiniteNumber(...values) {
     for (const value of values) {
       if (value === null || value === undefined ||
@@ -138,11 +152,11 @@
     const rawBaseCurrency = String(accountCurrency || "").trim().toUpperCase();
     const baseCurrency = /^[A-Z]{3}$/.test(rawBaseCurrency) ? rawBaseCurrency : null;
     const fills = (Array.isArray(orders) ? orders : []).filter((order) => order?.hasFill === true);
-    const tradeFills = fills.filter((fill) => String(fill?.fillEventType || "").trim().toUpperCase() === "TRADE");
-    const nonTradeCount = fills.filter((fill) => {
-      const type = String(fill?.fillEventType || "").trim().toUpperCase();
-      return Boolean(type) && type !== "TRADE";
-    }).length;
+    const fillType = (fill) => typeof fill?.fillEventType === "string"
+      ? fill.fillEventType.trim().toUpperCase()
+      : "";
+    const tradeFills = fills.filter((fill) => fillType(fill) === "TRADE");
+    const nonTradeCount = fills.filter((fill) => KNOWN_NON_TRADE_FILL_TYPES.has(fillType(fill))).length;
     const unclassifiedFillCount = fills.length - tradeFills.length - nonTradeCount;
     let value = 0;
     let validCount = 0;
