@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.12.0 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.12.0 â€” Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png" />
 
-  <!-- Three.js r128 para el Globo Terráqueo 3D -->
+  <!-- Three.js r128 para el Globo TerrÃ¡queo 3D -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <!-- TopoJSON Client para silueta mundial real -->
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
-  <!-- Tipografías: Inter y JetBrains Mono -->
+  <!-- TipografÃ­as: Inter y JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -31,7 +31,7 @@
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
+  <!-- CINTA SUPERIOR DINÃMICA Y EDITABLE -->
   <div class="bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
@@ -39,18 +39,18 @@
         class="px-2 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[10px] font-mono text-emerald-300 transition whitespace-nowrap">
         T212 a tira
       </button>
-      <button type="button" data-csp-action="2" title="Añadir o quitar activos de la tira superior"
+      <button type="button" data-csp-action="2" title="AÃ±adir o quitar activos de la tira superior"
         class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-xs font-mono font-bold text-amber-300 transition whitespace-nowrap">
-        Añadir a tira
+        AÃ±adir a tira
       </button>
     </div>
   </div>
 
-  <!-- CABECERA DE COMANDO (FASE C: JERARQUÍA EDITORIAL) -->
+  <!-- CABECERA DE COMANDO (FASE C: JERARQUÃA EDITORIAL) -->
   <header class="sticky top-0 z-40 editorial-header-bar">
     <div class="max-w-[1800px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
 
-      <!-- Identidad + Jerarquía Principal de Cartera -->
+      <!-- Identidad + JerarquÃ­a Principal de Cartera -->
       <div class="flex flex-wrap items-center gap-4 shrink-0">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-lg bg-term-card flex items-center justify-center border border-term-border">
@@ -65,27 +65,27 @@
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> En vivo
               </span>
             </div>
-            <p class="text-[11px] text-slate-400 hidden sm:block">Cartera T212 · Precios reales · Globo 3D · Radar</p>
+            <p class="text-[11px] text-slate-400 hidden sm:block">Cartera T212 Â· Precios reales Â· Globo 3D Â· Radar</p>
           </div>
         </div>
 
-        <!-- Lectura destacada de cartera y variación/P&L -->
+        <!-- Lectura destacada de cartera y variaciÃ³n/P&L -->
         <div id="t212-portfolio-strip" class="hidden md:flex items-center gap-3 pl-3 border-l border-term-border font-mono">
           <div class="portfolio-hero-metric px-3 py-1.5">
             <div class="text-[10px] uppercase tracking-wider text-slate-400">Valor cartera</div>
-            <div id="strip-total-val" class="text-sm sm:text-base font-extrabold text-white leading-tight">-- €</div>
+            <div id="strip-total-val" class="text-sm sm:text-base font-extrabold text-white leading-tight">-- â‚¬</div>
           </div>
           <div id="strip-today-box" class="hidden portfolio-hero-metric px-3 py-1.5">
             <div class="text-[10px] uppercase tracking-wider text-slate-400">Hoy</div>
-            <div id="strip-today" class="text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap">—</div>
+            <div id="strip-today" class="text-xs sm:text-sm font-bold text-slate-400 leading-tight whitespace-nowrap">â€”</div>
           </div>
           <div class="portfolio-hero-metric px-3 py-1.5">
             <div class="text-[10px] uppercase tracking-wider text-slate-400">Resultado total</div>
-            <div id="strip-ppl" class="text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap">-- €</div>
+            <div id="strip-ppl" class="text-sm sm:text-base font-extrabold text-emerald-400 leading-tight whitespace-nowrap">-- â‚¬</div>
           </div>
           <div class="hidden xl:flex flex-col justify-center px-2 text-xs">
             <span class="text-[10px] text-slate-400">Disponible</span>
-            <span id="strip-free-cash" class="font-bold text-amber-300">-- €</span>
+            <span id="strip-free-cash" class="font-bold text-amber-300">-- â‚¬</span>
           </div>
           <div class="flex items-center gap-1.5">
             <span id="strip-auto-badge" class="text-[10px] font-mono text-slate-400">Auto</span>
@@ -104,7 +104,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input id="universal-search-input" type="text"
-            placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
+            placeholder="Buscar o aÃ±adir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
             class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
           <div class="absolute right-1.5 flex items-center gap-1">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
@@ -115,7 +115,7 @@
         </form>
       </div>
 
-      <!-- Estado, conexión y reloj -->
+      <!-- Estado, conexiÃ³n y reloj -->
       <div class="flex items-center gap-2 flex-wrap shrink-0">
         <button data-csp-action="5" id="header-t212-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
@@ -129,9 +129,9 @@
           <span id="apikey-btn-label">IA</span>
         </button>
 
-        <button type="button" data-csp-action="7" title="Cerrar sesión"
+        <button type="button" data-csp-action="7" title="Cerrar sesiÃ³n"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-300 transition whitespace-nowrap">
-          Cerrar sesión
+          Cerrar sesiÃ³n
         </button>
 
         <button data-csp-action="8" title="Ver historial de versiones"
@@ -143,17 +143,17 @@
           <span id="market-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <div class="text-right">
             <div id="madrid-clock" class="text-xs font-bold text-white leading-none">--:--:--</div>
-            <div id="market-session-label" class="text-[10px] text-slate-400 mt-0.5">MAD · ACTIVO</div>
+            <div id="market-session-label" class="text-[10px] text-slate-400 mt-0.5">MAD Â· ACTIVO</div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ZONA DE ACTIVOS RÁPIDOS -->
+    <!-- ZONA DE ACTIVOS RÃPIDOS -->
     <div class="max-w-[1800px] mx-auto px-3 sm:px-6 pb-3 pt-2 border-t border-term-border bg-term-panel">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div class="flex flex-wrap items-center gap-2">
-          <span id="quick-bar-title" class="text-[11px] font-semibold text-slate-300">Activos rápidos:</span>
+          <span id="quick-bar-title" class="text-[11px] font-semibold text-slate-300">Activos rÃ¡pidos:</span>
           <span id="quick-assets-count" class="text-[10px] font-mono text-slate-400"></span>
 
           <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
@@ -164,7 +164,7 @@
             <button type="button" id="qtab-t212" data-csp-action="11"
               class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Cartera T212</button>
             <button type="button" id="qtab-cfd" data-csp-action="12"
-              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Índices / CFD</button>
+              class="px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">Ãndices / CFD</button>
           </div>
         </div>
 
@@ -175,7 +175,7 @@
 
           <button type="button" data-csp-action="14" id="btn-expand-quick"
             class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-semibold text-amber-300 transition whitespace-nowrap">
-            Expandir lista ▼
+            Expandir lista â–¼
           </button>
         </div>
       </div>
@@ -184,20 +184,20 @@
     </div>
   </header>
 
-  <!-- BARRA DE PESTAÑAS MÓVIL (<1024px) -->
-  <nav aria-label="Secciones en móvil" class="lg:hidden mobile-tab-bar px-3 py-2 flex items-center justify-between gap-1.5 overflow-x-auto">
-    <button type="button" id="mtab-chart" data-csp-action="15" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap">Gráfico</button>
+  <!-- BARRA DE PESTAÃ‘AS MÃ“VIL (<1024px) -->
+  <nav aria-label="Secciones en mÃ³vil" class="lg:hidden mobile-tab-bar px-3 py-2 flex items-center justify-between gap-1.5 overflow-x-auto">
+    <button type="button" id="mtab-chart" data-csp-action="15" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-term-elevated text-amber-300 border border-amber-500/40 whitespace-nowrap">GrÃ¡fico</button>
     <button type="button" id="mtab-news" data-csp-action="16" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Noticias</button>
     <button type="button" id="mtab-globe" data-csp-action="17" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Mapa 3D</button>
     <button type="button" id="mtab-portfolio" data-csp-action="18" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Cartera</button>
-    <button type="button" id="mtab-analysis" data-csp-action="96" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">Análisis</button>
+    <button type="button" id="mtab-analysis" data-csp-action="96" class="px-2.5 py-1.5 rounded text-xs font-medium text-slate-300 hover:text-white border border-transparent whitespace-nowrap">AnÃ¡lisis</button>
   </nav>
 
   <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
   <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
-      <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
+      <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÃQUEO 3D -->
       <div class="lg:col-span-4 lg:relative">
         <section id="pane-globe-col" class="editorial-panel flex flex-col overflow-hidden relative min-h-[560px] lg:min-h-0 lg:absolute lg:inset-0">
 
@@ -207,7 +207,7 @@
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Mapa mundial</span>
               <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
-            <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
+            <p class="text-[11px] text-slate-400">Sincronizado con el activo Â· Pulsa un pin</p>
           </div>
           <div class="flex items-center gap-1.5">
             <button data-csp-action="19" id="btn-autorotate"
@@ -231,7 +231,7 @@
 
           <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
             <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
+            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> CrÃ­tico (Mueve precio)</div>
             <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
             <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
           </div>
@@ -254,7 +254,7 @@
               Sincronizando titulares reales en el globo...
             </h3>
             <p id="focus-summary" class="text-[11px] text-slate-300 mt-1 leading-relaxed line-clamp-2">
-              Al elegir un activo arriba, el mapa y las noticias se centran automáticamente en él.
+              Al elegir un activo arriba, el mapa y las noticias se centran automÃ¡ticamente en Ã©l.
             </p>
             <div class="mt-2 pt-2 border-t border-term-border/80 flex items-center justify-between gap-2">
               <div id="focus-impacts" class="flex flex-wrap gap-1.5"></div>
@@ -263,7 +263,7 @@
                   Fuente
                 </a>
                 <button data-csp-action="21" class="px-2.5 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-bold text-amber-200 transition">
-                  Ver gráfico
+                  Ver grÃ¡fico
                 </button>
               </div>
             </div>
@@ -272,14 +272,14 @@
         </section>
       </div>
 
-      <!-- COLUMNA CENTRAL (5 COLS): GRÁFICO EN VIVO + CALCULADORA AUTOMÁTICA -->
+      <!-- COLUMNA CENTRAL (5 COLS): GRÃFICO EN VIVO + CALCULADORA AUTOMÃTICA -->
       <section id="pane-center-col" class="lg:col-span-5 flex flex-col gap-4">
 
-        <!-- Gráfico Real en Vivo TradingView -->
+        <!-- GrÃ¡fico Real en Vivo TradingView -->
         <div class="editorial-panel flex flex-col overflow-hidden h-[440px]">
           <div class="px-4 py-2.5 editorial-panel-head flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Gráfico</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">GrÃ¡fico</span>
               <h2 id="active-chart-title" class="text-sm font-bold text-white">Oro XAU/USD</h2>
               <span id="active-tv-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-elevated text-slate-300 border border-term-border">
                 OANDA:XAUUSD
@@ -287,15 +287,15 @@
               <span id="live-price-pill" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border">
                 Precio: --
               </span>
-              <button type="button" data-csp-action="22" title="Ajustar símbolo de TradingView o probar candidatos"
+              <button type="button" data-csp-action="22" title="Ajustar sÃ­mbolo de TradingView o probar candidatos"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
-                Símbolo
+                SÃ­mbolo
               </button>
-              <button type="button" id="btn-toggle-fallback-chart" data-csp-action="23" title="Alternar entre TradingView y Gráfico Respaldo con datos reales"
+              <button type="button" id="btn-toggle-fallback-chart" data-csp-action="23" title="Alternar entre TradingView y GrÃ¡fico Respaldo con datos reales"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-amber-300 border border-term-border transition">
                 Respaldo
               </button>
-              <a id="open-tv-external-link" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer" title="Abrir este símbolo directamente en TradingView"
+              <a id="open-tv-external-link" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer" title="Abrir este sÃ­mbolo directamente en TradingView"
                 class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-term-bg hover:bg-term-elevated text-slate-300 border border-term-border transition">
                 TradingView
               </a>
@@ -318,15 +318,15 @@
             <div id="tradingview_widget_container" class="w-full h-full"></div>
             <div id="fallback-chart-panel" class="hidden absolute inset-0 bg-[#121210] p-3 flex flex-col justify-between">
               <div class="flex items-center justify-between gap-2 text-[11px] font-mono">
-                <span id="fallback-chart-subtitle" class="text-amber-300">Gráfico de respaldo (Cotización real Yahoo Finance)</span>
+                <span id="fallback-chart-subtitle" class="text-amber-300">GrÃ¡fico de respaldo (CotizaciÃ³n real Yahoo Finance)</span>
                 <a id="fallback-tv-btn" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener noreferrer"
                   class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold hover:bg-amber-500/30">
-                  Ver completo en TradingView ↗
+                  Ver completo en TradingView â†—
                 </a>
               </div>
               <canvas id="fallback-price-canvas" class="w-full flex-1 my-1"></canvas>
               <div id="fallback-chart-footer" class="text-[10px] font-mono text-slate-400 flex justify-between">
-                <span>Datos intradía/históricos sincronizados</span>
+                <span>Datos intradÃ­a/histÃ³ricos sincronizados</span>
                 <span>Pulsa "Respaldo" arriba para volver al widget</span>
               </div>
             </div>
@@ -346,9 +346,9 @@
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
                 Favorito
               </button>
-              <button type="button" data-csp-action="34" title="Añadir activo actual a la tira superior"
+              <button type="button" data-csp-action="34" title="AÃ±adir activo actual a la tira superior"
                 class="px-2 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
-                Añadir a tira
+                AÃ±adir a tira
               </button>
               <button type="button" id="btn-toggle-dossier-details" data-csp-action="35"
                 class="px-2 py-1 rounded-lg bg-term-elevated hover:bg-term-card border border-amber-500/40 text-[11px] font-mono font-bold text-amber-200 transition">
@@ -357,18 +357,18 @@
             </div>
           </div>
 
-          <!-- Capa 1: Métricas siempre visibles -->
+          <!-- Capa 1: MÃ©tricas siempre visibles -->
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
             <div class="editorial-metric-cell p-2">
-              <div class="text-[10px] text-slate-400">Posición T212</div>
-              <div id="dossier-qty" class="font-bold text-white mt-0.5">Sin posición</div>
+              <div class="text-[10px] text-slate-400">PosiciÃ³n T212</div>
+              <div id="dossier-qty" class="font-bold text-white mt-0.5">Sin posiciÃ³n</div>
             </div>
             <div class="editorial-metric-cell p-2">
               <div class="text-[10px] text-slate-400">Precio Medio</div>
               <div id="dossier-avg-price" class="font-bold text-slate-200 mt-0.5">--</div>
             </div>
             <div class="editorial-metric-cell p-2">
-              <div class="text-[10px] text-slate-400">Valor Posición</div>
+              <div class="text-[10px] text-slate-400">Valor PosiciÃ³n</div>
               <div id="dossier-value" class="font-bold text-amber-300 mt-0.5">--</div>
             </div>
             <div class="editorial-metric-cell p-2">
@@ -381,12 +381,12 @@
             </div>
           </div>
 
-          <!-- Capa 2: Detalle bajo demanda (Posición/Riesgo, Notas/Vigilancia, Catalizadores) -->
+          <!-- Capa 2: Detalle bajo demanda (PosiciÃ³n/Riesgo, Notas/Vigilancia, Catalizadores) -->
           <div id="dossier-details-drawer" class="hidden pt-2 border-t border-term-border/80 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border text-[10px]">
                 <button type="button" id="dtab-pos" data-csp-action="36"
-                  class="px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950">Posición & Riesgo</button>
+                  class="px-2.5 py-1 rounded font-bold bg-amber-500 text-stone-950">PosiciÃ³n & Riesgo</button>
                 <button type="button" id="dtab-notes" data-csp-action="37"
                   class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Notas & Vigilancia</button>
                 <button type="button" id="dtab-cat" data-csp-action="38"
@@ -395,7 +395,7 @@
               <span id="dossier-alert-pill" class="hidden px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
             </div>
 
-            <!-- Subvista 1: Posición & Riesgo + Órdenes Pendientes -->
+            <!-- Subvista 1: PosiciÃ³n & Riesgo + Ã“rdenes Pendientes -->
             <div id="dossier-pane-pos" class="space-y-2 text-[11px] font-mono bg-term-bg/80 p-3 rounded-xl border border-term-border">
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
@@ -409,13 +409,13 @@
                 <div class="flex items-center sm:justify-end">
                   <button type="button" data-csp-action="39"
                     class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-bold text-emerald-300 transition">
-                    Ajustar Riesgo ↓
+                    Ajustar Riesgo â†“
                   </button>
                 </div>
               </div>
               <div class="pt-2 border-t border-term-border/70">
-                <div class="text-[11px] text-slate-400 mb-1">Órdenes pendientes T212 en este activo:</div>
-                <div id="dossier-pending-orders" class="text-xs text-slate-300">Sin órdenes activas</div>
+                <div class="text-[11px] text-slate-400 mb-1">Ã“rdenes pendientes T212 en este activo:</div>
+                <div id="dossier-pending-orders" class="text-xs text-slate-300">Sin Ã³rdenes activas</div>
               </div>
             </div>
 
@@ -428,7 +428,7 @@
                     class="w-full bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-amber-300 outline-none" />
                 </div>
                 <div class="sm:col-span-2">
-                  <label for="dossier-note-text" class="block text-[10px] font-mono text-slate-400 mb-1">Tesis / Nota rápida del activo</label>
+                  <label for="dossier-note-text" class="block text-[10px] font-mono text-slate-400 mb-1">Tesis / Nota rÃ¡pida del activo</label>
                   <div class="flex gap-1.5">
                     <input id="dossier-note-text" type="text" placeholder="Ej. Vigilar soporte tras resultados o dividendo..."
                       class="flex-1 bg-term-card border border-term-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none" />
@@ -443,7 +443,7 @@
 
             <!-- Subvista 3: Catalizadores -->
             <div id="dossier-pane-cat" class="hidden bg-term-bg/80 p-3 rounded-xl border border-term-border flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span id="dossier-cat-summary" class="text-slate-300">Consulta los titulares y focos geográficos sincronizados con este activo.</span>
+              <span id="dossier-cat-summary" class="text-slate-300">Consulta los titulares y focos geogrÃ¡ficos sincronizados con este activo.</span>
               <div class="flex items-center gap-1.5">
                 <button type="button" data-csp-action="41"
                   class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] font-mono text-amber-300 transition">
@@ -454,12 +454,12 @@
           </div>
         </div>
 
-        <!-- Calculadora Automática en Tiempo Real -->
+        <!-- Calculadora AutomÃ¡tica en Tiempo Real -->
         <div class="editorial-panel p-4 flex flex-col justify-between gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Riesgo 1,5 %</span>
-              <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora Automática (Trading 212)</h3>
+              <h3 class="text-xs sm:text-sm font-bold text-white">Calculadora AutomÃ¡tica (Trading 212)</h3>
             </div>
 
             <div class="flex items-center gap-1 bg-term-bg p-0.5 rounded-lg border border-term-border">
@@ -484,7 +484,7 @@
               <select id="auto-sl-pct" data-csp-action="44"
                 class="bg-term-card border border-term-border rounded px-1.5 py-0.5 font-mono text-[10px] text-amber-300 outline-none">
                 <option value="0.003">0,3 % (Scalp)</option>
-                <option value="0.006" selected>0,6 % (Intradía)</option>
+                <option value="0.006" selected>0,6 % (IntradÃ­a)</option>
                 <option value="0.012">1,2 % (Swing)</option>
                 <option value="0.025">2,5 % (Invest)</option>
               </select>
@@ -498,7 +498,7 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between gap-1 mb-1">
-                <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (€)</label>
+                <label for="t212-capital" class="text-[10px] font-semibold text-slate-300">Saldo (â‚¬)</label>
                 <select id="t212-capital-source" data-csp-action="46"
                   class="bg-term-card border border-term-border rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-300 outline-none">
                   <option value="FREE" selected>Libre</option>
@@ -534,10 +534,10 @@
 
             <div class="bg-term-bg p-2.5 rounded-xl border border-term-border">
               <div class="flex items-center justify-between mb-1">
-                <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa → cuenta</label>
-                <span id="t212-ccy-label" class="text-[11px] font-mono text-slate-400">—</span>
+                <label for="t212-fx" class="text-[10px] font-semibold text-slate-300">Divisa â†’ cuenta</label>
+                <span id="t212-ccy-label" class="text-[11px] font-mono text-slate-400">â€”</span>
               </div>
-              <input id="t212-fx" type="number" step="0.0001" min="0.0001" placeholder="—" data-csp-action="51"
+              <input id="t212-fx" type="number" step="0.0001" min="0.0001" placeholder="â€”" data-csp-action="51"
                 class="w-full bg-transparent font-mono text-sm font-bold text-amber-300 outline-none" />
             </div>
           </div>
@@ -546,11 +546,11 @@
             <div>
               <div id="t212-size-title" class="text-[10px] text-slate-400">Acciones a comprar</div>
               <div id="t212-out-size" class="text-sm sm:text-base font-mono font-extrabold text-amber-300">0.0000</div>
-              <div id="t212-out-notional" class="text-[11px] text-slate-500">Inversión: -- €</div>
+              <div id="t212-out-notional" class="text-[11px] text-slate-500">InversiÃ³n: -- â‚¬</div>
             </div>
             <div>
-              <div class="text-[10px] text-slate-400">Riesgo máx. (1,5%)</div>
-              <div id="t212-out-risk" class="text-sm sm:text-base font-mono font-extrabold text-rose-400">-0.33 €</div>
+              <div class="text-[10px] text-slate-400">Riesgo mÃ¡x. (1,5%)</div>
+              <div id="t212-out-risk" class="text-sm sm:text-base font-mono font-extrabold text-rose-400">-0.33 â‚¬</div>
               <div class="text-[11px] text-slate-500">Si toca Stop Loss</div>
             </div>
             <div>
@@ -560,17 +560,17 @@
             </div>
             <div>
               <div class="text-[10px] text-slate-400">Ganancia objetivo</div>
-              <div id="t212-out-reward" class="text-sm sm:text-base font-mono font-extrabold text-emerald-300">+0.66 €</div>
+              <div id="t212-out-reward" class="text-sm sm:text-base font-mono font-extrabold text-emerald-300">+0.66 â‚¬</div>
               <div class="text-[11px] text-slate-500">Ratio 1 a 2</div>
             </div>
           </div>
 
           <div id="fx-fallback-banner" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/50 border border-rose-500/40 text-[10px] text-rose-200">
-            <strong>Aviso tipo de cambio:</strong> No se pudo obtener el cambio automático a EUR. Introduce manualmente el valor en <em>Divisa → EUR</em> para calcular la posición.
+            <strong>Aviso tipo de cambio:</strong> No se pudo obtener el cambio automÃ¡tico a EUR. Introduce manualmente el valor en <em>Divisa â†’ EUR</em> para calcular la posiciÃ³n.
           </div>
 
           <div id="account-mode-banner" class="px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
-            <span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>
+            <span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operaciÃ³n con el Stop Loss sugerido.</span>
           </div>
         </div>
 
@@ -613,7 +613,7 @@
             <span id="portfolio-intelligence-badge" class="text-[10px] font-mono text-slate-400">Pendiente</span>
           </div>
           <h2 class="text-base sm:text-lg font-bold text-white">Tu cartera, en perspectiva</h2>
-          <p class="text-xs text-slate-400 mt-1">Composición y concentración de las posiciones abiertas, con valores de Trading 212.</p>
+          <p class="text-xs text-slate-400 mt-1">ComposiciÃ³n y concentraciÃ³n de las posiciones abiertas, con valores de Trading 212.</p>
         </div>
         <button type="button" id="portfolio-intelligence-refresh" data-csp-action="95"
           class="shrink-0 px-3 py-2 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-amber-300 transition">
@@ -623,60 +623,60 @@
 
       <div id="portfolio-intelligence-status" role="status" aria-live="polite"
         class="rounded-xl border border-term-border bg-term-bg px-3 py-3 text-xs text-slate-300">
-        Consulta la cartera cuando lo necesites. Esta vista no envía órdenes ni modifica tu cuenta.
+        Consulta la cartera cuando lo necesites. Esta vista no envÃ­a Ã³rdenes ni modifica tu cuenta.
       </div>
 
       <div id="portfolio-intelligence-content" class="hidden space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5">
           <div class="editorial-metric-cell p-3">
             <div class="text-[10px] uppercase tracking-wide text-slate-400">Invertido</div>
-            <div id="portfolio-intel-invested" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
+            <div id="portfolio-intel-invested" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
             <div class="text-[10px] text-slate-500 mt-1">Posiciones abiertas</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="text-[10px] uppercase tracking-wide text-slate-400">Disponible</div>
-            <div id="portfolio-intel-cash" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Efectivo para operar según T212</div>
+            <div id="portfolio-intel-cash" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
+            <div class="text-[10px] text-slate-500 mt-1">Efectivo para operar segÃºn T212</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones</div>
-            <div id="portfolio-intel-count" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
+            <div id="portfolio-intel-count" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
             <div class="text-[10px] text-slate-500 mt-1">Instrumentos abiertos</div>
           </div>
           <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posición</div>
-            <div id="portfolio-intel-top1" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
+            <div class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posiciÃ³n</div>
+            <div id="portfolio-intel-top1" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
             <div class="text-[10px] text-slate-500 mt-1">Peso sobre lo invertido</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="text-[10px] uppercase tracking-wide text-slate-400">Top 5</div>
-            <div id="portfolio-intel-top5" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
+            <div id="portfolio-intel-top5" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
             <div class="text-[10px] text-slate-500 mt-1">Peso conjunto</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="text-[10px] uppercase tracking-wide text-slate-400">Equivalentes</div>
-            <div id="portfolio-intel-effective" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: —</div>
+            <div id="portfolio-intel-effective" class="mt-1 text-base font-bold text-white tabular-nums">â€”</div>
+            <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: â€”</div>
           </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <article class="rounded-xl border border-term-border bg-term-card p-3">
             <div class="flex items-center justify-between gap-2 mb-3">
-              <h3 class="text-xs font-bold text-white">Divisa de cotización</h3>
-              <span class="text-[10px] text-slate-500">Por valor de posición</span>
+              <h3 class="text-xs font-bold text-white">Divisa de cotizaciÃ³n</h3>
+              <span class="text-[10px] text-slate-500">Por valor de posiciÃ³n</span>
             </div>
             <div id="portfolio-intel-currency-breakdown" class="space-y-3">
-              <p class="text-xs text-slate-500">Sin datos todavía.</p>
+              <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
             </div>
           </article>
           <article class="rounded-xl border border-term-border bg-term-card p-3">
             <div class="flex items-center justify-between gap-2 mb-3">
               <h3 class="text-xs font-bold text-white">Tipo de instrumento</h3>
-              <span class="text-[10px] text-slate-500">Por valor de posición</span>
+              <span class="text-[10px] text-slate-500">Por valor de posiciÃ³n</span>
             </div>
             <div id="portfolio-intel-type-breakdown" class="space-y-3">
-              <p class="text-xs text-slate-500">Sin datos todavía.</p>
+              <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
             </div>
           </article>
         </div>
@@ -690,16 +690,16 @@
             <span id="portfolio-intel-list-meta" class="text-[10px] text-slate-500"></span>
           </div>
           <div id="portfolio-intel-top-holdings" class="space-y-3">
-            <p class="text-xs text-slate-500">Sin datos todavía.</p>
+            <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
           </div>
         </article>
 
         <div class="rounded-lg border border-term-border/70 bg-term-bg px-3 py-2.5 space-y-1">
           <p id="portfolio-intelligence-method" class="text-[11px] text-slate-300">
-            La concentración se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
+            La concentraciÃ³n se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
           </p>
           <p class="text-[10px] leading-relaxed text-slate-500">
-            La divisa de cotización no equivale a la exposición económica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
+            La divisa de cotizaciÃ³n no equivale a la exposiciÃ³n econÃ³mica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
           </p>
           <p id="portfolio-intel-updated" class="text-[10px] text-slate-500"></p>
         </div>
@@ -707,78 +707,78 @@
         <article class="rounded-xl border border-term-border bg-term-card p-3 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-              <h3 class="text-xs font-bold text-white">Histórico diario por instrumento</h3>
+              <h3 class="text-xs font-bold text-white">HistÃ³rico diario por instrumento</h3>
               <p class="text-[10px] text-slate-500 mt-1">Consulta las capturas guardadas por el cron, sin volver a consultar Trading 212.</p>
             </div>
             <button type="button" id="position-snapshot-history-load" data-csp-action="97"
               class="shrink-0 px-3 py-2 rounded-lg border border-term-border bg-term-bg hover:bg-term-elevated text-xs font-semibold text-amber-300">
-              Cargar histórico diario
+              Cargar histÃ³rico diario
             </button>
           </div>
           <div id="position-snapshot-history-status" role="status" aria-live="polite"
             class="rounded-lg border border-term-border bg-term-bg px-3 py-2.5 text-xs text-slate-300">
-            El histórico detallado se consulta solo cuando pulses el botón.
+            El histÃ³rico detallado se consulta solo cuando pulses el botÃ³n.
           </div>
           <div id="position-snapshot-history-content" class="hidden space-y-3">
             <section class="rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2" aria-labelledby="position-snapshot-history-trend-title">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 id="position-snapshot-history-trend-title" class="text-xs font-semibold text-white">Evolución del valor invertido</h4>
+                <h4 id="position-snapshot-history-trend-title" class="text-xs font-semibold text-white">EvoluciÃ³n del valor invertido</h4>
                 <span class="text-[10px] text-slate-500">Sin conversiones entre divisas</span>
               </div>
-              <div id="position-snapshot-history-trend" role="img" aria-label="Evolución diaria del valor invertido y suma de posiciones">
-                <p class="text-xs text-slate-500">La curva aparecerá cuando existan capturas comparables.</p>
+              <div id="position-snapshot-history-trend" role="img" aria-label="EvoluciÃ³n diaria del valor invertido y suma de posiciones">
+                <p class="text-xs text-slate-500">La curva aparecerÃ¡ cuando existan capturas comparables.</p>
               </div>
-              <p class="text-[10px] text-slate-500">Las líneas se interrumpen en días sin captura, errores o datos ausentes. Un hueco nunca se interpreta como cero.</p>
+              <p class="text-[10px] text-slate-500">Las lÃ­neas se interrumpen en dÃ­as sin captura, errores o datos ausentes. Un hueco nunca se interpreta como cero.</p>
             </section>
             <section id="position-snapshot-history-analytics" class="rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 class="text-xs font-semibold text-white">Concentración y distribución de esa captura</h4>
+                <h4 class="text-xs font-semibold text-white">ConcentraciÃ³n y distribuciÃ³n de esa captura</h4>
                 <span id="position-snapshot-history-analytics-currency" class="text-[10px] text-slate-500">Divisa de cuenta</span>
               </div>
-              <p id="position-snapshot-history-analytics-status" class="text-[10px] text-slate-500">Los indicadores históricos se calcularán al seleccionar una captura.</p>
+              <p id="position-snapshot-history-analytics-status" class="text-[10px] text-slate-500">Los indicadores histÃ³ricos se calcularÃ¡n al seleccionar una captura.</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Posiciones</div>
-                  <div id="position-snapshot-history-analysis-count" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-count" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Top 1</div>
-                  <div id="position-snapshot-history-analysis-top1" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-top1" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Top 5</div>
-                  <div id="position-snapshot-history-analysis-top5" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-top5" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Top 10</div>
-                  <div id="position-snapshot-history-analysis-top10" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-top10" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Equivalentes</div>
-                  <div id="position-snapshot-history-analysis-effective" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-effective" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">HHI</div>
-                  <div id="position-snapshot-history-analysis-hhi" class="mt-1 text-sm font-bold text-white tabular-nums">—</div>
+                  <div id="position-snapshot-history-analysis-hhi" class="mt-1 text-sm font-bold text-white tabular-nums">â€”</div>
                 </div>
               </div>
               <div>
                 <h5 class="mb-2 text-[10px] uppercase tracking-wide text-slate-400">Diez mayores posiciones de esa fecha</h5>
                 <div id="position-snapshot-history-analysis-top-holdings" class="space-y-2">
-                  <p class="text-xs text-slate-500">Sin datos todavía.</p>
+                  <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <h5 class="mb-2 text-[10px] uppercase tracking-wide text-slate-400">Divisa de cotización</h5>
+                  <h5 class="mb-2 text-[10px] uppercase tracking-wide text-slate-400">Divisa de cotizaciÃ³n</h5>
                   <div id="position-snapshot-history-analysis-currency" class="space-y-3">
-                    <p class="text-xs text-slate-500">Sin datos todavía.</p>
+                    <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
                   </div>
                 </div>
                 <div>
                   <h5 class="mb-2 text-[10px] uppercase tracking-wide text-slate-400">Tipo de instrumento</h5>
                   <div id="position-snapshot-history-analysis-type" class="space-y-3">
-                    <p class="text-xs text-slate-500">Sin datos todavía.</p>
+                    <p class="text-xs text-slate-500">Sin datos todavÃ­a.</p>
                   </div>
                 </div>
               </div>
@@ -808,11 +808,11 @@
               <div class="flex justify-start">
                 <button type="button" id="position-snapshot-history-comparison-export" data-csp-action="102" hidden
                   class="px-3 py-2 rounded-lg border border-term-border bg-term-bg hover:bg-term-elevated text-xs font-semibold text-emerald-300">
-                  Exportar comparación CSV
+                  Exportar comparaciÃ³n CSV
                 </button>
               </div>
               <div id="position-snapshot-history-comparison-table" class="space-y-2"></div>
-              <p class="text-[10px] text-slate-500">El cambio refleja variación de valoración entre capturas. No es rentabilidad: también puede incluir compras, ventas y movimientos de divisa.</p>
+              <p class="text-[10px] text-slate-500">El cambio refleja variaciÃ³n de valoraciÃ³n entre capturas. No es rentabilidad: tambiÃ©n puede incluir compras, ventas y movimientos de divisa.</p>
             </section>
             <div id="position-snapshot-history-positions" class="space-y-2">
               <p class="text-xs text-slate-500">Selecciona una captura para ver sus posiciones.</p>
@@ -820,7 +820,7 @@
             <div class="flex justify-center">
               <button type="button" id="position-snapshot-history-older" data-csp-action="99" hidden
                 class="px-3 py-2 rounded-lg border border-term-border bg-term-bg hover:bg-term-elevated text-xs font-semibold text-slate-300">
-                Cargar capturas más antiguas
+                Cargar capturas mÃ¡s antiguas
               </button>
             </div>
           </div>
@@ -828,20 +828,20 @@
       </div>
     </section>
 
-    <!-- SECCIÓN PROPIA DE CARTERA TRADING 212 (FUERA DEL MODAL, CON ACTUALIZACIÓN AUTOMÁTICA) -->
+    <!-- SECCIÃ“N PROPIA DE CARTERA TRADING 212 (FUERA DEL MODAL, CON ACTUALIZACIÃ“N AUTOMÃTICA) -->
     <section id="portfolio-section" class="editorial-panel p-4">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cartera</span>
-          <h2 class="text-sm sm:text-base font-bold text-white">Posiciones Abiertas (Sincronización Automática)</h2>
+          <h2 class="text-sm sm:text-base font-bold text-white">Posiciones Abiertas (SincronizaciÃ³n AutomÃ¡tica)</h2>
           <span id="portfolio-last-sync" class="text-[11px] font-mono text-slate-400"></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <select id="portfolio-sort-select" data-csp-action="52"
             class="bg-term-bg border border-term-border rounded-lg px-2.5 py-1 text-xs font-mono text-slate-200 outline-none">
             <option value="WEIGHT_DESC">Orden: Mayor peso %</option>
-            <option value="PPL_DESC">Orden: Mayor beneficio €</option>
-            <option value="PPL_ASC">Orden: Mayor pérdida €</option>
+            <option value="PPL_DESC">Orden: Mayor beneficio â‚¬</option>
+            <option value="PPL_ASC">Orden: Mayor pÃ©rdida â‚¬</option>
             <option value="PCT_DESC">Orden: Mayor % rentab.</option>
           </select>
           <button type="button" data-csp-action="3" class="px-3 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-amber-300 transition">
@@ -855,7 +855,7 @@
 
       <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
-          Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
+          Conecta tu cuenta de Trading 212 desde el botÃ³n <strong>Trading 212</strong> para ver aquÃ­ tus posiciones abiertas con actualizaciÃ³n automÃ¡tica.
         </div>
       </div>
     </section>
@@ -876,17 +876,17 @@
           <button type="button" id="ptab-allocation" data-csp-action="55"
             class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Divisa & Mercado</button>
           <button type="button" id="ptab-orders" data-csp-action="56"
-            class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Diario Órdenes</button>
+            class="px-2.5 py-1 rounded font-semibold text-slate-300 hover:text-white">Diario Ã“rdenes</button>
         </div>
       </div>
 
       <!-- Indicador de integridad financiera (F05) -->
       <div id="perf-integrity-banner" class="p-3 rounded-xl bg-term-bg border border-term-border text-xs font-mono flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span id="perf-integrity-badge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border">Pendiente de sincronización</span>
+          <span id="perf-integrity-badge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border">Pendiente de sincronizaciÃ³n</span>
           <span id="perf-integrity-summary" class="text-slate-300">Abre o sincroniza el panel para evaluar la integridad del historial.</span>
         </div>
-        <div id="perf-integrity-meta" class="text-[11px] text-slate-400">Sin datos históricos cargados</div>
+        <div id="perf-integrity-meta" class="text-[11px] text-slate-400">Sin datos histÃ³ricos cargados</div>
       </div>
 
       <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
@@ -897,114 +897,114 @@
               <span class="text-[11px] text-slate-300 font-bold">Capital aportado neto</span>
               <span id="perf-net-deposits-badge" class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-400 border border-term-border">Real</span>
             </div>
-            <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
+            <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">â€”</div>
             <div id="perf-deposits-detail" class="text-[11px] text-slate-400 mt-0.5">Sin historial de transacciones</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ingresos externos menos retiradas externas (no incluye compras/ventas ni dividendos).</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: ingresos externos menos retiradas externas (no incluye compras/ventas ni dividendos).</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">Rentabilidad real total</span>
               <span id="perf-real-return-badge" class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-400 border border-term-border">Completo / Parcial</span>
             </div>
-            <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">â€”</div>
             <div id="perf-real-return-pct" class="text-[11px] text-slate-400 mt-0.5">Valor actual vs aportado</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: diferencia entre valor actual de cuenta y capital neto aportado; % vía XIRR si hay flujos fechados.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: diferencia entre valor actual de cuenta y capital neto aportado; % vÃ­a XIRR si hay flujos fechados.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">Dividendos cobrados</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-emerald-300 border border-emerald-500/30">Cobrado</span>
             </div>
-            <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
+            <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">â€”</div>
             <div id="perf-dividends-count" class="text-[11px] text-slate-400 mt-0.5">0 cobros registrados</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: dividendos ya liquidados en cuenta; no se suman por duplicado a la rentabilidad total.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: dividendos ya liquidados en cuenta; no se suman por duplicado a la rentabilidad total.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] text-slate-300 font-bold">Intereses sobre efectivo</span>
+              <span class="text-[11px] text-slate-300 font-bold">Intereses e ingresos por prÃ©stamo</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-cyan-300 border border-cyan-500/30">T212</span>
             </div>
-            <div id="perf-cash-interest-total" class="text-base font-extrabold text-cyan-300 mt-1">—</div>
+            <div id="perf-cash-interest-total" class="text-base font-extrabold text-cyan-300 mt-1">â€”</div>
             <div id="perf-cash-interest-detail" class="text-[11px] text-slate-400 mt-0.5">Pendiente de cargar el historial de intereses.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: intereses del efectivo no invertido; las divisas extranjeras se muestran aparte si no existe conversión histórica fiable.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: intereses de efectivo y prÃ©stamo de acciones; las divisas sin conversiÃ³n histÃ³rica fiable se muestran aparte.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">P&L realizado (T212)</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-300 border border-term-border">Cerrado</span>
             </div>
-            <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
-            <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">Conteo pendiente · historial de órdenes parcial</div>
-            <div id="perf-realized-detail" class="text-[11px] text-slate-400 mt-1">Conciliación con los fills ejecutados pendiente de cargar.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: resultado de operaciones ya cerradas; separado del resultado latente de posiciones abiertas.</div>
+            <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">â€”</div>
+            <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">Conteo pendiente Â· historial de Ã³rdenes parcial</div>
+            <div id="perf-realized-detail" class="text-[11px] text-slate-400 mt-1">ConciliaciÃ³n con los fills ejecutados pendiente de cargar.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: resultado de operaciones ya cerradas; separado del resultado latente de posiciones abiertas.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">P&L no realizado</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-slate-300 border border-term-border">Abierto</span>
             </div>
-            <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">â€”</div>
             <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ganancia o pérdida latente de las posiciones que mantienes abiertas hoy.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: ganancia o pÃ©rdida latente de las posiciones que mantienes abiertas hoy.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">Efecto divisa (FX)</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-amber-300 border border-amber-500/30">Tipo cambio</span>
             </div>
-            <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
+            <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">â€”</div>
             <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: impacto del tipo de cambio reportado por la API sobre las posiciones en otra divisa.</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: impacto del tipo de cambio reportado por la API sobre las posiciones en otra divisa.</div>
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11px] text-slate-300 font-bold">Resultado total conocido</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] bg-term-bg text-emerald-300 border border-emerald-500/30">Realizado + No real. + Div.</span>
             </div>
-            <div id="perf-known-total-result" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
-            <div id="perf-known-total-detail" class="text-[11px] text-slate-400 mt-0.5">No depende del historial de depósitos</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: suma de P&L realizado + P&L no realizado + dividendos cobrados en una sola moneda.</div>
+            <div id="perf-known-total-result" class="text-base font-extrabold text-emerald-400 mt-1">â€”</div>
+            <div id="perf-known-total-detail" class="text-[11px] text-slate-400 mt-0.5">No depende del historial de depÃ³sitos</div>
+            <div class="text-[10px] text-slate-500 mt-1">QuÃ© mide: suma de P&L realizado + P&L no realizado + dividendos cobrados en una sola moneda.</div>
           </div>
         </div>
       </div>
 
-      <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
+      <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, PrevisiÃ³n, Calendario y ReinversiÃ³n) -->
       <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
-        <!-- F11.4 Comparativa histórica -->
+        <!-- F11.4 Comparativa histÃ³rica -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <div class="editorial-metric-cell p-2.5">
-            <div class="text-[10px] text-slate-400">Cobrados este año (YTD)</div>
-            <div id="div-cmp-ytd" class="text-sm font-extrabold text-emerald-400 mt-1">—</div>
+            <div class="text-[10px] text-slate-400">Cobrados este aÃ±o (YTD)</div>
+            <div id="div-cmp-ytd" class="text-sm font-extrabold text-emerald-400 mt-1">â€”</div>
             <div id="div-cmp-ytd-sub" class="text-[10px] text-slate-400 mt-0.5">Cobros reales confirmados</div>
           </div>
           <div class="editorial-metric-cell p-2.5">
-            <div class="text-[10px] text-slate-400">Año anterior</div>
-            <div id="div-cmp-prev-year" class="text-sm font-extrabold text-white mt-1">—</div>
-            <div id="div-cmp-yoy" class="text-[10px] text-slate-400 mt-0.5">Variación interanual</div>
+            <div class="text-[10px] text-slate-400">AÃ±o anterior</div>
+            <div id="div-cmp-prev-year" class="text-sm font-extrabold text-white mt-1">â€”</div>
+            <div id="div-cmp-yoy" class="text-[10px] text-slate-400 mt-0.5">VariaciÃ³n interanual</div>
           </div>
           <div class="editorial-metric-cell p-2.5">
             <div class="text-[10px] text-slate-400">Media mensual real</div>
-            <div id="div-cmp-monthly-avg" class="text-sm font-extrabold text-amber-300 mt-1">—</div>
+            <div id="div-cmp-monthly-avg" class="text-sm font-extrabold text-amber-300 mt-1">â€”</div>
             <div class="text-[10px] text-slate-400 mt-0.5">Sobre meses con cobros</div>
           </div>
           <div class="editorial-metric-cell p-2.5">
-            <div class="text-[10px] text-slate-400">Estimado resto del año</div>
-            <div id="div-cmp-rest-year" class="text-sm font-extrabold text-amber-300 mt-1">—</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">Estimación no garantizada</div>
+            <div class="text-[10px] text-slate-400">Estimado resto del aÃ±o</div>
+            <div id="div-cmp-rest-year" class="text-sm font-extrabold text-amber-300 mt-1">â€”</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">EstimaciÃ³n no garantizada</div>
           </div>
           <div class="editorial-metric-cell p-2.5">
             <div class="text-[10px] text-slate-400">Yield estimado cartera</div>
-            <div id="div-cmp-yield" class="text-sm font-extrabold text-slate-200 mt-1">—</div>
+            <div id="div-cmp-yield" class="text-sm font-extrabold text-slate-200 mt-1">â€”</div>
             <div class="text-[10px] text-slate-400 mt-0.5">Sobre valor actual</div>
           </div>
         </div>
 
-        <!-- F11.2 Previsión de ingresos (Diaria, Mensual, Trimestral, Anual) + Filtros -->
+        <!-- F11.2 PrevisiÃ³n de ingresos (Diaria, Mensual, Trimestral, Anual) + Filtros -->
         <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-bold text-amber-300">Previsión de Ingresos por Dividendos (Estimación)</span>
-              <span class="block text-[10px] text-slate-400">Basada en calendario/cadencia histórica recurrente; no son ingresos garantizados.</span>
+              <span class="font-bold text-amber-300">PrevisiÃ³n de Ingresos por Dividendos (EstimaciÃ³n)</span>
+              <span class="block text-[10px] text-slate-400">Basada en calendario/cadencia histÃ³rica recurrente; no son ingresos garantizados.</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <select id="div-filter-ticker" data-csp-action="57"
@@ -1025,19 +1025,19 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Diaria est.</span>
-              <span id="div-est-daily" class="font-bold text-emerald-400">—</span>
+              <span id="div-est-daily" class="font-bold text-emerald-400">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Mensual est.</span>
-              <span id="div-est-monthly" class="font-bold text-emerald-400">—</span>
+              <span id="div-est-monthly" class="font-bold text-emerald-400">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Trimestral est.</span>
-              <span id="div-est-quarterly" class="font-bold text-emerald-400">—</span>
+              <span id="div-est-quarterly" class="font-bold text-emerald-400">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Anual est.</span>
-              <span id="div-est-annual" class="font-bold text-emerald-300">—</span>
+              <span id="div-est-annual" class="font-bold text-emerald-300">â€”</span>
             </div>
           </div>
         </div>
@@ -1047,11 +1047,11 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="font-bold text-amber-300">Calendario de Dividendos y Eventos</span>
-              <span class="block text-[10px] text-slate-400">Trading 212 solo envía cobros pasados; los próximos eventos se estiman o se añaden manualmente.</span>
+              <span class="block text-[10px] text-slate-400">Trading 212 solo envÃ­a cobros pasados; los prÃ³ximos eventos se estiman o se aÃ±aden manualmente.</span>
             </div>
             <button type="button" data-csp-action="58"
               class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-[11px] transition">
-              + Añadir dividendo previsto
+              + AÃ±adir dividendo previsto
             </button>
           </div>
 
@@ -1060,13 +1060,13 @@
             <input id="div-m-ticker" type="text" placeholder="Ticker (ej. SAN)" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-amber-300 uppercase outline-none" />
             <input id="div-m-exdate" type="date" title="Fecha Ex-Dividendo" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-slate-200 outline-none" />
             <input id="div-m-paydate" type="date" title="Fecha Prevista Pago" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-slate-200 outline-none" />
-            <input id="div-m-dps" type="number" step="any" min="0" placeholder="Div/acción" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
+            <input id="div-m-dps" type="number" step="any" min="0" placeholder="Div/acciÃ³n" required class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
             <input id="div-m-shares" type="number" step="any" min="0" placeholder="Acciones" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-white outline-none" />
             <select id="div-m-status" class="bg-term-bg border border-term-border rounded px-2 py-1 text-[11px] text-amber-300 outline-none">
               <option value="CONFIRMED">Confirmado</option>
               <option value="ANNOUNCED">Anunciado</option>
-              <option value="ESTIMATED">Estimación</option>
-              <option value="PROJECTION">Proyección propia</option>
+              <option value="ESTIMATED">EstimaciÃ³n</option>
+              <option value="PROJECTION">ProyecciÃ³n propia</option>
             </select>
             <button type="submit" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]">Guardar</button>
           </form>
@@ -1074,12 +1074,12 @@
           <div id="div-calendar-list" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
         </div>
 
-        <!-- F11.3 Calculadora de reinversión (Interés compuesto) -->
+        <!-- F11.3 Calculadora de reinversiÃ³n (InterÃ©s compuesto) -->
         <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-bold text-amber-300">Calculadora de Reinversión de Dividendos (Simulación)</span>
-              <span class="block text-[10px] text-slate-400">Simulación aislada: no modifica tus datos reales de cartera. No confunde dividend yield con rentabilidad total.</span>
+              <span class="font-bold text-amber-300">Calculadora de ReinversiÃ³n de Dividendos (SimulaciÃ³n)</span>
+              <span class="block text-[10px] text-slate-400">SimulaciÃ³n aislada: no modifica tus datos reales de cartera. No confunde dividend yield con rentabilidad total.</span>
             </div>
             <button type="button" data-csp-action="60"
               class="px-2.5 py-1 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-[11px] text-amber-300 transition">
@@ -1089,11 +1089,11 @@
 
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Capital inicial (€)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Capital inicial (â‚¬)</label>
               <input id="dcalc-initial" type="number" min="0" step="100" value="5000" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Aporte mensual (€)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Aporte mensual (â‚¬)</label>
               <input id="dcalc-monthly" type="number" min="0" step="10" value="150" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
@@ -1101,11 +1101,11 @@
               <input id="dcalc-yield" type="number" min="0" max="50" step="0.1" value="4.5" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-300 outline-none" />
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Crec. div/año (%)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Crec. div/aÃ±o (%)</label>
               <input id="dcalc-growth" type="number" min="-20" max="50" step="0.5" value="4.0" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Revaloriz. acción (%/año)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Revaloriz. acciÃ³n (%/aÃ±o)</label>
               <input id="dcalc-appreciation" type="number" min="-20" max="50" step="0.5" value="2.0" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-amber-200 outline-none" />
             </div>
             <div>
@@ -1118,48 +1118,48 @@
               </select>
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Reinversión (%)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">ReinversiÃ³n (%)</label>
               <input id="dcalc-reinvest-pct" type="number" min="0" max="100" step="5" value="100" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-emerald-300 outline-none" />
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Años</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">AÃ±os</label>
               <input id="dcalc-years" type="number" min="1" max="70" step="1" value="10" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-white outline-none" />
             </div>
             <div>
-              <label class="block text-[10px] text-slate-400 mb-0.5">Retención (%)</label>
+              <label class="block text-[10px] text-slate-400 mb-0.5">RetenciÃ³n (%)</label>
               <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
             </div>
           </div
-          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>>
+          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorizaciÃ³n y dividendos desde el mes siguiente. La frecuencia solo determina cuÃ¡ndo se pagan los dividendos.</p>>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
-              <span class="text-[10px] text-slate-400 block">Capital final (reinversión)</span>
-              <span id="dcalc-out-capital" class="font-bold text-white">—</span>
+              <span class="text-[10px] text-slate-400 block">Capital final (reinversiÃ³n)</span>
+              <span id="dcalc-out-capital" class="font-bold text-white">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
-              <span class="text-[10px] text-slate-400 block">Dividendo anual año N</span>
-              <span id="dcalc-out-annual-div" class="font-bold text-emerald-400">—</span>
+              <span class="text-[10px] text-slate-400 block">Dividendo anual aÃ±o N</span>
+              <span id="dcalc-out-annual-div" class="font-bold text-emerald-400">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Dividendos acumulados</span>
-              <span id="dcalc-out-cum-div" class="font-bold text-emerald-300">—</span>
+              <span id="dcalc-out-cum-div" class="font-bold text-emerald-300">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Extra vs sin reinvertir</span>
-              <span id="dcalc-out-diff-noreinv" class="font-bold text-amber-300">—</span>
+              <span id="dcalc-out-diff-noreinv" class="font-bold text-amber-300">â€”</span>
             </div>
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Efectivo sin reinvertir</span>
-              <span id="dcalc-out-cash" class="font-bold text-slate-200">—</span>
+              <span id="dcalc-out-cash" class="font-bold text-slate-200">â€”</span>
             </div>
           </div>
           <div id="dcalc-yearly-table" class="max-h-36 overflow-y-auto space-y-1 text-[11px]"></div>
         </div>
 
-        <!-- Desglose histórico por empresa y cobros reales -->
+        <!-- Desglose histÃ³rico por empresa y cobros reales -->
         <div class="space-y-2">
-          <div class="font-bold text-slate-300">Desglose Histórico por Empresa y Cobros Reales</div>
+          <div class="font-bold text-slate-300">Desglose HistÃ³rico por Empresa y Cobros Reales</div>
           <div id="perf-dividends-by-ticker" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2"></div>
           <div id="perf-dividends-list" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
         </div>
@@ -1168,25 +1168,25 @@
       <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
       <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
-          <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
-          <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
+          <span>Pregunta clave: Â¿quÃ© porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
+          <span class="text-[10px] text-slate-400">No se infieren paÃ­ses/mercados sin fuente fiable.</span>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Divisa de Cotización</div>
+            <div class="font-bold text-amber-300">ExposiciÃ³n por Divisa de CotizaciÃ³n</div>
             <div id="perf-alloc-currency" class="space-y-2"></div>
           </div>
           <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Mercado / Bolsa</div>
+            <div class="font-bold text-amber-300">ExposiciÃ³n por Mercado / Bolsa</div>
             <div id="perf-alloc-market" class="space-y-2"></div>
           </div>
         </div>
       </div>
 
-      <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
+      <!-- Subvista 4: Diario automÃ¡tico de Ã³rdenes (F08.4) -->
       <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
-          <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
+          <span class="text-[11px] text-slate-300">Historial cronolÃ³gico de Ã³rdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
             <input id="orders-filter-ticker" type="text" data-csp-action="63" placeholder="Filtrar ticker..."
               class="bg-term-card border border-term-border rounded-lg px-2 py-1 text-[11px] text-white outline-none w-28" />
@@ -1208,12 +1208,12 @@
       </div>
     </section>
 
-    <!-- PANEL DE VIGILANCIA, FOTO DIARIA Y EVOLUCIÓN (FASE D) -->
+    <!-- PANEL DE VIGILANCIA, FOTO DIARIA Y EVOLUCIÃ“N (FASE D) -->
     <section id="vigilance-section" class="editorial-panel p-4 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/40">Vigilancia</span>
-          <h2 class="text-sm sm:text-base font-bold text-white">Alertas de Precio, Foto Diaria y Evolución</h2>
+          <h2 class="text-sm sm:text-base font-bold text-white">Alertas de Precio, Foto Diaria y EvoluciÃ³n</h2>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -1236,14 +1236,14 @@
             <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
           </div>
           <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
-            <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
+            <div class="text-slate-400">Define un nivel de vigilancia en la pestaÃ±a "Notas & Vigilancia" de la ficha del activo para verlo aquÃ­.</div>
           </div>
         </div>
 
-        <!-- Columna 2 (7 cols): Gráfico de evolución de cartera (F06-F07) -->
+        <!-- Columna 2 (7 cols): GrÃ¡fico de evoluciÃ³n de cartera (F06-F07) -->
         <div class="lg:col-span-7 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-bold text-amber-300">Evolución de Cartera (Neon + Local)</span>
+            <span class="font-bold text-amber-300">EvoluciÃ³n de Cartera (Neon + Local)</span>
             <div class="flex items-center gap-1 bg-term-card p-0.5 rounded-lg border border-term-border text-[10px]" id="evolution-period-bar">
               <button type="button" data-evo-period="1D" data-csp-action="67" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1D</button>
               <button type="button" data-evo-period="1W" data-csp-action="68" class="evo-p-btn px-2 py-0.5 rounded font-semibold text-slate-300 hover:text-white">1W</button>
@@ -1256,26 +1256,26 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
               <span class="text-slate-400 block text-[10px]">Var. periodo</span>
-              <span id="evo-period-delta" class="font-bold text-slate-300">—</span>
+              <span id="evo-period-delta" class="font-bold text-slate-300">â€”</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
               <span class="text-slate-400 block text-[10px]">Vs cierre anterior</span>
-              <span id="evo-prev-close-delta" class="font-bold text-slate-300">—</span>
+              <span id="evo-prev-close-delta" class="font-bold text-slate-300">â€”</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
-              <span class="text-slate-400 block text-[10px]">Máx / Mín periodo</span>
-              <span id="evo-min-max" class="font-bold text-amber-300">—</span>
+              <span class="text-slate-400 block text-[10px]">MÃ¡x / MÃ­n periodo</span>
+              <span id="evo-min-max" class="font-bold text-amber-300">â€”</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
-              <span class="text-slate-400 block text-[10px]">Última captura</span>
-              <span id="evo-last-updated" class="font-bold text-slate-200">—</span>
+              <span class="text-slate-400 block text-[10px]">Ãšltima captura</span>
+              <span id="evo-last-updated" class="font-bold text-slate-200">â€”</span>
             </div>
           </div>
           <div class="flex items-center justify-between gap-2 text-[11px]">
-            <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
-            <span id="evo-storage-mode" class="text-slate-400">Cadencia: 15m L-V · 2h fin de semana</span>
+            <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografÃ­as guardadas</span>
+            <span id="evo-storage-mode" class="text-slate-400">Cadencia: 15m L-V Â· 2h fin de semana</span>
           </div>
-          <p class="text-[10px] leading-relaxed text-slate-500">La variación del periodo compara la primera y la última muestra de todo el intervalo. La lista inferior muestra solo las 10 capturas más recientes.</p>
+          <p class="text-[10px] leading-relaxed text-slate-500">La variaciÃ³n del periodo compara la primera y la Ãºltima muestra de todo el intervalo. La lista inferior muestra solo las 10 capturas mÃ¡s recientes.</p>
           <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
             <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
           </div>
@@ -1284,12 +1284,12 @@
       </div>
     </section>
 
-    <!-- CIERRE: COPIA DE SEGURIDAD, EXPORTACIÓN CSV Y HORARIOS DE MERCADO (FASE E) -->
+    <!-- CIERRE: COPIA DE SEGURIDAD, EXPORTACIÃ“N CSV Y HORARIOS DE MERCADO (FASE E) -->
     <section id="closing-section" class="editorial-panel p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/40">Cierre v1.12.0</span>
-          <h2 class="text-sm sm:text-base font-bold text-white">Copia de Seguridad, Exportación CSV y Horarios</h2>
+          <h2 class="text-sm sm:text-base font-bold text-white">Copia de Seguridad, ExportaciÃ³n CSV y Horarios</h2>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
@@ -1311,7 +1311,7 @@
           </button>
           <button type="button" data-csp-action="78"
             class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-slate-200 hover:text-white transition">
-            CSV Órdenes
+            CSV Ã“rdenes
           </button>
         </div>
       </div>
@@ -1320,7 +1320,7 @@
         <div class="lg:col-span-5 bg-term-bg p-3 rounded-xl border border-term-border space-y-1">
           <div class="text-amber-300 font-bold">Copia de Seguridad Local</div>
           <p id="backup-status-summary" class="text-slate-300 text-[11px] leading-relaxed">
-            Guarda o restaura tus favoritos, notas, alertas de precio, fotos diarias y configuración de tira/símbolos en JSON (no incluye claves API).
+            Guarda o restaura tus favoritos, notas, alertas de precio, fotos diarias y configuraciÃ³n de tira/sÃ­mbolos en JSON (no incluye claves API).
           </p>
         </div>
         <div class="lg:col-span-7 bg-term-bg p-3 rounded-xl border border-term-border space-y-1.5">
@@ -1339,19 +1339,19 @@
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h3 class="text-base sm:text-lg font-bold text-white">Configurar Tira Superior (Ticker Tape)</h3>
-        <button data-csp-action="79" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <button data-csp-action="79" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">âœ•</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
-        Añade cualquier activo o índice (ej. <strong>IBEX 35</strong> → <code>TVC:IBEX</code>) o sincroniza tus posiciones de Trading 212.
+        AÃ±ade cualquier activo o Ã­ndice (ej. <strong>IBEX 35</strong> â†’ <code>TVC:IBEX</code>) o sincroniza tus posiciones de Trading 212.
       </p>
 
       <form data-csp-action="80" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
         <input id="new-ticker-label" type="text" placeholder="Nombre (ej. IBEX 35)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="new-ticker-proname" type="text" placeholder="Símbolo TV (ej. TVC:IBEX)" required
+        <input id="new-ticker-proname" type="text" placeholder="SÃ­mbolo TV (ej. TVC:IBEX)" required
           class="bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
-          + Añadir a tira
+          + AÃ±adir a tira
         </button>
       </form>
 
@@ -1368,24 +1368,24 @@
     </div>
   </div>
 
-  <!-- MODAL CORREGIR SÍMBOLO DE TRADINGVIEW -->
+  <!-- MODAL CORREGIR SÃMBOLO DE TRADINGVIEW -->
   <div id="exchange-fix-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-md w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-bold text-white">Ajustar Símbolo de Gráfico</h3>
-        <button data-csp-action="82" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <h3 class="text-base font-bold text-white">Ajustar SÃ­mbolo de GrÃ¡fico</h3>
+        <button data-csp-action="82" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">âœ•</button>
       </div>
       <p class="text-xs text-slate-300 mb-3">
-        Si TradingView muestra aviso en el símbolo actual, prueba con uno de los candidatos o ajusta el prefijo:
+        Si TradingView muestra aviso en el sÃ­mbolo actual, prueba con uno de los candidatos o ajusta el prefijo:
       </p>
       <div id="candidate-symbols-box" class="flex flex-wrap gap-1.5 mb-3"></div>
       <div class="space-y-3 mb-4">
         <div>
-          <label for="fix-tv-symbol" class="block text-xs font-semibold text-slate-300 mb-1">Símbolo TradingView</label>
+          <label for="fix-tv-symbol" class="block text-xs font-semibold text-slate-300 mb-1">SÃ­mbolo TradingView</label>
           <input id="fix-tv-symbol" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div>
-          <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker Cotización (opcional)</label>
+          <label for="fix-yahoo-ticker" class="block text-xs font-semibold text-slate-300 mb-1">Ticker CotizaciÃ³n (opcional)</label>
           <input id="fix-yahoo-ticker" type="text" class="w-full bg-term-bg border border-term-border rounded-xl px-3 py-2 font-mono text-xs text-amber-300 outline-none" />
         </div>
         <div class="flex flex-wrap gap-1.5 pt-1">
@@ -1409,16 +1409,16 @@
   <div id="t212-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base sm:text-lg font-bold text-white">Trading 212 · Conexión segura</h3>
-        <button data-csp-action="91" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <h3 class="text-base sm:text-lg font-bold text-white">Trading 212 Â· ConexiÃ³n segura</h3>
+        <button data-csp-action="91" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">âœ•</button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
-        La conexión utiliza credenciales privadas del servidor. Por seguridad, ya no se pueden introducir ni guardar claves Trading 212 desde este navegador.
+        La conexiÃ³n utiliza credenciales privadas del servidor. Por seguridad, ya no se pueden introducir ni guardar claves Trading 212 desde este navegador.
       </p>
       <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
-        <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="t212-server-status">Comprobando configuración del servidor…</p>
-        <p class="mt-2 text-slate-400">Cuando terminemos la revisión, te indicaré cómo añadir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquí esos valores.</p>
+        <div class="font-semibold text-white mb-1">Estado de configuraciÃ³n</div>
+        <p id="t212-server-status">Comprobando configuraciÃ³n del servidorâ€¦</p>
+        <p class="mt-2 text-slate-400">Cuando terminemos la revisiÃ³n, te indicarÃ© cÃ³mo aÃ±adir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquÃ­ esos valores.</p>
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" data-csp-action="91" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
@@ -1431,17 +1431,17 @@
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
-        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.12.0</h3>
-        <button data-csp-action="93" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
+        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones â€” v1.12.0</h3>
+        <button data-csp-action="93" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">âœ•</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
-          <li><strong>Fase A (Arreglos de base):</strong> selector de capital <code>Libre / Total / Manual</code>, cálculo diario de <code>Hoy</code> con cierre previo, exclusión de ruido en noticias e iconos PWA.</li>
-          <li><strong>Fase B (Datos nuevos de T212):</strong> historial paginado de órdenes, dividendos y transacciones vía <code>/api/t212</code> y mapeo de símbolos a TradingView/Yahoo Finance.</li>
-          <li><strong>Fase C (Panel de rendimiento):</strong> capital aportado neto vs. valor actual, P&L realizado, dividendos por empresa, reparto por divisa/mercado, diario de órdenes y órdenes pendientes.</li>
-          <li><strong>Fase D (Vigilancia):</strong> alertas de precio con aviso y notificación del navegador, foto diaria de cartera y gráfico de evolución en <code>localStorage</code>.</li>
-          <li><strong>Fase E (Cierre):</strong> copia de seguridad JSON (notas, favoritos, alertas, fotos diarias y tira/símbolos), exportación CSV de cartera/dividendos/órdenes y horarios de mercado por posición.</li>
-          <li><strong>Fase F (Inteligencia de cartera):</strong> composición por instrumento y divisa de cotización, concentración HHI, clasificación por tipo de activo, mayores posiciones, snapshots diarios por instrumento y comparación histórica, sin proveedor de pago adicional.</li>
+          <li><strong>Fase A (Arreglos de base):</strong> selector de capital <code>Libre / Total / Manual</code>, cÃ¡lculo diario de <code>Hoy</code> con cierre previo, exclusiÃ³n de ruido en noticias e iconos PWA.</li>
+          <li><strong>Fase B (Datos nuevos de T212):</strong> historial paginado de Ã³rdenes, dividendos y transacciones vÃ­a <code>/api/t212</code> y mapeo de sÃ­mbolos a TradingView/Yahoo Finance.</li>
+          <li><strong>Fase C (Panel de rendimiento):</strong> capital aportado neto vs. valor actual, P&L realizado, dividendos por empresa, reparto por divisa/mercado, diario de Ã³rdenes y Ã³rdenes pendientes.</li>
+          <li><strong>Fase D (Vigilancia):</strong> alertas de precio con aviso y notificaciÃ³n del navegador, foto diaria de cartera y grÃ¡fico de evoluciÃ³n en <code>localStorage</code>.</li>
+          <li><strong>Fase E (Cierre):</strong> copia de seguridad JSON (notas, favoritos, alertas, fotos diarias y tira/sÃ­mbolos), exportaciÃ³n CSV de cartera/dividendos/Ã³rdenes y horarios de mercado por posiciÃ³n.</li>
+          <li><strong>Fase F (Inteligencia de cartera):</strong> composiciÃ³n por instrumento y divisa de cotizaciÃ³n, concentraciÃ³n HHI, clasificaciÃ³n por tipo de activo, mayores posiciones, snapshots diarios por instrumento y comparaciÃ³n histÃ³rica, sin proveedor de pago adicional.</li>
         </ul>
       </div>
     </div>
@@ -1451,13 +1451,13 @@
   <div id="apikey-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-base sm:text-lg font-bold text-white">Gemini · Conexión segura</h3>
-        <button data-csp-action="94" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
+        <h3 class="text-base sm:text-lg font-bold text-white">Gemini Â· ConexiÃ³n segura</h3>
+        <button data-csp-action="94" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">âœ•</button>
       </div>
       <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
-        <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="gemini-server-status">Comprobando configuración del servidor…</p>
-        <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicación ni en el chat.</p>
+        <div class="font-semibold text-white mb-1">Estado de configuraciÃ³n</div>
+        <p id="gemini-server-status">Comprobando configuraciÃ³n del servidorâ€¦</p>
+        <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicaciÃ³n ni en el chat.</p>
       </div>
       <div class="flex justify-end">
         <button type="button" data-csp-action="94" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
@@ -1473,3 +1473,4 @@
 <script src="index-events.js"></script>
 </body>
 </html>
+
