@@ -535,38 +535,40 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       GBX: 0.0118,
       USD: 0.92
     });
+    // El API especifica que amount/currency ya están en la divisa primaria de la cuenta.
+    // amountInEuro no contiene una tasa FX y nunca debe sustituir el importe de cuenta.
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"),
       null
     );
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"),
-      2.36
-    );
-    assert.ok(
-      Math.abs(convertDividendAmountToAccountCurrency(
-        { netAmount: 2, grossAmount: 2.5, currency: "GBP", grossCurrency: "GBP", amountInEuro: 2.36 },
-        "EUR",
-        "GROSS"
-      ) - 2.95) < 1e-9
+      null
     );
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 10, currency: "USD", amountInEuro: 9.2 }, "EUR"),
-      9.2
+      null
+    );
+    assert.equal(
+      convertDividendAmountToAccountCurrency({ netAmount: 2.24, currency: "EUR", amountInEuro: -2.24 }, "EUR"),
+      2.24
+    );
+    assert.equal(
+      convertDividendAmountToAccountCurrency({
+        netAmount: 2.24, grossAmount: 2.5, currency: "EUR", grossCurrency: "EUR", amountInEuro: -2.24
+      }, "EUR", "GROSS"),
+      2.5
     );
 
-    // Sin FX en tiempo real (por ejemplo, un activo vendido), se conserva una conversión plausible.
     const noLiveFx = loadAppHelpers().convertDividendAmountToAccountCurrency;
-    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), 2.36);
-    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: -2.36 }, "EUR"), null,
-      "Una conversión histórica no puede invertir el signo de un dividendo cobrado.");
-    // Pero no se acepta un valor imposible de 105 EUR para un abono de 2 GBP.
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), null);
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: -2.36 }, "EUR"), null);
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"), null);
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: "" }, "EUR"), null);
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", grossAmount: "" }, "EUR", "GROSS"), null);
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", grossAmount: " " }, "EUR", "GROSS"), null);
 
-    // El neto está en GBP, pero el bruto por acción está en USD: no se escala amountInEuro como si compartieran divisa.
+    // Aunque exista amountInEuro, no se acepta un bruto cuya moneda difiere de la cuenta.
     const grossCrossCurrency = convertDividendAmountToAccountCurrency({
       netAmount: 12.5,
       grossAmount: 15.72,
@@ -576,12 +578,6 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
       amountInEuro: 14.7
     }, "EUR", "GROSS");
     assert.equal(grossCrossCurrency, null);
-    assert.equal(
-      loadAppHelpers({ GBP: 1.18 }).convertDividendAmountToAccountCurrency({
-        netAmount: 12.5, grossAmount: 15.72, currency: "GBP", grossCurrency: "USD", amountInEuro: 14.7
-      }, "EUR", "GROSS"),
-      null
-    );
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 5, currency: "EUR" }, "EUR", "GROSS"),
       null
