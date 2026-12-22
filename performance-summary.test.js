@@ -15,7 +15,7 @@ function loadSummaryHelpers() {
   return window.AetherTermPerformanceSummary;
 }
 
-describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
+describe("Resumen de rendimiento â€” P&L realizado y Ã³rdenes", () => {
   it("conserva P&L realizado positivo, negativo y cero del resumen de T212", () => {
     const helpers = loadSummaryHelpers();
     assert.equal(helpers.readRealizedPnl({ result: 12.34 }), 12.34);
@@ -23,7 +23,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.readRealizedPnl({ result: 0 }), 0);
   });
 
-  it("transporta el P&L realizado oficial del resumen T212 hasta el helper de presentación", () => {
+  it("transporta el P&L realizado oficial del resumen T212 hasta el helper de presentaciÃ³n", () => {
     const helpers = loadSummaryHelpers();
     const mapped = mapT212AccountSummary({
       currency: "EUR",
@@ -40,7 +40,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.readRealizedPnl(mapped.cash), -12.88);
   });
 
-  it("no interpreta valores ausentes o inválidos como P&L cero", () => {
+  it("no interpreta valores ausentes o invÃ¡lidos como P&L cero", () => {
     const helpers = loadSummaryHelpers();
     assert.equal(helpers.readRealizedPnl(null), null);
     assert.equal(helpers.readRealizedPnl({}), null);
@@ -50,7 +50,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.readRealizedPnl({ result: "NaN" }), null);
   });
 
-  it("separa el interés sobre efectivo por divisa y no inventa conversiones", () => {
+  it("separa el interÃ©s sobre efectivo por divisa y no inventa conversiones", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeCashInterest([
       { type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR", originalAmount: 1.25, originalCurrency: "EUR", convertedAmount: 1.25, baseCurrency: "EUR" },
@@ -68,6 +68,23 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency.length, 1);
     assert.equal(result.foreignByCurrency[0].currency, "USD");
     assert.equal(result.foreignByCurrency[0].amount, 2);
+  });
+
+  it("incluye intereses de efectivo y prÃ©stamo cuando la divisa es comparable", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeInterestIncome([
+      { type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { type: "LENDING_INTEREST", amount: 0.2, currency: "EUR" },
+      { type: "LENDING_INTEREST", amount: 2, currency: "USD", convertedAmount: null, baseCurrency: "EUR" }
+    ], "EUR");
+
+    assert.equal(result.baseTotal, 1.45);
+    assert.equal(result.cashBaseTotal, 1.25);
+    assert.equal(result.lendingBaseTotal, 0.2);
+    assert.equal(result.cashCount, 1);
+    assert.equal(result.lendingCount, 2);
+    assert.equal(result.unconvertedCount, 1);
+    assert.equal(result.foreignByCurrency[0].currency, "USD");
   });
 
   it("uses the first valid cash-interest amount and currency and rejects an invalid account currency", () => {
@@ -97,7 +114,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(invalidBase.foreignByCurrency[0].amount, 1.5);
   });
 
-  it("cuenta solo órdenes con estado exacto FILLED, sin incluir canceladas o pendientes", () => {
+  it("cuenta solo Ã³rdenes con estado exacto FILLED, sin incluir canceladas o pendientes", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeExecutedOrders([
       { status: "FILLED" },
@@ -110,10 +127,10 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     ], true);
     assert.equal(result.count, 2);
     assert.equal(result.complete, true);
-    assert.equal(result.label, "2 órdenes ejecutadas");
+    assert.equal(result.label, "2 Ã³rdenes ejecutadas");
   });
 
-  it("cuenta las órdenes FILLED con el payload anidado real de T212", () => {
+  it("cuenta las Ã³rdenes FILLED con el payload anidado real de T212", () => {
     const helpers = loadSummaryHelpers();
     const mapped = mapOrdersHistory([
       {
@@ -150,7 +167,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.deepEqual(mapped.map((order) => order.side), ["BUY", "SELL", "SELL"]);
     assert.deepEqual(mapped.map((order) => order.id), [9001, 9002, 9003]);
     assert.equal(result.count, 2);
-    assert.equal(result.label, "2 órdenes ejecutadas");
+    assert.equal(result.label, "2 Ã³rdenes ejecutadas");
   });
 
   it("reconcilia el P&L de los fills solo cuando el historial y las divisas son completos", () => {
@@ -167,7 +184,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.reconciles, true);
   });
 
-  it("no presenta como conciliación completa los fills incompletos o de otra divisa", () => {
+  it("no presenta como conciliaciÃ³n completa los fills incompletos o de otra divisa", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
       { hasFill: true, realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
@@ -194,7 +211,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.difference, null);
   });
 
-  it("no muestra cero como definitivo mientras el historial de órdenes siga parcial", () => {
+  it("no muestra cero como definitivo mientras el historial de Ã³rdenes siga parcial", () => {
     const helpers = loadSummaryHelpers();
     const empty = helpers.summarizeExecutedOrders([], false);
     assert.equal(empty.count, 0);
@@ -206,14 +223,16 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(partial.label, /historial parcial/i);
   });
 
-  it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
+  it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicaciÃ³n", () => {
     assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="app\.js"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.12.10-/);
+    assert.match(workerSource, /aetherterm-v1.12.11-/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
-    assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeCashInterest\(transactions, acc\)/);
+    assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeInterestIncome\(transactions, acc\)/);
     assert.match(htmlSource, /id="perf-cash-interest-total"/);
-    assert.match(htmlSource, /Intereses sobre efectivo/);
+    assert.match(htmlSource, /Intereses e ingresos por prÃ©stamo/);
+    assert.match(appSource, /interestIncome: interestVal/);
+    assert.match(appSource, /unconvertedInterest:/);
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
     assert.match(appSource, /performanceSummary\?\.summarizeRealizedFillPnl/);
     assert.match(appSource, /fillAudit\.reconciles/);
@@ -222,3 +241,4 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
   });
 });
+
