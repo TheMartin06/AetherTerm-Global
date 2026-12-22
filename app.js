@@ -1761,9 +1761,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
-          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v.toFixed(2)} ${c}`).join(', ')})`
+          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} ${c}`).join(', ')})`
           : '';
-        divCntEl.textContent = `${dividends.length} cobros registrados${extraForeign}`;
+        const distributionCounts = [];
+        if (incomeDividendCount > 0) distributionCounts.push(`${incomeDividendCount} de ingreso`);
+        if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
+        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
+        divCntEl.textContent = dividends.length
+          ? `${dividends.length} distribuciones · ${distributionCounts.join(' · ')}${extraForeign}`
+          : 'Sin distribuciones registradas';
       }
 
       const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
@@ -1789,21 +1795,37 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
                 ? NaN
                 : Number(rawOrigAmt);
-              const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
-              const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
+              const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
+              const isIncomeDistribution = distributionClass === 'income';
+              const distributionLabel = distributionClass === 'income'
+                ? 'Ingreso'
+                : (distributionClass === 'return_of_capital'
+                  ? 'Devolución de capital'
+                  : (distributionClass === 'tax_adjustment' ? 'Ajuste fiscal' : 'Sin clasificar'));
+              const distributionTone = distributionClass === 'income'
+                ? 'text-emerald-300'
+                : (distributionClass === 'return_of_capital'
+                  ? 'text-amber-300'
+                  : (distributionClass === 'tax_adjustment' ? 'text-cyan-300' : 'text-slate-400'));
+              const convertedDividend = isIncomeDistribution
+                ? convertDividendAmountToAccountCurrency(d, acc, 'NET')
+                : null;
+              const convStr = isIncomeDistribution && convertedDividend !== null && Number.isFinite(convertedDividend)
                 ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
-                : (origCcy !== acc ? ' · No sumado al total' : '');
+                : (isIncomeDistribution && origCcy !== acc ? ' · No sumado al total' : '');
               const originalAmountLabel = Number.isFinite(origAmt)
                 ? `${origAmt.toFixed(2)} ${escapeHtml(origCcy)}`
                 : `Importe no disponible (${escapeHtml(origCcy)})`;
+              const amountPrefix = isIncomeDistribution && Number.isFinite(origAmt) && origAmt > 0 ? '+' : '';
               const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
                   <span class="font-bold text-white">${escapeHtml(d.company || d.short || d.ticker)}</span>
                   <span class="text-amber-300 text-[11px]">${escapeHtml(d.short || d.ticker)}</span>
+                  <span class="${distributionTone} text-[10px] font-semibold">${distributionLabel}</span>
                   <span class="text-slate-400">${escapeHtml(dt)}${escapeHtml(taxStr)}</span>
                 </div>
-                <span class="font-bold text-emerald-400 whitespace-nowrap">+${originalAmountLabel}${escapeHtml(convStr)}</span>
+                <span class="font-bold ${isIncomeDistribution ? 'text-emerald-400' : 'text-slate-300'} whitespace-nowrap">${amountPrefix}${originalAmountLabel}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
