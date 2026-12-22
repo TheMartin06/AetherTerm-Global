@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.8-dividend-remap-verification";
+const CACHE_NAME = "aetherterm-v1.13.9-primary-currency-dividends";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js",
+  "./app.js?v=1.13.9",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
