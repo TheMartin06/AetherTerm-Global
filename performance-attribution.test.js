@@ -911,3 +911,35 @@ test("connects the pure attribution engine to the performance panel using comple
   assert.match(workerSource, /"\.\/lib\/modified-dietz\.js"/);
   assert.match(workerSource, /"\.\/lib\/performance-ledger\.js"/);
 });
+
+
+test("does not compute XIRR from a historical valuation that predates an external flow", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-after-terminal",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-03T10:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 12
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.terminalValuationUsed, false);
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.xirrReason, "external_flow_after_terminal_snapshot");
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+});
