@@ -246,6 +246,21 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.reconciles, false);
   });
 
+  it("keeps undocumented future fill types unclassified instead of treating them as non-trade", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "FUTURE_UNKNOWN_EVENT", realizedProfitLoss: 50, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.07);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.nonTradeCount, 0);
+    assert.equal(result.unclassifiedFillCount, 1);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+  });
+
   it("no muestra cero como definitivo mientras el historial de órdenes siga parcial", () => {
     const helpers = loadSummaryHelpers();
     const empty = helpers.summarizeExecutedOrders([], false);
