@@ -75,6 +75,7 @@
     let previousRate = minRate;
     let previousValue = npv(previousRate);
     if (!Number.isFinite(previousValue)) return null;
+    if (previousValue === 0) brackets.push({ exact: minRate });
   
     for (let i = 1; i <= scanSteps; i++) {
       const rate = minRate + ((maxRate - minRate) * i / scanSteps);
