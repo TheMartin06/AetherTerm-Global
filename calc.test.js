@@ -98,6 +98,12 @@ describe("Rentabilidad — conversión histórica de aportaciones", () => {
     assert.equal(convertTransactionAmountToAccountCurrency({
       originalAmount: 100, originalCurrency: "GBP", convertedAmount: 118, baseCurrency: "USD"
     }, "EUR"), null);
+    assert.equal(convertTransactionAmountToAccountCurrency({
+      originalAmount: 100, originalCurrency: "GBP", convertedAmount: "", baseCurrency: "EUR"
+    }, "EUR"), null);
+    assert.equal(convertTransactionAmountToAccountCurrency({
+      originalAmount: 100, originalCurrency: "GBP", convertedAmount: true, baseCurrency: "EUR"
+    }, "EUR"), null);
   });
 });
 
@@ -503,6 +509,9 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"), 2.36);
     // Pero no se acepta un valor imposible de 105 EUR para un abono de 2 GBP.
     assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"), null);
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", amountInEuro: "" }, "EUR"), null);
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", grossAmount: "" }, "EUR", "GROSS"), null);
+    assert.equal(noLiveFx({ netAmount: 2, currency: "GBP", grossAmount: " " }, "EUR", "GROSS"), null);
 
     // El neto está en GBP, pero el bruto por acción está en USD: no se escala amountInEuro como si compartieran divisa.
     const grossCrossCurrency = convertDividendAmountToAccountCurrency({
