@@ -1393,7 +1393,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!element) return;
         element.textContent = label;
         const classes = {
-          success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-500/30",
+          success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/30",
           warning: "px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-200 border border-amber-500/30",
           neutral: "px-2 py-0.5 rounded text-[10px] font-bold bg-term-bg text-slate-400 border border-term-border"
         };
