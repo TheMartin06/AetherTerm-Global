@@ -48,7 +48,7 @@ El PR #3 trabaja en:
 - La presentación explícita de ingresos no convertidos o de historial incompleto.
 - El ajuste de la documentación para que v1.12.0 figure como versión publicada.
 
-La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final; el orquestador admite una valoración terminal actual del broker para no utilizar un snapshot antiguo como valor final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). La serie solo se considera apta cuando la paginación de snapshots del servidor confirma que no quedan páginas y la identidad de cuenta es estable. Cuando se facilita una valoración actual del broker, completa y en la misma divisa, el orquestador la añade en memoria como cierre del último intervalo Modified Dietz si su timestamp es posterior al último snapshot (o sustituye el registro del mismo instante); nunca modifica ni persiste el histórico. Esto permite incluir depósitos/retiradas posteriores a la última captura diaria sin ignorarlos ni recalcular con un valor antiguo. Si la valoración actual es parcial, de otra divisa o no es más reciente, no se usa para ampliar Modified Dietz. El orquestador puro combina ledger, snapshots, Modified Dietz y un calculador XIRR inyectado; exige historial de transacciones completo y bloquea transferencias ambiguas, identidades externas no fiables o flujos externos incompletos. Ninguno de estos módulos añade persistencia ni consulta Trading 212; la atribución aún no está conectada a la interfaz.
+La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final; el orquestador admite una valoración terminal actual del broker para no utilizar un snapshot antiguo como valor final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). La serie solo se considera apta cuando la paginación de snapshots del servidor confirma que no quedan páginas y la identidad de cuenta es estable. Cuando se facilita una valoración actual del broker, completa y en la misma divisa, el orquestador la añade en memoria como cierre del último intervalo Modified Dietz si su timestamp es posterior al último snapshot (o sustituye el registro del mismo instante); nunca modifica ni persiste el histórico. La interfaz solo acepta esa valoración en memoria si procede de una sincronización de cuenta de los últimos cinco minutos. Si falta o está caducada, no se fuerza una valoración actual; los flujos posteriores a la última captura bloquean XIRR/Modified Dietz en lugar de calcular con un saldo antiguo. La primera integración ya muestra XIRR desde el inicio y Modified Dietz para el periodo seleccionado en la vista de evolución, con estados independientes de calidad. La atribución por componentes sigue separada: necesita órdenes y dividendos completos y mantiene visible cualquier dato incompleto, identidad no fiable o duplicado. Ninguno de estos módulos añade persistencia ni consulta Trading 212.
 
 ### Lo que no debe confundirse
 
@@ -264,7 +264,7 @@ Mide la rentabilidad experimentada por el inversor teniendo en cuenta fechas e i
 - Si falta un flujo externo o su conversión, el resultado debe quedar como no disponible o explícitamente parcial; no calcular una XIRR definitiva con un historial truncado.
 - Si los flujos tienen múltiples cambios de signo y puede haber múltiples raíces, no escoger una raíz arbitrariamente.
 
-La función XIRR existente en `app.js` debe revisarse y trasladarse a una librería pura cuando se aborde esta fase, manteniendo las pruebas de raíces múltiples, orden temporal, precisión y casos sin solución.
+La función XIRR está extraída a `xirr.js` y la usa tanto la aplicación como el orquestador puro. La revisión de precisión debe mantener las pruebas de raíces múltiples, límites admitidos (-80 % y +200 %), flujos sin solución y flujos posteriores a la valoración terminal.
 
 ### TWR / Modified Dietz — rentabilidad ajustada por flujos
 
@@ -282,7 +282,7 @@ donde:
 - \(CF_i\): flujo externo hacia la cartera, positivo para aportaciones y negativo para retiradas.
 - \(w_i\): fracción del intervalo durante la que el flujo estuvo invertido.
 
-Los intervalos solo se calculan cuando snapshots, flujos y moneda base son comparables. Los huecos en la serie no se interpolan. La UI debe llamar al indicador «Modified Dietz» y no presentarlo como TWR exacto si no hay valoraciones justo antes y después de cada flujo.
+Los intervalos solo se calculan cuando snapshots, flujos y moneda base son comparables. Los huecos en la serie no se interpolan. La primera vista ya lo etiqueta «Modified Dietz» y no como TWR exacto; se alimenta con snapshots agregados de cuenta y una valoración actual reciente cuando existe.
 
 ### Rendimiento absoluto
 
@@ -294,7 +294,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase A — Normalización y calidad de eventos
 
-**Estado:** iniciada en la rama v1.13.
+**Estado:** normalizador implementado, probado y usado por el orquestador de atribución integrado en la interfaz.
 
 - Mantener `lib/performance-ledger.js` como función pura y de solo lectura; conserva importes originales y separa flujos desde la perspectiva del inversor y de la cartera.
 - Completar pruebas de identificadores ausentes, fechas, signos, moneda, importes cero y negativos, conversiones explícitas y tipos desconocidos.
@@ -312,6 +312,8 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase C — Flujos externos y XIRR
 
+**Estado:** integración inicial realizada en el panel de rendimiento; falta contrastar los resultados con una muestra/exportación real autorizada.
+
 - `lib/performance-attribution.js` ya orquesta ledger, flujos externos, Modified Dietz y XIRR mediante inyección del calculador XIRR.
 - Extraer depósitos/retiradas desde el ledger y exigir que la carga completa de transacciones esté confirmada.
 - Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
@@ -322,7 +324,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 
 ### Fase D — Modified Dietz y serie histórica
 
-**Estado:** calculador puro inicial implementado; falta conectarlo a los snapshots y al historial de la aplicación.
+**Estado:** calculador e integración inicial de interfaz realizados. El panel usa los snapshots agregados de la ventana seleccionada y una valoración viva reciente para cerrar el último intervalo cuando es válida.
 
 - `lib/modified-dietz.js` calcula el retorno de un único intervalo con la fórmula Modified Dietz y encadena intervalos comparables mediante `buildModifiedDietzSeries`.
 - Usa flujos desde la perspectiva de la cartera: aportaciones positivas y retiradas negativas; pondera por el tiempo restante hasta la valoración final.
@@ -331,7 +333,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - Rechaza snapshots parciales, monedas diferentes, flujos no convertidos, fechas ausentes, historia incompleta y movimientos fuera del intervalo.
 - `buildModifiedDietzSeries` usa 2 días como intervalo máximo predeterminado para snapshots diarios, configurable por el llamador. Un hueco superior rompe el segmento acumulado; no se interpola ni se enlaza el rendimiento a través de él.
 - El orquestador no declara comparable una serie Modified Dietz si la paginación del historial de snapshots no está confirmada como completa. El cliente distingue explícitamente respuesta terminal (`hasMore=false`) de una respuesta sin metadatos o con páginas restantes, y exige identidad estable de cuenta.
-- Construir intervalos entre snapshots agregados completos.
+- Validar los periodos 1D, 1W, 1M, 3M, 6M y 1Y con históricos reales completos antes de habilitar una lectura definitiva.
 - No construir resultados a través de cambios de moneda base ni huecos largos.
 - Permitir vistas mensual, anual y desde inicio solo cuando los intervalos correspondientes son válidos.
 - Contrastar el resultado acumulado con XIRR; ambos pueden diferir legítimamente por ponderar el tiempo de forma distinta.
@@ -414,6 +416,6 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 5. Revisar la función XIRR existente y crear pruebas unitarias independientes.
 6. Diseñar Modified Dietz sobre snapshots completos y movimientos externos.
 7. Evaluar la fuente histórica del BCE, sin activarla por defecto.
-8. Solo entonces diseñar la UI de atribución y cualquier persistencia adicional.
+8. Revisar el panel de atribución en Preview cuando el usuario autorice pruebas; diseñar persistencia adicional solo si se demuestra necesaria.
 
 **Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
