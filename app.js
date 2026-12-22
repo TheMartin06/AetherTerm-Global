@@ -1481,8 +1481,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
-            : "valoración final";
-          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) · valor final " + terminalLabel + ".");
+            : "—";
+          const terminalSource = result.terminalValuationUsed
+            ? "valoración actual sincronizada"
+            : "último snapshot histórico";
+          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) · " + terminalSource + " " + terminalLabel + ".");
         } else {
           setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
           setText(xirrEl, "—");
