@@ -73,7 +73,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Boolean(t212ActivityState.transactionsTruncated) ||
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
-        Number(totalsMeta.unconvertedDivCount || 0) > 0;
+        Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
+        Number(totalsMeta.unclassifiedDistributionCount || 0) > 0;
 
       let statusLabel = 'Pendiente de sincronización';
       let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
@@ -104,6 +105,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
+        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
         if (hasError) reasons.push('aviso en última petición');
         const transactionStatus = isTransactionHistoryIncomplete(
           t212ActivityState,
@@ -966,6 +968,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const incompleteReasons = [];
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
       if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
+      if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
       const interestValue = Number.isFinite(Number(options.interestIncome)) ? Number(options.interestIncome) : 0;
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
@@ -1309,6 +1312,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
       let unconvertedDivCount = 0;
+      let returnOfCapitalCount = 0;
+      let unclassifiedDistributionCount = 0;
       const foreignDivByCcy = new Map();
       const byTickerMap = new Map();
       const seenDivIds = new Set();
@@ -1317,6 +1322,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dedupId = d.id ? `${d.id}|${d.paidOn || ''}|${d.ticker || ''}` : null;
         if (dedupId && seenDivIds.has(dedupId)) continue;
         if (dedupId) seenDivIds.add(dedupId);
+
+        const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
+        if (distributionClass === 'return_of_capital') {
+          returnOfCapitalCount += 1;
+          continue;
+        }
+        if (distributionClass !== 'income') {
+          unclassifiedDistributionCount += 1;
+          continue;
+        }
 
         const ccy = normalizeCurrencyCode(d.currency || '') || '—';
         const rawNetAmt = d.netAmount ?? d.amount;
@@ -1340,7 +1355,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderIntegrityIndicator(acc, {
         unconvertedTxCount,
         undatedExternalTxCount,
-        unconvertedDivCount
+        unconvertedDivCount,
+        unclassifiedDistributionCount
       });
 
       const netDeposits = depositsSum - withdrawalsSum;
@@ -1576,6 +1592,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
           interestIncome: interestVal,
           unconvertedDividends: unconvertedDivCount,
+          unclassifiedDividends: unclassifiedDistributionCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions)
