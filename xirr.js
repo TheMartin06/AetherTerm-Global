@@ -86,7 +86,7 @@
     if (previousIsZero) brackets.push({ exact: minRate });
   
     for (let i = 1; i <= scanSteps; i++) {
-      const rate = minRate + ((maxRate - minRate) * i / scanSteps);
+      const rate = i === scanSteps ? maxRate : minRate + ((maxRate - minRate) * i / scanSteps);
       const value = npv(rate);
       if (!Number.isFinite(value)) return null;
       const currentIsZero = isNumericalZero(rate, value);
