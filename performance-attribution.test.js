@@ -24,6 +24,8 @@ test("orchestrates a complete ledger, Modified Dietz series and XIRR cash-flow c
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [
       {
         id: "deposit-1",
@@ -343,6 +345,8 @@ test("separates return integrity from incomplete component attribution data", ()
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -392,6 +396,8 @@ test("blocks duplicate stable source identities instead of double-counting cash 
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [deposit, { ...deposit }],
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
@@ -414,6 +420,8 @@ test("keeps total return calculations available but component attribution partia
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [
       {
         id: "deposit-fee-test",
@@ -455,6 +463,8 @@ test("keeps total return calculations separate from incomplete foreign dividend 
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -493,6 +503,8 @@ test("extends the latest Modified Dietz interval to a complete current broker va
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-after-daily-snapshot",
       type: "DEPOSIT",
@@ -523,6 +535,8 @@ test("does not extend Modified Dietz with a partial or wrong-currency current va
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-after-daily-snapshot",
       type: "DEPOSIT",
@@ -555,6 +569,8 @@ test("marks component attribution partial when a trade fill has no realized P&L 
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -595,6 +611,8 @@ test("marks component attribution partial when a dividend lacks gross or withhol
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -636,6 +654,8 @@ test("accepts explicit zero realized P&L and zero withholding as known values", 
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -700,6 +720,8 @@ test("flags duplicate dividend source identities without changing total-return m
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -730,6 +752,8 @@ test("keeps component attribution partial when a fill uses a synthesized identit
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
@@ -774,6 +798,8 @@ test("does not use a supplied terminal valuation older than the latest historica
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
