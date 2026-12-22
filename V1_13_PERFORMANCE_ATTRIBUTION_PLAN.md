@@ -341,6 +341,7 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 ### Fase E — Atribución por componente y posición
 
 - Exigir que el historial de transacciones, dividendos y órdenes esté completo antes de etiquetar la atribución por componentes como completa; una carga parcial de transacciones también puede ocultar intereses, comisiones o ajustes.
+- Mantener la atribución por componentes en estado parcial mientras los dividendos o intereses no estén conciliados con su inclusión/exclusión en el P&L oficial; esto no invalida por sí solo XIRR o Modified Dietz, que no suman esos conceptos aparte.
 - Desglosar contribución de P&L realizado y no realizado.
 - Separar dividendos brutos, retenciones y netos. Las devoluciones de capital y los ajustes fiscales permanecen fuera del ingreso por dividendos y mantienen la atribución parcial hasta conciliar su efecto con el P&L y la base de coste del broker.
 - Desglosar intereses de efectivo y lending. Los abonos se deduplican por ID de origen entre ambos tipos; los registros sin ID se conservan sin adivinar duplicados y se muestran como limitación de integridad.
