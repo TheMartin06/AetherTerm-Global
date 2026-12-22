@@ -2743,6 +2743,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
       fetchServerSnapshots(activeEvolutionPeriod);
       renderSnapshotsAndEvolutionChart();
+      const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
+      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      void renderPerformanceAttributionPanel(
+        normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || ""),
+        transactions,
+        dividends,
+        orders
+      );
     }
 
     function isSnapshotPaginationResponseComplete(response = {}) {
