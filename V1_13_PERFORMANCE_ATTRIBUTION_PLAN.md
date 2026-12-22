@@ -1,0 +1,362 @@
+# AetherTerm GLOBAL v1.13 — plan de atribución del rendimiento
+
+**Estado:** documento de diseño y continuidad; no constituye una release ni autoriza cambios de producción.  
+**Fecha de revisión:** 22 de diciembre de 2026.  
+**Base publicada:** v1.12.0, merge commit \`3dd4ded617622546baa9adb3e87b6ea07d43c4e4\`.  
+**Rama de trabajo v1.13:** \`codex/v1-13-foundation-readme\`.  
+**PR de trabajo:** [#3 — incorporar ingresos por intereses comparables](https://github.com/TheMartin06/AetherTerm-Global/pull/3).
+
+---
+
+## 1. Objetivo de producto
+
+La v1.13 debe permitir responder a una pregunta más útil que «¿cuánto vale mi cartera?»:
+
+**¿De dónde procede el resultado de mi cartera, cuánto he aportado, qué parte corresponde a mercado, operaciones cerradas, dividendos, intereses y divisas, y con qué calidad se puede demostrar cada cifra?**
+
+La meta inmediata no es añadir muchos indicadores ni construir una plataforma de brokers completa. Primero hay que crear una base financiera común, trazable y comprobable. La aplicación debe explicar las cifras y sus limitaciones, no ocultarlas tras un único porcentaje.
+
+### Resultados que se persiguen
+
+1. Separar capital aportado y retirado de la rentabilidad.
+2. Conciliar P&L realizado y no realizado con los datos que devuelve Trading 212.
+3. Distinguir dividendos brutos, retenciones y netos.
+4. Incorporar intereses de efectivo e ingresos por préstamo de acciones cuando sean comparables y no estén duplicados en otra métrica.
+5. Conservar la divisa original, la conversión usada y su procedencia.
+6. Construir series de rendimiento basadas en snapshots válidos, sin tratar aportaciones como ganancias ni rellenar huecos con ceros.
+7. Mostrar un estado de integridad: completo, parcial, no comparable o pendiente.
+
+---
+
+## 2. Estado de partida
+
+### Base estable v1.12.0
+
+- La release \`v1.12.0\` existe y apunta al merge commit indicado arriba.
+- El PR #2 de v1.12 está fusionado.
+- La migración de snapshots detallados se aplicó y verificó en Neon en el cierre de v1.12.
+- La producción de v1.12 se publicó desde el merge commit documentado en la release.
+- La v1.12 ya aporta historial de órdenes, dividendos y transacciones, snapshots agregados y detallados, comparación entre capturas y composición/concentración de cartera.
+
+### Trabajo inicial v1.13
+
+El PR #3 trabaja en:
+
+- El resumen de ingresos por intereses sobre efectivo (\`INTEREST_ON_FREE_CASH\`).
+- Los ingresos por préstamo de acciones (\`LENDING_INTEREST\`).
+- Su inclusión en el rendimiento conocido solo cuando la cantidad se puede expresar en la divisa de cuenta.
+- La presentación explícita de ingresos no convertidos o de historial incompleto.
+- El ajuste de la documentación para que v1.12.0 figure como versión publicada.
+
+La rama incorpora además \`lib/performance-ledger.js\` y \`performance-ledger.test.js\`. Esta primera pieza es un **normalizador de solo lectura** de datos ya cargados. No persiste eventos, no consulta Trading 212, no altera la API, no calcula todavía rentabilidad temporal y no está conectada a la interfaz.
+
+### Lo que no debe confundirse
+
+- Un test con fixtures sintéticos no equivale a una conciliación con la cuenta real.
+- Un deployment READY no equivale a validación visual autenticada.
+- Un valor de interés conocido no demuestra por sí solo que el P&L oficial no lo incluya ya.
+- Una diferencia entre dos snapshots no es automáticamente rentabilidad: puede contener aportaciones, retiradas, compras, ventas, dividendos y efectos de divisa.
+
+---
+
+## 3. Principios contables y de datos
+
+Estas reglas se consideran contratos del proyecto:
+
+1. **Los datos desconocidos permanecen desconocidos.** No convertir \`null\`, cadena vacía o campo ausente en cero.
+2. **Cada importe conserva moneda y fecha.** No sumar importes originales de monedas distintas.
+3. **Nunca usar FX spot actual para revalorar movimientos históricos.**
+4. **No convertir dos veces.** Si Trading 212 ya entrega un valor de posición en la moneda wallet/cuenta, no volver a convertirlo.
+5. **No contar las operaciones internas como aportaciones externas.** Una compra o venta cambia la composición de la cartera; no es un depósito o retirada del inversor.
+6. **No contar dos veces los ingresos.** Dividendos e intereses son componentes informativos; solo se suman al rendimiento total después de confirmar que no están ya incluidos en la cifra oficial usada.
+7. **No confundir P&L con flujo de caja.** El ingreso de una venta no equivale al beneficio realizado de esa venta.
+8. **No inferir signo, moneda ni tipo a partir del ticker o de una descripción libre.** Usar el tipo y los campos explícitos de la fuente.
+9. **No inventar aperturas/cierres de posiciones desde capturas incompletas.**
+10. **Cada cifra agregada debe poder rastrearse hasta sus eventos y reglas de cálculo.**
+
+---
+
+## 4. Modelo de eventos financieros
+
+### Fuentes actuales
+
+| Fuente | Datos disponibles | Uso en el ledger |
+|---|---|---|
+| Transacciones T212 | Tipo, importe, moneda, fecha/hora, referencia y posible importe convertido | Depósitos, retiradas, comisiones, transferencias e ingresos por intereses |
+| Órdenes / fills T212 | Identificador del fill, lado, ticker, cantidad, precio, impacto wallet y P&L realizado del fill cuando existe | Evidencia de ejecución y conciliación; no son flujos externos |
+| Dividendos T212 | Empresa/ticker, fecha de pago, neto, bruto, moneda, retención y conversión disponible | Ingreso por dividendo y detalle fiscal |
+| Account summary T212 | Valor de cuenta, efectivo, invertido, P&L realizado y no realizado, moneda | Totales reportados por el broker y control de conciliación |
+| Snapshots AetherTerm | Capturas agregadas y por instrumento con fecha y estado de calidad | Evolución histórica y cálculo de rendimiento ajustado por flujos |
+
+### Contrato canónico propuesto
+
+Cada evento normalizado debe conservar, como mínimo:
+
+- \`id\`: identidad interna compuesta por fuente e identificador de origen.
+- \`source\` y \`sourceId\`: procedencia e identificador original.
+- \`sourceIdReliable\`: indica si la fuente entregó una identidad estable o se usó un índice local.
+- \`occurredAt\`: fecha/hora normalizada, o \`null\` si falta o no es válida.
+- \`kind\`: categoría financiera normalizada.
+- \`sourceType\`: tipo original comunicado por Trading 212.
+- \`originalAmount\` y \`originalCurrency\`.
+- \`accountAmount\` y \`accountCurrency\`, solo cuando hay conversión explícita válida o la moneda ya coincide.
+- \`fxRate\`, \`fxSource\` y, en la siguiente fase, \`fxRateDate\` y \`fxMethod\`.
+- \`dataStatus\`: \`complete\` o \`partial\`.
+- \`conversionStatus\`: \`converted\` o \`missing\`.
+- Referencias adicionales: ticker, lado, cantidad, bruto, retención, neto, impacto de efectivo o P&L realizado, cuando existan.
+
+El primer módulo implementado es intencionalmente conservador. Los eventos de transacción, dividendo y fill conservan los campos de su fuente; el resultado es una lista de hechos, no un total contable.
+
+### Categorías
+
+- \`external_contribution\`: aportación del titular.
+- \`external_withdrawal\`: retirada hacia el titular.
+- \`trade_execution\`: ejecución de compra o venta.
+- \`dividend_income\`: dividendo.
+- \`cash_interest\`: interés sobre efectivo.
+- \`securities_lending_income\`: ingreso por préstamo de acciones.
+- \`fee\`: comisión/coste identificado.
+- \`transfer_unclassified\`: transferencia cuyo carácter externo o interno no se ha demostrado.
+- \`unclassified_transaction\`: tipo no reconocido.
+
+### Signos de los flujos externos para XIRR
+
+La convención de la rentabilidad desde el punto de vista del inversor será:
+
+- Aportación al broker: flujo negativo.
+- Retirada del broker: flujo positivo.
+- Valor final de cartera: flujo positivo al final del periodo.
+
+La normalización guarda también el importe original tal y como llegó de la fuente. La convención de XIRR es un campo derivado y nunca debe sobrescribir el importe de origen.
+
+Los fills no generan flujos externos. Los dividendos e intereses acreditados dentro de la cuenta tampoco deben sumarse como un flujo externo si el valor final de cartera ya conserva ese efectivo. Si el dinero sale de la cuenta, esa retirada ya debe aparecer como un movimiento externo.
+
+---
+
+## 5. Cómo separar los componentes del rendimiento
+
+La interfaz debe distinguir conceptos que hoy pueden aparecer cerca unos de otros:
+
+| Componente | Interpretación | Regla anti-duplicado |
+|---|---|---|
+| Capital neto aportado | Depósitos menos retiradas | No es beneficio ni rentabilidad |
+| P&L realizado | Ganancias/pérdidas de posiciones cerradas reportadas por T212 | El subtotal de fills es conciliación, no sustituto automático |
+| P&L no realizado | Resultado de posiciones que continúan abiertas | No sumar de nuevo su efecto de valoración |
+| Dividendos brutos | Ingreso antes de retenciones | No sumar además el neto como si fueran dos ingresos |
+| Retenciones | Impuesto retenido sobre dividendos | Mostrar por separado; no tratarlo como una segunda pérdida de mercado |
+| Dividendos netos | Cantidad efectivamente abonada | Solo sumar una vez al rendimiento conocido |
+| Interés sobre efectivo | Ingreso por efectivo no invertido | Confirmar que no está incluido ya en otra métrica de T212 |
+| Préstamo de acciones | Ingreso por lending | Igual control de duplicidad que los intereses de efectivo |
+| Comisiones | Costes identificados por el broker | Comprobar si ya están descontados del P&L informado |
+| Efecto FX | Efecto de la moneda en la valoración | No sumarlo de nuevo si ya forma parte del P&L total del broker |
+| Cambio de precio | Variación de mercado de las posiciones | No atribuir automáticamente toda variación entre snapshots al precio |
+
+No se debe construir un total sumando todas las filas de esta tabla sin antes definir qué cifra es una fuente primaria y qué cifra es solo una explicación de esa fuente.
+
+### Gate específico de intereses
+
+El PR #3 añade ingresos comparables al rendimiento conocido. Antes de declarar esta métrica como rendimiento total definitivo hay que verificar con la documentación de T212 y una muestra real autorizada si \`investments.realizedProfitLoss\` incluye o excluye:
+
+- \`INTEREST_ON_FREE_CASH\`.
+- \`LENDING_INTEREST\`.
+- Dividendos ya pagados.
+- Comisiones y ajustes.
+
+Hasta superar esa conciliación, la interfaz debe mantener el desglose visible y el total etiquetado como conocido/parcial, no como una verdad contable completa.
+
+---
+
+## 6. Conversión histórica de divisas
+
+### Orden de preferencia
+
+1. Conversión explícita del propio broker, cuando la fuente y la moneda base están identificadas.
+2. Importe original cuando la moneda original coincide con la moneda de cuenta.
+3. Si no existe ninguno de los anteriores, mantener el importe en origen y el convertido como \`null\`.
+
+No se utilizará el tipo de cambio actual para completar registros históricos.
+
+### Evaluación de una referencia gratuita del BCE
+
+Como línea técnica opcional, se puede evaluar el tipo de cambio de referencia diario del Banco Central Europeo:
+
+- La API SDMX del portal de datos del BCE proporciona acceso programático a series estadísticas, incluidas las series diarias de tipos de cambio.  
+  https://data.ecb.europa.eu/help/api/overview
+- La serie diaria utiliza dimensiones de frecuencia, moneda, moneda de referencia y tipo de observación; el portal documenta consultas por periodo.  
+  https://data.ecb.europa.eu/help/api/data
+- El BCE publica sus referencias de moneda aproximadamente a las 16:00 CET, después de calcularlas alrededor de las 14:10 CET.  
+  https://www.ecb.europa.eu/stats/pdf/exchange/Frameworkfortheeuroforeignexchangereferencerates.en.pdf
+
+**Esto no es el tipo de cambio realmente ejecutado por Trading 212.** Si se aprueba su uso, debe etiquetarse como estimación de referencia, conservar fuente, fecha de tasa y método, y no reemplazar conversiones explícitas del broker.
+
+Reglas que deben probarse antes de incorporarlo:
+
+- No usar una tasa publicada después del evento como si hubiera estado disponible antes.
+- No rellenar festivos o huecos sin documentar el último día de referencia y la antigüedad de la tasa.
+- No convertir cuando falta la moneda de origen o la moneda de cuenta.
+- No presentar estimaciones BCE al mismo nivel que conversiones ejecutadas por el broker.
+- Si no hay serie para una moneda, mantener el importe sin convertir.
+
+La integración del BCE no se considera aprobada ni implementada por este documento.
+
+### Registros históricos pendientes
+
+La v1.12 dejó identificados 106 movimientos sin conversión histórica explícita y una discrepancia observada de 0,88 EUR entre referencias del periodo. No deben cerrarse mediante FX spot actual ni mediante una diferencia calculada entre timestamps que no coincidan exactamente. La conciliación debe comparar las mismas fechas, horas, fuentes y monedas.
+
+---
+
+## 7. Métricas de rentabilidad y sus condiciones
+
+### XIRR — rentabilidad ponderada por dinero
+
+Mide la rentabilidad experimentada por el inversor teniendo en cuenta fechas e importes de aportaciones y retiradas.
+
+- Utiliza solo flujos externos identificados y convertidos a la moneda de cuenta.
+- Añade el valor total final de la cartera como flujo terminal positivo.
+- No incluye compras/ventas como aportaciones externas.
+- No incluye dividendos/intereses abonados dentro de la cartera como flujos externos si ya forman parte del valor terminal.
+- Si falta un flujo externo o su conversión, el resultado debe quedar como no disponible o explícitamente parcial; no calcular una XIRR definitiva con un historial truncado.
+- Si los flujos tienen múltiples cambios de signo y puede haber múltiples raíces, no escoger una raíz arbitrariamente.
+
+La función XIRR existente en \`app.js\` debe revisarse y trasladarse a una librería pura cuando se aborde esta fase, manteniendo las pruebas de raíces múltiples, orden temporal, precisión y casos sin solución.
+
+### TWR / Modified Dietz — rentabilidad ajustada por flujos
+
+Los snapshots actuales son diarios y algunos días pueden faltar o ser parciales. La primera aproximación recomendable es Modified Dietz por intervalo:
+
+\[
+R = \frac{V_1 - V_0 - \sum CF_i}
+{V_0 + \sum (w_i \cdot CF_i)}
+\]
+
+donde:
+
+- \(V_0\): valor de cartera al inicio del intervalo.
+- \(V_1\): valor de cartera al final.
+- \(CF_i\): flujo externo hacia la cartera, positivo para aportaciones y negativo para retiradas.
+- \(w_i\): fracción del intervalo durante la que el flujo estuvo invertido.
+
+Los intervalos solo se calculan cuando snapshots, flujos y moneda base son comparables. Los huecos en la serie no se interpolan. La UI debe llamar al indicador «Modified Dietz» y no presentarlo como TWR exacto si no hay valoraciones justo antes y después de cada flujo.
+
+### Rendimiento absoluto
+
+Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero solo si ambos lados están completos, en la misma moneda y con el mismo alcance de cuenta. No es equivalente a XIRR ni a TWR.
+
+---
+
+## 8. Arquitectura de implementación por fases
+
+### Fase A — Normalización y calidad de eventos
+
+**Estado:** iniciada en la rama v1.13.
+
+- Mantener \`lib/performance-ledger.js\` como función pura y de solo lectura.
+- Completar pruebas de identificadores ausentes, fechas, signos, moneda, importes cero y negativos, conversiones explícitas y tipos desconocidos.
+- Asegurar que un evento incompleto no se convierta en flujo externo calculable.
+- No persistir ni enviar eventos a servicios externos en esta fase.
+
+### Fase B — Conciliación de fuentes
+
+- Comparar el número y suma por tipo con la respuesta original de Trading 212.
+- Reconciliar depósitos, retiradas, comisiones, dividendos e intereses por fecha y moneda.
+- Conciliar P&L realizado oficial contra fills solo cuando el historial completo está disponible.
+- Confirmar la inclusión/exclusión de intereses, dividendos y costes en el P&L que informa T212.
+- Resolver o documentar los 106 movimientos y la diferencia de 0,88 EUR.
+
+### Fase C — Flujos externos y XIRR
+
+- Extraer depósitos/retiradas desde el ledger.
+- Añadir conversión explícita o aprobada con procedencia.
+- Utilizar el valor total del snapshot final (efectivo + inversión), no únicamente posiciones abiertas.
+- Reutilizar la lógica XIRR existente tras extraerla a una función pura.
+- Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
+
+### Fase D — Modified Dietz y serie histórica
+
+- Construir intervalos entre snapshots agregados completos.
+- Ajustar por depósitos/retiradas con fecha válida.
+- No construir resultados a través de cambios de moneda base ni huecos largos.
+- Permitir vistas mensual, anual y desde inicio solo cuando los intervalos correspondientes son válidos.
+- Contrastar el resultado acumulado con XIRR; ambos pueden diferir legítimamente por ponderar el tiempo de forma distinta.
+
+### Fase E — Atribución por componente y posición
+
+- Desglosar contribución de P&L realizado y no realizado.
+- Separar dividendos brutos, retenciones y netos.
+- Desglosar intereses de efectivo y lending.
+- Mostrar comisiones y efecto de divisa con su procedencia.
+- Atribuir variaciones por posición únicamente cuando las snapshots y unidades permiten distinguir cambios de cantidad de cambios de valoración.
+- Evitar sumar como rendimiento componentes ya incluidos en el P&L total reportado.
+
+### Fase F — Multiusuario y múltiples brokers
+
+Es una línea de evolución posterior, no un requisito para cerrar la primera entrega de v1.13.
+
+- Definir propietario, broker y cuenta como identidades independientes.
+- Introducir una interfaz de adaptador de broker: resumen, posiciones, órdenes/fills, dividendos, transacciones y moneda base.
+- Mantener Trading 212 como adaptador de referencia.
+- Evaluar DEGIRO y Trade Republic solo con documentación oficial, permisos, disponibilidad real y costes verificados.
+- No anunciar integración hasta tener un adaptador funcional, pruebas y aislamiento por cuenta.
+- No almacenar credenciales en navegador, backups exportados o fixtures.
+
+---
+
+## 9. Persistencia y seguridad
+
+La primera versión del ledger se calcula en memoria a partir de datos ya consultados, para validar contratos y resultados sin modificar Neon.
+
+Una futura tabla persistente, si se demuestra necesaria, deberá tener:
+
+- Identidad inequívoca de propietario, broker y cuenta.
+- Clave de idempotencia basada en fuente e identificador externo.
+- Restricción única que impida duplicar eventos reimportados.
+- Importes originales inmutables.
+- Campos de conversión separados y versionados.
+- Estado parcial y procedencia por campo.
+- Timestamps del evento, de importación y de actualización.
+- Migración manual, revisión de backup y plan de compatibilidad.
+
+No se ejecutará DDL ni se modificará la identidad actual de snapshots durante la fase inicial del ledger.
+
+### Seguridad operativa
+
+- No usar ni solicitar claves en texto dentro del repositorio o del chat.
+- No usar datos de producción en fixtures.
+- No realizar operaciones de compraventa.
+- No añadir permisos de escritura al broker.
+- No tocar \`main\`, no fusionar PR y no desplegar en Vercel como parte de pruebas automáticas de esta fase.
+- No ejecutar migraciones Neon sin autorización expresa.
+
+---
+
+## 10. Criterios de aceptación para la primera entrega de v1.13
+
+La primera entrega de rendimiento/ingresos no se considera lista hasta cumplir:
+
+1. Los 300 tests existentes siguen pasando; todas las pruebas nuevas del ledger también.
+2. CI de push y pull request pasa en el SHA exacto que se revisará.
+3. \`npm audit\` sin vulnerabilidades, sintaxis JS correcta y CSS reproducible.
+4. No se convierte ningún importe histórico usando FX spot actual.
+5. El ledger conserva el origen, fecha, cantidad y moneda de los eventos.
+6. Los fills no se convierten en aportaciones/retiradas externas.
+7. Los dividendos e intereses no se cuentan dos veces.
+8. La XIRR no se presenta como definitiva con historial externo truncado o flujos sin convertir.
+9. La atribución Modified Dietz respeta los huecos de snapshots.
+10. README, plan, PR y código describen el mismo estado.
+
+El merge, la release y el despliegue son decisiones posteriores e independientes.
+
+---
+
+## 11. Orden recomendado de trabajo inmediato
+
+1. Cerrar el CI y la revisión funcional del PR #3.
+2. Revisar el contrato y las pruebas de \`lib/performance-ledger.js\`.
+3. Hacer una conciliación sintética completa por transacciones, dividendos y fills.
+4. Extraer la normalización de flujos externos y probar sus signos.
+5. Revisar la función XIRR existente y crear pruebas unitarias independientes.
+6. Diseñar Modified Dietz sobre snapshots completos y movimientos externos.
+7. Evaluar la fuente histórica del BCE, sin activarla por defecto.
+8. Solo entonces diseñar la UI de atribución y cualquier persistencia adicional.
+
+**Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
