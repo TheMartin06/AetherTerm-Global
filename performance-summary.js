@@ -80,6 +80,25 @@
     "TAX_EXEMPTED_MANUFACTURED_PAYMENT"
   ]);
 
+  const KNOWN_TRANSACTION_TYPES = new Set([
+    "DEPOSIT",
+    "WITHDRAW",
+    "FEE",
+    "TRANSFER",
+    "INTEREST_ON_FREE_CASH",
+    "LENDING_INTEREST"
+  ]);
+
+  function classifyTransactionEvent(rawType) {
+    const type = typeof rawType === "string" ? rawType.trim().toUpperCase() : "";
+    if (type === "DEPOSIT") return "external_contribution";
+    if (type === "WITHDRAW") return "external_withdrawal";
+    if (type === "FEE") return "unreconciled_fee";
+    if (type === "TRANSFER") return "ambiguous_transfer";
+    if (type === "INTEREST_ON_FREE_CASH") return "cash_interest";
+    if (type === "LENDING_INTEREST") return "securities_lending_income";
+    return "unclassified";
+  }
   function classifyDividendEvent(rawType) {
     const type = typeof rawType === "string" ? rawType.trim().toUpperCase() : "";
     if (NON_INCOME_DISTRIBUTION_TYPES.has(type)) return "return_of_capital";
@@ -287,6 +306,7 @@
   global.AetherTermPerformanceSummary = Object.freeze({
     readRealizedPnl,
     classifyDividendEvent,
+    classifyTransactionEvent,
     summarizeCashInterest,
     summarizeInterestIncome,
     summarizeExecutedOrders,
