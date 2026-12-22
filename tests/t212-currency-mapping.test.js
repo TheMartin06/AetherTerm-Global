@@ -2,45 +2,51 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mapDividends, mapTransactions } from "../api/t212.js";
 
-test("dividend mapping uses Trading 212 amountInEuro only for EUR accounts", () => {
-  const [converted] = mapDividends([{
-    id: "div-usd-1",
+test("dividend mapping trusts the amount in account primary currency and preserves amountInEuro separately", () => {
+  const [eurAccount] = mapDividends([{
+    id: "div-eur-1",
     ticker: "ABC_US_EQ",
     amount: 8.5,
-    currency: "USD",
-    amountInEuro: 7.8,
+    currency: "EUR",
+    amountInEuro: -8.5,
     grossAmount: 10,
     grossCurrency: "USD",
     withholdingTax: 1.5,
     paidOn: "2026-01-15T12:00:00Z"
   }], "EUR");
 
-  assert.equal(converted.amount, 8.5);
-  assert.equal(converted.currency, "USD");
-  assert.equal(converted.amountInEuro, 7.8);
-  assert.equal(converted.convertedAmount, 7.8);
-  assert.equal(converted.baseCurrency, "EUR");
-  assert.equal(converted.pendingConversion, false);
-  assert.equal(converted.fxRate, 0.917647);
+  assert.equal(eurAccount.amount, 8.5);
+  assert.equal(eurAccount.currency, "EUR");
+  assert.equal(eurAccount.amountInEuro, -8.5,
+    "Se conserva el campo EUR original del broker para auditoría.");
+  assert.equal(eurAccount.convertedAmount, 8.5,
+    "El importe en divisa principal de cuenta tiene prioridad.");
+  assert.equal(eurAccount.baseCurrency, "EUR");
+  assert.equal(eurAccount.pendingConversion, false);
+  assert.equal(eurAccount.fxRate, 1);
 
-  const [nonEurAccount] = mapDividends([{
+  const [gbpAccount] = mapDividends([{
     amount: 8.5,
-    currency: "USD",
+    currency: "GBP",
     amountInEuro: 7.8
   }], "GBP");
 
-  assert.equal(nonEurAccount.convertedAmount, null,
-    "Una conversión expresada en EUR no debe presentarse como GBP.");
-  assert.equal(nonEurAccount.pendingConversion, true);
+  assert.equal(gbpAccount.amount, 8.5);
+  assert.equal(gbpAccount.currency, "GBP");
+  assert.equal(gbpAccount.amountInEuro, 7.8);
+  assert.equal(gbpAccount.convertedAmount, 8.5);
+  assert.equal(gbpAccount.pendingConversion, false);
+  assert.equal(gbpAccount.fxRate, 1);
 
-  const [sameCurrency] = mapDividends([{
+  const [currencyMismatch] = mapDividends([{
     amount: 8.5,
-    currency: "USD",
+    currency: "GBP",
     amountInEuro: 7.8
-  }], "USD");
+  }], "EUR");
 
-  assert.equal(sameCurrency.convertedAmount, 8.5);
-  assert.equal(sameCurrency.fxRate, 1);
+  assert.equal(currencyMismatch.convertedAmount, null,
+    "Una moneda de cuenta discordante no debe convertirse por inferencia.");
+  assert.equal(currencyMismatch.pendingConversion, true);
 });
 
 test("transaction mapping preserves original currency and refuses unsupported FX", () => {
