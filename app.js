@@ -39,6 +39,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let symbolOverrides = {};
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
+    let lastT212SummaryAt = null;
+    let performanceAttributionModulePromise = null;
+    let performanceAttributionRenderSequence = 0;
+    const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
     const T212_HISTORY_CACHE_TTL_MS = 10 * 60 * 1000;
     let t212ActivityState = {
       pendingOrders: [],
@@ -4957,6 +4961,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         data.currency = accountCurrency;
 
         t212AccountState = data;
+        lastT212SummaryAt = new Date().toISOString();
         ingestTrading212HistoryPayload(data);
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
 
