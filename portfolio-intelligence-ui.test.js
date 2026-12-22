@@ -302,3 +302,11 @@ it("marks unidentified external transactions as incomplete in the integrity indi
   assert.ok(appSource.includes("duplicateExternalTxCount: 0"));
   assert.ok(appSource.includes("movimiento(s) externo(s) duplicado(s) por ID"));
 });
+
+
+it("surfaces duplicate and unidentified interest records in the performance detail", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("cashInterestSummary?.duplicateCount"));
+  assert.ok(appSource.includes("cashInterestSummary?.unreliableIdentityCount"));
+  assert.ok(appSource.includes("duplicado(s) omitido(s) por ID de origen"));
+});
