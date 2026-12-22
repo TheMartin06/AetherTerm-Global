@@ -103,6 +103,23 @@ test("legacy fills without fill.id keep distinct stable identities and are not c
   assert.equal(mapped[1].id, "order-fill:700|2026-01-01T10:00:02Z|ABC_US_EQ|2|10.02|20.04");
 });
 
+test("preserves identical legacy fills when the broker omits a fill ID", () => {
+  const rawFill = {
+    order: { id: 700, ticker: "ABC_US_EQ", status: "FILLED", side: "BUY" },
+    fill: {
+      filledAt: "2026-01-01T10:00:00Z",
+      quantity: 1,
+      price: 10,
+      walletImpact: { netValue: 10, currency: "EUR" }
+    }
+  };
+
+  const result = deduplicateHistoryRecords([{ ...rawFill }, { ...rawFill }]);
+
+  assert.equal(result.deduped.length, 2);
+  assert.equal(result.duplicatesRemoved, 0);
+});
+
 test("history pagination resumes the same cursor after a bounded 429 cooldown", () => {
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
