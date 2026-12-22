@@ -534,6 +534,7 @@ export function mapOrdersHistory(items, accountCurrency) {
       taxes,
       hasFill,
       currency: walletCurrency,
+      fillOccurredAt: fill?.filledAt || fill?.timestamp || null,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
