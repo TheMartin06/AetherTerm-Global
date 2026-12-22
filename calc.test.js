@@ -486,7 +486,7 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     });
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 105 }, "EUR"),
-      2.36
+      null
     );
     assert.equal(
       convertDividendAmountToAccountCurrency({ netAmount: 2, currency: "GBP", amountInEuro: 2.36 }, "EUR"),
