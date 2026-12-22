@@ -380,3 +380,23 @@ test("breaks a chained return when snapshots are separated by a long gap", () =>
   assert.equal(result.segments.length, 1);
   assert.equal(result.overallReturnPct, null);
 });
+
+
+test("rejects a return series when an external flow occurs after the final snapshot", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    externalFlows: [{
+      portfolioCashFlow: 100,
+      accountCurrency: "EUR",
+      occurredAt: "2026-01-03T00:00:00.000Z"
+    }]
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "external_flow_after_last_snapshot");
+  assert.deepEqual(result.intervals, []);
+});
