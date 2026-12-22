@@ -347,3 +347,28 @@ test("does not assume an undocumented fill type is a known corporate action", ()
   assert.equal(result.summary.unclassifiedFills, 1);
   assert.equal(result.summary.nonTradeFills, 0);
 });
+
+
+test("does not substitute order creation time for a missing fill execution time", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-undated",
+      hasFill: true,
+      fillEventType: "TRADE",
+      fillOccurredAt: null,
+      createdAt: "2026-01-16T09:00:00Z",
+      fillCost: -20,
+      currency: "EUR",
+      realizedProfitLoss: 1,
+      realizedCurrency: "EUR"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.occurredAt, null);
+  assert.equal(event.sourceTimestamp, null);
+  assert.equal(event.accountAmount, -20);
+  assert.equal(event.realizedPnlAccountAmount, 1);
+  assert.equal(event.dataStatus, "partial");
+});
