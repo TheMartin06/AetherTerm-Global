@@ -953,6 +953,6 @@ test("rechecks Modified Dietz immediately when the user changes the evolution pe
   assert.ok(paginationStart > periodStart);
 
   const periodFunction = appSource.slice(periodStart, paginationStart);
-  assert.match(periodFunction, /fetchServerSnapshots\\(activeEvolutionPeriod\\)/);
-  assert.match(periodFunction, /void renderPerformanceAttributionPanel\\(/);
+  assert.match(periodFunction, /fetchServerSnapshots\(activeEvolutionPeriod\)/);
+  assert.match(periodFunction, /void renderPerformanceAttributionPanel\(/);
 });
