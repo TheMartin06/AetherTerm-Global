@@ -52,15 +52,19 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (22-12-2026)
 
-- GitHub Actions #1804, SHA de código `1e68082d6fe3e343fcd0542721607e6ecbfd1d49`: **423/423 pruebas**, 0 fallos y 0 omitidas.
-- GitHub Actions #1805, SHA desplegado `4c54fe83fc43356f5ca051c85351e940a1077e8a`: **423/423 pruebas**, 0 fallos y 0 omitidas; `npm audit` sin vulnerabilidades, sintaxis JS y build CSS correctos.
-- Preview Vercel del SHA `4c54fe83fc43356f5ca051c85351e940a1077e8a`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a este deployment. Sigue siendo Preview, no Production.
+- GitHub Actions #1809, SHA `ed61fa772d3d5814af74c4910d58896df453f768`: **427/427 pruebas**, 0 fallos y 0 omitidas.
+- `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
+- Preview Vercel para el SHA `ed61fa772d3d5814af74c4910d58896df453f768`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a este deployment. Sigue siendo Preview, no Production.
 - El mapper conserva `amount` y `currency` como importe y divisa primaria de la cuenta. `amountInEuro` se guarda para auditoría, pero nunca se usa como tasa FX ni como importe de cuenta alternativo.
 - Solo se suman dividendos cuando su divisa coincide con la divisa primaria. Los registros discordantes quedan parciales/no sumados; no se aplica FX spot actual.
 - El desglose histórico muestra un único importe autoritativo y no presenta ya el equivalente entre paréntesis que podía contradecir el signo del cobro.
-- La URL de la aplicación fuerza una renovación de bundle con `app.js?v=1.13.9`; la nueva versión de caché del service worker es `aetherterm-v1.13.9-primary-currency-dividends`.
-- El contador de duplicados distingue los IDs repetidos dentro de la carga actual del simple solapamiento con el historial local anterior.
-- Verificación visual autenticada en Chrome completada el 22-12-2026: el desglose ya muestra un solo importe positivo (por ejemplo, `+2.24 EUR`) sin equivalente EUR contradictorio entre paréntesis. El contador visible de duplicados omitidos en la carga actual permanece en `0` (2.888 movimientos en esa captura).
+- La URL de la aplicación fuerza una renovación de bundle con `app.js?v=1.13.10`; la nueva caché del service worker es `aetherterm-v1.13.10-history-diagnostics`.
+- El historial local ahora conserva hasta 2.000 órdenes, 1.000 dividendos y 2.500 transacciones antes de marcar una sección truncada. Estos límites cubren el volumen observado de 3.887 movimientos y evitan que los topes anteriores de 1.000/1.500 obligasen a descargar de nuevo el historial al reabrir la aplicación.
+- El límite del cliente por sincronización se alinea a 250 páginas por sección (50 registros por página), con aviso y cursor conservado si se alcanza; ya no se detiene silenciosamente en 80 páginas.
+- El indicador distingue «Conciliación pendiente» cuando las tres secciones están descargadas pero existen campos financieros sin conciliar. No confunde descarga completa con conciliación contable completa.
+- XIRR y Modified Dietz explican por separado los flujos externos sin conversión/fecha, las identidades no fiables y las transferencias ambiguas, en lugar de mostrar un mensaje genérico.
+- Verificación visual autenticada en Chrome completada el 22-12-2026: el desglose ya muestra un solo importe positivo (por ejemplo, `+2.24 EUR`) sin equivalente EUR contradictorio entre paréntesis. En aquella captura el contador visible era 0 duplicados omitidos (2.888 movimientos).
+- La captura más reciente de Capital & Realizado muestra 3.887 movimientos cargados, sin mensajes de secciones pendientes; la parcialidad es de conciliación financiera: 106 flujos externos sin FX EUR, 56 transferencias ambiguas y 106 comisiones pendientes de conciliar por separado.
 
 ### Lo que no debe confundirse
 
