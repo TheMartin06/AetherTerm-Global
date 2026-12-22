@@ -210,6 +210,7 @@ test("requires explicit confirmation that the external-flow history is complete"
 test("chains comparable period returns from adjacent complete snapshots", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-11T00:00:00.000Z", 1100),
@@ -231,6 +232,7 @@ test("chains comparable period returns from adjacent complete snapshots", () => 
 test("assigns a flow on a shared snapshot boundary to the ending interval exactly once", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-11T00:00:00.000Z", 1100),
@@ -253,6 +255,7 @@ test("assigns a flow on a shared snapshot boundary to the ending interval exactl
 test("breaks the linked series at incomplete snapshots instead of bridging across them", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-11T00:00:00.000Z", 1100, { dataStatus: "partial" }),
@@ -276,6 +279,7 @@ test("breaks the linked series at incomplete snapshots instead of bridging acros
 test("marks only the interval containing an unconverted external flow as not comparable", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-11T00:00:00.000Z", 1100),
@@ -313,6 +317,7 @@ test("does not construct a series when one external flow has no valid date", () 
 test("does not bridge a base-currency change and starts a fresh segment only after it", () => {
   const result = buildModifiedDietzSeries({
     historyComplete: true,
+    maxIntervalDays: 10,
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000, { currency: "EUR" }),
       snapshot("2026-01-11T00:00:00.000Z", 1000, { currency: "USD" }),
