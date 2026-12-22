@@ -1077,15 +1077,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         window.AetherTermPerformanceSummary?.classifyDividendEvent(item?.type) || 'unclassified';
       const dividends = allDistributions.filter((item) => classifyDistribution(item) === 'income');
       const excludedDistributions = allDistributions.filter((item) => classifyDistribution(item) !== 'income');
-      const returnOfCapitalCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'return_of_capital').length;
-      const taxAdjustmentCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'tax_adjustment').length;
+      const returnOfCapitalItems = excludedDistributions.filter((item) => classifyDistribution(item) === 'return_of_capital');
+      const taxAdjustmentItems = excludedDistributions.filter((item) => classifyDistribution(item) === 'tax_adjustment');
       const unclassifiedDistributionCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'unclassified').length;
+      let returnOfCapitalBaseTotal = 0;
+      let returnOfCapitalUnconvertedCount = 0;
+      for (const item of returnOfCapitalItems) {
+        const value = convertDividendAmountToAccountCurrency(item, acc, 'NET');
+        if (value !== null && Number.isFinite(value)) returnOfCapitalBaseTotal += value;
+        else returnOfCapitalUnconvertedCount += 1;
+      }
+      let taxAdjustmentBaseTotal = 0;
+      let taxAdjustmentUnconvertedCount = 0;
+      for (const item of taxAdjustmentItems) {
+        const value = convertDividendAmountToAccountCurrency(item, acc, 'NET');
+        if (value !== null && Number.isFinite(value)) taxAdjustmentBaseTotal += value;
+        else taxAdjustmentUnconvertedCount += 1;
+      }
 
       const classificationNoteEl = document.getElementById('div-classification-note');
       if (classificationNoteEl) {
         const notes = [];
-        if (returnOfCapitalCount) notes.push(`${returnOfCapitalCount} devolución(es) de capital excluida(s) de ingresos`);
-        if (taxAdjustmentCount) notes.push(`${taxAdjustmentCount} ajuste(s) fiscal(es) separado(s)`);
+        if (returnOfCapitalItems.length) {
+          notes.push(`${returnOfCapitalItems.length} devolución(es) de capital excluida(s) de ingresos (${returnOfCapitalBaseTotal.toFixed(2)} ${safeAcc}${returnOfCapitalUnconvertedCount ? ` · ${returnOfCapitalUnconvertedCount} sin convertir` : ''})`);
+        }
+        if (taxAdjustmentItems.length) {
+          notes.push(`${taxAdjustmentItems.length} ajuste(s) fiscal(es) separado(s) (${taxAdjustmentBaseTotal.toFixed(2)} ${safeAcc}${taxAdjustmentUnconvertedCount ? ` · ${taxAdjustmentUnconvertedCount} sin convertir` : ''})`);
+        }
         if (unclassifiedDistributionCount) notes.push(`${unclassifiedDistributionCount} distribución(es) sin clasificar`);
         classificationNoteEl.textContent = notes.length
           ? `Clasificación de cobros: ${notes.join(' · ')}. No se incluyen en el total de dividendos ni en las previsiones.`
