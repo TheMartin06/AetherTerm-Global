@@ -905,6 +905,10 @@ test("connects the pure attribution engine to the performance panel using comple
   assert.match(appSource, /window\.AetherTermXirr\?\.computeMoneyWeightedXirr/);
   assert.match(appSource, /PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 \* 60 \* 1000/);
   assert.match(appSource, /module\.normalizeFreshTerminalValuation\(/);
+  assert.match(appSource, /result\.nonTradeFillCount/);
+  assert.match(appSource, /distributionSummary\.nonIncomeDistributions/);
+  assert.match(appSource, /distributionSummary\.taxAdjustmentDistributions/);
+  assert.match(appSource, /distributionSummary\.unclassifiedDistributions/);
   assert.match(htmlSource, /id="perf-attribution-panel"/);
   assert.match(htmlSource, /id="perf-attribution-xirr"/);
   assert.match(htmlSource, /id="perf-attribution-dietz"/);
