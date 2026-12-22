@@ -60,7 +60,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - El desglose histórico muestra un único importe autoritativo y no presenta ya el equivalente entre paréntesis que podía contradecir el signo del cobro.
 - La URL de la aplicación fuerza una renovación de bundle con `app.js?v=1.13.9`; la nueva versión de caché del service worker es `aetherterm-v1.13.9-primary-currency-dividends`.
 - El contador de duplicados distingue los IDs repetidos dentro de la carga actual del simple solapamiento con el historial local anterior.
-- La verificación visual autenticada de esta última corrección sigue pendiente: repetir captura del desglose de dividendos en Chrome.
+- Verificación visual autenticada en Chrome completada el 22-12-2026: el desglose ya muestra un solo importe positivo (por ejemplo, `+2.24 EUR`) sin equivalente EUR contradictorio entre paréntesis. El contador visible de duplicados omitidos en la carga actual permanece en `0` (2.888 movimientos en esa captura).
 
 ### Lo que no debe confundirse
 
