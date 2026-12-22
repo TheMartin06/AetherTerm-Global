@@ -287,6 +287,7 @@ it("does not display capital returns or tax adjustments as dividend income", () 
   assert.match(appSource, /Ajuste fiscal/);
   assert.match(appSource, /Sin clasificar/);
   assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
+  assert.ok(appSource.includes("divTotEl.textContent = incomeDividendCount > 0"));
   assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
   assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
 });
