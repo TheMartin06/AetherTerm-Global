@@ -221,3 +221,25 @@ test("does not infer an account currency from malformed or missing metadata", ()
   assert.equal(event.accountAmount, null);
   assert.equal(event.investorCashFlow, null);
 });
+
+
+test("marks a fill partial when its amounts lack currency metadata", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-no-currency",
+      hasFill: true,
+      side: "BUY",
+      fillCost: -25,
+      currency: null,
+      realizedProfitLoss: 0.5,
+      realizedCurrency: null,
+      createdAt: "2026-01-12T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(event.cashImpactAccountAmount, null);
+  assert.equal(event.realizedPnlAccountAmount, null);
+});
