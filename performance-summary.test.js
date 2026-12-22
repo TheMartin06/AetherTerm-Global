@@ -70,6 +70,18 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency[0].amount, 2);
   });
 
+  it("classifies every documented Trading 212 transaction type and keeps future types unknown", () => {
+    const helpers = loadSummaryHelpers();
+    assert.equal(helpers.classifyTransactionEvent("DEPOSIT"), "external_contribution");
+    assert.equal(helpers.classifyTransactionEvent("WITHDRAW"), "external_withdrawal");
+    assert.equal(helpers.classifyTransactionEvent("FEE"), "unreconciled_fee");
+    assert.equal(helpers.classifyTransactionEvent("TRANSFER"), "ambiguous_transfer");
+    assert.equal(helpers.classifyTransactionEvent("INTEREST_ON_FREE_CASH"), "cash_interest");
+    assert.equal(helpers.classifyTransactionEvent("LENDING_INTEREST"), "securities_lending_income");
+    assert.equal(helpers.classifyTransactionEvent("NEW_UNKNOWN_TRANSACTION"), "unclassified");
+    assert.equal(helpers.classifyTransactionEvent(null), "unclassified");
+  });
+
   it("classifies income, return-of-capital and tax distributions separately", () => {
     const helpers = loadSummaryHelpers();
     assert.equal(helpers.classifyDividendEvent("DIVIDEND"), "income");
