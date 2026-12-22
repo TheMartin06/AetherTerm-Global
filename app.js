@@ -2448,6 +2448,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderSnapshotsAndEvolutionChart();
     }
 
+    function isServerSnapshotHistoryComplete(state = {}, period = activeEvolutionPeriod) {
+      return state?.paginationComplete === true &&
+        state?.period === period &&
+        state?.stableIdentityConfigured === true;
+    }
+
+    function hasCompleteServerSnapshotHistory(period = activeEvolutionPeriod) {
+      return isServerSnapshotHistoryComplete({
+        paginationComplete: serverSnapshotsHistoryComplete,
+        period: serverSnapshotsHistoryPeriod,
+        stableIdentityConfigured: neonStableIdentityConfigured
+      }, period);
+    }
+
     function buildSnapshotClientHeaders() {
       return { 'Content-Type': 'application/json' };
     }
