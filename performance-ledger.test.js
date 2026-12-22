@@ -321,3 +321,27 @@ test("keeps fills with no event type unclassified and out of realized trade P&L"
   assert.equal(event.dataStatus, "partial");
   assert.equal(result.summary.unclassifiedFills, 1);
 });
+
+
+test("does not assume an undocumented fill type is a known corporate action", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-future-type",
+      hasFill: true,
+      fillEventType: "FUTURE_UNKNOWN_EVENT",
+      fillCost: 0,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      createdAt: "2026-01-15T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.fillEventType, "FUTURE_UNKNOWN_EVENT");
+  assert.equal(event.kind, "unclassified_fill");
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(result.summary.unclassifiedFills, 1);
+  assert.equal(result.summary.nonTradeFills, 0);
+});
