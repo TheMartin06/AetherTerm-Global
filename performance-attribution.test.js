@@ -333,3 +333,43 @@ test("uses a current broker valuation for XIRR instead of a stale historical sna
   assert.equal(result.xirr, 14.5);
   assert.equal(result.terminalSnapshotAt, "2026-01-03T00:00:00.000Z");
 });
+
+
+test("separates return integrity from incomplete component attribution data", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    orders: [{
+      id: "unknown-fill",
+      hasFill: true,
+      fillEventType: "FUTURE_UNKNOWN_EVENT",
+      fillCost: 0,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      fillOccurredAt: "2026-01-01T14:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
+  assert.equal(result.unclassifiedFillCount, 1);
+});
