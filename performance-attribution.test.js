@@ -486,3 +486,65 @@ test("keeps total return calculations separate from incomplete foreign dividend 
   assert.equal(result.componentAttributionStatus, "partial");
   assert.equal(result.componentAttributionIncompleteEntryCount, 1);
 });
+
+
+test("extends the latest Modified Dietz interval to a complete current broker valuation", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-after-daily-snapshot",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-02T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1050)
+    ],
+    terminalValuation: snapshot("2026-01-03T00:00:00.000Z", 1160),
+    computeXirr: () => 9
+  });
+
+  assert.equal(result.modifiedDietzUsesTerminalValuation, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.modifiedDietz.intervalCount, 2);
+  assert.equal(result.modifiedDietz.intervals[1].netExternalFlows, 100);
+  assert.equal(result.modifiedDietz.intervals[1].endAt, "2026-01-03T00:00:00.000Z");
+  assert.equal(result.xirrStatus, "complete");
+});
+
+test("does not extend Modified Dietz with a partial or wrong-currency current valuation", () => {
+  const makeResult = (terminalValuation) => buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-after-daily-snapshot",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-02T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1050)
+    ],
+    terminalValuation,
+    computeXirr: () => 9
+  });
+
+  const partial = makeResult(snapshot("2026-01-03T00:00:00.000Z", 1160, { dataStatus: "partial" }));
+  assert.equal(partial.modifiedDietzUsesTerminalValuation, false);
+  assert.equal(partial.modifiedDietz.reason, "external_flow_after_last_snapshot");
+
+  const wrongCurrency = makeResult(snapshot("2026-01-03T00:00:00.000Z", 1160, { currency: "USD" }));
+  assert.equal(wrongCurrency.modifiedDietzUsesTerminalValuation, false);
+  assert.equal(wrongCurrency.modifiedDietz.reason, "external_flow_after_last_snapshot");
+});
