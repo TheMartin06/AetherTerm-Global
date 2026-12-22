@@ -1374,6 +1374,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function performanceAttributionIssueMessage(reason) {
       const messages = {
         incomplete_external_flow_history: "El historial de transacciones aún no está completo.",
+        incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes.",
         unresolved_external_flows: "Hay depósitos o retiradas sin importe o conversión en la divisa de cuenta.",
         unreliable_external_flow_identity: "Hay movimientos externos sin un identificador original fiable.",
         duplicate_external_flow_identity: "Hay movimientos externos duplicados por identidad de origen.",
