@@ -8,6 +8,7 @@ import { mapDividends, mapTransactions, resolveT212PageUrl, fetchPaginatedBatch 
 
 function loadAppHelpers(customFxMap = {}) {
   const code = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const xirrCode = fs.readFileSync(new URL("./xirr.js", import.meta.url), "utf8");
   const sandbox = {
     window: { appState: { activeSymbol: "OANDA:XAUUSD", activeDecimals: 2 } },
     console,
@@ -37,6 +38,7 @@ function loadAppHelpers(customFxMap = {}) {
   };
   sandbox.window.addEventListener = () => {};
   vm.createContext(sandbox);
+  vm.runInContext(xirrCode, sandbox, { filename: "xirr.js" });
   vm.runInContext(code, sandbox, { filename: "app.js" });
   return vm.runInContext(
     `(() => {
