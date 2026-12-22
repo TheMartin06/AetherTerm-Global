@@ -77,6 +77,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Boolean(t212ActivityState.transactionsTruncated) ||
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
+        Number(totalsMeta.unreliableExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
         Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
@@ -112,6 +113,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
+        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) externo(s) sin ID original fiable`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
@@ -124,7 +126,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           totalsMeta.unconvertedTxCount,
           totalsMeta.undatedExternalTxCount,
           totalsMeta.ambiguousTransferCount,
-          totalsMeta.unclassifiedTransactionCount
+          totalsMeta.unclassifiedTransactionCount,
+          totalsMeta.unreliableExternalTxCount
         )
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones completas.';
@@ -249,13 +252,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       unconvertedTxCount = 0,
       undatedExternalTxCount = 0,
       ambiguousTransferCount = 0,
-      unclassifiedTransactionCount = 0
+      unclassifiedTransactionCount = 0,
+      unreliableExternalTxCount = 0
     ) {
       return !Boolean(state?.doneSections?.transactions) ||
         Number(unconvertedTxCount || 0) > 0 ||
         Number(undatedExternalTxCount || 0) > 0 ||
         Number(ambiguousTransferCount || 0) > 0 ||
-        Number(unclassifiedTransactionCount || 0) > 0;
+        Number(unclassifiedTransactionCount || 0) > 0 ||
+        Number(unreliableExternalTxCount || 0) > 0;
     }
 
     function buildExternalCashFlows(transactions, accountCurrency) {
@@ -265,6 +270,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         txMatchedCount: 0,
         unconvertedTxCount: 0,
         undatedExternalTxCount: 0,
+        unreliableExternalTxCount: 0,
         cashFlowSeries: []
       };
       const items = Array.isArray(transactions) ? transactions : [];
@@ -274,6 +280,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const isDeposit = type === "DEPOSIT";
         const isWithdrawal = type === "WITHDRAW";
         if (!isDeposit && !isWithdrawal) continue;
+
+        const transactionIdentity = [transaction?.id, transaction?.reference]
+          .find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+        if (transactionIdentity === undefined) result.unreliableExternalTxCount += 1;
 
         const rawAmount = transaction?.originalAmount ?? transaction?.amount;
         const amount = rawAmount === null || rawAmount === undefined ||
@@ -1614,6 +1624,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         txMatchedCount,
         unconvertedTxCount,
         undatedExternalTxCount,
+        unreliableExternalTxCount,
         cashFlowSeries
       } = externalFlows;
 
@@ -1666,6 +1677,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderIntegrityIndicator(acc, {
         unconvertedTxCount,
         undatedExternalTxCount,
+        unreliableExternalTxCount,
         unconvertedDivCount,
         returnOfCapitalCount,
         unclassifiedDistributionCount,
@@ -1680,7 +1692,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unconvertedTxCount,
         undatedExternalTxCount,
         ambiguousTransferCount,
-        unclassifiedTransactionCount
+        unclassifiedTransactionCount,
+        unreliableExternalTxCount
       );
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
