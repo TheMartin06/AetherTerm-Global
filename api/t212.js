@@ -501,9 +501,21 @@ export function mapOrdersHistory(items, accountCurrency) {
     const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
     const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
     const hasFill = Boolean(o?.fill && typeof o.fill === "object" && Object.keys(fill).length > 0);
+    const fillEventType = String(fill?.type || "").trim().toUpperCase() || null;
     const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
       ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
       : null;
+    const taxes = Array.isArray(fill?.walletImpact?.taxes)
+      ? fill.walletImpact.taxes.filter((tax) => tax && typeof tax === "object").map((tax) => {
+          const rawCurrency = String(tax.currency || "").trim().toUpperCase();
+          return {
+            name: String(tax.name || "").trim().toUpperCase() || null,
+            quantity: toOptionalFiniteNumber(tax.quantity),
+            currency: /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null,
+            chargedAt: typeof tax.chargedAt === "string" && tax.chargedAt.trim() ? tax.chargedAt : null
+          };
+        })
+      : [];
     return {
       id: fill?.id ?? fallbackFillId ?? orderId ?? null,
       ticker,
@@ -511,18 +523,20 @@ export function mapOrdersHistory(items, accountCurrency) {
       side: String(orderObj?.side || o?.side || "").toUpperCase(),
       status: String(orderObj?.status || o?.status || ""),
       type: String(orderObj?.type || ""),
+      fillEventType,
       quantity: toOptionalFiniteNumber(hasFill ? fill.quantity : orderObj?.quantity),
       fillPrice: toOptionalFiniteNumber(hasFill ? fill.price : (orderObj?.limitPrice ?? orderObj?.stopPrice)),
       fillCost: toOptionalFiniteNumber(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue),
+      fillFxRate: toOptionalFiniteNumber(fill?.walletImpact?.fxRate),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
       realizedCurrency: walletCurrency,
+      taxes,
       hasFill,
       currency: walletCurrency,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
 }
-
 export function mapDividends(items, accountCurrency) {
   const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
   const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
