@@ -1158,3 +1158,31 @@ test("keeps return-of-capital and tax adjustment distributions out of complete c
   assert.equal(result.componentAttributionStatus, "partial");
   assert.equal(result.componentAttributionIncompleteEntryCount, 2);
 });
+
+
+test("does not let a zero-value external movement block return-flow integrity", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      type: "DEPOSIT",
+      amount: 0,
+      currency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => null
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.externalFlowCount, 0);
+  assert.equal(result.unreliableExternalFlowIdentityCount, 0);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+});
