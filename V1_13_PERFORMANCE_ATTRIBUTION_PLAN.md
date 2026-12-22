@@ -52,13 +52,15 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (22-12-2026)
 
-- GitHub Actions #1793, commit `f022ddbc1ae667d5fe0878867ebfdd744927d785`: **421/421 pruebas**, 0 fallos y 0 omitidas; `npm audit` sin vulnerabilidades, sintaxis JS y build CSS correctos.
-- Preview Vercel del mismo commit: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a esta rama/commit. Sigue siendo Preview, no Production.
-- El mapper de dividendos conserva `amount` y `currency` como importe y divisa primaria de la cuenta. `amountInEuro` queda preservado exclusivamente como dato de auditoría; no es una tasa FX y no se utiliza para convertir dividendos históricos.
-- El conversor de ingresos solo acepta importes cuya divisa coincide con la moneda primaria de la cuenta. Si no coincide, el importe no se suma y se identifica como pendiente de conversión, sin recurrir a `amountInEuro` ni a FX spot actual.
-- La lista «Desglose Histórico por Empresa y Cobros Reales» muestra un solo importe autoritativo en la divisa del broker/cuenta. Ya no presenta un segundo equivalente entre paréntesis que pueda contradecir el importe cobrado.
-- El contador de duplicados se mide por IDs estables repetidos durante la sincronización en curso y suma también los duplicados que elimina el proxy dentro de cada página. No cuenta como duplicado nuevo el mero solapamiento con la copia local anterior.
-- La validación visual autenticada sigue abierta: comprobar que la lista real de dividendos ya no muestra un equivalente con signo opuesto y que el contador de duplicados no crece por reutilizar el historial almacenado.
+- GitHub Actions #1804, SHA de código `1e68082d6fe3e343fcd0542721607e6ecbfd1d49`: **423/423 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1805, SHA desplegado `4c54fe83fc43356f5ca051c85351e940a1077e8a`: **423/423 pruebas**, 0 fallos y 0 omitidas; `npm audit` sin vulnerabilidades, sintaxis JS y build CSS correctos.
+- Preview Vercel del SHA `4c54fe83fc43356f5ca051c85351e940a1077e8a`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a este deployment. Sigue siendo Preview, no Production.
+- El mapper conserva `amount` y `currency` como importe y divisa primaria de la cuenta. `amountInEuro` se guarda para auditoría, pero nunca se usa como tasa FX ni como importe de cuenta alternativo.
+- Solo se suman dividendos cuando su divisa coincide con la divisa primaria. Los registros discordantes quedan parciales/no sumados; no se aplica FX spot actual.
+- El desglose histórico muestra un único importe autoritativo y no presenta ya el equivalente entre paréntesis que podía contradecir el signo del cobro.
+- La URL de la aplicación fuerza una renovación de bundle con `app.js?v=1.13.9`; la nueva versión de caché del service worker es `aetherterm-v1.13.9-primary-currency-dividends`.
+- El contador de duplicados distingue los IDs repetidos dentro de la carga actual del simple solapamiento con el historial local anterior.
+- La verificación visual autenticada de esta última corrección sigue pendiente: repetir captura del desglose de dividendos en Chrome.
 
 ### Lo que no debe confundirse
 
