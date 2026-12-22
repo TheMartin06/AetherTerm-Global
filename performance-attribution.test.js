@@ -1117,3 +1117,44 @@ test("keeps component attribution partial when transaction history is incomplete
   assert.equal(result.componentHistoryIssues.includes("incomplete_dividend_history"), false);
   assert.equal(result.componentHistoryIssues.includes("incomplete_order_history"), false);
 });
+
+
+test("keeps return-of-capital and tax adjustment distributions out of complete component attribution", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    dividends: [
+      {
+        id: "return-capital-1",
+        type: "RETURN_OF_CAPITAL",
+        amount: 1,
+        currency: "EUR",
+        convertedAmount: 1,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-01T10:00:00.000Z"
+      },
+      {
+        id: "tax-adjustment-1",
+        type: "TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES",
+        amount: 0.5,
+        currency: "EUR",
+        convertedAmount: 0.5,
+        baseCurrency: "EUR",
+        paidOn: "2026-01-01T11:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1000)
+    ],
+    computeXirr: () => null
+  });
+
+  assert.equal(result.ledger.summary.nonIncomeDistributions, 1);
+  assert.equal(result.ledger.summary.taxAdjustmentDistributions, 1);
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 2);
+});
