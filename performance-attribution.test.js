@@ -680,3 +680,46 @@ test("accepts explicit zero realized P&L and zero withholding as known values", 
   assert.equal(result.componentAttributionStatus, "complete");
   assert.equal(result.componentAttributionIncompleteEntryCount, 0);
 });
+
+
+test("flags duplicate dividend source identities without changing total-return methods", () => {
+  const dividend = {
+    id: "duplicate-dividend-1",
+    type: "ORDINARY",
+    amount: 2,
+    currency: "EUR",
+    convertedAmount: 2,
+    baseCurrency: "EUR",
+    paidOn: "2026-01-01T16:00:00.000Z",
+    grossAmount: 2,
+    grossCurrency: "EUR",
+    withholding: 0,
+    withholdingCurrency: "EUR"
+  };
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    dividends: [dividend, { ...dividend }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.duplicateComponentSourceRecordCount, 2);
+});
