@@ -212,6 +212,7 @@ test("sorts normalized source events chronologically and leaves transfers unclas
   assert.equal(result.entries[0].sourceId, "earlier");
   assert.equal(result.entries[1].kind, "transfer_unclassified");
   assert.equal(result.entries[1].investorCashFlow, null);
+  assert.equal(result.entries[1].dataStatus, "partial");
 });
 
 test("does not infer an account currency from malformed or missing metadata", () => {
@@ -438,5 +439,28 @@ test("keeps return-of-capital and tax distributions out of dividend income attri
   assert.equal(result.summary.nonIncomeDistributions, 1);
   assert.equal(result.summary.taxAdjustmentDistributions, 1);
   assert.equal(result.summary.unclassifiedDistributions, 1);
+  assert.equal(result.summary.partialEntries, 1);
+});
+
+
+test("marks an otherwise well-formed unknown transaction type as partial", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "future-transaction-type",
+      type: "FUTURE_UNKNOWN_TRANSACTION",
+      amount: 25,
+      currency: "EUR",
+      convertedAmount: 25,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-17T10:00:00Z"
+    }]
+  });
+
+  const [event] = result.entries;
+  assert.equal(event.kind, "unclassified_transaction");
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(event.accountAmount, 25);
+  assert.equal(result.summary.unclassifiedTransactions, 1);
   assert.equal(result.summary.partialEntries, 1);
 });
