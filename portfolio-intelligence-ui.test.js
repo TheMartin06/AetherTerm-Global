@@ -322,3 +322,13 @@ it("labels the income distribution metric without calling every distribution a d
   assert.ok(htmlSource.includes("distribuciones clasificadas como ingreso y ya liquidadas"));
   assert.ok(!htmlSource.includes(">Dividendos cobrados<"));
 });
+
+
+it("omits duplicate distribution IDs from the visible list and reports them as partial", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const dedupedDividends = []"));
+  assert.ok(appSource.includes("duplicateDividendCount += 1"));
+  assert.ok(appSource.includes("dedupedDividends.slice(0, 40)"));
+  assert.ok(appSource.includes("duplicateDividends: duplicateDividendCount"));
+  assert.ok(appSource.includes("duplicado(s) omitido(s)"));
+});
