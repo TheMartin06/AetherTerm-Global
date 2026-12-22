@@ -265,6 +265,13 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.match(result.reason, /2 dividendo/);
   });
 
+  it("marca como parcial el total cuando hay distribuciones fiscales o sin clasificar", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 10, { unclassifiedDividends: 2 });
+    assert.equal(result.value, 165);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /2 distribución/);
+  });
   it("marca como parcial el total si el historial de dividendos está truncado", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 10, { dividendsTruncated: true });
