@@ -494,6 +494,10 @@ export function mapOrdersHistory(items, accountCurrency) {
     const orderId = orderObj?.id ?? o?.id ?? null;
     const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
     const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
+    // The fill price is a per-unit instrument price, not the wallet cash currency.
+    // Prefer the instrument currency and use the explicit order currency only as fallback.
+    const rawPriceCurrency = String(orderObj?.instrument?.currency || orderObj?.currency || "").trim().toUpperCase();
+    const fillPriceCurrency = /^[A-Z]{3}$/.test(rawPriceCurrency) ? rawPriceCurrency : null;
     const hasFill = Boolean(o?.fill && typeof o.fill === "object" && Object.keys(fill).length > 0);
     const fillEventType = String(fill?.type || "").trim().toUpperCase() || null;
     const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
@@ -522,6 +526,7 @@ export function mapOrdersHistory(items, accountCurrency) {
       fillEventType,
       quantity: toOptionalFiniteNumber(hasFill ? fill.quantity : orderObj?.quantity),
       fillPrice: toOptionalFiniteNumber(hasFill ? fill.price : (orderObj?.limitPrice ?? orderObj?.stopPrice)),
+      fillPriceCurrency: hasFill ? fillPriceCurrency : rawPriceCurrency && /^[A-Z]{3}$/.test(rawPriceCurrency) ? rawPriceCurrency : null,
       fillCost: toOptionalFiniteNumber(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue),
       fillFxRate: toOptionalFiniteNumber(fill?.walletImpact?.fxRate),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
