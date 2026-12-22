@@ -15,7 +15,7 @@ function snapshot(capturedAt, total, overrides = {}) {
 const xirrStub = (flows, terminalValue, terminalDate) => {
   assert.ok(Array.isArray(flows));
   assert.equal(terminalValue, 1200);
-  assert.equal(terminalDate, "2026-01-21T00:00:00.000Z");
+  assert.equal(terminalDate, "2026-01-03T00:00:00.000Z");
   return 12.5;
 };
 
@@ -31,18 +31,18 @@ test("orchestrates a complete ledger, Modified Dietz series and XIRR cash-flow c
         currency: "EUR",
         convertedAmount: 100,
         baseCurrency: "EUR",
-        dateTime: "2026-01-05T00:00:00.000Z"
+        dateTime: "2026-01-01T12:00:00.000Z"
       }
     ],
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
-      snapshot("2026-01-11T00:00:00.000Z", 1100),
-      snapshot("2026-01-21T00:00:00.000Z", 1200)
+      snapshot("2026-01-02T00:00:00.000Z", 1100),
+      snapshot("2026-01-03T00:00:00.000Z", 1200)
     ],
     computeXirr: (flows, terminalValue, terminalDate) => {
       assert.equal(flows.length, 1);
       assert.equal(flows[0].amount, -100);
-      assert.equal(flows[0].dateTime, "2026-01-05T00:00:00.000Z");
+      assert.equal(flows[0].dateTime, "2026-01-01T12:00:00.000Z");
       return xirrStub(flows, terminalValue, terminalDate);
     }
   });
