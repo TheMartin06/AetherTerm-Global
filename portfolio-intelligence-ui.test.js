@@ -344,3 +344,15 @@ it("omits duplicate distribution IDs from the visible list and reports them as p
   assert.ok(appSource.includes("duplicateDividends: duplicateDividendCount"));
   assert.ok(appSource.includes("duplicado(s) omitido(s)"));
 });
+
+
+it("explains the exact external-flow blockers for XIRR and Modified Dietz", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("function performanceAttributionFlowIssueDetails(result = {})"));
+  assert.ok(appSource.includes("result.unresolvedExternalFlowCount"));
+  assert.ok(appSource.includes("result.ambiguousTransactionCount"));
+  assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(xirrReason)"));
+  assert.ok(appSource.includes('dietzReason === "incomplete_external_flow_history"'));
+  assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(dietzReason)"));
+});
