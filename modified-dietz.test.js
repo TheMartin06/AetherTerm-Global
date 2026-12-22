@@ -13,7 +13,7 @@ function snapshot(capturedAt, total, overrides = {}) {
 }
 
 function calculate(options) {
-  return calculate({ historyComplete: true, ...options });
+  return computeModifiedDietz({ historyComplete: true, ...options });
 }
 
 
