@@ -124,11 +124,11 @@
 
     let label;
     if (historyComplete === true) {
-      label = count === 1 ? "1 orden ejecutada" : `${count} Ã³rdenes ejecutadas`;
+      label = count === 1 ? "1 orden ejecutada" : `${count} órdenes ejecutadas`;
     } else if (count > 0) {
-      label = `${count} Ã³rdenes FILLED cargadas Â· historial parcial`;
+      label = `${count} órdenes FILLED cargadas · historial parcial`;
     } else {
-      label = "Conteo pendiente Â· historial de Ã³rdenes parcial";
+      label = "Conteo pendiente · historial de órdenes parcial";
     }
 
     return { count, complete: historyComplete === true, label };
@@ -196,4 +196,3 @@
     summarizeRealizedFillPnl
   });
 })(typeof window !== "undefined" ? window : globalThis);
-
