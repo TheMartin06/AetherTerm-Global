@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildPortfolioPerformanceAttribution } from "./lib/performance-attribution.js";
+import { buildPortfolioPerformanceAttribution, normalizeFreshTerminalValuation } from "./lib/performance-attribution.js";
 
 function snapshot(capturedAt, total, overrides = {}) {
   return {
@@ -955,4 +955,82 @@ test("rechecks Modified Dietz immediately when the user changes the evolution pe
   const periodFunction = appSource.slice(periodStart, paginationStart);
   assert.match(periodFunction, /fetchServerSnapshots\(activeEvolutionPeriod\)/);
   assert.match(periodFunction, /void renderPerformanceAttributionPanel\(/);
+});
+
+
+test("accepts a complete terminal valuation inside the configured freshness window", () => {
+  const now = Date.parse("2026-12-22T12:00:00.000Z");
+  const result = normalizeFreshTerminalValuation({
+    capturedAt: "2026-12-22T11:55:00.000Z",
+    total: "1234.56",
+    currency: "eur",
+    dataStatus: "complete",
+    source: "trading212_live_account_summary"
+  }, { now, maxAgeMs: 5 * 60 * 1000 });
+
+  assert.deepEqual(result, {
+    capturedAt: "2026-12-22T11:55:00.000Z",
+    total: 1234.56,
+    currency: "EUR",
+    dataStatus: "complete",
+    source: "trading212_live_account_summary"
+  });
+});
+
+test("accepts an explicit zero valuation at the exact freshness boundary", () => {
+  const now = Date.parse("2026-12-22T12:00:00.000Z");
+  const result = normalizeFreshTerminalValuation({
+    capturedAt: "2026-12-22T11:55:00.000Z",
+    total: 0,
+    currency: "EUR",
+    dataStatus: "complete"
+  }, { now, maxAgeMs: 5 * 60 * 1000 });
+
+  assert.equal(result.total, 0);
+  assert.equal(result.source, "current_account_valuation");
+});
+
+test("rejects terminal valuations that are stale, future-dated, partial or malformed", () => {
+  const now = Date.parse("2026-12-22T12:00:00.000Z");
+  const base = {
+    capturedAt: "2026-12-22T11:55:00.000Z",
+    total: 100,
+    currency: "EUR",
+    dataStatus: "complete"
+  };
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    capturedAt: "2026-12-22T11:54:59.999Z"
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    capturedAt: "2026-12-22T12:00:00.001Z"
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    dataStatus: "partial"
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    total: ""
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    total: -1
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    currency: "EURO"
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
+
+  assert.equal(normalizeFreshTerminalValuation({
+    ...base,
+    capturedAt: "invalid-date"
+  }, { now, maxAgeMs: 5 * 60 * 1000 }), null);
 });
