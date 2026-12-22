@@ -60,6 +60,9 @@ test("keeps a foreign-currency cash movement unconverted instead of using curren
   assert.equal(event.investorCashFlow, null);
   assert.equal(event.conversionStatus, "missing");
   assert.equal(result.summary.unconvertedEntries, 1);
+  assert.equal(event.kind, "unclassified_distribution");
+  assert.equal(event.dataStatus, "partial");
+  assert.equal(result.summary.unclassifiedDistributions, 1);
 });
 
 test("preserves dividend net, gross and withholding facts without making them external flows", () => {
