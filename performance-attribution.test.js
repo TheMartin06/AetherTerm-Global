@@ -548,3 +548,135 @@ test("does not extend Modified Dietz with a partial or wrong-currency current va
   assert.equal(wrongCurrency.modifiedDietzUsesTerminalValuation, false);
   assert.equal(wrongCurrency.modifiedDietz.reason, "external_flow_after_last_snapshot");
 });
+
+
+test("marks component attribution partial when a trade fill has no realized P&L value", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    orders: [{
+      id: "trade-without-realized-pnl",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "ABC_US_EQ",
+      fillCost: -50,
+      currency: "EUR",
+      realizedProfitLoss: null,
+      realizedCurrency: "EUR",
+      fillOccurredAt: "2026-01-01T14:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
+});
+
+test("marks component attribution partial when a dividend lacks gross or withholding detail", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    dividends: [{
+      id: "dividend-without-tax-breakdown",
+      type: "ORDINARY",
+      amount: 2,
+      currency: "EUR",
+      convertedAmount: 2,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-01T16:00:00.000Z",
+      grossAmount: null,
+      grossCurrency: null,
+      withholding: null,
+      withholdingCurrency: null
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
+});
+
+test("accepts explicit zero realized P&L and zero withholding as known values", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    orders: [{
+      id: "trade-zero-realized",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "ABC_US_EQ",
+      fillCost: -50,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      fillOccurredAt: "2026-01-01T14:00:00.000Z"
+    }],
+    dividends: [{
+      id: "dividend-no-withholding",
+      type: "ORDINARY",
+      amount: 2,
+      currency: "EUR",
+      convertedAmount: 2,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-01T16:00:00.000Z",
+      grossAmount: 2,
+      grossCurrency: "EUR",
+      withholding: 0,
+      withholdingCurrency: "EUR"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.componentAttributionStatus, "complete");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 0);
+});
