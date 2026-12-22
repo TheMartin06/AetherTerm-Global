@@ -407,3 +407,44 @@ test("blocks duplicate stable source identities instead of double-counting cash 
   assert.equal(result.xirrStatus, "not_comparable");
   assert.equal(result.xirr, null);
 });
+
+
+test("keeps total return calculations available but component attribution partial for unreconciled fees", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [
+      {
+        id: "deposit-fee-test",
+        type: "DEPOSIT",
+        amount: 100,
+        currency: "EUR",
+        convertedAmount: 100,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-01T12:00:00.000Z"
+      },
+      {
+        id: "fee-1",
+        type: "FEE",
+        amount: -1,
+        currency: "EUR",
+        convertedAmount: -1,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-01T15:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.xirrStatus, "complete");
+  assert.equal(result.componentAttributionStatus, "partial");
+  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
+  assert.equal(result.unreconciledFeeCount, 1);
+});
