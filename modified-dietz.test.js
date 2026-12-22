@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeModifiedDietz } from "./lib/modified-dietz.js";
+import { buildModifiedDietzSeries, computeModifiedDietz } from "./lib/modified-dietz.js";
 
 function snapshot(capturedAt, total, overrides = {}) {
   return {
@@ -199,6 +199,155 @@ test("requires explicit confirmation that the external-flow history is complete"
   const result = computeModifiedDietz({
     startSnapshot: snapshot("2026-01-01T00:00:00.000Z", 1000),
     endSnapshot: snapshot("2026-02-01T00:00:00.000Z", 1200),
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "incomplete_external_flow_history");
+});
+
+
+test("chains comparable period returns from adjacent complete snapshots", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100),
+      snapshot("2026-01-21T00:00:00.000Z", 1210)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "complete");
+  assert.equal(result.intervalCount, 2);
+  assert.equal(result.comparableIntervalCount, 2);
+  assert.equal(result.segments.length, 1);
+  assert.ok(Math.abs(result.overallReturnPct - 21) < 1e-8);
+  assert.equal(result.intervals[0].intervalDays, 10);
+  assert.equal(result.intervals[1].linkedReturnPct, result.overallReturnPct);
+});
+
+test("assigns a flow on a shared snapshot boundary to the ending interval exactly once", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100),
+      snapshot("2026-01-21T00:00:00.000Z", 1210)
+    ],
+    externalFlows: [{
+      portfolioCashFlow: 100,
+      accountCurrency: "EUR",
+      occurredAt: "2026-01-11T00:00:00.000Z"
+    }]
+  });
+
+  assert.equal(result.status, "complete");
+  assert.equal(result.intervals[0].netExternalFlows, 100);
+  assert.equal(result.intervals[1].netExternalFlows, 0);
+  assert.equal(result.intervals[0].returnPct, 0);
+  assert.ok(Math.abs(result.overallReturnPct - 10) < 1e-8);
+});
+
+test("breaks the linked series at incomplete snapshots instead of bridging across them", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100, { dataStatus: "partial" }),
+      snapshot("2026-01-21T00:00:00.000Z", 1210),
+      snapshot("2026-01-31T00:00:00.000Z", 1331)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "partial");
+  assert.equal(result.overallReturnPct, null);
+  assert.equal(result.intervals[0].ok, false);
+  assert.equal(result.intervals[1].ok, false);
+  assert.equal(result.intervals[2].ok, true);
+  assert.equal(result.intervals[2].segmentId, 1);
+  assert.equal(result.segments.length, 1);
+  assert.ok(Math.abs(result.segments[0].returnPct - 10) < 1e-8);
+});
+
+test("marks only the interval containing an unconverted external flow as not comparable", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    externalFlows: [{
+      portfolioCashFlow: null,
+      accountCurrency: null,
+      occurredAt: "2026-01-05T00:00:00.000Z",
+      originalAmount: 100,
+      originalCurrency: "USD"
+    }]
+  });
+
+  assert.equal(result.status, "partial");
+  assert.equal(result.intervals[0].reason, "unavailable_external_flow_amount");
+  assert.equal(result.intervals[1].ok, true);
+  assert.equal(result.overallReturnPct, null);
+});
+
+test("does not construct a series when one external flow has no valid date", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    externalFlows: [{ amount: 100, currency: "EUR", occurredAt: null }]
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "unavailable_external_flow_date");
+});
+
+test("does not bridge a base-currency change and starts a fresh segment only after it", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000, { currency: "EUR" }),
+      snapshot("2026-01-11T00:00:00.000Z", 1000, { currency: "USD" }),
+      snapshot("2026-01-21T00:00:00.000Z", 1100, { currency: "USD" })
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.status, "partial");
+  assert.equal(result.intervals[0].reason, "currency_mismatch");
+  assert.equal(result.intervals[1].ok, true);
+  assert.equal(result.intervals[1].currency, "USD");
+  assert.equal(result.overallReturnPct, null);
+});
+
+test("rejects duplicated valuation timestamps rather than selecting one arbitrarily", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-01T00:00:00.000Z", 1010)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "duplicate_snapshot_timestamp");
+});
+
+test("requires explicit complete flow history before producing a chained series", () => {
+  const result = buildModifiedDietzSeries({
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
     externalFlows: []
   });
 
