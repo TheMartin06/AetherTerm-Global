@@ -305,67 +305,8 @@
       reconciles: difference !== null && Math.abs(difference) <= 0.01
     };
   }
-  function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
-    const realizedValue = realized !== null && realized !== undefined &&
-      (typeof realized === "number" || (typeof realized === "string" && realized.trim() !== "")) &&
-      Number.isFinite(Number(realized))
-      ? Number(realized)
-      : null;
-    const unrealizedValue = unrealized !== null && unrealized !== undefined &&
-      (typeof unrealized === "number" || (typeof unrealized === "string" && unrealized.trim() !== "")) &&
-      Number.isFinite(Number(unrealized))
-      ? Number(unrealized)
-      : null;
-
-    if (realizedValue === null || unrealizedValue === null) {
-      return {
-        value: null,
-        complete: false,
-        reason: "Faltan datos de P&L realizado o no realizado de Trading 212."
-      };
-    }
-
-    const dividendValue = Number(dividends);
-    if (!Number.isFinite(dividendValue)) {
-      return { value: null, complete: false, reason: "El total de dividendos no es válido." };
-    }
-
-    const incompleteReasons = [];
-    if (Number(options.unconvertedDividends || 0) > 0) {
-      incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
-    }
-    if (options.dividendsTruncated) incompleteReasons.push("historial de dividendos incompleto");
-    if (Number(options.unclassifiedDividends || 0) > 0) {
-      incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-    }
-    if (Number(options.unreconciledFees || 0) > 0) {
-      incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
-    }
-
-    const interestValue = Number.isFinite(Number(options.interestIncome))
-      ? Number(options.interestIncome)
-      : 0;
-    if (Number(options.unconvertedInterest || 0) > 0) {
-      incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
-    }
-    if (options.transactionsTruncated) incompleteReasons.push("historial de transacciones incompleto");
-
-    // El desglose de dividendos/intereses se puede mostrar, pero no se marca
-    // como definitivo hasta validar que no está ya incluido en otra métrica T212.
-    if (options.incomeComponentsReconciled !== true) {
-      incompleteReasons.push("pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker");
-    }
-
-    return {
-      value: realizedValue + unrealizedValue + dividendValue + interestValue,
-      complete: incompleteReasons.length === 0,
-      reason: incompleteReasons.join(" · ")
-    };
-  }
-
   global.AetherTermPerformanceSummary = Object.freeze({
     readRealizedPnl,
-    computeKnownPerformanceTotal,
     classifyDividendEvent,
     classifyTransactionEvent,
     summarizeCashInterest,
