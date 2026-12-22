@@ -49,6 +49,7 @@ function loadAppHelpers(customFxMap = {}) {
       return {
         computeMoneyWeightedXirr,
         buildExternalCashFlows,
+        isServerSnapshotHistoryComplete,
         isTransactionHistoryIncomplete,
         compactDailySnapshotsForHistory,
         filterSnapshotsByPeriod,
@@ -1161,5 +1162,23 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.unconvertedTxCount, 2);
     assert.equal(result.cashFlowSeries.length, 0);
+  });
+});
+
+describe("Snapshots servidor — integridad de paginación", () => {
+  it("solo declara completa la serie paginada si no quedan páginas y la identidad es estable", () => {
+    const { isServerSnapshotHistoryComplete } = loadAppHelpers();
+    assert.equal(isServerSnapshotHistoryComplete({
+      paginationComplete: true, period: "1Y", stableIdentityConfigured: true
+    }, "1Y"), true);
+    assert.equal(isServerSnapshotHistoryComplete({
+      paginationComplete: false, period: "1Y", stableIdentityConfigured: true
+    }, "1Y"), false);
+    assert.equal(isServerSnapshotHistoryComplete({
+      paginationComplete: true, period: "1Y", stableIdentityConfigured: false
+    }, "1Y"), false);
+    assert.equal(isServerSnapshotHistoryComplete({
+      paginationComplete: true, period: "1M", stableIdentityConfigured: true
+    }, "1Y"), false);
   });
 });
