@@ -264,3 +264,11 @@ it("manual dividend event uses a valid account currency when position currency i
   assert.ok(appSource.includes("const accountCurrency = normalizeCurrencyCode(lastAccountCurrency || '');"));
   assert.ok(appSource.includes("const code = /^[A-Z]{3}$/.test(positionCurrency) ? positionCurrency : accountCurrency;"));
 });
+
+
+it("keeps the known performance total partial only when income components are present and unreconciled", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /incomeDividendCount \+= 1/);
+  assert.match(appSource, /incomeComponentsReconciled: incomeDividendCount === 0 && Number\(cashInterestSummary\?\.count \|\| 0\) === 0/);
+  assert.match(appSource, /pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker/);
+});
