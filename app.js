@@ -1072,7 +1072,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
-      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const allDistributions = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const classifyDistribution = (item) =>
+        window.AetherTermPerformanceSummary?.classifyDividendEvent(item?.type) || 'unclassified';
+      const dividends = allDistributions.filter((item) => classifyDistribution(item) === 'income');
+      const excludedDistributions = allDistributions.filter((item) => classifyDistribution(item) !== 'income');
+      const returnOfCapitalCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'return_of_capital').length;
+      const taxAdjustmentCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'tax_adjustment').length;
+      const unclassifiedDistributionCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'unclassified').length;
+
+      const classificationNoteEl = document.getElementById('div-classification-note');
+      if (classificationNoteEl) {
+        const notes = [];
+        if (returnOfCapitalCount) notes.push(`${returnOfCapitalCount} devolución(es) de capital excluida(s) de ingresos`);
+        if (taxAdjustmentCount) notes.push(`${taxAdjustmentCount} ajuste(s) fiscal(es) separado(s)`);
+        if (unclassifiedDistributionCount) notes.push(`${unclassifiedDistributionCount} distribución(es) sin clasificar`);
+        classificationNoteEl.textContent = notes.length
+          ? `Clasificación de cobros: ${notes.join(' · ')}. No se incluyen en el total de dividendos ni en las previsiones.`
+          : (allDistributions.length ? 'Los cobros cargados están clasificados como ingresos.' : '');
+        classificationNoteEl.classList.toggle('hidden', notes.length === 0 && allDistributions.length === 0);
+      }
 
       const tkSel = document.getElementById('div-filter-ticker');
       const ccySel = document.getElementById('div-filter-currency');
