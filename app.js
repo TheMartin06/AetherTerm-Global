@@ -162,6 +162,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const isPartial = Boolean(t212ActivityState.truncated) ||
         Boolean(t212ActivityState.transactionsTruncated) ||
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
+        Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0;
 
       let statusLabel = 'Pendiente de sincronización';
@@ -191,9 +192,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (hasError) reasons.push('aviso en última petición');
-        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta.unconvertedTxCount)
+        const transactionStatus = isTransactionHistoryIncomplete(
+          t212ActivityState,
+          totalsMeta.unconvertedTxCount,
+          totalsMeta.undatedExternalTxCount
+        )
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones completas.';
         summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
@@ -308,8 +314,70 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
-    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0) {
-      return !Boolean(state?.doneSections?.transactions) || Number(unconvertedTxCount || 0) > 0;
+    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0, undatedExternalTxCount = 0) {
+      return !Boolean(state?.doneSections?.transactions) ||
+        Number(unconvertedTxCount || 0) > 0 ||
+        Number(undatedExternalTxCount || 0) > 0;
+    }
+
+    function buildExternalCashFlows(transactions, accountCurrency) {
+      const result = {
+        depositsSum: 0,
+        withdrawalsSum: 0,
+        txMatchedCount: 0,
+        unconvertedTxCount: 0,
+        undatedExternalTxCount: 0,
+        cashFlowSeries: []
+      };
+      const items = Array.isArray(transactions) ? transactions : [];
+
+      for (const transaction of items) {
+        const type = String(transaction?.type || "").trim().toUpperCase();
+        const isDeposit = type === "DEPOSIT";
+        const isWithdrawal = type === "WITHDRAW";
+        if (!isDeposit && !isWithdrawal) continue;
+
+        const rawAmount = transaction?.originalAmount ?? transaction?.amount;
+        const amount = rawAmount === null || rawAmount === undefined ||
+          (typeof rawAmount === "string" && rawAmount.trim() === "") ||
+          (typeof rawAmount !== "number" && typeof rawAmount !== "string")
+          ? null
+          : Number(rawAmount);
+        if (amount === null || !Number.isFinite(amount)) {
+          result.txMatchedCount += 1;
+          result.unconvertedTxCount += 1;
+          continue;
+        }
+        if (amount === 0) continue;
+
+        result.txMatchedCount += 1;
+        const convertedAmount = convertTransactionAmountToAccountCurrency(transaction, accountCurrency);
+        if (convertedAmount === null || !Number.isFinite(convertedAmount)) {
+          result.unconvertedTxCount += 1;
+          continue;
+        }
+
+        const absoluteAmount = Math.abs(convertedAmount);
+        const dateValue = typeof transaction?.dateTime === "string"
+          ? transaction.dateTime.trim()
+          : "";
+        const timestamp = dateValue ? Date.parse(dateValue) : NaN;
+        if (!Number.isFinite(timestamp)) {
+          result.undatedExternalTxCount += 1;
+          continue;
+        }
+
+        const normalizedDate = new Date(timestamp).toISOString();
+        if (isDeposit) {
+          result.depositsSum += absoluteAmount;
+          result.cashFlowSeries.push({ amount: -absoluteAmount, dateTime: normalizedDate });
+        } else {
+          result.withdrawalsSum += absoluteAmount;
+          result.cashFlowSeries.push({ amount: absoluteAmount, dateTime: normalizedDate });
+        }
+      }
+
+      return result;
     }
 
     function isHistoryCacheFresh(state, now = Date.now()) {
@@ -1290,47 +1358,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
 
-      // 1. Movimientos externos de efectivo (ingresos y retiradas) con divisa base normalizada
-      let depositsSum = 0;
-      let withdrawalsSum = 0;
-      let txMatchedCount = 0;
-      let unconvertedTxCount = 0;
-      const cashFlowSeries = [];
-
-      for (const tx of transactions) {
-        const tType = String(tx.type || '').toUpperCase();
-        const isDeposit = tType.includes('DEPOSIT');
-        const isWithdraw = tType.includes('WITHDRAW');
-        if (!isDeposit && !isWithdraw) continue;
-
-        const rawOrigAmt = tx.originalAmount ?? tx.amount;
-        const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
-          ? NaN
-          : Number(rawOrigAmt);
-        if (!Number.isFinite(origAmt)) {
-          txMatchedCount += 1;
-          unconvertedTxCount += 1;
-          continue;
-        }
-        if (origAmt === 0) continue;
-
-        txMatchedCount += 1;
-        const convAmt = convertTransactionAmountToAccountCurrency(tx, acc);
-
-        if (convAmt === null || !Number.isFinite(convAmt)) {
-          unconvertedTxCount += 1;
-          continue;
-        }
-
-        const absConv = Math.abs(convAmt);
-        if (isDeposit) {
-          depositsSum += absConv;
-          if (tx.dateTime) cashFlowSeries.push({ amount: -absConv, dateTime: tx.dateTime });
-        } else if (isWithdraw) {
-          withdrawalsSum += absConv;
-          if (tx.dateTime) cashFlowSeries.push({ amount: absConv, dateTime: tx.dateTime });
-        }
-      }
+      // 1. Flujos externos: solo DEPOSIT/WITHDRAW exactos, convertidos y fechados.
+      const externalFlows = buildExternalCashFlows(transactions, acc);
+      const {
+        depositsSum,
+        withdrawalsSum,
+        txMatchedCount,
+        unconvertedTxCount,
+        undatedExternalTxCount,
+        cashFlowSeries
+      } = externalFlows;
 
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
@@ -1363,10 +1400,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      renderIntegrityIndicator(acc, { unconvertedTxCount, unconvertedDivCount });
+      renderIntegrityIndicator(acc, {
+        unconvertedTxCount,
+        undatedExternalTxCount,
+        unconvertedDivCount
+      });
 
       const netDeposits = depositsSum - withdrawalsSum;
-      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, unconvertedTxCount);
+      const isHistoryIncomplete = isTransactionHistoryIncomplete(
+        t212ActivityState,
+        unconvertedTxCount,
+        undatedExternalTxCount
+      );
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
