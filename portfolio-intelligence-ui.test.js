@@ -285,6 +285,18 @@ it("explains incomplete transaction history in the performance attribution panel
 });
 
 
+it("does not display a second amountInEuro conversion beside account-currency dividend amounts", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const listStart = appSource.indexOf("const divListEl = document.getElementById('perf-dividends-list')");
+  const listEnd = appSource.indexOf("const performanceSummary =", listStart);
+  assert.ok(listStart >= 0 && listEnd > listStart);
+  const listSource = appSource.slice(listStart, listEnd);
+  assert.match(listSource, /amount\/currency are already in the account's primary currency/);
+  assert.match(listSource, /origCcy !== acc/);
+  assert.doesNotMatch(listSource, /convertedDividendRaw/);
+  assert.doesNotMatch(listSource, /~\$\{convertedDividend/);
+});
+
 it("does not display capital returns or tax adjustments as dividend income", () => {
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.match(appSource, /Devolución de capital/);
