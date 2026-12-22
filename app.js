@@ -58,6 +58,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       updatedAt: 0
     };
     let historyFetchInFlight = null;
+    let historySyncSeenIds = null;
 
     function computeMoneyWeightedXirr(cashFlows, terminalValue, terminalDate = new Date()) {
       const calculator = window.AetherTermXirr?.computeMoneyWeightedXirr;
@@ -157,7 +158,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
         : '—';
       const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
-      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos: ${dupes} · Sync: ${syncTime}`;
+      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos (carga): ${dupes} · Sync: ${syncTime}`;
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
@@ -199,20 +200,47 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { merged, dupes };
     }
 
+    function createHistorySyncIdentitySets() {
+      return {
+        orders: new Set(),
+        dividends: new Set(),
+        transactions: new Set()
+      };
+    }
+
+    // Count only stable IDs repeated within this pagination run. Existing
+    // localStorage records are merge baselines, not fresh broker duplicates.
+    function countHistorySyncDuplicates(section, items) {
+      const seen = historySyncSeenIds?.[section];
+      if (!(seen instanceof Set)) return 0;
+      let duplicates = 0;
+      for (const item of (Array.isArray(items) ? items : [])) {
+        if (!item || typeof item !== 'object' || item.sourceIdReliable === false) continue;
+        const identity = item.id ?? item.reference;
+        if (identity === null || identity === undefined || !String(identity).trim()) continue;
+        const key = String(identity).trim();
+        if (seen.has(key)) duplicates += 1;
+        else seen.add(key);
+      }
+      return duplicates;
+    }
+
     function mergeTrading212HistoryBatch(section, batchItems) {
+      const items = Array.isArray(batchItems) ? batchItems : [];
+      const duplicatesInSync = countHistorySyncDuplicates(section, items);
       const items = Array.isArray(batchItems) ? batchItems : [];
       if (section === 'orders') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
         t212ActivityState.orders = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       } else if (section === 'dividends') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.dividends, items);
         t212ActivityState.dividends = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       } else if (section === 'transactions') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.transactions, items);
         t212ActivityState.transactions = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       }
       refreshHistoryOldestTimestamp();
     }
@@ -441,7 +469,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           dividends: !nextDone.dividends,
           transactions: !nextDone.transactions
         },
-        duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
+        duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0),
         pendingConversionCount: hasSectionStatus
           ? Number(h.pendingConversionCount || 0)
           : Number(t212ActivityState.pendingConversionCount || 0),
@@ -505,6 +533,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.cursors = { transactions: null, dividends: null, orders: null };
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
+
+      // Each retrieval run gets its own duplicate counters. Records already
+      // stored locally are merged silently and do not inflate this number.
+      historySyncSeenIds = createHistorySyncIdentitySets();
+      t212ActivityState.duplicatesRemoved = 0;
 
       const headers = { 'Content-Type': 'application/json' };
 
@@ -591,6 +624,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } finally {
           t212ActivityState.loadingInProgress = false;
           historyFetchInFlight = null;
+          historySyncSeenIds = null;
           renderPerformanceDashboard();
         }
       })();
