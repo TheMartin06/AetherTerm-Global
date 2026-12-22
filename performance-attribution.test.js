@@ -661,6 +661,7 @@ test("accepts explicit zero realized P&L and zero withholding as known values", 
     snapshotsComplete: true,
     dividendsComplete: true,
     ordersComplete: true,
+    incomeComponentsReconciled: true,
     transactions: [{
       id: "deposit-1",
       type: "DEPOSIT",
