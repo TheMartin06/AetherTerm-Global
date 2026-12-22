@@ -519,6 +519,7 @@ export function mapOrdersHistory(items, accountCurrency) {
       : null;
     return {
       id: fill?.id ?? fallbackFillId ?? orderId ?? null,
+      sourceIdReliable: fill?.id !== null && fill?.id !== undefined && String(fill.id).trim() !== "",
       ticker,
       short: normalizeShort(ticker),
       side: String(orderObj?.side || o?.side || "").toUpperCase(),
