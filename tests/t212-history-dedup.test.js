@@ -391,3 +391,21 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   const payloadSource = appSource.slice(payloadStart, payloadEnd);
   assert.doesNotMatch(payloadSource, /dividendMappingVersion/);
 });
+
+
+test("history cache retains the current account's observed history and does not silently cap below it", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const caps = { orders: 2000, dividends: 1000, transactions: 2500 };"));
+  assert.match(appSource, /HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250/);
+  assert.match(appSource, /guardSteps < HISTORY_CLIENT_MAX_PAGES_PER_SECTION/);
+  assert.match(appSource, /El cursor se conserva para reanudar la descarga/);
+});
+
+test("history integrity indicator distinguishes fully downloaded sections from financial reconciliation gaps", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const allHistorySectionsDownloaded = Boolean("));
+  assert.ok(appSource.includes("statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial'"));
+  assert.ok(appSource.includes("Las tres secciones del historial están descargadas."));
+});
