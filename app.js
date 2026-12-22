@@ -281,10 +281,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const isWithdrawal = type === "WITHDRAW";
         if (!isDeposit && !isWithdrawal) continue;
 
-        const transactionIdentity = [transaction?.id, transaction?.reference]
-          .find((value) => value !== null && value !== undefined && String(value).trim() !== '');
-        if (transactionIdentity === undefined) result.unreliableExternalTxCount += 1;
-
         const rawAmount = transaction?.originalAmount ?? transaction?.amount;
         const amount = rawAmount === null || rawAmount === undefined ||
           (typeof rawAmount === "string" && rawAmount.trim() === "") ||
@@ -297,6 +293,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           continue;
         }
         if (amount === 0) continue;
+
+        const transactionIdentity = [transaction?.id, transaction?.reference]
+          .find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+        if (transactionIdentity === undefined) result.unreliableExternalTxCount += 1;
 
         result.txMatchedCount += 1;
         const convertedAmount = convertTransactionAmountToAccountCurrency(transaction, accountCurrency);
