@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildPortfolioPerformanceAttribution } from "./lib/performance-attribution.js";
 
 function snapshot(capturedAt, total, overrides = {}) {
@@ -888,4 +889,25 @@ test("keeps total-return methods separate from incomplete dividend and order his
     "incomplete_dividend_history",
     "incomplete_order_history"
   ]);
+});
+
+
+test("connects the pure attribution engine to the performance panel using complete source flags", () => {
+  const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const workerSource = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /import\\("\\.\\/lib\\/performance-attribution\\.js"\\)/);
+  assert.match(appSource, /transactionsComplete,/);
+  assert.match(appSource, /dividendsComplete,/);
+  assert.match(appSource, /ordersComplete,/);
+  assert.match(appSource, /snapshotsComplete,/);
+  assert.match(appSource, /window\\.AetherTermXirr\\?\\.computeMoneyWeightedXirr/);
+  assert.match(appSource, /PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 \\* 60 \\* 1000/);
+  assert.match(htmlSource, /id="perf-attribution-panel"/);
+  assert.match(htmlSource, /id="perf-attribution-xirr"/);
+  assert.match(htmlSource, /id="perf-attribution-dietz"/);
+  assert.match(workerSource, /"\\.\\/lib\\/performance-attribution\\.js"/);
+  assert.match(workerSource, /"\\.\\/lib\\/modified-dietz\\.js"/);
+  assert.match(workerSource, /"\\.\\/lib\\/performance-ledger\\.js"/);
 });
