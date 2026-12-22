@@ -1186,3 +1186,52 @@ test("does not let a zero-value external movement block return-flow integrity", 
   assert.equal(result.modifiedDietz.status, "complete");
   assert.equal(result.componentAttributionStatus, "partial");
 });
+
+
+test("keeps otherwise complete dividend attribution partial until broker P&L inclusion is reconciled", () => {
+  const options = {
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "deposit-1",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "EUR",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    dividends: [{
+      id: "dividend-1",
+      type: "DIVIDEND",
+      amount: 2,
+      grossAmount: 2.5,
+      grossCurrency: "EUR",
+      withholding: 0.5,
+      currency: "EUR",
+      convertedAmount: 2,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-01T13:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  };
+
+  const pending = buildPortfolioPerformanceAttribution(options);
+  assert.equal(pending.status, "complete");
+  assert.equal(pending.componentAttributionStatus, "partial");
+  assert.ok(pending.componentHistoryIssues.includes("unreconciled_income_components"));
+
+  const reconciled = buildPortfolioPerformanceAttribution({
+    ...options,
+    incomeComponentsReconciled: true
+  });
+  assert.equal(reconciled.componentAttributionStatus, "complete");
+  assert.equal(reconciled.componentHistoryIssues.includes("unreconciled_income_components"), false);
+});
