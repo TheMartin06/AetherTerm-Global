@@ -108,7 +108,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
         summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
       } else if (isPartial) {
-        statusLabel = 'Parcial';
+        const allHistorySectionsDownloaded = Boolean(
+          t212ActivityState.doneSections?.transactions &&
+          t212ActivityState.doneSections?.dividends &&
+          t212ActivityState.doneSections?.orders
+        );
+        statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
@@ -137,7 +142,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         )
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones completas.';
-        summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
+        summaryText = allHistorySectionsDownloaded
+          ? `Las tres secciones del historial están descargadas. Conciliación pendiente: ${reasons.join(' · ')}. ${transactionStatus}`
+          : `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
@@ -165,6 +172,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
     const T212_DIVIDEND_MAPPING_VERSION = 4;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
+    const HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250;
 
     function buildClientHistoryRecordKey(item, idx = 0) {
       if (!item || typeof item !== 'object') return `idx:${idx}`;
@@ -251,7 +259,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function buildHistoryProgressPayload(state = {}) {
-      const caps = { orders: 1000, dividends: 1000, transactions: 1500 };
+      const caps = { orders: 2000, dividends: 1000, transactions: 2500 };
       const payload = {
         orders: [],
         dividends: [],
@@ -582,7 +590,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             if (t212ActivityState.doneSections?.[secName]) continue;
             let guardSteps = 0;
             let consecutiveRateLimitRetries = 0;
-            while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
+            while (!t212ActivityState.doneSections?.[secName] && guardSteps < HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
               guardSteps += 1;
               const curCursor = t212ActivityState.cursors?.[secName] || '';
               await reserveT212HistoryRequestSlot(secName);
@@ -653,6 +661,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               renderDossierPendingOrders();
 
               // El proxy aplica la cadencia de 3,2 s; no duplicar la espera en el navegador.
+            }
+            if (!t212ActivityState.doneSections?.[secName] &&
+                guardSteps >= HISTORY_CLIENT_MAX_PAGES_PER_SECTION &&
+                !String(t212ActivityState.lastError || '').includes('HTTP 429')) {
+              t212ActivityState.lastError = `La sección ${secName} alcanzó el límite de ${HISTORY_CLIENT_MAX_PAGES_PER_SECTION} páginas por sincronización. El cursor se conserva para reanudar la descarga.`;
+              saveHistoryProgressToStorage();
+              renderPerformanceDashboard();
+              break;
             }
             if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
           }
@@ -1444,6 +1460,40 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : `<div class="text-slate-400">No hay órdenes que coincidan con los filtros seleccionados.</div>`;
     }
 
+    function performanceAttributionFlowIssueDetails(result = {}) {
+      const issues = new Set(Array.isArray(result.flowIssues) ? result.flowIssues : []);
+      const details = [];
+      const currency = normalizeCurrencyCode(result.accountCurrency || '') || 'la divisa de cuenta';
+
+      if (issues.has('incomplete_external_flow_history')) {
+        details.push('La paginación de transacciones no ha confirmado todavía el final del historial.');
+      }
+      if (Number(result.unresolvedExternalFlowCount || 0) > 0) {
+        details.push(`${Number(result.unresolvedExternalFlowCount)} depósito(s)/retirada(s) sin importe, fecha o conversión verificable a ${currency}.`);
+      }
+      if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
+        details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) externo(s) sin ID original fiable.`);
+      }
+      if (Number(result.duplicateExternalFlowIdentityCount || 0) > 0) {
+        details.push(`${Number(result.duplicateExternalFlowIdentityCount)} registro(s) de flujos externos con ID duplicado.`);
+      }
+      if (Number(result.ambiguousTransactionCount || 0) > 0) {
+        details.push(`${Number(result.ambiguousTransactionCount)} transferencia(s) o movimiento(s) sin clasificar; no se puede decidir si alteran el capital externo.`);
+      }
+
+      const knownIssues = new Set([
+        'incomplete_external_flow_history',
+        'unresolved_external_flows',
+        'unreliable_external_flow_identity',
+        'duplicate_external_flow_identity',
+        'ambiguous_transaction_types'
+      ]);
+      for (const issue of issues) {
+        if (!knownIssues.has(issue)) details.push(performanceAttributionIssueMessage(issue));
+      }
+      return [...new Set(details)].join(' · ');
+    }
+
     function performanceAttributionIssueMessage(reason) {
       const messages = {
         incomplete_external_flow_history: "El historial de transacciones aún no está completo.",
@@ -1590,7 +1640,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
-          setText(xirrDetailEl, performanceAttributionIssueMessage(xirrReason));
+          const flowDetails = performanceAttributionFlowIssueDetails(result);
+          setText(xirrDetailEl, flowDetails || performanceAttributionIssueMessage(xirrReason));
         }
 
         const dietz = result.modifiedDietz || {};
@@ -1610,7 +1661,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             ? dietz.intervals.find((interval) => !interval.ok)
             : null;
           const dietzReason = failedInterval?.reason || dietz.reason || "insufficient_snapshots";
-          setText(dietzDetailEl, performanceAttributionIssueMessage(dietzReason));
+          const flowDetails = dietzReason === "incomplete_external_flow_history"
+            ? performanceAttributionFlowIssueDetails(result)
+            : "";
+          setText(dietzDetailEl, flowDetails || performanceAttributionIssueMessage(dietzReason));
         }
 
         const componentIssues = [];
