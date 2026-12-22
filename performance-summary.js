@@ -136,11 +136,51 @@
     return Number.isFinite(value) ? value : null;
   }
 
-  function summarizeCashInterest(transactions, accountCurrency) {
+  function deduplicateStableSourceRecords(records) {
+    const seen = new Set();
+    const items = [];
+    let duplicateCount = 0;
+    let unreliableIdentityCount = 0;
+
+    for (const item of records) {
+      const identity = [item?.id, item?.reference].find((value) =>
+        value !== null && value !== undefined && String(value).trim() !== ""
+      );
+      if (identity === undefined) {
+        unreliableIdentityCount += 1;
+        items.push(item);
+        continue;
+      }
+
+      const key = String(identity).trim();
+      if (seen.has(key)) {
+        duplicateCount += 1;
+        continue;
+      }
+      seen.add(key);
+      items.push(item);
+    }
+
+    return { items, duplicateCount, unreliableIdentityCount };
+  }
+
+  function summarizeCashInterest(transactions, accountCurrency, options = {}) {
     const baseCurrency = firstCurrencyCode(accountCurrency);
-    const items = (Array.isArray(transactions) ? transactions : []).filter((item) =>
+    const rawItems = (Array.isArray(transactions) ? transactions : []).filter((item) =>
       String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH"
     );
+    const deduplicated = options.deduplicate === false
+      ? {
+          items: rawItems,
+          duplicateCount: 0,
+          unreliableIdentityCount: rawItems.filter((item) =>
+            ![item?.id, item?.reference].some((value) =>
+              value !== null && value !== undefined && String(value).trim() !== ""
+            )
+          ).length
+        }
+      : deduplicateStableSourceRecords(rawItems);
+    const items = deduplicated.items;
     let baseTotal = 0;
     let baseCount = 0;
     let unconvertedCount = 0;
@@ -181,6 +221,9 @@
 
     return {
       count: items.length,
+      sourceCount: rawItems.length,
+      duplicateCount: deduplicated.duplicateCount,
+      unreliableIdentityCount: deduplicated.unreliableIdentityCount,
       baseCurrency,
       baseTotal: baseCount ? Number(baseTotal.toFixed(2)) : null,
       baseCount,
@@ -194,19 +237,32 @@
 
   function summarizeInterestIncome(transactions, accountCurrency) {
     const items = Array.isArray(transactions) ? transactions : [];
-    const cash = summarizeCashInterest(items, accountCurrency);
-    const lending = summarizeCashInterest(items
-      .filter((item) => String(item?.type || "").trim().toUpperCase() === "LENDING_INTEREST")
-      .map((item) => ({ ...item, type: "INTEREST_ON_FREE_CASH" })), accountCurrency);
+    const allInterestItems = items.filter((item) => {
+      const type = String(item?.type || "").trim().toUpperCase();
+      return type === "INTEREST_ON_FREE_CASH" || type === "LENDING_INTEREST";
+    });
+    const deduplicated = deduplicateStableSourceRecords(allInterestItems);
+    const cashItems = deduplicated.items.filter((item) =>
+      String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH"
+    );
+    const lendingItems = deduplicated.items.filter((item) =>
+      String(item?.type || "").trim().toUpperCase() === "LENDING_INTEREST"
+    );
+    const cash = summarizeCashInterest(cashItems, accountCurrency, { deduplicate: false });
+    const lending = summarizeCashInterest(
+      lendingItems.map((item) => ({ ...item, type: "INTEREST_ON_FREE_CASH" })),
+      accountCurrency,
+      { deduplicate: false }
+    );
     const baseCount = cash.baseCount + lending.baseCount;
     const foreignByCurrency = new Map();
     for (const item of [...cash.foreignByCurrency, ...lending.foreignByCurrency]) {
       foreignByCurrency.set(item.currency, (foreignByCurrency.get(item.currency) || 0) + item.amount);
     }
-    const cashItems = items.filter((item) => String(item?.type || "").trim().toUpperCase() === "INTEREST_ON_FREE_CASH");
-    const lendingItems = items.filter((item) => String(item?.type || "").trim().toUpperCase() === "LENDING_INTEREST");
     return {
       count: cash.count + lending.count,
+      duplicateCount: deduplicated.duplicateCount,
+      unreliableIdentityCount: deduplicated.unreliableIdentityCount,
       baseCurrency: cash.baseCurrency || lending.baseCurrency,
       baseTotal: baseCount ? Number(((cash.baseTotal || 0) + (lending.baseTotal || 0)).toFixed(2)) : null,
       baseCount,
