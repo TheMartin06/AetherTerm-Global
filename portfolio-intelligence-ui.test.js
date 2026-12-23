@@ -354,6 +354,7 @@ it("explains the exact external-flow blockers for XIRR and Modified Dietz", () =
   assert.ok(appSource.includes("result.externalFlowMissingConversionCount"));
   assert.ok(appSource.includes("result.externalFlowMissingAmountCount"));
   assert.ok(appSource.includes("result.externalFlowMissingDateCount"));
+  assert.ok(appSource.includes("result.externalFlowMissingCurrencyCount"));
   assert.ok(appSource.includes("const unresolvedCauseCount ="));
   assert.ok(appSource.includes("result.ambiguousTransactionCount"));
   assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(xirrReason)"));
