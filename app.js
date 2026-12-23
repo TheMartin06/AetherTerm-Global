@@ -303,6 +303,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
+    function getFreshCompleteAccountValuation(
+      accountState,
+      capturedAt,
+      expectedCurrency,
+      { now = Date.now(), maxAgeMs = PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS } = {}
+    ) {
+      if (!accountState || accountState.dataStatus !== "complete") return null;
+      if (typeof capturedAt !== "string" || !capturedAt.trim()) return null;
+      if (typeof now !== "number" || !Number.isFinite(now)) return null;
+      if (typeof maxAgeMs !== "number" || !Number.isFinite(maxAgeMs) || maxAgeMs < 0) return null;
+
+      const expected = normalizeCurrencyCode(expectedCurrency || "");
+      const currency = normalizeCurrencyCode(accountState.currency || "");
+      if (!/^[A-Z]{3}$/.test(expected) || currency !== expected) return null;
+
+      const total = toOptionalSnapshotNumber(accountState.cash?.total);
+      if (total === null || total < 0) return null;
+
+      const capturedAtMs = Date.parse(capturedAt);
+      if (!Number.isFinite(capturedAtMs)) return null;
+      const ageMs = now - capturedAtMs;
+      if (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > maxAgeMs) return null;
+
+      return { total, currency, capturedAtMs };
+    }
+
     function isTransactionHistoryIncomplete(state, integrity = {}) {
       const incompleteCounters = [
         "unconvertedTxCount",
@@ -1986,18 +2012,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unreliableTransferCount,
         duplicateTransferCount
       });
-      const currentTotal = Number(t212AccountState?.cash?.total ?? NaN);
-      const currentSummaryTimestamp = typeof lastT212SummaryAt === 'string'
-        ? Date.parse(lastT212SummaryAt)
-        : NaN;
-      const currentSummaryAgeMs = Date.now() - currentSummaryTimestamp;
-      const hasFreshAccountValue = t212AccountState?.dataStatus === 'complete' &&
-        normalizeCurrencyCode(t212AccountState?.currency || '') === acc &&
-        Number.isFinite(currentTotal) &&
-        currentTotal >= 0 &&
-        Number.isFinite(currentSummaryAgeMs) &&
-        currentSummaryAgeMs >= 0 &&
-        currentSummaryAgeMs <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+      const freshAccountValuation = getFreshCompleteAccountValuation(
+        t212AccountState,
+        lastT212SummaryAt,
+        acc
+      );
+      const currentTotal = freshAccountValuation?.total ?? NaN;
+      const currentSummaryTimestamp = freshAccountValuation?.capturedAtMs ?? NaN;
+      const hasFreshAccountValue = freshAccountValuation !== null;
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
       const realRetEl = document.getElementById('perf-real-return');
