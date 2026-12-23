@@ -48,7 +48,7 @@ function loadAppHelpers(customFxMap = {}) {
       }
       return {
         computeMoneyWeightedXirr,
-        buildExternalCashFlows,
+        buildInvestAccountCashFlows,
         isSnapshotPaginationResponseComplete,
         isServerSnapshotHistoryComplete,
         isTransactionHistoryIncomplete,
@@ -1171,8 +1171,8 @@ describe("Snapshots programados — cadencia horaria y horario de Madrid", () =>
 
 describe("Rentabilidad — integridad de flujos externos", () => {
   it("incluye depósitos y retiradas exactos con fecha normalizada y signo de inversor", () => {
-    const { buildExternalCashFlows } = loadAppHelpers();
-    const result = buildExternalCashFlows([
+    const { buildInvestAccountCashFlows } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
       { id: "deposit-1", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00+01:00" },
       { id: "withdrawal-1", type: "WITHDRAW", amount: -25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
       { type: "INTEREST_ON_FREE_CASH", amount: 4, currency: "EUR", dateTime: "2026-01-04T10:00:00Z" },
@@ -1191,8 +1191,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
   });
 
   it("marks external deposits or withdrawals without valid dates as incomplete", () => {
-    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
-    const result = buildExternalCashFlows([
+    const { buildInvestAccountCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
       { id: "deposit-no-date", type: "DEPOSIT", amount: 100, currency: "EUR" },
       { id: "withdraw-no-date", type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "not-a-date" }
     ], "EUR");
@@ -1204,8 +1204,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
   });
 
   it("blocks legacy external-flow returns when a non-zero movement lacks a stable broker ID", () => {
-    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
-    const result = buildExternalCashFlows([
+    const { buildInvestAccountCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
       { type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
       { reference: "withdrawal-1", type: "WITHDRAW", amount: 25, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" },
       { type: "DEPOSIT", amount: 0, currency: "EUR", dateTime: "2026-01-04T10:00:00Z" }
@@ -1218,8 +1218,8 @@ describe("Rentabilidad — integridad de flujos externos", () => {
   });
 
   it("deduplicates external cash flows by stable broker ID and marks the history partial", () => {
-    const { buildExternalCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
-    const result = buildExternalCashFlows([
+    const { buildInvestAccountCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
       { id: "deposit-duplicate", type: "DEPOSIT", amount: 100, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
       { id: "deposit-duplicate", type: "DEPOSIT", amount: 200, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
       { reference: "withdrawal-1", type: "WITHDRAW", amount: 20, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
@@ -1233,9 +1233,45 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 1), true);
   });
 
+  it("includes signed internal transfers in Invest cash flows without relabelling them as external deposits", () => {
+    const { buildInvestAccountCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
+      { id: "transfer-in", type: "TRANSFER", amount: 60, currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
+      { id: "transfer-out", type: "TRANSFER", amount: -40, currency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
+    ], "EUR");
+
+    assert.equal(result.depositsSum, 0);
+    assert.equal(result.withdrawalsSum, 0);
+    assert.equal(result.transferMatchedCount, 2);
+    assert.equal(result.transfersInSum, 60);
+    assert.equal(result.transfersOutSum, 40);
+    assert.equal(result.netInvestCapital, 20);
+    assert.equal(result.cashFlowSeries[0].amount, -60);
+    assert.equal(result.cashFlowSeries[1].amount, 40);
+    assert.equal(result.cashFlowCount, 2);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 0), false);
+  });
+
+  it("blocks Invest capital returns when an internal transfer has no historical FX conversion", () => {
+    const { buildInvestAccountCashFlows, isTransactionHistoryIncomplete } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([{
+      id: "transfer-missing-fx",
+      type: "TRANSFER",
+      amount: 50,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-02T10:00:00Z"
+    }], "EUR");
+
+    assert.equal(result.unconvertedTransferCount, 1);
+    assert.equal(result.cashFlowSeries.length, 0);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 0, 1), true);
+  });
+
   it("keeps missing amounts and foreign flows out of the account-currency cash-flow series", () => {
-    const { buildExternalCashFlows } = loadAppHelpers();
-    const result = buildExternalCashFlows([
+    const { buildInvestAccountCashFlows } = loadAppHelpers();
+    const result = buildInvestAccountCashFlows([
       { id: "deposit-no-amount", type: "DEPOSIT", amount: " ", currency: "EUR", dateTime: "2026-01-02T10:00:00Z" },
       { id: "withdraw-no-fx", type: "WITHDRAW", amount: 50, currency: "USD", convertedAmount: null, baseCurrency: "EUR", dateTime: "2026-01-03T10:00:00Z" }
     ], "EUR");
