@@ -450,3 +450,19 @@ it("renders Modified Dietz diagnostics from the selected snapshot window, not th
   assert.ok(attributionSource.includes("Keep later movements even when they post-date the last snapshot"));
   assert.ok(attributionSource.includes("modifiedDietzFlowDiagnostics: dietzFlowDiagnostics"));
 });
+
+
+it("discloses observed snapshot coverage, storage origin and measured cadence", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes('_storageSource: "local"'));
+  assert.ok(appSource.includes('_storageSource: "neon"'));
+  assert.ok(appSource.includes("Neon ${coverage.neonCount} · Local ${coverage.localCount}"));
+  assert.ok(appSource.includes("Intervalo real: ~"));
+  assert.ok(appSource.includes('"Var. muestras"'));
+  assert.ok(appSource.includes("snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString()"));
+  assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
+  assert.ok(htmlSource.includes('id="evo-min-max-label"'));
+  assert.ok(htmlSource.includes("no como rendimiento del periodo completo"));
+});
