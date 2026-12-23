@@ -138,8 +138,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
         if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
-        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es) sin conciliar por separado`);
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} coste(s) FX/comisión(es) pendiente(s) de conciliar por separado`);
         if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
+        if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
         if (hasError) reasons.push('aviso en última petición');
         const transactionStatus = isTransactionHistoryIncomplete(
           t212ActivityState,
@@ -1222,7 +1223,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
       if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es) pendientes de conciliar con el P&L del broker`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} coste(s) FX/comisión(es) pendiente(s) de conciliar con el P&L del broker`);
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
@@ -1843,7 +1844,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           componentIssues.push(distributionSummary.unclassifiedDistributions + " distribución(es) sin clasificar");
         }
         if (result.unreconciledFeeCount > 0) {
-          componentIssues.push(result.unreconciledFeeCount + " comisión(es) pendientes de conciliar");
+          componentIssues.push(result.unreconciledFeeCount + " coste(s) FX/comisión(es) pendiente(s) de conciliar");
         }
         if (componentIssues.length) {
           setText(detailEl, "Atribución por componentes parcial: " + componentIssues.join(" · ") +
@@ -1967,6 +1968,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         undatedTransferCount,
         unreliableTransferCount,
         duplicateTransferCount,
+        transferMatchedCount,
         unreconciledFeeCount
       });
 
@@ -2031,7 +2033,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else if (cashFlowCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Depósitos externos ${depositsSum.toFixed(2)} · Retiradas externas ${withdrawalsSum.toFixed(2)} · Transferencias internas +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Depósitos externos ${depositsSum.toFixed(2)} · Retiradas externas ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
           if (currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
