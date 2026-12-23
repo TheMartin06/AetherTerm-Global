@@ -445,6 +445,7 @@ it("renders Modified Dietz diagnostics from the selected snapshot window, not th
   assert.ok(appSource.includes("result.modifiedDietzFlowDiagnostics || {}"));
   assert.ok(appSource.includes("result.modifiedDietzFlowIssues || result.flowIssues"));
   assert.ok(attributionSource.includes("const dietzWindowStart = dietzSnapshotTimestamps.length"));
-  assert.ok(attributionSource.includes("occurredAt > dietzWindowStart && occurredAt <= dietzWindowEnd"));
+  assert.ok(attributionSource.includes("return occurredAt > dietzWindowStart"));
+  assert.ok(attributionSource.includes("Keep later movements even when they post-date the last snapshot"));
   assert.ok(attributionSource.includes("modifiedDietzFlowDiagnostics: dietzFlowDiagnostics"));
 });
