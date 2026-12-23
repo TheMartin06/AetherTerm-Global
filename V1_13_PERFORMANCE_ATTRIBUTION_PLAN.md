@@ -50,21 +50,29 @@ El PR #3 trabaja en:
 
 La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final; el orquestador admite una valoración terminal actual del broker para no utilizar un snapshot antiguo como valor final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). La serie solo se considera apta cuando la paginación de snapshots del servidor confirma que no quedan páginas y la identidad de cuenta es estable. Cuando se facilita una valoración actual del broker, completa y en la misma divisa, el orquestador la añade en memoria como cierre del último intervalo Modified Dietz si su timestamp es posterior al último snapshot (o sustituye el registro del mismo instante); nunca modifica ni persiste el histórico. La interfaz solo acepta esa valoración en memoria si procede de una sincronización de cuenta de los últimos cinco minutos. Si falta o está caducada, no se fuerza una valoración actual; los flujos posteriores a la última captura bloquean XIRR/Modified Dietz en lugar de calcular con un saldo antiguo. La primera integración ya muestra XIRR desde el inicio y Modified Dietz para el periodo seleccionado en la vista de evolución, con estados independientes de calidad. Al cambiar el periodo, la vista invalida inmediatamente el cálculo Modified Dietz anterior y lo recalcula cuando termina la nueva paginación; la XIRR solo permanece disponible si la valoración terminal sigue dentro de su ventana de frescura. La atribución por componentes sigue separada: necesita órdenes y dividendos completos y mantiene visible cualquier dato incompleto, identidad no fiable o duplicado. Ninguno de estos módulos añade persistencia ni consulta Trading 212.
 
-### Última validación técnica y Preview (22-12-2026)
+### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1809, SHA `ed61fa772d3d5814af74c4910d58896df453f768`: **427/427 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1820, HEAD `964020bb599c0ff4f839c76b71cf8f04b1fcc0fc`: **431/431 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
-- Preview Vercel para el SHA `ed61fa772d3d5814af74c4910d58896df453f768`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a este deployment. Sigue siendo Preview, no Production.
-- El mapper conserva `amount` y `currency` como importe y divisa primaria de la cuenta. `amountInEuro` se guarda para auditoría, pero nunca se usa como tasa FX ni como importe de cuenta alternativo.
-- Solo se suman dividendos cuando su divisa coincide con la divisa primaria. Los registros discordantes quedan parciales/no sumados; no se aplica FX spot actual.
-- El desglose histórico muestra un único importe autoritativo y no presenta ya el equivalente entre paréntesis que podía contradecir el signo del cobro.
-- La URL de la aplicación fuerza una renovación de bundle con `app.js?v=1.13.10`; la nueva caché del service worker es `aetherterm-v1.13.10-history-diagnostics`.
-- El historial local ahora conserva hasta 2.000 órdenes, 1.000 dividendos y 2.500 transacciones antes de marcar una sección truncada. Estos límites cubren el volumen observado de 3.887 movimientos y evitan que los topes anteriores de 1.000/1.500 obligasen a descargar de nuevo el historial al reabrir la aplicación.
-- El límite del cliente por sincronización se alinea a 250 páginas por sección (50 registros por página), con aviso y cursor conservado si se alcanza; ya no se detiene silenciosamente en 80 páginas.
-- El indicador distingue «Conciliación pendiente» cuando las tres secciones están descargadas pero existen campos financieros sin conciliar. No confunde descarga completa con conciliación contable completa.
-- XIRR y Modified Dietz explican por separado los flujos externos sin conversión/fecha, las identidades no fiables y las transferencias ambiguas, en lugar de mostrar un mensaje genérico.
-- Verificación visual autenticada en Chrome completada el 22-12-2026: el desglose ya muestra un solo importe positivo (por ejemplo, `+2.24 EUR`) sin equivalente EUR contradictorio entre paréntesis. En aquella captura el contador visible era 0 duplicados omitidos (2.888 movimientos).
-- La captura más reciente de Capital & Realizado muestra 3.887 movimientos cargados, sin mensajes de secciones pendientes; la parcialidad es de conciliación financiera: 106 flujos externos sin FX EUR, 56 transferencias ambiguas y 106 comisiones pendientes de conciliar por separado.
+- El bundle de esta entrega usa `app.js?v=1.13.12` y la caché `aetherterm-v1.13.12-transaction-fx-audit`.
+- El indicador de la captura autenticada del 23-12-2026 muestra `Conciliación pendiente`: las tres secciones (órdenes, dividendos y transacciones) están descargadas; el contador muestra 2.868 movimientos y 0 duplicados omitidos en esa carga.
+- La captura señala 186 depósitos/retiradas externas sin conversión histórica verificable a EUR, 56 transferencias todavía ambiguas y 106 comisiones sin conciliar por separado.
+- Las tarjetas de capital aportado y rentabilidad real permanecen sin cifra mientras falten flujos externos verificables; XIRR y Modified Dietz quedan como no comparables. No se fabrican valores a partir de FX actual ni se deduce el carácter externo/interno de una transferencia.
+- El diagnóstico de XIRR/Modified Dietz ahora separa flujos sin importe, fecha, divisa de origen o conversión histórica. Esos recuentos se pueden solapar; no deben sumarse como si fueran operaciones distintas.
+- El indicador distingue «Conciliación» de «Parcial» cuando las tres secciones ya están descargadas. Las tarjetas de capital/rentabilidad explican las incidencias concretas en vez de llamarlas simplemente «Historial incompleto».
+- El endpoint oficial de transacciones documenta `amount` en la moneda de la transacción, `currency`, `dateTime`, `reference` y `type`; no documenta una tasa FX. AetherTerm conserva cualquier `amountInEuro` adicional solo para auditoría y no lo utiliza como conversión de transacciones.
+- Se añade un marcador de versión específico para el mapper de transacciones. El caché antiguo se invalida y se vuelve a descargar esa sección; el marcador «pendiente» permite reanudar por cursor una descarga interrumpida en vez de reiniciar desde la primera página.
+- Se mantienen los límites ampliados de caché (2.000 órdenes, 1.000 dividendos, 2.500 transacciones) y 250 páginas por sección con cursor reanudable.
+- Preview de Vercel: la entrega v1.13.12 se publicará únicamente en Preview tras la validación del CI. No se modificará Production, Neon ni `main`.
+
+### Evidencia pendiente para cerrar conciliación financiera
+
+La API pública de transacciones no ofrece por sí misma el tipo de conversión histórica necesario para traducir las 186 operaciones extranjeras. El siguiente paso es contrastarlas con el CSV de actividad que Trading 212 permite exportar desde **History → Export**. La exportación puede incluir órdenes, transacciones, dividendos e intereses; sus columnas se deben inspeccionar antes de implementar un importador porque el formato puede variar según la actividad.
+
+- Solicitar un CSV anonimizado que cubra el periodo histórico disponible e incluya transacciones, órdenes, dividendos e intereses.
+- Conservar columnas de acción/tipo, hora UTC, importe, moneda, tipo de cambio, resultado/total, notas e ID/referencia; ocultar nombre, dirección, números de cuenta y otros datos personales.
+- Usar las filas originales para conciliar FX, distinguir transferencias externas e internas y comprobar las 106 comisiones contra fills/P&L.
+- No activar conversiones por FX spot, heurísticas de texto ni estimaciones que no puedan enlazarse a un movimiento original.
 
 ### Lo que no debe confundirse
 
