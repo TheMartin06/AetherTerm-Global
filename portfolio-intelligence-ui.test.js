@@ -405,5 +405,5 @@ it("treats TRANSFER as an internal Invest-account cash flow, not an external dep
   assert.ok(appSource.includes("result.transfersOutSum += absoluteAmount"));
   assert.ok(appSource.includes("neither is an external bank deposit"));
   assert.ok(appSource.includes("transferencia(s) interna(s)"));
-  assert.ok(htmlSource.includes("más/menos transferencias internas hacia/desde Invest"));
+  assert.ok(htmlSource.includes("DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest"));
 });
