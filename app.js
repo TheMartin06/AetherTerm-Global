@@ -1575,13 +1575,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         details.push(`${Number(result.externalFlowMissingConversionCount)} depósito(s)/retirada(s) sin conversión histórica verificable a ${currency}.`);
       }
       if (Number(result.externalFlowMissingAmountCount || 0) > 0) {
-        details.push(`${Number(result.externalFlowMissingAmountCount)} flujo(s) externo(s) sin importe original válido.`);
+        details.push(`${Number(result.externalFlowMissingAmountCount)} flujo(s) DEPOSIT/WITHDRAW sin importe original válido.`);
       }
       if (Number(result.externalFlowMissingDateCount || 0) > 0) {
-        details.push(`${Number(result.externalFlowMissingDateCount)} flujo(s) externo(s) sin fecha válida.`);
+        details.push(`${Number(result.externalFlowMissingDateCount)} flujo(s) DEPOSIT/WITHDRAW sin fecha válida.`);
       }
       if (Number(result.externalFlowMissingCurrencyCount || 0) > 0) {
-        details.push(`${Number(result.externalFlowMissingCurrencyCount)} flujo(s) externo(s) sin divisa de origen válida.`);
+        details.push(`${Number(result.externalFlowMissingCurrencyCount)} flujo(s) DEPOSIT/WITHDRAW sin divisa de origen válida.`);
       }
       const unresolvedCauseCount =
         Number(result.externalFlowMissingConversionCount || 0) +
@@ -1592,10 +1592,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) externo(s) sin datos suficientes para calcular rentabilidad.`);
       }
       if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
-        details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) externo(s) sin ID original fiable.`);
+        details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable.`);
       }
       if (Number(result.duplicateExternalFlowIdentityCount || 0) > 0) {
-        details.push(`${Number(result.duplicateExternalFlowIdentityCount)} registro(s) de flujos externos con ID duplicado.`);
+        details.push(`${Number(result.duplicateExternalFlowIdentityCount)} registro(s) DEPOSIT/WITHDRAW con ID duplicado.`);
       }
       if (Number(result.internalAccountTransferCount || 0) > 0) {
         details.push(`${Number(result.internalAccountTransferCount)} transferencia(s) entre cuentas de Trading 212 contabilizada(s) como entrada/salida de la cuenta Invest, no como aportación bancaria externa.`);
@@ -1636,9 +1636,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_dividend_history: "El historial de distribuciones no está completo para atribuir los ingresos.",
         incomplete_order_history: "El historial de órdenes y fills no está completo para conciliar el P&L realizado.",
         unreconciled_income_components: "Los dividendos o intereses aún no están conciliados con el P&L oficial de Trading 212.",
-        unresolved_external_flows: "Hay depósitos o retiradas externas sin importe o conversión en la divisa de cuenta.",
-        unreliable_external_flow_identity: "Hay movimientos externos sin un identificador original fiable.",
-        duplicate_external_flow_identity: "Hay movimientos externos duplicados por identidad de origen.",
+        unresolved_external_flows: "Hay entradas/salidas DEPOSIT/WITHDRAW sin importe o conversión en la divisa de cuenta.",
+        unreliable_external_flow_identity: "Hay movimientos DEPOSIT/WITHDRAW sin un identificador original fiable.",
+        duplicate_external_flow_identity: "Hay movimientos DEPOSIT/WITHDRAW duplicados por identidad de origen.",
         unresolved_internal_account_transfers: "Hay transferencias entre cuentas de Trading 212 sin importe, fecha o conversión verificable para la cuenta Invest.",
         unreliable_internal_transfer_identity: "Hay transferencias internas sin identificador original fiable.",
         duplicate_internal_transfer_identity: "Hay transferencias internas duplicadas por identidad de origen.",
@@ -1649,7 +1649,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
         currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
         external_flow_after_last_snapshot: "Hay un flujo posterior a la última valoración histórica.",
-        external_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito o retirada externa.",
+        external_flow_after_terminal_snapshot: "La valoración final es anterior a un movimiento DEPOSIT/WITHDRAW.",
         portfolio_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito, retirada o transferencia de la cuenta Invest.",
         unavailable_external_flow_date: "Un flujo externo no tiene una fecha válida.",
         unavailable_external_flow_amount: "Un flujo externo no tiene un importe disponible.",
@@ -2002,14 +2002,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections?.orders
       );
       const transactionIntegrityReasons = [];
-      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} depósito(s)/retirada(s) externa(s) sin importe válido o conversión histórica a ${safeAcc}`);
-      if (undatedExternalTxCount > 0) transactionIntegrityReasons.push(`${undatedExternalTxCount} flujo(s) externo(s) sin fecha válida`);
+      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica a ${safeAcc}`);
+      if (undatedExternalTxCount > 0) transactionIntegrityReasons.push(`${undatedExternalTxCount} flujo(s) DEPOSIT/WITHDRAW sin fecha válida`);
       if (unconvertedTransferCount > 0) transactionIntegrityReasons.push(`${unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${safeAcc}`);
       if (undatedTransferCount > 0) transactionIntegrityReasons.push(`${undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
       if (unreliableTransferCount > 0) transactionIntegrityReasons.push(`${unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
       if (duplicateTransferCount > 0) transactionIntegrityReasons.push(`${duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
       if (unclassifiedTransactionCount > 0) transactionIntegrityReasons.push(`${unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
-      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) externo(s) sin ID original fiable`);
+      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable`);
       if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) externo(s) con ID duplicado`);
       const transactionIntegrityDetail = allHistorySectionsDownloaded
         ? `Descarga completa; conciliación pendiente: ${transactionIntegrityReasons.join(' · ') || 'faltan datos financieros verificables'}.`
@@ -2033,7 +2033,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else if (cashFlowCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Depósitos externos ${depositsSum.toFixed(2)} · Retiradas externas ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
           if (currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
