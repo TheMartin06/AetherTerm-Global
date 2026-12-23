@@ -63,7 +63,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - El endpoint oficial de transacciones documenta `amount` en la moneda de la transacción, `currency`, `dateTime`, `reference` y `type`; no documenta una tasa FX. AetherTerm conserva cualquier `amountInEuro` adicional solo para auditoría y no lo utiliza como conversión de transacciones.
 - Se añade un marcador de versión específico para el mapper de transacciones. El caché antiguo se invalida y se vuelve a descargar esa sección; el marcador «pendiente» permite reanudar por cursor una descarga interrumpida en vez de reiniciar desde la primera página.
 - Se mantienen los límites ampliados de caché (2.000 órdenes, 1.000 dividendos, 2.500 transacciones) y 250 páginas por sección con cursor reanudable.
-- Preview de Vercel: la entrega v1.13.12 se publicará únicamente en Preview tras la validación del CI. No se modificará Production, Neon ni `main`.
+- Preview Vercel del SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a esta entrega v1.13.12. No se modificó Production, Neon ni `main`.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
