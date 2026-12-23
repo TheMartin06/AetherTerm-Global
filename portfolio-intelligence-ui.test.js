@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.12-transaction-fx-audit/);
+    assert.match(serviceWorker, /aetherterm-v1.13.13-signed-account-transfers/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.12-transaction-fx-audit/);
+    assert.match(serviceWorker, /aetherterm-v1.13.13-signed-account-transfers/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -403,7 +403,7 @@ it("treats TRANSFER as an internal Invest-account cash flow, not an external dep
   assert.ok(appSource.includes("const isInternalTransfer = type === \"TRANSFER\""));
   assert.ok(appSource.includes("result.transfersInSum += absoluteAmount"));
   assert.ok(appSource.includes("result.transfersOutSum += absoluteAmount"));
-  assert.ok(appSource.includes("not as an external bank deposit"));
-  assert.ok(appSource.includes("Transferencias internas"));
+  assert.ok(appSource.includes("neither is an external bank deposit"));
+  assert.ok(appSource.includes("transferencia(s) interna(s)"));
   assert.ok(htmlSource.includes("más/menos transferencias internas hacia/desde Invest"));
 });
