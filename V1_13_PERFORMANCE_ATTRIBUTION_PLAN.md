@@ -62,23 +62,23 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1836, HEAD `ea2774dadbe6a89e0cd5ad17ea9889857201741c`: **437/437 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1854, sobre el HEAD actual `7b934b1e82a049b22dd25664fd7ca3c970a11979`: **443/443 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
 - El bundle de la rama usa `app.js?v=1.13.17` y la caché `aetherterm-v1.13.17-period-scoped-dietz`.
-- El historial del Preview que se revisó con la cuenta del usuario había confirmado las tres secciones descargadas. El problema que quedaba no era paginación, sino movimientos de efectivo y componentes pendientes de conciliación.
-- El ledger y la interfaz ahora reconocen `TRANSFER` como transferencia firmada de cuenta: positiva si entra en Invest y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
+- El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
+- XIRR exige el historial completo de flujos desde el inicio de la cuenta. Modified Dietz evalúa las incidencias de los movimientos que afectan al intervalo seleccionado: los movimientos fechados en o antes del snapshot inicial ya están incorporados en la valoración de apertura; las incidencias dentro del intervalo bloquean el resultado y un movimiento posterior a la última valoración impide usar un terminal obsoleto.
 - Los extractos locales aportados respaldan la interpretación del signo de «Transferencia entre cuentas» para Invest. No se han incorporado al repositorio ni se han copiado importes o filas privadas a fixtures.
 - El extracto de tarjeta indica que usa financiación Just-in-Time y que su resumen no incluye las transferencias hacia/desde Invest. Las compras que ya aparecen como movimientos de efectivo de Invest no se deben volver a importar desde el extracto de tarjeta.
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
 - Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
-- El mapper de transacciones conserva moneda e importe original y no utiliza `amountInEuro` como conversión documentada. El marcador de migración de caché permite reanudar la descarga tras una interrupción.
-- El último despliegue de Preview verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama v1.13.13 aún no se ha desplegado a Preview.** Production, `main` y Neon no se han modificado.
+- El mapper conserva moneda e importe original y no utiliza `amountInEuro` de la transacción como conversión no documentada. El marcador de migración de caché permite reanudar una descarga interrumpida.
+- El último Preview que consta como verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama actual v1.13.17 no se ha desplegado a Preview en esta revisión.** Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
-La API pública de transacciones documenta importe, moneda, fecha, tipo y `reference`, pero no documenta una tasa FX histórica para cada movimiento. Los extractos aportados permiten reconocer transferencias firmadas y separar conversiones de divisa de costes, pero sus tablas no proporcionan un identificador común que permita enlazar automáticamente todas las filas con la API. El siguiente paso es inspeccionar una exportación CSV de Trading 212 (**History → Export** o el informe de actividad equivalente). La documentación del endpoint de informes permite seleccionar transacciones, órdenes, dividendos e intereses y delimitar el periodo; no garantiza el esquema de columnas del archivo generado.
+La [API de transacciones](https://docs.trading212.com/api/historical-events/transactions) documenta `amount` en la moneda de la transacción, `currency`, `dateTime`, `reference` y `type`; no documenta una tasa FX histórica por movimiento. Los extractos aportados permiten reconocer transferencias firmadas y separar conversiones de divisa de costes, pero sus tablas no proporcionan un identificador común para enlazar automáticamente todas las filas con la API. La [API de informes CSV](https://docs.trading212.com/api/historical-events/requestreport) permite solicitar un informe delimitado por fecha e incluir transacciones, órdenes, dividendos e intereses; se genera de forma asíncrona y el esquema de las columnas CSV se debe inspeccionar antes de implementar un importador.
 
-- Solicitar un CSV anonimizado que cubra el periodo histórico disponible e incluya transacciones, órdenes, dividendos e intereses.
+- Como siguiente comprobación de datos, solicitar desde Trading 212 un CSV anonimizado que cubra el periodo histórico disponible e incluya transacciones, órdenes, dividendos e intereses.
 - Inspeccionar qué columnas trae realmente, en particular referencia/ID, tipo, fecha UTC, importe, moneda, importe convertido, tasa FX y notas. No asumir que todas existen antes de ver el archivo.
 - Usar IDs y referencias originales para conciliar movimientos y costes. No emparejar solo por fecha e importe si falta identidad estable.
 - Mantener las conversiones entre monedas separadas de los flujos de efectivo que cruzan el límite de Invest.
