@@ -233,7 +233,7 @@ describe("Auth0 — protección de rutas y caché", () => {
     const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
     assert.doesNotMatch(sw, /"\.\/index\.html"/);
     assert.doesNotMatch(sw, /"\.\/",/);
-    assert.match(sw, /aetherterm-v1.13.11-flow-diagnostics/);
+    assert.match(sw, /aetherterm-v1.13.12-transaction-fx-audit/);
     assert.match(sw, /request\.mode === "navigate"/);
     assert.match(sw, /request\.destination === "document"/);
     assert.match(sw, /!isCacheableStaticAsset\(req, url\)/);
