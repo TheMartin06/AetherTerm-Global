@@ -1285,7 +1285,7 @@
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
-              <span class="text-slate-400 block text-[10px]">Var. periodo</span>
+              <span id="evo-period-delta-label" class="text-slate-400 block text-[10px]">Var. periodo</span>
               <span id="evo-period-delta" class="font-bold text-slate-300">—</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
@@ -1293,7 +1293,7 @@
               <span id="evo-prev-close-delta" class="font-bold text-slate-300">—</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
-              <span class="text-slate-400 block text-[10px]">Máx / Mín periodo</span>
+              <span id="evo-min-max-label" class="text-slate-400 block text-[10px]">Máx / Mín periodo</span>
               <span id="evo-min-max" class="font-bold text-amber-300">—</span>
             </div>
             <div class="bg-term-card/80 px-2.5 py-1.5 rounded-lg border border-term-border/70">
@@ -1305,7 +1305,7 @@
             <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
             <span id="evo-storage-mode" class="text-slate-400">Cadencia: 15m L-V · 2h fin de semana</span>
           </div>
-          <p class="text-[10px] leading-relaxed text-slate-500">La variación del periodo compara la primera y la última muestra de todo el intervalo. La lista inferior muestra solo las 10 capturas más recientes.</p>
+          <p class="text-[10px] leading-relaxed text-slate-500">La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista identifica el origen Neon/local y muestra solo las 10 capturas más recientes.</p>
           <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
             <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
           </div>
