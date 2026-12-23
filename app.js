@@ -338,7 +338,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(duplicateTransferCount || 0) > 0;
     }
 
-    function buildExternalCashFlows(transactions, accountCurrency) {
+    function buildInvestAccountCashFlows(transactions, accountCurrency) {
       const result = {
         depositsSum: 0,
         withdrawalsSum: 0,
@@ -1879,8 +1879,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
       const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
 
-      // 1. Flujos externos: solo DEPOSIT/WITHDRAW exactos, convertidos y fechados.
-      const externalFlows = buildExternalCashFlows(transactions, acc);
+      // 1. Flujos de efectivo de la cuenta Invest: depósitos/retiradas externas y transferencias internas firmadas.
+      const investCashFlows = buildInvestAccountCashFlows(transactions, acc);
       const {
         depositsSum,
         withdrawalsSum,
@@ -1899,7 +1899,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         netInvestCapital,
         cashFlowCount,
         cashFlowSeries
-      } = externalFlows;
+      } = investCashFlows;
 
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
