@@ -43,7 +43,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let performanceAttributionModulePromise = null;
     let performanceAttributionRenderSequence = 0;
     const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
-    const T212_HISTORY_CACHE_TTL_MS = 10 * 60 * 1000;
+    const T212_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
     let t212ActivityState = {
       pendingOrders: [],
       orders: [],
@@ -628,20 +628,160 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    async function reserveT212HistoryRequestSlot(section) {
+    async function fetchT212HistoryBatch(section, url, headers) {
       const safeSection = ['orders', 'dividends', 'transactions'].includes(String(section))
         ? String(section)
         : 'unknown';
       const lockName = `aetherterm-t212-history-${safeSection}`;
+      const cooldownStorageKey = `aetherterm_t212_history_cooldown_v1_${safeSection}`;
 
-      // El navegador solo serializa pestañas del mismo perfil. La espera de
-      // 3,2 s se aplica una sola vez en el proxy, evitando duplicarla aquí.
-      try {
-        if (navigator?.locks?.request) {
-          return await navigator.locks.request(lockName, async () => Date.now());
+      const requestBatch = async () => {
+        let waitMs = 0;
+        try {
+          const nextAllowedAt = Number(localStorage.getItem(cooldownStorageKey) || 0);
+          if (Number.isFinite(nextAllowedAt) && nextAllowedAt > Date.now()) {
+            waitMs = nextAllowedAt - Date.now();
+          }
+        } catch (storageError) {}
+        if (waitMs > 0) await sleepMs(Math.min(waitMs, 60 * 60 * 1000));
+
+        const response = await fetch(url, { headers, cache: 'no-store' });
+        const retryAfterSeconds = Number(response.headers?.get?.('Retry-After') || 0);
+        const nextAllowedAt = retryAfterSeconds > 0
+          ? Date.now() + Math.min(3600, Math.ceil(retryAfterSeconds)) * 1000 + 500
+          : Date.now() + 250;
+        try {
+          localStorage.setItem(cooldownStorageKey, String(nextAllowedAt));
+        } catch (storageError) {}
+        return response;
+      };
+
+      // El bloqueo permanece activo durante el lote, no solo durante la
+      // reserva: dos pestañas del mismo perfil no pueden consumir el mismo cupo.
+      if (navigator?.locks?.request) {
+        return navigator.locks.request(lockName, requestBatch);
+      }
+      return requestBatch();
+    }
+
+    async function fetchTrading212HistorySection(secName, historyCurrency, headers, sectionErrors, publishSectionErrors) {
+      let fetchedPages = 0;
+      let consecutiveRateLimitRetries = 0;
+
+      while (!t212ActivityState.doneSections?.[secName] &&
+             fetchedPages < HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
+        const curCursor = t212ActivityState.cursors?.[secName] || '';
+        const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
+
+        const res = await fetchT212HistoryBatch(secName, qUrl, headers);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (parseError) {
+          data = null;
         }
-      } catch {}
-      return Date.now();
+
+        const pageCount = Number(data?.pagesFetched);
+        if (Number.isFinite(pageCount) && pageCount > 0) {
+          fetchedPages += Math.floor(pageCount);
+        }
+
+        if (!res.ok || !data || data.error || data.connected === false) {
+          const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
+          const errorMessage = res.status === 429
+            ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
+            : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
+          sectionErrors[secName] = errorMessage;
+          publishSectionErrors();
+
+          // Si el lote devolvió filas antes del error, se conservan; el cursor
+          // apunta a la primera página no completada y se reanuda desde ahí.
+          const partialItems = Array.isArray(data?.items) ? data.items : [];
+          if (partialItems.length) {
+            mergeTrading212HistoryBatch(secName, partialItems, data?.duplicatesRemoved);
+          }
+          if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
+          else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
+          saveHistoryProgressToStorage();
+          renderPerformanceDashboard();
+
+          if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
+            consecutiveRateLimitRetries += 1;
+            const retryDelaySeconds = retryAfter > 0
+              ? Math.min(3600, Math.ceil(retryAfter))
+              : 60;
+            await sleepMs(retryDelaySeconds * 1000 + 500);
+            continue;
+          }
+          break;
+        }
+
+        consecutiveRateLimitRetries = 0;
+        const batchItems = Array.isArray(data.items) ? data.items : [];
+        mergeTrading212HistoryBatch(secName, batchItems, data?.duplicatesRemoved);
+
+        t212ActivityState.doneSections[secName] = data.done === true;
+        t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
+        t212ActivityState.updatedAt = Date.now();
+
+        if (secName === 'dividends' && data.done === true) {
+          try {
+            localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
+            localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE);
+            t212ActivityState.dividendMappingRefreshPending = false;
+          } catch (storageError) {}
+        }
+        if (secName === 'transactions' && data.done === true) {
+          try {
+            localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION));
+            localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE);
+            t212ActivityState.transactionMappingRefreshPending = false;
+          } catch (storageError) {}
+        }
+
+        if (data.done !== true && !data.nextCursor) {
+          sectionErrors[secName] = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
+          publishSectionErrors();
+          saveHistoryProgressToStorage();
+          renderPerformanceDashboard();
+          break;
+        }
+
+        if (data.error) sectionErrors[secName] = String(data.error);
+        else delete sectionErrors[secName];
+        publishSectionErrors();
+
+        t212ActivityState.truncated = !(
+          t212ActivityState.doneSections.transactions &&
+          t212ActivityState.doneSections.dividends &&
+          t212ActivityState.doneSections.orders
+        );
+        t212ActivityState.transactionsTruncated = !t212ActivityState.doneSections.transactions;
+        saveHistoryProgressToStorage();
+        renderPerformanceDashboard();
+        renderDossierPendingOrders();
+
+        // Un lote puede haber agotado el cupo con una respuesta 200. Esperamos
+        // el reset comunicado por T212 antes de continuar con el cursor.
+        const quotaWaitSeconds = Number(data.retryAfterSeconds || 0);
+        if (data.done !== true && quotaWaitSeconds > 0) {
+          sectionErrors[secName] = `Lote recibido; cupo T212 agotado. Se reanudará en ${Math.ceil(quotaWaitSeconds)} s.`;
+          publishSectionErrors();
+          await sleepMs(Math.min(3600, Math.ceil(quotaWaitSeconds)) * 1000 + 500);
+          delete sectionErrors[secName];
+          publishSectionErrors();
+        }
+      }
+
+      if (!t212ActivityState.doneSections?.[secName] &&
+          fetchedPages >= HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
+        sectionErrors[secName] = `La sección ${secName} alcanzó el límite de ${HISTORY_CLIENT_MAX_PAGES_PER_SECTION} páginas por sincronización. El cursor se conserva para reanudar la descarga.`;
+        publishSectionErrors();
+        saveHistoryProgressToStorage();
+        renderPerformanceDashboard();
+      }
+
+      return Boolean(t212ActivityState.doneSections?.[secName]);
     }
 
     async function fetchTrading212HistoryIfNeeded(force = false) {
@@ -676,114 +816,47 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
 
-      // Each retrieval run gets its own duplicate counters. Records already
-      // stored locally are merged silently and do not inflate this number.
       historySyncSeenIds = createHistorySyncIdentitySets();
       t212ActivityState.duplicatesRemoved = 0;
-
       const headers = { 'Content-Type': 'application/json' };
 
       historyFetchInFlight = (async () => {
         t212ActivityState.loadingInProgress = true;
         t212ActivityState.lastError = null;
         renderPerformanceDashboard();
+
+        const sectionErrors = {};
+        const publishSectionErrors = () => {
+          t212ActivityState.lastError = HISTORY_SECTION_ORDER
+            .map((section) => sectionErrors[section])
+            .find(Boolean) || null;
+        };
+
         try {
-          for (const secName of HISTORY_SECTION_ORDER) {
-            if (t212ActivityState.doneSections?.[secName]) continue;
-            let guardSteps = 0;
-            let consecutiveRateLimitRetries = 0;
-            while (!t212ActivityState.doneSections?.[secName] && guardSteps < HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
-              guardSteps += 1;
-              const curCursor = t212ActivityState.cursors?.[secName] || '';
-              await reserveT212HistoryRequestSlot(secName);
-              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
-              const res = await fetch(qUrl, { headers, cache: 'no-store' });
-              let data = null;
-              try {
-                data = await res.json();
-              } catch (parseError) {
-                data = null;
-              }
-              if (!res.ok || !data || data.error || data.connected === false) {
-                const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
-                t212ActivityState.lastError = res.status === 429
-                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
-                  : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
-                // Si la respuesta incluye filas previas a un error, se conservan.
-                // El cursor apunta a la página fallida y se reanuda desde ahí.
-                const partialItems = Array.isArray(data?.items) ? data.items : [];
-                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems, data?.duplicatesRemoved);
-                if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
-                else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
-                saveHistoryProgressToStorage();
-                renderPerformanceDashboard();
-
-                if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
-                  consecutiveRateLimitRetries += 1;
-                  // Preferimos el reinicio exacto que comunica T212. Si no está
-                  // disponible, esperamos un minuto completo; nunca hacemos
-                  // reintentos rápidos que agraven el límite por cuenta.
-                  const retryDelaySeconds = retryAfter > 0
-                    ? Math.min(3600, Math.ceil(retryAfter))
-                    : 60;
-                  await sleepMs(retryDelaySeconds * 1000 + 500);
-                  continue;
-                }
-                break;
-              }
-
-              consecutiveRateLimitRetries = 0;
-              const batchItems = Array.isArray(data.items) ? data.items : [];
-              mergeTrading212HistoryBatch(secName, batchItems, data?.duplicatesRemoved);
-
-              t212ActivityState.doneSections[secName] = data.done === true;
-              t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
-              t212ActivityState.updatedAt = Date.now();
-              if (secName === 'dividends' && data.done === true) {
-                try {
-                  localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
-                  localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE);
-                  t212ActivityState.dividendMappingRefreshPending = false;
-                } catch (storageError) {}
-              }
-              if (secName === 'transactions' && data.done === true) {
-                try {
-                  localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION));
-                  localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE);
-                  t212ActivityState.transactionMappingRefreshPending = false;
-                } catch (storageError) {}
-              }
-              if (data.done !== true && !data.nextCursor) {
-                t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
-                saveHistoryProgressToStorage();
-                renderPerformanceDashboard();
-                break;
-              }
-              t212ActivityState.lastError = data.error || null;
-              t212ActivityState.truncated = !(
-                t212ActivityState.doneSections.transactions &&
-                t212ActivityState.doneSections.dividends &&
-                t212ActivityState.doneSections.orders
+          // Cada endpoint tiene su propio cupo. Los tres se recuperan a la vez;
+          // dentro de cada uno, el proxy consume ráfagas de hasta seis páginas
+          // siguiendo los encabezados oficiales de límite y reset.
+          await Promise.all(HISTORY_SECTION_ORDER.map(async (secName) => {
+            if (t212ActivityState.doneSections?.[secName]) return;
+            try {
+              await fetchTrading212HistorySection(
+                secName,
+                historyCurrency,
+                headers,
+                sectionErrors,
+                publishSectionErrors
               );
-              t212ActivityState.transactionsTruncated = !t212ActivityState.doneSections.transactions;
+            } catch (error) {
+              sectionErrors[secName] = String(error?.message || 'Error de red al recuperar el historial.');
+              publishSectionErrors();
               saveHistoryProgressToStorage();
               renderPerformanceDashboard();
-              renderDossierPendingOrders();
-
-              // El proxy aplica la cadencia de 3,2 s; no duplicar la espera en el navegador.
             }
-            if (!t212ActivityState.doneSections?.[secName] &&
-                guardSteps >= HISTORY_CLIENT_MAX_PAGES_PER_SECTION &&
-                !String(t212ActivityState.lastError || '').includes('HTTP 429')) {
-              t212ActivityState.lastError = `La sección ${secName} alcanzó el límite de ${HISTORY_CLIENT_MAX_PAGES_PER_SECTION} páginas por sincronización. El cursor se conserva para reanudar la descarga.`;
-              saveHistoryProgressToStorage();
-              renderPerformanceDashboard();
-              break;
-            }
-            if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
-          }
+          }));
+          publishSectionErrors();
           return true;
-        } catch (e) {
+        } catch (error) {
+          t212ActivityState.lastError = String(error?.message || 'Error inesperado recuperando el historial.');
           return false;
         } finally {
           t212ActivityState.loadingInProgress = false;
