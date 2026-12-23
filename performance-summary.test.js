@@ -348,9 +348,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.13\.13"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.13\.14"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.13.13-signed-account-transfers/);
+    assert.match(workerSource, /aetherterm-v1.13.14-invest-cash-flow-integrity/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
@@ -358,7 +358,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
     assert.match(appSource, /unclassifiedDividends: unclassifiedDistributionCount/);
     assert.match(appSource, /classifyTransactionEvent\(transaction\?\.type\)/);
-    assert.match(appSource, /ambiguousTransferCount/);
+    assert.doesNotMatch(appSource, /ambiguousTransferCount/);
     assert.match(appSource, /unreconciledFeeCount/);
     assert.match(appSource, /unclassifiedTransactionCount/);
     assert.match(htmlSource, /id="div-classification-note"/);
