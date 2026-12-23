@@ -1420,3 +1420,30 @@ test("blocks Invest-level return attribution when an internal transfer lacks ver
   assert.equal(result.xirrStatus, "not_comparable");
   assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
 });
+
+test("blocks Modified Dietz when an in-period cash flow is later than the last available snapshot", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "after-terminal-deposit",
+      type: "DEPOSIT",
+      amount: 25,
+      currency: "EUR",
+      convertedAmount: 25,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-12T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.ok(result.modifiedDietz.intervals.some((interval) =>
+    interval.reason === "external_flow_after_last_snapshot"
+  ));
+});
