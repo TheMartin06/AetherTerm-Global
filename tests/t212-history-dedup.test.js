@@ -405,7 +405,7 @@ test("history cache retains the current account's observed history and does not 
 
   assert.ok(appSource.includes("const caps = { orders: 2000, dividends: 1000, transactions: 2500 };"));
   assert.match(appSource, /HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250/);
-  assert.match(appSource, /guardSteps < HISTORY_CLIENT_MAX_PAGES_PER_SECTION/);
+  assert.match(appSource, /fetchedPages < HISTORY_CLIENT_MAX_PAGES_PER_SECTION/);
   assert.match(appSource, /El cursor se conserva para reanudar la descarga/);
 });
 
