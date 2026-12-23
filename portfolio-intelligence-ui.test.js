@@ -422,3 +422,16 @@ it("explains precise transfer reconciliation causes and treats sync errors as a 
   assert.ok(appSource.includes("unresolvedTransferCauseCount === 0"));
   assert.ok(appSource.includes("DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable"));
 });
+
+
+it("requires complete history sections and a fresh complete account valuation for the legacy return card", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.transactions)"));
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.dividends)"));
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.orders)"));
+  assert.ok(appSource.includes("const hasFreshAccountValue = t212AccountState?.dataStatus === 'complete'"));
+  assert.ok(appSource.includes("currentSummaryAgeMs <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS"));
+  assert.ok(appSource.includes("new Date(currentSummaryTimestamp)"));
+  assert.ok(appSource.includes("falta una valoración T212 completa y sincronizada en los últimos 5 minutos"));
+});
