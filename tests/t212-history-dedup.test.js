@@ -378,7 +378,8 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 4"));
   assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.dividendMappingRefreshPending"));
-  assert.ok(appSource.includes("t212ActivityState.dividends = []"));
+  assert.ok(appSource.includes("t212ActivityState[section] = []"));
+  assert.ok(appSource.includes("sectionsToRefresh.push('dividends')"));
   assert.ok(appSource.includes("dividends: false"));
   assert.ok(appSource.includes("dividends: null"));
   assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
@@ -431,7 +432,8 @@ test("invalidates cached transactions until the documented transaction mapper co
   assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_VERSION = 1"));
   assert.ok(appSource.includes("localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.transactionMappingRefreshPending"));
-  assert.ok(appSource.includes("t212ActivityState.transactions = []"));
+  assert.ok(appSource.includes("t212ActivityState[section] = []"));
+  assert.ok(appSource.includes("sectionsToRefresh.push('transactions')"));
   assert.ok(appSource.includes("transactions: false"));
   assert.ok(appSource.includes("transactions: null"));
   assert.ok(appSource.includes("secName === 'transactions' && data.done === true"));
