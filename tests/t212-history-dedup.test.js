@@ -139,13 +139,16 @@ test("history pagination stays below the documented per-minute request ceiling",
   const apiSource = fs.readFileSync(new URL("../api/t212.js", import.meta.url), "utf8");
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
-  assert.match(apiSource, /PROGRESSIVE_PAGES_PER_CALL = 1/);
-  assert.match(apiSource, /HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200/);
+  assert.match(apiSource, /T212_HISTORY_BURST_PAGE_LIMIT = 6/);
+  assert.match(apiSource, /HISTORY_REQUEST_MIN_INTERVAL_MS = 250/);
   assert.match(apiSource, /waitForHistoryRequestSlot\(host, path, headers\)/);
+  assert.match(apiSource, /x-ratelimit-remaining/);
+  assert.match(apiSource, /x-ratelimit-reset/);
+  assert.match(apiSource, /if \(remaining <= 0\)/);
   assert.doesNotMatch(appSource, /T212_HISTORY_REQUEST_INTERVAL_MS/);
-  assert.match(appSource, /reserveT212HistoryRequestSlot\(secName\)/);
-  assert.match(appSource, /if \(navigator\?\.locks\?\.request\) \{\s*return await navigator\.locks\.request\(lockName, async \(\) => Date\.now\(\)\);/);
-  assert.match(appSource, /El proxy aplica la cadencia de 3,2 s/);
+  assert.match(appSource, /fetchT212HistoryBatch\(secName, qUrl, headers\)/);
+  assert.match(appSource, /if \(navigator\?\.locks\?\.request\) \{\s*return navigator\.locks\.request\(lockName, requestBatch\);/);
+  assert.match(appSource, /await Promise\.all\(HISTORY_SECTION_ORDER\.map\(async \(secName\)/);
   assert.match(appSource, /reserveT212AccountSummarySlot\(\)/);
 });
 
