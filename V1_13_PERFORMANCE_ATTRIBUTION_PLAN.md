@@ -64,7 +64,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 - GitHub Actions #1860, HEAD `6c3ff40cf122976f784063fb8a1ed6f4f9cbf9dc`: **446/446 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
-- El bundle de la rama usa `app.js?v=1.13.18` y la caché `aetherterm-v1.13.18-period-scoped-dietz`.
+- El bundle de la rama usa `app.js?v=1.13.18` y la caché `aetherterm-v1.13.18-strict-account-valuation`.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
 - XIRR exige el historial completo de flujos desde el inicio de la cuenta. Modified Dietz evalúa las incidencias de los movimientos que afectan al intervalo seleccionado: los movimientos fechados en o antes del snapshot inicial ya están incorporados en la valoración de apertura; las incidencias dentro del intervalo bloquean el resultado y un movimiento posterior a la última valoración impide usar un terminal obsoleto. La tarjeta antigua de rentabilidad absoluta también exige una valoración completa, reciente y en la divisa de cuenta; rechaza importes vacíos, booleanos, timestamps futuros y saldos caducados, pero conserva un saldo cero real como válido.
 - Los extractos locales aportados respaldan la interpretación del signo de «Transferencia entre cuentas» para Invest. No se han incorporado al repositorio ni se han copiado importes o filas privadas a fixtures.
