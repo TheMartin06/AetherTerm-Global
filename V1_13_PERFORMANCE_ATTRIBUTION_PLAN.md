@@ -62,12 +62,13 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1883, HEAD `d4fc74cbb04ba1b1a2ef2c7cbf04cb8badce8817`: **460/460 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1886, HEAD `9794c7e784239cc6dfc69758757f1f98a0791488`: **460/460 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
 - El bundle de la rama usa `app.js?v=1.13.20` y la caché `aetherterm-v1.13.20-history-bursts`.
 - El cargador de historial recupera transacciones, dividendos y órdenes en paralelo; hace lotes de hasta seis páginas por endpoint, lee las cabeceras de rate-limit y espera al reset real. Si no recibe telemetría del cupo, se detiene tras la primera página y reintenta con margen conservador.
+- La referencia oficial actual muestra 20 solicitudes por minuto para cada una de las rutas históricas revisadas; los límites se aplican por cuenta y no por API key/IP. La implementación no asume una cadencia fija: sigue el remanente/reset real comunicado por la API.
 - La caché de historial completo dura 30 minutos. Las secciones incompletas mantienen el cursor y nunca se publican como completas.
-- La carga en paralelo no intenta inferir el cupo a partir de un temporizador local: cada ruta comprueba sus cabeceras de rate-limit y detiene su lote al agotarse el remanente comunicado. Dentro de cada sección, la paginación sigue siendo secuencial; el paralelismo solo separa las lecturas de las tres rutas.
+- La carga en paralelo no infiere el cupo a partir de un temporizador local: cada ruta comprueba sus cabeceras de rate-limit y detiene su lote al agotarse el remanente comunicado. Dentro de cada sección, la paginación sigue siendo secuencial; el paralelismo solo separa las lecturas de las tres rutas.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
 - El gráfico de evolución separa muestras de Neon y de localStorage, informa de la cadencia mediana observada y escala el eje temporal con las marcas de tiempo reales.
 - Si el primer snapshot disponible está demasiado lejos del inicio solicitado, la UI etiqueta la cifra como variación entre muestras y no como rendimiento completo del periodo.
@@ -79,11 +80,14 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
 - Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
 - El mapper conserva moneda e importe original y no utiliza `amountInEuro` de la transacción como conversión no documentada. El marcador de migración de caché permite reanudar una descarga interrumpida.
-- El Preview v1.13.19 fue verificado visualmente el 23-12-2026. El Preview v1.13.20 se ha desplegado y está `READY` en `aetherterm-global-preview.vercel.app`, desde el commit de código/documentación `c5d796e3c7a31c1f8f57308f16052245d5918ade`; el alias actualizado es exclusivamente el de Preview. La aplicación requiere iniciar sesión para acceder a la pantalla autenticada. Production, `main` y Neon no se han modificado.
+- El usuario ha revisado visualmente el Preview v1.13.20 el 23-12-2026. La captura confirma que las tres secciones del historial están descargadas y que los estados de conciliación/no comparabilidad se explican en la interfaz. Se observan 106 movimientos `DEPOSIT/WITHDRAW` sin importe válido o conversión histórica verificable a EUR; las 56 transferencias internas se identifican por separado y no como aportaciones bancarias. Modified Dietz informa de 0 snapshots de Neon y 3 muestras locales para el periodo mostrado. No aparece un error 429 ni un fallo de paginación en la captura. No se incluye una medición cronometrada de la carga, por lo que la mejora de velocidad no se cuantifica todavía.
+- El Preview v1.13.20 está desplegado y `READY` en `aetherterm-global-preview.vercel.app`, desde el commit de código `c5d796e3c7a31c1f8f57308f16052245d5918ade`; el alias actualizado es exclusivamente el de Preview. La aplicación requiere iniciar sesión para acceder a la pantalla autenticada. Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
 La [API de transacciones](https://docs.trading212.com/api/historical-events/transactions) documenta `amount` en la moneda de la transacción, `currency`, `dateTime`, `reference` y `type`; no documenta una tasa FX histórica por movimiento. Los extractos aportados permiten reconocer transferencias firmadas y separar conversiones de divisa de costes, pero sus tablas no proporcionan un identificador común para enlazar automáticamente todas las filas con la API. La [API de informes CSV](https://docs.trading212.com/api/historical-events/requestreport) permite solicitar un informe delimitado por fecha e incluir transacciones, órdenes, dividendos e intereses; se genera de forma asíncrona y el esquema de las columnas CSV se debe inspeccionar antes de implementar un importador.
+
+Esta conciliación es una dependencia de **validación contable de los datos de esta cuenta**, no un fallo de descarga del historial ni una prueba de que el código de v1.13 esté incompleto. La v1.13 debe mantener los cálculos como «No comparable» mientras falte evidencia; no se debe forzar un total. Se puede cerrar la entrega técnica como una primera base de atribución con estas limitaciones declaradas. El CSV sigue siendo necesario antes de afirmar que el capital aportado y la rentabilidad real de esta cuenta están conciliados.
 
 - Como siguiente comprobación de datos, solicitar desde Trading 212 un CSV anonimizado que cubra el periodo histórico disponible e incluya transacciones, órdenes, dividendos e intereses.
 - Inspeccionar qué columnas trae realmente, en particular referencia/ID, tipo, fecha UTC, importe, moneda, importe convertido, tasa FX y notas. No asumir que todas existen antes de ver el archivo.
@@ -457,21 +461,24 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 
 ---
 
-## 11. Orden recomendado de trabajo inmediato
+## 11. Cierre propuesto de v1.13
 
-1. Mantener el CI verde en el SHA que se despliegue a Preview.
-2. Confirmar visualmente en Chrome el panel XIRR/Modified Dietz, diario de órdenes y la lista de dividendos con el nuevo importe único en moneda de cuenta.
-3. Revisar el contrato y las pruebas de `lib/performance-ledger.js` y cerrar los casos de identidades no fiables.
-4. Hacer una conciliación sintética completa por transacciones, dividendos, fills, comisiones e intereses.
-5. Conciliar una muestra real autorizada y anonimizada para validar el P&L de Trading 212.
-6. Resolver los movimientos históricos sin FX explícito y la diferencia detectada de 0,88 EUR, solo con evidencia histórica suficiente.
-7. Diseñar cualquier persistencia adicional únicamente si se demuestra necesaria; no añadir migraciones Neon por anticipado.
+**Recomendación técnica: candidata a cierre de alcance.** Se consideran completados el ledger de solo lectura, XIRR/Modified Dietz defensivos, la separación de transferencias Invest, los estados de integridad, el cargador histórico optimizado, la documentación y la batería de pruebas. La revisión manual de Preview confirma que las tres secciones descargan y que los cálculos no comparables no se disfrazan como rentabilidad.
 
-**Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
+Para la entrega técnica de v1.13 no queda una corrección de código conocida que deba bloquear el cierre. Quedan dos limitaciones de datos que deben declararse en las notas de versión:
+
+1. Los 106 movimientos `DEPOSIT/WITHDRAW` sin importe o conversión histórica verificable mantienen el capital neto/XIRR como no comparable. Se necesita el CSV original de Trading 212 para investigar referencias y conversiones.
+2. Modified Dietz no puede publicar el periodo mostrado porque no hay snapshots persistidos en Neon y solo existen tres muestras locales; hay que acumular cobertura histórica suficiente.
+
+La diferencia anterior de 0,88 EUR sigue sin resolverse y no debe corregirse por aproximación. Si se aporta el CSV anonimizado, se podrá validar contablemente la cuenta y preparar una corrección de datos específica. Si no se aporta todavía, la aplicación seguirá indicando correctamente las limitaciones sin inventar cifras.
+
+El merge del PR, la release de GitHub y cualquier despliegue a Production siguen siendo decisiones explícitas del propietario. El Preview ya está validado; no se debe tocar `main`, Production ni Neon como parte del cierre técnico.
+
+**Conclusión:** v1.13 puede cerrarse como primera entrega de la infraestructura de atribución y de sus controles de integridad, no como certificación de que todos los importes históricos de esta cuenta estén conciliados. La siguiente versión debe centrarse en la visibilidad de los cuadrantes y en cubrir mejor los estados vacíos, parciales y no comparables.
 
 ## 12. Dirección de la siguiente versión: visibilidad de todos los cuadrantes
 
-La revisión de Preview v1.13.19 confirma que la composición visual general es aceptable. La próxima evolución de interfaz (propuesta para v1.14, fuera del alcance de la release v1.13) debe evitar que un panel parezca «ciego» cuando en realidad no tiene datos, no está configurado o está bloqueado por integridad.
+La revisión de Preview v1.13.20 confirma que la composición visual general es aceptable. La próxima evolución de interfaz (propuesta para v1.14, fuera del alcance de la release v1.13) debe evitar que un panel parezca «ciego» cuando en realidad no tiene datos, no está configurado o está bloqueado por integridad.
 
 Cada cuadrante o tarjeta del dashboard debe adoptar un estado explícito y consistente:
 
