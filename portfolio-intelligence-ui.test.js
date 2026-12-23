@@ -384,3 +384,26 @@ it("does not use the undocumented amountInEuro field as transaction FX", () => {
   assert.match(mapperSource, /amountInEuro: euroAmountForAudit/);
   assert.doesNotMatch(mapperSource, /accCcy === "EUR" && hasExplicitEuroConv/);
 });
+
+
+it("treats TRANSFER as an internal Invest-account cash flow, not an external deposit or unknown movement", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const summarySource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
+  const ledgerSource = fs.readFileSync(new URL("./lib/performance-ledger.js", import.meta.url), "utf8");
+  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.ok(summarySource.includes('if (type === "TRANSFER") return "internal_account_transfer"'));
+  assert.ok(ledgerSource.includes('TRANSFER: "internal_account_transfer"'));
+  assert.ok(ledgerSource.includes('accountTransferDirection'));
+  assert.ok(ledgerSource.includes('flowClassification: externalFlowDirection'));
+  assert.ok(attributionSource.includes("const accountTransferEvents = ledger.entries.filter"));
+  assert.ok(attributionSource.includes("const portfolioFlowEvents = [...externalEvents, ...accountTransferEvents]"));
+  assert.ok(attributionSource.includes("portfolioFlowEvents.map((entry) => ({"));
+  assert.ok(appSource.includes("const isInternalTransfer = type === \"TRANSFER\""));
+  assert.ok(appSource.includes("result.transfersInSum += absoluteAmount"));
+  assert.ok(appSource.includes("result.transfersOutSum += absoluteAmount"));
+  assert.ok(appSource.includes("not as an external bank deposit"));
+  assert.ok(appSource.includes("Transferencias internas"));
+  assert.ok(htmlSource.includes("más/menos transferencias internas hacia/desde Invest"));
+});
