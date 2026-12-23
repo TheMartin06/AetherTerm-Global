@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.11-flow-diagnostics/);
+    assert.match(serviceWorker, /aetherterm-v1.13.12-transaction-fx-audit/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.11-flow-diagnostics/);
+    assert.match(serviceWorker, /aetherterm-v1.13.12-transaction-fx-audit/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -371,4 +371,16 @@ it("separates downloaded transaction history from pending financial reconciliati
   assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
   assert.ok(appSource.includes("flujo(s) externo(s) sin importe válido o conversión histórica"));
   assert.ok(appSource.includes("transactionIntegrityDetail"));
+});
+
+
+it("does not use the undocumented amountInEuro field as transaction FX", () => {
+  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+  const mapperStart = apiSource.indexOf("export function mapTransactions(");
+  const mapperEnd = apiSource.indexOf("\n}\n\nfunction mapPendingOrders", mapperStart);
+  assert.ok(mapperStart >= 0 && mapperEnd > mapperStart);
+  const mapperSource = apiSource.slice(mapperStart, mapperEnd);
+  assert.match(mapperSource, /amountInEuro is not part of that schema/);
+  assert.match(mapperSource, /amountInEuro: euroAmountForAudit/);
+  assert.doesNotMatch(mapperSource, /accCcy === "EUR" && hasExplicitEuroConv/);
 });
