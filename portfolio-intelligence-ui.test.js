@@ -433,5 +433,6 @@ it("requires complete history sections and a fresh complete account valuation fo
   assert.ok(appSource.includes("const hasFreshAccountValue = t212AccountState?.dataStatus === 'complete'"));
   assert.ok(appSource.includes("currentSummaryAgeMs <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS"));
   assert.ok(appSource.includes("new Date(currentSummaryTimestamp)"));
+  assert.ok(appSource.includes("XIRR no computable con un valor final de cartera igual a cero"));
   assert.ok(appSource.includes("falta una valoración T212 completa y sincronizada en los últimos 5 minutos"));
 });
