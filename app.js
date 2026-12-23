@@ -1477,7 +1477,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(result.externalFlowMissingDateCount || 0) > 0) {
         details.push(`${Number(result.externalFlowMissingDateCount)} flujo(s) externo(s) sin fecha válida.`);
       }
-      if (Number(result.unresolvedExternalFlowCount || 0) > 0 && details.length === 0) {
+      const unresolvedCauseCount =
+        Number(result.externalFlowMissingConversionCount || 0) +
+        Number(result.externalFlowMissingAmountCount || 0) +
+        Number(result.externalFlowMissingDateCount || 0);
+      if (Number(result.unresolvedExternalFlowCount || 0) > 0 && unresolvedCauseCount === 0) {
         details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) externo(s) sin datos suficientes para calcular rentabilidad.`);
       }
       if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
