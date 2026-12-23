@@ -76,7 +76,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(helpers.classifyTransactionEvent("DEPOSIT"), "external_contribution");
     assert.equal(helpers.classifyTransactionEvent("WITHDRAW"), "external_withdrawal");
     assert.equal(helpers.classifyTransactionEvent("FEE"), "unreconciled_fee");
-    assert.equal(helpers.classifyTransactionEvent("TRANSFER"), "ambiguous_transfer");
+    assert.equal(helpers.classifyTransactionEvent("TRANSFER"), "internal_account_transfer");
     assert.equal(helpers.classifyTransactionEvent("INTEREST_ON_FREE_CASH"), "cash_interest");
     assert.equal(helpers.classifyTransactionEvent("LENDING_INTEREST"), "securities_lending_income");
     assert.equal(helpers.classifyTransactionEvent("NEW_UNKNOWN_TRANSACTION"), "unclassified");
