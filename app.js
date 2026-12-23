@@ -1468,8 +1468,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (issues.has('incomplete_external_flow_history')) {
         details.push('La paginación de transacciones no ha confirmado todavía el final del historial.');
       }
-      if (Number(result.unresolvedExternalFlowCount || 0) > 0) {
-        details.push(`${Number(result.unresolvedExternalFlowCount)} depósito(s)/retirada(s) sin importe, fecha o conversión verificable a ${currency}.`);
+      if (Number(result.externalFlowMissingConversionCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingConversionCount)} depósito(s)/retirada(s) sin conversión histórica verificable a ${currency}.`);
+      }
+      if (Number(result.externalFlowMissingAmountCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingAmountCount)} flujo(s) externo(s) sin importe original válido.`);
+      }
+      if (Number(result.externalFlowMissingDateCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingDateCount)} flujo(s) externo(s) sin fecha válida.`);
+      }
+      if (Number(result.unresolvedExternalFlowCount || 0) > 0 && details.length === 0) {
+        details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) externo(s) sin datos suficientes para calcular rentabilidad.`);
       }
       if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
         details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) externo(s) sin ID original fiable.`);
@@ -1832,20 +1841,37 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const depBadgeEl = document.getElementById('perf-net-deposits-badge');
       const retBadgeEl = document.getElementById('perf-real-return-badge');
+      const allHistorySectionsDownloaded = Boolean(
+        t212ActivityState.doneSections?.transactions &&
+        t212ActivityState.doneSections?.dividends &&
+        t212ActivityState.doneSections?.orders
+      );
+      const transactionIntegrityReasons = [];
+      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} flujo(s) externo(s) sin importe válido o conversión histórica a ${safeAcc}`);
+      if (undatedExternalTxCount > 0) transactionIntegrityReasons.push(`${undatedExternalTxCount} flujo(s) externo(s) sin fecha válida`);
+      if (ambiguousTransferCount > 0) transactionIntegrityReasons.push(`${ambiguousTransferCount} transferencia(s) pendientes de clasificar`);
+      if (unclassifiedTransactionCount > 0) transactionIntegrityReasons.push(`${unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
+      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) sin ID original fiable`);
+      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) con ID duplicado`);
+      const transactionIntegrityDetail = allHistorySectionsDownloaded
+        ? `Descarga completa; conciliación pendiente: ${transactionIntegrityReasons.join(' · ') || 'faltan datos financieros verificables'}.`
+        : `Historial incompleto: ${transactionIntegrityReasons.join(' · ') || 'faltan secciones por descargar'}.`;
+      const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial';
+
       if (depBadgeEl) {
-        depBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 ? 'Completo' : 'Sin datos');
+        depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (txMatchedCount > 0 ? 'Completo' : 'Sin datos');
       }
       if (retBadgeEl) {
-        retBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          depDetEl.textContent = 'Historial incompleto';
+          depDetEl.textContent = transactionIntegrityDetail;
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          realRetPctEl.textContent = 'Historial incompleto';
+          realRetPctEl.textContent = transactionIntegrityDetail;
         } else if (txMatchedCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
