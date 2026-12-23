@@ -11,7 +11,8 @@ test("evolution period controls expose only supported ranges", () => {
   assert.deepEqual(controls, ["1D", "1W", "1M", "3M", "6M", "1Y"]);
   assert.doesNotMatch(html, />\s*TODO\s*</i);
   assert.doesNotMatch(events, /setEvolutionPeriod\(['"]TODO['"]\)/);
-  assert.match(html, /La variación del periodo compara la primera y la última muestra de todo el intervalo/);
+  assert.match(html, /La variación compara la primera y la última captura disponible/);
+  assert.match(html, /no como rendimiento del periodo completo/);
   assert.match(html, /solo las 10 capturas más recientes/);
   assert.match(app, /const absDelta = Number\(last\.total\) - Number\(first\.total\)/);
   assert.match(app, /\[\.\.\.periodRows\]\.reverse\(\)\.slice\(0, 10\)/);
