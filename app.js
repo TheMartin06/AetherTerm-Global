@@ -76,7 +76,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const hasSyncedHistory = Number(t212ActivityState.updatedAt || 0) > 0;
       const hasError = Boolean(t212ActivityState.lastError) || (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
-      const isPartial = Boolean(t212ActivityState.truncated) ||
+      const isPartial = hasError ||
+        Boolean(t212ActivityState.truncated) ||
         Boolean(t212ActivityState.transactionsTruncated) ||
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
@@ -124,11 +125,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin conversión histórica verificable a ${acc}`);
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
         if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable`);
         if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID`);
-        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${acc}`);
+        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ${acc}`);
         if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
         if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
         if (totalsMeta.duplicateTransferCount > 0) reasons.push(`${totalsMeta.duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
@@ -1577,8 +1578,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(result.internalAccountTransferCount || 0) > 0) {
         details.push(`${Number(result.internalAccountTransferCount)} transferencia(s) entre cuentas de Trading 212 contabilizada(s) como entrada/salida de la cuenta Invest, no como aportación bancaria externa.`);
       }
-      if (Number(result.unresolvedAccountTransferCount || 0) > 0) {
-        details.push(`${Number(result.unresolvedAccountTransferCount)} transferencia(s) interna(s) sin importe, fecha o conversión verificable a ${currency}.`);
+      if (Number(result.accountTransferMissingAmountCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingAmountCount)} transferencia(s) interna(s) sin importe original válido.`);
+      }
+      if (Number(result.accountTransferMissingDateCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingDateCount)} transferencia(s) interna(s) sin fecha válida.`);
+      }
+      if (Number(result.accountTransferMissingCurrencyCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingCurrencyCount)} transferencia(s) interna(s) sin divisa de origen válida.`);
+      }
+      if (Number(result.accountTransferMissingConversionCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingConversionCount)} transferencia(s) interna(s) sin conversión histórica verificable a ${currency}.`);
+      }
+      const unresolvedTransferCauseCount =
+        Number(result.accountTransferMissingAmountCount || 0) +
+        Number(result.accountTransferMissingDateCount || 0) +
+        Number(result.accountTransferMissingCurrencyCount || 0) +
+        Number(result.accountTransferMissingConversionCount || 0);
+      if (Number(result.unresolvedAccountTransferCount || 0) > 0 && unresolvedTransferCauseCount === 0) {
+        details.push(`${Number(result.unresolvedAccountTransferCount)} transferencia(s) interna(s) sin datos suficientes para calcular rentabilidad.`);
       }
       if (Number(result.unreliableInternalTransferIdentityCount || 0) > 0) {
         details.push(`${Number(result.unreliableInternalTransferIdentityCount)} transferencia(s) interna(s) sin ID original fiable.`);
