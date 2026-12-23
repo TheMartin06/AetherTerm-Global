@@ -90,7 +90,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
         Number(totalsMeta.duplicateDividendCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
-        Number(totalsMeta.ambiguousTransferCount || 0) > 0 ||
         Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedTransactionCount || 0) > 0;
 
@@ -127,8 +126,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin conversión histórica verificable a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
-        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) externo(s) sin ID original fiable`);
-        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) externo(s) duplicado(s) por ID`);
+        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable`);
+        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID`);
         if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${acc}`);
         if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
         if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
@@ -137,24 +136,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
         if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
-        if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
+
         if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es)/coste(s) FX pendiente(s) de conciliar por separado`);
         if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
         if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
         if (hasError) reasons.push('aviso en última petición');
-        const transactionStatus = isTransactionHistoryIncomplete(
-          t212ActivityState,
-          totalsMeta.unconvertedTxCount,
-          totalsMeta.undatedExternalTxCount,
-          totalsMeta.ambiguousTransferCount,
-          totalsMeta.unclassifiedTransactionCount,
-          totalsMeta.unreliableExternalTxCount,
-          totalsMeta.duplicateExternalTxCount,
-          totalsMeta.unconvertedTransferCount,
-          totalsMeta.undatedTransferCount,
-          totalsMeta.unreliableTransferCount,
-          totalsMeta.duplicateTransferCount
-        )
+        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
         summaryText = allHistorySectionsDownloaded
@@ -312,30 +299,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
-    function isTransactionHistoryIncomplete(
-      state,
-      unconvertedTxCount = 0,
-      undatedExternalTxCount = 0,
-      ambiguousTransferCount = 0,
-      unclassifiedTransactionCount = 0,
-      unreliableExternalTxCount = 0,
-      duplicateExternalTxCount = 0,
-      unconvertedTransferCount = 0,
-      undatedTransferCount = 0,
-      unreliableTransferCount = 0,
-      duplicateTransferCount = 0
-    ) {
+    function isTransactionHistoryIncomplete(state, integrity = {}) {
+      const incompleteCounters = [
+        "unconvertedTxCount",
+        "undatedExternalTxCount",
+        "unclassifiedTransactionCount",
+        "unreliableExternalTxCount",
+        "duplicateExternalTxCount",
+        "unconvertedTransferCount",
+        "undatedTransferCount",
+        "unreliableTransferCount",
+        "duplicateTransferCount"
+      ];
       return !Boolean(state?.doneSections?.transactions) ||
-        Number(unconvertedTxCount || 0) > 0 ||
-        Number(undatedExternalTxCount || 0) > 0 ||
-        Number(ambiguousTransferCount || 0) > 0 ||
-        Number(unclassifiedTransactionCount || 0) > 0 ||
-        Number(unreliableExternalTxCount || 0) > 0 ||
-        Number(duplicateExternalTxCount || 0) > 0 ||
-        Number(unconvertedTransferCount || 0) > 0 ||
-        Number(undatedTransferCount || 0) > 0 ||
-        Number(unreliableTransferCount || 0) > 0 ||
-        Number(duplicateTransferCount || 0) > 0;
+        incompleteCounters.some((key) => Number(integrity?.[key] || 0) > 0);
     }
 
     function buildInvestAccountCashFlows(transactions, accountCurrency) {
@@ -1774,7 +1751,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const terminalSource = result.terminalValuationUsed
             ? "valoración actual sincronizada"
             : "último snapshot histórico";
-          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) + " +
+          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " movimiento(s) DEPOSIT/WITHDRAW + " +
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
             terminalSource + " " + terminalLabel + ".");
         } else {
@@ -1875,7 +1852,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
-      const ambiguousTransferCount = 0; // TRANSFER es una transferencia interna de cuenta; solo los tipos desconocidos bloquean por clasificación.
       const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
       const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
 
@@ -1962,7 +1938,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         returnOfCapitalCount,
         duplicateDividendCount,
         unclassifiedDistributionCount,
-        ambiguousTransferCount,
         unclassifiedTransactionCount,
         unconvertedTransferCount,
         undatedTransferCount,
@@ -1975,11 +1950,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // Capital contributed to this Invest account includes cash entering/leaving
       // it from other Trading 212 accounts, kept separately from bank deposits.
       const netDeposits = netInvestCapital;
-      const isHistoryIncomplete = isTransactionHistoryIncomplete(
-        t212ActivityState,
+      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, {
         unconvertedTxCount,
         undatedExternalTxCount,
-        ambiguousTransferCount,
         unclassifiedTransactionCount,
         unreliableExternalTxCount,
         duplicateExternalTxCount,
@@ -1987,7 +1960,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         undatedTransferCount,
         unreliableTransferCount,
         duplicateTransferCount
-      );
+      });
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
