@@ -1285,6 +1285,9 @@ test("reports the exact blockers represented by the current partial-history indi
   });
 
   assert.equal(result.unresolvedExternalFlowCount, 106);
+  assert.equal(result.externalFlowMissingConversionCount, 106);
+  assert.equal(result.externalFlowMissingAmountCount, 0);
+  assert.equal(result.externalFlowMissingDateCount, 0);
   assert.equal(result.ambiguousTransactionCount, 56);
   assert.equal(result.unreconciledFeeCount, 106);
   assert.ok(result.flowIssues.includes("unresolved_external_flows"));
