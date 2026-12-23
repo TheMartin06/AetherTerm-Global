@@ -138,7 +138,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
         if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
         if (totalsMeta.ambiguousTransferCount > 0) reasons.push(`${totalsMeta.ambiguousTransferCount} transferencia(s) sin determinar si es/son externa(s) o interna(s)`);
-        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} coste(s) FX/comisión(es) pendiente(s) de conciliar por separado`);
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es)/coste(s) FX pendiente(s) de conciliar por separado`);
         if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
         if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
         if (hasError) reasons.push('aviso en última petición');
@@ -1223,7 +1223,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
       if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} coste(s) FX/comisión(es) pendiente(s) de conciliar con el P&L del broker`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es)/coste(s) FX pendiente(s) de conciliar con el P&L del broker`);
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
@@ -1844,7 +1844,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           componentIssues.push(distributionSummary.unclassifiedDistributions + " distribución(es) sin clasificar");
         }
         if (result.unreconciledFeeCount > 0) {
-          componentIssues.push(result.unreconciledFeeCount + " coste(s) FX/comisión(es) pendiente(s) de conciliar");
+          componentIssues.push(result.unreconciledFeeCount + " comisión(es)/coste(s) FX pendiente(s) de conciliar");
         }
         if (componentIssues.length) {
           setText(detailEl, "Atribución por componentes parcial: " + componentIssues.join(" · ") +
