@@ -173,8 +173,12 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
-const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
-const HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200; // 20 req/min por endpoint: margen bajo el límite publicado
+export const T212_HISTORY_BURST_PAGE_LIMIT = 6;
+const PROGRESSIVE_PAGES_PER_CALL = T212_HISTORY_BURST_PAGE_LIMIT;
+// Pequeña separación entre llamadas de un mismo lote. El límite real lo controla
+// x-ratelimit-remaining/reset devuelto por Trading 212, no un reloj fijo más lento.
+const HISTORY_REQUEST_MIN_INTERVAL_MS = 250;
+const HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60;
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
@@ -375,6 +379,34 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     const pageItems = Array.isArray(json?.items) ? json.items : (Array.isArray(json) ? json : []);
     rawItems.push(...pageItems);
     nextPath = typeof json?.nextPagePath === "string" && json.nextPagePath ? json.nextPagePath : null;
+
+    // Trading 212 permite ráfagas dentro del cupo. Consumimos como máximo el
+    // remanente que comunica cada respuesta y pausamos hasta su reset antes
+    // de pedir otra página. Los límites son por cuenta y por endpoint.
+    if (nextPath) {
+      const remainingHeader = res.headers?.get?.("x-ratelimit-remaining");
+      const resetHeader = res.headers?.get?.("x-ratelimit-reset");
+      const remaining = remainingHeader === null || remainingHeader === undefined
+        ? NaN
+        : Number(remainingHeader);
+      const resetSeconds = resetHeader === null || resetHeader === undefined
+        ? NaN
+        : Number(resetHeader);
+
+      if (!Number.isFinite(remaining) || !Number.isFinite(resetSeconds)) {
+        // Sin telemetría de cupo no seguimos a ciegas: una página ahora y
+        // pausa conservadora de un minuto para no provocar un HTTP 429.
+        retryAfterSeconds = HISTORY_RATE_LIMIT_FALLBACK_SECONDS;
+        break;
+      }
+      if (remaining <= 0) {
+        const resetDelayMs = resetSeconds * 1000 - Date.now();
+        retryAfterSeconds = resetDelayMs > 0
+          ? Math.min(3600, Math.max(1, Math.ceil(resetDelayMs / 1000)))
+          : HISTORY_RATE_LIMIT_FALLBACK_SECONDS;
+        break;
+      }
+    }
   }
 
   const { deduped, duplicatesRemoved } = deduplicateHistoryRecords(rawItems);
@@ -387,7 +419,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     pagesFetched: pages,
     duplicatesRemoved,
     oldestRecordAt: extractOldestTimestamp(deduped),
-    truncated: Boolean(error) || (!done && pages >= maxPagesPerCall),
+    truncated: Boolean(error) || !done,
     statusCode,
     retryable,
     retryAfterSeconds,
