@@ -7,7 +7,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 - **Versión publicada:** [v1.12.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.12.0)
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
-- **v1.13:** en desarrollo en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). La rama incorpora la primera vista de atribución con XIRR y Modified Dietz; está pendiente la revisión en Preview y la conciliación contable con una muestra real autorizada. No está publicada ni desplegada en producción.
+- **v1.13:** en desarrollo en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). La rama incorpora la primera vista de atribución con XIRR y Modified Dietz; el modelo incluye ahora las transferencias firmadas entre cuentas como flujos propios de Invest, separadas de los depósitos externos. Sigue pendiente revisión visual en Preview y conciliación contable con los registros de origen. No está publicada ni desplegada en producción.
 
 ## Qué incluye v1.12.0
 
