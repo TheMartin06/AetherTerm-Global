@@ -79,7 +79,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
 - Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
 - El mapper conserva moneda e importe original y no utiliza `amountInEuro` de la transacción como conversión no documentada. El marcador de migración de caché permite reanudar una descarga interrumpida.
-- El Preview v1.13.19 fue verificado visualmente el 23-12-2026. **La rama actual v1.13.20 aún no se ha desplegado a Preview**; se mantiene separada hasta completar esta revisión automática. Production, `main` y Neon no se han modificado.
+- El Preview v1.13.19 fue verificado visualmente el 23-12-2026. El Preview v1.13.20 se ha desplegado y está `READY` en `aetherterm-global-preview.vercel.app`, desde el commit de código/documentación `c5d796e3c7a31c1f8f57308f16052245d5918ade`; el alias actualizado es exclusivamente el de Preview. La aplicación requiere iniciar sesión para acceder a la pantalla autenticada. Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
