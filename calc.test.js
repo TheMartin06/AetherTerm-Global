@@ -218,7 +218,7 @@ describe("Historial — integridad de persistencia local", () => {
 
   it("vuelve a solicitar el historial cuando vence la caché de treinta minutos", () => {
     const { isHistoryCacheFresh } = loadAppHelpers();
-    const now = 1_000_000;
+    const now = Date.parse("2026-12-23T14:00:00.000Z");
     assert.equal(isHistoryCacheFresh({ updatedAt: now - 29 * 60 * 1000 }, now), true);
     assert.equal(isHistoryCacheFresh({ updatedAt: now - 31 * 60 * 1000 }, now), false);
     assert.equal(isHistoryCacheFresh({ updatedAt: 0 }, now), false);
