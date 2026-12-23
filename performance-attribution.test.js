@@ -1523,3 +1523,42 @@ test("blocks Modified Dietz when an in-period cash flow is later than the last a
   assert.equal(result.modifiedDietz.status, "not_comparable");
   assert.equal(result.modifiedDietz.reason, "external_flow_after_last_snapshot");
 });
+
+
+test("does not label a short recent snapshot series as the selected three-month Modified Dietz return", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    snapshotPeriodStartAt: "2026-09-24T00:00:00.000Z",
+    snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
+    snapshots: [
+      snapshot("2026-12-21T14:37:00.000Z", 1738.79),
+      snapshot("2026-12-22T23:32:00.000Z", 1759.78),
+      snapshot("2026-12-23T14:28:00.000Z", 1772.37)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.equal(result.modifiedDietz.reason, "snapshot_period_coverage_incomplete");
+  assert.equal(result.modifiedDietz.openingLagMs > 80 * 24 * 60 * 60 * 1000, true);
+});
+
+test("allows period Modified Dietz when the first server snapshot is close to the requested opening", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    snapshotPeriodStartAt: "2026-01-01T00:00:00.000Z",
+    snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
+    snapshots: [
+      snapshot("2026-01-01T01:30:00.000Z", 1000),
+      snapshot("2026-01-02T01:30:00.000Z", 1100)
+    ],
+    computeXirr: () => null
+  });
+
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.modifiedDietz.intervalCount, 1);
+});
