@@ -58,10 +58,12 @@ test("transaction mapping preserves original currency and refuses unsupported FX
 
   assert.equal(eurConverted.originalAmount, 10);
   assert.equal(eurConverted.originalCurrency, "USD");
-  assert.equal(eurConverted.convertedAmount, 9.2);
+  assert.equal(eurConverted.amountInEuro, 9.2, "El campo extra queda disponible para auditoría.");
+  assert.equal(eurConverted.convertedAmount, null,
+    "El endpoint público no documenta amountInEuro como conversión de transacciones.");
   assert.equal(eurConverted.baseCurrency, "EUR");
-  assert.equal(eurConverted.fxSource, "t212_converted");
-  assert.equal(eurConverted.pendingConversion, false);
+  assert.equal(eurConverted.fxSource, "missing_fx");
+  assert.equal(eurConverted.pendingConversion, true);
 
   assert.equal(sameCurrency.convertedAmount, 10);
   assert.equal(sameCurrency.fxRate, 1);
@@ -75,6 +77,7 @@ test("transaction mapping preserves original currency and refuses unsupported FX
   const [gbpAccount] = mapTransactions([
     { amount: 10, currency: "USD", amountInEuro: 9.2 }
   ], "GBP");
+  assert.equal(gbpAccount.amountInEuro, 9.2);
   assert.equal(gbpAccount.convertedAmount, null,
     "amountInEuro no debe confundirse con una conversión a GBP.");
   assert.equal(gbpAccount.pendingConversion, true);
