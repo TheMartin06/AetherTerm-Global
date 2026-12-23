@@ -82,6 +82,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
         Number(totalsMeta.unreliableExternalTxCount || 0) > 0 ||
         Number(totalsMeta.duplicateExternalTxCount || 0) > 0 ||
+        Number(totalsMeta.unconvertedTransferCount || 0) > 0 ||
+        Number(totalsMeta.undatedTransferCount || 0) > 0 ||
+        Number(totalsMeta.unreliableTransferCount || 0) > 0 ||
+        Number(totalsMeta.duplicateTransferCount || 0) > 0 ||
         Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
         Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
         Number(totalsMeta.duplicateDividendCount || 0) > 0 ||
@@ -122,9 +126,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
         if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} depósito(s)/retirada(s) externa(s) sin conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) externa(s) sin fecha válida`);
         if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) externo(s) sin ID original fiable`);
         if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) externo(s) duplicado(s) por ID`);
+        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${acc}`);
+        if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
+        if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
+        if (totalsMeta.duplicateTransferCount > 0) reasons.push(`${totalsMeta.duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
         if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
         if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
@@ -140,17 +148,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           totalsMeta.ambiguousTransferCount,
           totalsMeta.unclassifiedTransactionCount,
           totalsMeta.unreliableExternalTxCount,
-          totalsMeta.duplicateExternalTxCount
+          totalsMeta.duplicateExternalTxCount,
+          totalsMeta.unconvertedTransferCount,
+          totalsMeta.undatedTransferCount,
+          totalsMeta.unreliableTransferCount,
+          totalsMeta.duplicateTransferCount
         )
           ? 'Capital neto y TIR pendientes de completar transacciones.'
-          : 'Capital neto y TIR disponibles con las transacciones completas.';
+          : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
         summaryText = allHistorySectionsDownloaded
           ? `Las tres secciones del historial están descargadas. Conciliación pendiente: ${reasons.join(' · ')}. ${transactionStatus}`
           : `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
-        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión.';
+        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
       }
 
       badgeEl.textContent = statusLabel;
@@ -2003,10 +2015,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial';
 
       if (depBadgeEl) {
-        depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (txMatchedCount > 0 ? 'Completo' : 'Sin datos');
+        depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 ? 'Completo' : 'Sin datos');
       }
       if (retBadgeEl) {
-        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
