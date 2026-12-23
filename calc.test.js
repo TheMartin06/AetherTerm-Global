@@ -1200,7 +1200,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.undatedExternalTxCount, 2);
     assert.equal(result.cashFlowSeries.length, 0);
-    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 2), true);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, { undatedExternalTxCount: 2 }), true);
   });
 
   it("blocks legacy external-flow returns when a non-zero movement lacks a stable broker ID", () => {
@@ -1214,7 +1214,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.unreliableExternalTxCount, 1);
     assert.equal(result.cashFlowSeries.length, 2);
-    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 1), true);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, { unreliableExternalTxCount: 1 }), true);
   });
 
   it("deduplicates external cash flows by stable broker ID and marks the history partial", () => {
@@ -1230,7 +1230,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.txMatchedCount, 2);
     assert.equal(result.duplicateExternalTxCount, 1);
     assert.equal(result.cashFlowSeries.length, 2);
-    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 1), true);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, { duplicateExternalTxCount: 1 }), true);
   });
 
   it("includes signed internal transfers in Invest cash flows without relabelling them as external deposits", () => {
@@ -1249,7 +1249,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
     assert.equal(result.cashFlowSeries[0].amount, -60);
     assert.equal(result.cashFlowSeries[1].amount, 40);
     assert.equal(result.cashFlowCount, 2);
-    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 0), false);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }), false);
   });
 
   it("blocks Invest capital returns when an internal transfer has no historical FX conversion", () => {
@@ -1266,7 +1266,7 @@ describe("Rentabilidad — integridad de flujos externos", () => {
 
     assert.equal(result.unconvertedTransferCount, 1);
     assert.equal(result.cashFlowSeries.length, 0);
-    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, 0, 0, 0, 0, 0, 0, 1), true);
+    assert.equal(isTransactionHistoryIncomplete({ doneSections: { transactions: true } }, { unconvertedTransferCount: 1 }), true);
   });
 
   it("keeps missing amounts and foreign flows out of the account-currency cash-flow series", () => {
@@ -1311,13 +1311,19 @@ describe("Snapshots servidor — integridad de paginación", () => {
 });
 
 describe("Rentabilidad — tipos de transacción incompletos", () => {
-  it("blocks external-flow completeness for ambiguous transfers and unknown transaction types", () => {
+  it("blocks transaction history completeness only for unknown types and unresolved cash-flow data", () => {
     const { isTransactionHistoryIncomplete } = loadAppHelpers();
     const completeState = { doneSections: { transactions: true } };
-    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 0), false);
-    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 1, 0), true);
-    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 1), true);
-    assert.equal(isTransactionHistoryIncomplete(completeState, 0, 0, 0, 0, 1), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState), false);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { unconvertedTxCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { undatedExternalTxCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { unclassifiedTransactionCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { unreliableExternalTxCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { duplicateExternalTxCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { unconvertedTransferCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { undatedTransferCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { unreliableTransferCount: 1 }), true);
+    assert.equal(isTransactionHistoryIncomplete(completeState, { duplicateTransferCount: 1 }), true);
   });
 
   it("marks the known performance subtotal partial while broker fees remain unreconciled", () => {
