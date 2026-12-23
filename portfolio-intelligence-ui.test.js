@@ -436,3 +436,15 @@ it("requires complete history sections and a fresh complete account valuation fo
   assert.ok(appSource.includes("XIRR no computable con un valor final de cartera igual a cero"));
   assert.ok(appSource.includes("falta una valoración T212 completa y sincronizada en los últimos 5 minutos"));
 });
+
+
+it("renders Modified Dietz diagnostics from the selected snapshot window, not the entire account history", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("result.modifiedDietzFlowDiagnostics || {}"));
+  assert.ok(appSource.includes("result.modifiedDietzFlowIssues || result.flowIssues"));
+  assert.ok(attributionSource.includes("const dietzWindowStart = dietzSnapshotTimestamps.length"));
+  assert.ok(attributionSource.includes("occurredAt > dietzWindowStart && occurredAt <= dietzWindowEnd"));
+  assert.ok(attributionSource.includes("modifiedDietzFlowDiagnostics: dietzFlowDiagnostics"));
+});
