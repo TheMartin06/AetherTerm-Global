@@ -118,7 +118,7 @@ test("blocks both return methods when an external flow lacks historical conversi
   assert.equal(result.xirr, null);
 });
 
-test("blocks return attribution while transaction types such as TRANSFER remain ambiguous", () => {
+test("includes signed internal transfers in Invest-level XIRR and Modified Dietz", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
@@ -138,12 +138,14 @@ test("blocks return attribution while transaction types such as TRANSFER remain 
     computeXirr: () => 10
   });
 
-  assert.equal(result.flowHistoryComplete, false);
-  assert.equal(result.ambiguousTransactionCount, 1);
-  assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
-  assert.equal(result.componentAttributionStatus, "partial");
-  assert.equal(result.componentAttributionIncompleteEntryCount, 1);
-  assert.equal(result.xirr, null);
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.ambiguousTransactionCount, 0);
+  assert.equal(result.internalAccountTransferCount, 1);
+  assert.equal(result.unresolvedAccountTransferCount, 0);
+  assert.ok(!result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.ledger.entries[0].investorCashFlow, -100);
+  assert.equal(result.xirr, 10);
+  assert.equal(result.xirrStatus, "complete");
 });
 
 test("does not fall back to an older complete snapshot when the latest snapshot is partial", () => {
@@ -1307,10 +1309,44 @@ test("reports the exact blockers represented by the current partial-history indi
   assert.equal(result.externalFlowMissingAmountCount, 2);
   assert.equal(result.externalFlowMissingDateCount, 3);
   assert.equal(result.externalFlowMissingCurrencyCount, 0);
-  assert.equal(result.ambiguousTransactionCount, 56);
+  assert.equal(result.ambiguousTransactionCount, 0);
+  assert.equal(result.internalAccountTransferCount, 56);
+  assert.equal(result.unresolvedAccountTransferCount, 0);
   assert.equal(result.unreconciledFeeCount, 106);
   assert.ok(result.flowIssues.includes("unresolved_external_flows"));
-  assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.ok(!result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
+});
+
+
+test("blocks Invest-level return attribution when an internal transfer lacks verifiable account-currency conversion", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "transfer-without-fx",
+      type: "TRANSFER",
+      amount: -100,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.internalAccountTransferCount, 1);
+  assert.equal(result.unresolvedAccountTransferCount, 1);
+  assert.equal(result.accountTransferMissingConversionCount, 1);
+  assert.ok(result.flowIssues.includes("unresolved_internal_account_transfers"));
   assert.equal(result.xirrStatus, "not_comparable");
   assert.equal(result.modifiedDietz.reason, "incomplete_external_flow_history");
 });
