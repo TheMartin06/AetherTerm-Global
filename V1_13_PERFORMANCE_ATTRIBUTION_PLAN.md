@@ -64,7 +64,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 - GitHub Actions #1866, HEAD `4650e7f28fa34e7e63c0903158a9e494816fa103`: **448/448 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
-- El bundle de la rama usa `app.js?v=1.13.18` y la caché `aetherterm-v1.13.18-strict-account-valuation`.
+- El bundle de la rama usa `app.js?v=1.13.19` y la caché `aetherterm-v1.13.19-strict-account-valuation`.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
 - XIRR exige el historial completo de flujos desde el inicio de la cuenta. Modified Dietz evalúa las incidencias de los movimientos que afectan al intervalo seleccionado: los movimientos fechados en o antes del snapshot inicial ya están incorporados en la valoración de apertura; las incidencias dentro del intervalo bloquean el resultado y un movimiento posterior a la última valoración impide usar un terminal obsoleto. La tarjeta antigua de rentabilidad absoluta también exige una valoración completa, reciente y en la divisa de cuenta; rechaza importes vacíos, booleanos, timestamps futuros y saldos caducados, pero conserva un saldo cero real como válido.
 - Los extractos locales aportados respaldan la interpretación del signo de «Transferencia entre cuentas» para Invest. No se han incorporado al repositorio ni se han copiado importes o filas privadas a fixtures.
@@ -72,7 +72,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
 - Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
 - El mapper conserva moneda e importe original y no utiliza `amountInEuro` de la transacción como conversión no documentada. El marcador de migración de caché permite reanudar una descarga interrumpida.
-- El último Preview que consta como verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama actual v1.13.18 no se ha desplegado a Preview en esta revisión.** Production, `main` y Neon no se han modificado.
+- El último Preview que consta como verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama actual v1.13.19 no se ha desplegado a Preview en esta revisión.** Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
