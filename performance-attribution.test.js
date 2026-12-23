@@ -118,7 +118,7 @@ test("allows Modified Dietz to use a selected period when an unresolved historic
   assert.equal(result.xirrStatus, "not_comparable");
   assert.equal(xirrCalled, false);
   assert.equal(result.modifiedDietz.status, "complete");
-  assert.equal(result.modifiedDietz.overallReturnPct, 10);
+  assert.ok(Math.abs(result.modifiedDietz.overallReturnPct - 10) < 1e-8);
   assert.deepEqual(result.modifiedDietzFlowIssues, []);
   assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 0);
 });
@@ -1443,7 +1443,5 @@ test("blocks Modified Dietz when an in-period cash flow is later than the last a
   });
 
   assert.equal(result.modifiedDietz.status, "not_comparable");
-  assert.ok(result.modifiedDietz.intervals.some((interval) =>
-    interval.reason === "external_flow_after_last_snapshot"
-  ));
+  assert.equal(result.modifiedDietz.reason, "external_flow_after_last_snapshot");
 });
