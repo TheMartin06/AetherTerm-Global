@@ -62,7 +62,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1886, HEAD `9794c7e784239cc6dfc69758757f1f98a0791488`: **460/460 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1888, HEAD `1c980d282b487b57650619598837ff8eb91b9bd6`: **460/460 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
 - El bundle de la rama usa `app.js?v=1.13.20` y la caché `aetherterm-v1.13.20-history-bursts`.
 - El cargador de historial recupera transacciones, dividendos y órdenes en paralelo; hace lotes de hasta seis páginas por endpoint, lee las cabeceras de rate-limit y espera al reset real. Si no recibe telemetría del cupo, se detiene tras la primera página y reintenta con margen conservador.
