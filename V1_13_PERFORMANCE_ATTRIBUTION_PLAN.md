@@ -50,39 +50,39 @@ El PR #3 trabaja en:
 
 La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js` y `lib/performance-attribution.js`, con pruebas dedicadas. El ledger es un **normalizador de solo lectura** de datos ya cargados. XIRR se ha extraído a un módulo compartido y ahora rechaza flujos no cero sin importe/fecha válida o posteriores a la valoración final; el orquestador admite una valoración terminal actual del broker para no utilizar un snapshot antiguo como valor final. Modified Dietz calcula intervalos y encadena periodos comparables, con ruptura ante huecos superiores al máximo configurado (2 días por defecto). La serie solo se considera apta cuando la paginación de snapshots del servidor confirma que no quedan páginas y la identidad de cuenta es estable. Cuando se facilita una valoración actual del broker, completa y en la misma divisa, el orquestador la añade en memoria como cierre del último intervalo Modified Dietz si su timestamp es posterior al último snapshot (o sustituye el registro del mismo instante); nunca modifica ni persiste el histórico. La interfaz solo acepta esa valoración en memoria si procede de una sincronización de cuenta de los últimos cinco minutos. Si falta o está caducada, no se fuerza una valoración actual; los flujos posteriores a la última captura bloquean XIRR/Modified Dietz en lugar de calcular con un saldo antiguo. La primera integración ya muestra XIRR desde el inicio y Modified Dietz para el periodo seleccionado en la vista de evolución, con estados independientes de calidad. Al cambiar el periodo, la vista invalida inmediatamente el cálculo Modified Dietz anterior y lo recalcula cuando termina la nueva paginación; la XIRR solo permanece disponible si la valoración terminal sigue dentro de su ventana de frescura. La atribución por componentes sigue separada: necesita órdenes y dividendos completos y mantiene visible cualquier dato incompleto, identidad no fiable o duplicado. Ninguno de estos módulos añade persistencia ni consulta Trading 212.
 
-### Conciliación de transferencias internas con extractos aportados
+### Conciliación de movimientos de la cuenta Invest con extractos aportados
 
-- Los extractos de actividad de Trading 212 contienen una sección explícita de «Transacciones» para la cuenta Invest y muestran 56 movimientos de tipo «Transferencia entre cuentas» en el periodo cubierto por los dos archivos de actividad.
-- La dirección firmada del importe permite distinguir las entradas y salidas de la cuenta Invest. En este panel esas operaciones son internas al broker, pero sí cruzan el límite de la cuenta Invest: se incluyen en el capital neto de Invest, XIRR y Modified Dietz, sin llamarlas depósitos bancarios externos.
-- El ledger ahora conserva el tipo, el signo y una clasificación explícita `internal_account_transfer`; el motor de atribución mantiene contadores separados para depósitos/retiradas externas y transferencias internas.
-- La UI presenta ambas familias por separado y bloquea los cálculos únicamente cuando una transferencia carece de importe, fecha, divisa/conversión o identidad verificable.
-- Las 106 entradas `FEE` coinciden en número con las filas de costes/tasas de cambio de divisa que aparecen en los extractos, pero no se restan otra vez del P&L: siguen pendientes de conciliación por ID de origen y contra el resumen oficial.
-- Las compras de tarjeta de los extractos de actividad concuerdan con el volumen de débito total del extracto de tarjeta. No se modelan como un depósito/retirada bancario independiente si ya aparecen como movimiento de efectivo en Invest.
-- Los PDF aportan descripción, fecha, signo e importes; no ofrecen en todas esas filas un identificador de referencia estable que permita enlazar cada fila con cada evento de la API. Por tanto, no se hace un emparejamiento heurístico por fecha/importe ni se declara cerrada la conciliación de los 186 flujos externos aún sin FX histórico verificable.
+- Los extractos de actividad incluyen una sección «Cuenta Invest: transacciones y dividendos». En ella aparecen movimientos etiquetados como «Transferencia entre cuentas» con importes firmados; el signo permite distinguir efectivo que entra en Invest del que sale.
+- Para una medición de la cuenta Invest, estas transferencias son internas al broker, pero cruzan el límite de la cuenta Invest. Por ello se incorporan al capital y a los flujos de XIRR/Modified Dietz, manteniéndolas separadas de los movimientos `DEPOSIT` y `WITHDRAW`. No se presentan como aportaciones bancarias.
+- El ledger conserva el tipo, el importe original, el signo y la clasificación `internal_account_transfer`. El orquestador cuenta por separado `DEPOSIT/WITHDRAW` y `TRANSFER`, y solo mantiene el cálculo bloqueado cuando faltan importe, fecha, divisa/conversión o identidad verificable.
+- Las filas «Cambio de divisa» son operaciones de conversión entre saldos en monedas distintas, no una aportación nueva a la cuenta. No se deben convertir en flujos de inversión externos ni volver a sumar sus dos patas como capital aportado.
+- Las filas «Tasa de cambio de divisa» se conservan como costes. El extracto y la respuesta API no ofrecen una referencia común por fila para afirmar una conciliación uno a uno; no se resta una segunda vez un coste que ya esté incorporado al P&L del broker.
+- El extracto de tarjeta explica que su financiación es Just-in-Time y que su resumen no incluye las transferencias hacia/desde Invest. Las compras aparecen también en la actividad de Invest; el extracto de tarjeta sirve como control de consistencia, no como una segunda fuente de flujos que deba importarse de nuevo.
+- Los PDF contienen tipos, fechas, signos e importes, pero no proporcionan en todas las filas un identificador estable enlazable con `reference` de la API. No se emparejan filas por heurísticas de fecha/importe ni se presume que un movimiento con moneda extranjera tenga una conversión verificable.
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1820, HEAD `964020bb599c0ff4f839c76b71cf8f04b1fcc0fc`: **431/431 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1836, HEAD `ea2774dadbe6a89e0cd5ad17ea9889857201741c`: **437/437 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
-- El bundle de esta entrega usa `app.js?v=1.13.12` y la caché `aetherterm-v1.13.12-transaction-fx-audit`.
-- El indicador de la captura autenticada del 23-12-2026 muestra `Conciliación pendiente`: las tres secciones (órdenes, dividendos y transacciones) están descargadas; el contador muestra 2.868 movimientos y 0 duplicados omitidos en esa carga.
-- La captura señala 186 depósitos/retiradas externas sin conversión histórica verificable a EUR, 56 transferencias todavía ambiguas y 106 comisiones sin conciliar por separado.
-- Las tarjetas de capital aportado y rentabilidad real permanecen sin cifra mientras falten flujos externos verificables; XIRR y Modified Dietz quedan como no comparables. No se fabrican valores a partir de FX actual ni se deduce el carácter externo/interno de una transferencia.
-- El diagnóstico de XIRR/Modified Dietz ahora separa flujos sin importe, fecha, divisa de origen o conversión histórica. Esos recuentos se pueden solapar; no deben sumarse como si fueran operaciones distintas.
-- El indicador distingue «Conciliación» de «Parcial» cuando las tres secciones ya están descargadas. Las tarjetas de capital/rentabilidad explican las incidencias concretas en vez de llamarlas simplemente «Historial incompleto».
-- El endpoint oficial de transacciones documenta `amount` en la moneda de la transacción, `currency`, `dateTime`, `reference` y `type`; no documenta una tasa FX. AetherTerm conserva cualquier `amountInEuro` adicional solo para auditoría y no lo utiliza como conversión de transacciones.
-- Se añade un marcador de versión específico para el mapper de transacciones. El caché antiguo se invalida y se vuelve a descargar esa sección; el marcador «pendiente» permite reanudar por cursor una descarga interrumpida en vez de reiniciar desde la primera página.
-- Se mantienen los límites ampliados de caché (2.000 órdenes, 1.000 dividendos, 2.500 transacciones) y 250 páginas por sección con cursor reanudable.
-- Preview Vercel del SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`: `READY`; el alias `aetherterm-global-preview.vercel.app` apunta a esta entrega v1.13.12. No se modificó Production, Neon ni `main`.
+- El bundle de la rama usa `app.js?v=1.13.13` y la caché `aetherterm-v1.13.13-signed-account-transfers`.
+- El historial del Preview que se revisó con la cuenta del usuario había confirmado las tres secciones descargadas. El problema que quedaba no era paginación, sino movimientos de efectivo y componentes pendientes de conciliación.
+- El ledger y la interfaz ahora reconocen `TRANSFER` como transferencia firmada de cuenta: positiva si entra en Invest y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
+- Los extractos locales aportados respaldan la interpretación del signo de «Transferencia entre cuentas» para Invest. No se han incorporado al repositorio ni se han copiado importes o filas privadas a fixtures.
+- El extracto de tarjeta indica que usa financiación Just-in-Time y que su resumen no incluye las transferencias hacia/desde Invest. Las compras que ya aparecen como movimientos de efectivo de Invest no se deben volver a importar desde el extracto de tarjeta.
+- Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
+- Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
+- El mapper de transacciones conserva moneda e importe original y no utiliza `amountInEuro` como conversión documentada. El marcador de migración de caché permite reanudar la descarga tras una interrupción.
+- El último despliegue de Preview verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama v1.13.13 aún no se ha desplegado a Preview.** Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
-La API pública de transacciones no ofrece por sí misma el tipo de conversión histórica necesario para traducir las 186 operaciones extranjeras. El siguiente paso es contrastarlas con el CSV de actividad que Trading 212 permite exportar desde **History → Export**. La exportación puede incluir órdenes, transacciones, dividendos e intereses; sus columnas se deben inspeccionar antes de implementar un importador porque el formato puede variar según la actividad.
+La API pública de transacciones documenta importe, moneda, fecha, tipo y `reference`, pero no documenta una tasa FX histórica para cada movimiento. Los extractos aportados permiten reconocer transferencias firmadas y separar conversiones de divisa de costes, pero sus tablas no proporcionan un identificador común que permita enlazar automáticamente todas las filas con la API. El siguiente paso es inspeccionar una exportación CSV de Trading 212 (**History → Export** o el informe de actividad equivalente). La documentación del endpoint de informes permite seleccionar transacciones, órdenes, dividendos e intereses y delimitar el periodo; no garantiza el esquema de columnas del archivo generado.
 
 - Solicitar un CSV anonimizado que cubra el periodo histórico disponible e incluya transacciones, órdenes, dividendos e intereses.
-- Conservar columnas de acción/tipo, hora UTC, importe, moneda, tipo de cambio, resultado/total, notas e ID/referencia; ocultar nombre, dirección, números de cuenta y otros datos personales.
-- Usar las filas originales para conciliar FX, distinguir transferencias externas e internas y comprobar las 106 comisiones contra fills/P&L.
-- No activar conversiones por FX spot, heurísticas de texto ni estimaciones que no puedan enlazarse a un movimiento original.
+- Inspeccionar qué columnas trae realmente, en particular referencia/ID, tipo, fecha UTC, importe, moneda, importe convertido, tasa FX y notas. No asumir que todas existen antes de ver el archivo.
+- Usar IDs y referencias originales para conciliar movimientos y costes. No emparejar solo por fecha e importe si falta identidad estable.
+- Mantener las conversiones entre monedas separadas de los flujos de efectivo que cruzan el límite de Invest.
+- No activar conversiones por FX spot ni estimaciones que no puedan enlazarse a un movimiento original.
 
 ### Lo que no debe confundirse
 
@@ -157,27 +157,28 @@ El primer módulo implementado es intencionalmente conservador. Los eventos de t
 
 ### Categorías
 
-- `external_contribution`: aportación del titular.
-- `external_withdrawal`: retirada hacia el titular.
+- `account_cash_inflow`: efectivo que entra en la cuenta medida, ya sea mediante `DEPOSIT` o una transferencia entrante.
+- `account_cash_outflow`: efectivo que sale de la cuenta medida, ya sea mediante `WITHDRAW` o una transferencia saliente.
+- `internal_account_transfer`: movimiento `TRANSFER` entre cuentas de Trading 212 que cruza el límite de la cuenta Invest.
 - `trade_execution`: ejecución de compra o venta.
 - `dividend_income`: dividendo.
 - `cash_interest`: interés sobre efectivo.
 - `securities_lending_income`: ingreso por préstamo de acciones.
 - `fee`: comisión/coste identificado.
-- `transfer_unclassified`: transferencia cuyo carácter externo o interno no se ha demostrado.
 - `unclassified_transaction`: tipo no reconocido.
 
-### Signos de los flujos externos para XIRR
+### Signos de los flujos de efectivo de la cuenta para XIRR
 
-La convención de la rentabilidad desde el punto de vista del inversor será:
+La convención se establece desde el punto de vista del inversor y del alcance de la cuenta Invest:
 
-- Aportación al broker: flujo negativo.
-- Retirada del broker: flujo positivo.
+- Efectivo que entra en Invest (`DEPOSIT` o `TRANSFER` positivo): flujo negativo para XIRR.
+- Efectivo que sale de Invest (`WITHDRAW` o `TRANSFER` negativo): flujo positivo para XIRR.
 - Valor final de cartera: flujo positivo al final del periodo.
+- Las conversiones entre monedas dentro de la misma cuenta no son aportaciones nuevas; sus patas no se suman como capital externo.
 
-La normalización guarda también el importe original tal y como llegó de la fuente. La convención de XIRR es un campo derivado y nunca debe sobrescribir el importe de origen.
+La normalización conserva el importe original tal y como llegó de la fuente. Los signos derivados para XIRR/Modified Dietz nunca sobrescriben el importe de origen.
 
-Los fills no generan flujos externos. Los dividendos e intereses acreditados dentro de la cuenta tampoco deben sumarse como un flujo externo si el valor final de cartera ya conserva ese efectivo. Si el dinero sale de la cuenta, esa retirada ya debe aparecer como un movimiento externo.
+Los fills no generan flujos de efectivo de cuenta. Los dividendos e intereses acreditados dentro de la cuenta tampoco se suman como flujos si el valor final ya conserva ese efectivo. Las salidas por tarjeta sí reducen el efectivo de Invest cuando están registradas como movimientos de salida en ese historial; no se importa además el extracto de tarjeta como una segunda salida.
 
 ---
 
@@ -217,10 +218,10 @@ Antes de etiquetar el agregado como rendimiento total definitivo, aún hay que c
 
 El endpoint histórico de transacciones documenta los tipos `DEPOSIT`, `WITHDRAW`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`.
 
-- `DEPOSIT` y `WITHDRAW`: flujos externos, con importe original, conversión y timestamp necesarios para calcular XIRR/Modified Dietz.
+- `DEPOSIT` y `WITHDRAW`: movimientos de efectivo que entran o salen de la cuenta medida. Se conservan con importe original, divisa, conversión, fecha e identidad antes de usarlos como flujos.
+- `TRANSFER`: transferencia entre cuentas de Trading 212. Para la vista Invest se clasifica como `internal_account_transfer`; el signo del importe determina si entra o sale de Invest. Se incluye como flujo de la cuenta Invest, pero no se etiqueta como depósito bancario.
 - `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`: ingresos, sujetos a validación de moneda y a la comprobación anti-duplicidad con el P&L oficial.
 - `FEE`: coste reconocido, pero la contribución al desglose sigue parcial hasta conciliarlo con los importes de P&L del broker. No se vuelve a restar automáticamente.
-- `TRANSFER`: se conserva como ambiguo hasta saber si es interno o externo; bloquea la afirmación de que el historial de flujos externos está completo.
 - Tipo ausente o no reconocido: se conserva como `unclassified_transaction` y bloquea la atribución completa.
 
 ### Clasificación de distribuciones
@@ -281,7 +282,7 @@ La integración del BCE no se considera aprobada ni implementada por este docume
 
 ### Registros históricos pendientes
 
-La v1.12 dejó identificados 106 movimientos sin conversión histórica explícita y una discrepancia observada de 0,88 EUR entre referencias del periodo. No deben cerrarse mediante FX spot actual ni mediante una diferencia calculada entre timestamps que no coincidan exactamente. La conciliación debe comparar las mismas fechas, horas, fuentes y monedas.
+La v1.12 dejó identificada una discrepancia de 0,88 EUR entre referencias del periodo y movimientos sin conversión histórica explícita. Los recuentos que muestra ahora la interfaz pueden diferir porque el ledger clasifica tipos de evento y transferencias por separado. No deben cerrarse mediante FX spot actual ni mediante una diferencia calculada entre timestamps que no coincidan exactamente. La conciliación debe comparar las mismas fechas, horas, fuentes, monedas e identidades. El recuento de filas `FEE` no debe confundirse con el recuento histórico de flujos que falta convertir.
 
 ---
 
@@ -291,11 +292,12 @@ La v1.12 dejó identificados 106 movimientos sin conversión histórica explíci
 
 Mide la rentabilidad experimentada por el inversor teniendo en cuenta fechas e importes de aportaciones y retiradas.
 
-- Utiliza solo flujos externos identificados y convertidos a la moneda de cuenta.
+- Utiliza movimientos de efectivo que cruzan el límite de la cuenta medida: `DEPOSIT`, `WITHDRAW` y transferencias `TRANSFER` con dirección firmada conocida.
+- Convierte y fecha cada movimiento en la moneda de cuenta; una transferencia sin dirección, identidad o conversión verificable mantiene el cálculo no comparable.
 - Añade el valor total final de la cartera como flujo terminal positivo.
-- No incluye compras/ventas como aportaciones externas.
-- No incluye dividendos/intereses abonados dentro de la cartera como flujos externos si ya forman parte del valor terminal.
-- Si falta un flujo externo o su conversión, el resultado debe quedar como no disponible o explícitamente parcial; no calcular una XIRR definitiva con un historial truncado.
+- No incluye compras/ventas ni conversiones entre monedas dentro de la misma cuenta como aportaciones.
+- No incluye dividendos/intereses abonados dentro de la cartera como flujos si ya forman parte del valor terminal.
+- Si falta un movimiento de efectivo de la cuenta o su conversión, el resultado debe quedar como no disponible o explícitamente parcial; no calcular una XIRR definitiva con un historial truncado.
 - Si los flujos tienen múltiples cambios de signo y puede haber múltiples raíces, no escoger una raíz arbitrariamente.
 
 La función XIRR está extraída a `xirr.js` y la usa tanto la aplicación como el orquestador puro. La revisión de precisión debe mantener las pruebas de raíces múltiples, límites admitidos (-80 % y +200 %), flujos sin solución y flujos posteriores a la valoración terminal.
@@ -313,7 +315,7 @@ donde:
 
 - \(V_0\): valor de cartera al inicio del intervalo.
 - \(V_1\): valor de cartera al final.
-- \(CF_i\): flujo externo hacia la cartera, positivo para aportaciones y negativo para retiradas.
+- \(CF_i\): flujo hacia la cuenta medida, positivo para efectivo que entra (depósito o transferencia entrante) y negativo para efectivo que sale (retirada o transferencia saliente).
 - \(w_i\): fracción del intervalo durante la que el flujo estuvo invertido.
 
 Los intervalos solo se calculan cuando snapshots, flujos y moneda base son comparables. Los huecos en la serie no se interpolan. La primera vista ya lo etiqueta «Modified Dietz» y no como TWR exacto; se alimenta con snapshots agregados de cuenta y una valoración actual reciente cuando existe.
@@ -342,16 +344,17 @@ Se puede mostrar la diferencia entre valor actual y capital neto aportado, pero 
 - Reconciliar depósitos, retiradas, comisiones, dividendos e intereses por fecha y moneda.
 - Conciliar P&L realizado oficial contra fills solo cuando el historial completo está disponible.
 - Confirmar la inclusión/exclusión de intereses, dividendos y costes en el P&L que informa T212.
-- Resolver o documentar los 106 movimientos y la diferencia de 0,88 EUR.
+- Resolver o documentar los movimientos sin conversión histórica y la diferencia de 0,88 EUR con referencias de origen verificables.
 
 ### Fase C — Flujos externos y XIRR
 
 **Estado:** integración inicial realizada en el panel de rendimiento; falta contrastar los resultados con una muestra/exportación real autorizada.
 
 - `lib/performance-attribution.js` ya orquesta ledger, flujos externos, Modified Dietz y XIRR mediante inyección del calculador XIRR.
-- Extraer depósitos/retiradas desde el ledger y exigir que la carga completa de transacciones esté confirmada.
-- Tratar transferencias y tipos desconocidos como ambiguos hasta demostrar si son externos o internos.
-- No calcular una rentabilidad definitiva si un depósito/retirada carece de identificador estable del broker; no se deben deduplicar eventos sin identidad mediante heurísticas que puedan borrar movimientos legítimos. El panel heredado aplica la misma protección: deduplica por ID estable, excluye movimientos duplicados del subtotal y mantiene la TIR/capital en parcial si falta identidad; los movimientos de importe cero no alteran los flujos.
+- Extraer movimientos de efectivo de la cuenta desde el ledger y exigir que la carga completa de transacciones esté confirmada.
+- Clasificar `TRANSFER` firmado como transferencia interna entre cuentas de Trading 212 que cruza el límite de Invest; distinguirla de `DEPOSIT/WITHDRAW` y excluir las conversiones de divisa internas como nuevas aportaciones.
+- Mantener tipos ausentes o desconocidos como `unclassified_transaction`; no presumir su efecto sobre el capital.
+- No calcular una rentabilidad definitiva si un movimiento de efectivo carece de importe, fecha, moneda/conversión o identidad estable del broker; no deduplicar eventos por heurísticas que puedan borrar movimientos legítimos. El panel heredado aplica la misma protección: deduplica por ID estable, excluye movimientos duplicados del subtotal y mantiene la TIR/capital en parcial si falta identidad; los movimientos de importe cero no alteran los flujos.
 - Añadir conversión explícita o aprobada con procedencia.
 - Utilizar el valor total actual del broker (efectivo + inversión), no únicamente posiciones abiertas. El orquestador admite `terminalValuation` para XIRR; si falta, usa el último snapshot y no retrocede a una captura antigua cuando la más reciente está parcial.
 - Mostrar claramente moneda base, fecha final, intervalo, número de flujos y estado de integridad.
