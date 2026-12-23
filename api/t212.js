@@ -173,8 +173,12 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
 const PAGE_LIMIT = 50;
-const PROGRESSIVE_PAGES_PER_CALL = 1; // Una página por llamada para respetar el rate limit histórico de T212
-const HISTORY_REQUEST_MIN_INTERVAL_MS = 3_200; // 20 req/min por endpoint: margen bajo el límite publicado
+export const T212_HISTORY_BURST_PAGE_LIMIT = 6;
+const PROGRESSIVE_PAGES_PER_CALL = T212_HISTORY_BURST_PAGE_LIMIT;
+// Pequeña separación entre llamadas de un mismo lote. El límite real lo controla
+// x-ratelimit-remaining/reset devuelto por Trading 212, no un reloj fijo más lento.
+const HISTORY_REQUEST_MIN_INTERVAL_MS = 250;
+const HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60;
 const SAFETY_MAX_PAGES_PER_SECTION = 250; // Tope de seguridad por sección
 const HISTORY_SECTIONS = {
   orders:       { path: "/equity/history/orders",       maxPages: SAFETY_MAX_PAGES_PER_SECTION },
@@ -228,19 +232,13 @@ function buildRecordDedupKey(item, idx) {
     return `fill:${String(fillId).trim()}`;
   }
 
-  const id = item.id ?? item.reference ?? item.order?.id ?? null;
+  // Without a broker fill ID, the order ID is not a unique execution ID.
+  // Two legitimate fills can have identical timestamps and economics; keep
+  // both rather than guessing that matching payloads are duplicate records.
+  if (item.fill && typeof item.fill === "object") return `idx:${idx}`;
+
+  const id = item.id ?? item.reference ?? null;
   if (id !== null && id !== undefined && String(id).trim() !== "") {
-    if (item.fill && item.order?.id !== undefined && item.order?.id !== null) {
-      // Compatibilidad si una respuesta antigua omite fill.id: conservar la
-      // identidad de la ejecución usando sus campos temporales y económicos.
-      const fill = item.fill;
-      const fillAt = fill.filledAt ?? fill.timestamp ?? "";
-      const ticker = item.order?.ticker ?? item.ticker ?? "";
-      const quantity = fill.quantity ?? "";
-      const price = fill.price ?? "";
-      const netValue = fill.walletImpact?.netValue ?? "";
-      return `order-fill:${String(item.order.id)}|${String(fillAt)}|${String(ticker)}|${String(quantity)}|${String(price)}|${String(netValue)}`;
-    }
     return `id:${String(id).trim()}`;
   }
 
@@ -381,6 +379,34 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     const pageItems = Array.isArray(json?.items) ? json.items : (Array.isArray(json) ? json : []);
     rawItems.push(...pageItems);
     nextPath = typeof json?.nextPagePath === "string" && json.nextPagePath ? json.nextPagePath : null;
+
+    // Trading 212 permite ráfagas dentro del cupo. Consumimos como máximo el
+    // remanente que comunica cada respuesta y pausamos hasta su reset antes
+    // de pedir otra página. Los límites son por cuenta y por endpoint.
+    if (nextPath) {
+      const remainingHeader = res.headers?.get?.("x-ratelimit-remaining");
+      const resetHeader = res.headers?.get?.("x-ratelimit-reset");
+      const remaining = remainingHeader === null || remainingHeader === undefined
+        ? NaN
+        : Number(remainingHeader);
+      const resetSeconds = resetHeader === null || resetHeader === undefined
+        ? NaN
+        : Number(resetHeader);
+
+      if (!Number.isFinite(remaining) || !Number.isFinite(resetSeconds)) {
+        // Sin telemetría de cupo no seguimos a ciegas: una página ahora y
+        // pausa conservadora de un minuto para no provocar un HTTP 429.
+        retryAfterSeconds = HISTORY_RATE_LIMIT_FALLBACK_SECONDS;
+        break;
+      }
+      if (remaining <= 0) {
+        const resetDelayMs = resetSeconds * 1000 - Date.now();
+        retryAfterSeconds = resetDelayMs > 0
+          ? Math.min(3600, Math.max(1, Math.ceil(resetDelayMs / 1000)))
+          : HISTORY_RATE_LIMIT_FALLBACK_SECONDS;
+        break;
+      }
+    }
   }
 
   const { deduped, duplicatesRemoved } = deduplicateHistoryRecords(rawItems);
@@ -393,7 +419,7 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     pagesFetched: pages,
     duplicatesRemoved,
     oldestRecordAt: extractOldestTimestamp(deduped),
-    truncated: Boolean(error) || (!done && pages >= maxPagesPerCall),
+    truncated: Boolean(error) || !done,
     statusCode,
     retryable,
     retryAfterSeconds,
@@ -500,29 +526,51 @@ export function mapOrdersHistory(items, accountCurrency) {
     const orderId = orderObj?.id ?? o?.id ?? null;
     const rawWalletCurrency = String(fill?.walletImpact?.currency || "").trim().toUpperCase();
     const walletCurrency = /^[A-Z]{3}$/.test(rawWalletCurrency) ? rawWalletCurrency : null;
+    // The fill price is a per-unit instrument price, not the wallet cash currency.
+    // Prefer the instrument currency and use the explicit order currency only as fallback.
+    const rawPriceCurrency = String(orderObj?.instrument?.currency || orderObj?.currency || "").trim().toUpperCase();
+    const fillPriceCurrency = /^[A-Z]{3}$/.test(rawPriceCurrency) ? rawPriceCurrency : null;
     const hasFill = Boolean(o?.fill && typeof o.fill === "object" && Object.keys(fill).length > 0);
+    const fillEventType = String(fill?.type || "").trim().toUpperCase() || null;
     const fallbackFillId = hasFill && orderId !== null && orderId !== undefined
       ? `order-fill:${String(orderId)}|${String(fill.filledAt ?? fill.timestamp ?? "")}|${ticker}|${String(fill.quantity ?? "")}|${String(fill.price ?? "")}|${String(fill.walletImpact?.netValue ?? "")}`
       : null;
+    const rawTaxes = fill?.walletImpact?.taxes;
+    const taxes = Array.isArray(rawTaxes)
+      ? rawTaxes.filter((tax) => tax && typeof tax === "object").map((tax) => {
+          const rawCurrency = String(tax.currency || "").trim().toUpperCase();
+          return {
+            name: String(tax.name || "").trim().toUpperCase() || null,
+            quantity: toOptionalFiniteNumber(tax.quantity),
+            currency: /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null,
+            chargedAt: typeof tax.chargedAt === "string" && tax.chargedAt.trim() ? tax.chargedAt : null
+          };
+        })
+      : null;
     return {
       id: fill?.id ?? fallbackFillId ?? orderId ?? null,
+      sourceIdReliable: fill?.id !== null && fill?.id !== undefined && String(fill.id).trim() !== "",
       ticker,
       short: normalizeShort(ticker),
       side: String(orderObj?.side || o?.side || "").toUpperCase(),
       status: String(orderObj?.status || o?.status || ""),
       type: String(orderObj?.type || ""),
+      fillEventType,
       quantity: toOptionalFiniteNumber(hasFill ? fill.quantity : orderObj?.quantity),
       fillPrice: toOptionalFiniteNumber(hasFill ? fill.price : (orderObj?.limitPrice ?? orderObj?.stopPrice)),
+      fillPriceCurrency: hasFill ? fillPriceCurrency : rawPriceCurrency && /^[A-Z]{3}$/.test(rawPriceCurrency) ? rawPriceCurrency : null,
       fillCost: toOptionalFiniteNumber(fill?.walletImpact?.netValue ?? fill?.walletImpact?.currencyValue),
+      fillFxRate: toOptionalFiniteNumber(fill?.walletImpact?.fxRate),
       realizedProfitLoss: toOptionalFiniteNumber(fill?.walletImpact?.realisedProfitLoss),
       realizedCurrency: walletCurrency,
+      taxes,
       hasFill,
       currency: walletCurrency,
+      fillOccurredAt: fill?.filledAt || fill?.timestamp || null,
       createdAt: fill?.filledAt || fill?.timestamp || orderObj?.createdAt || null
     };
   });
 }
-
 export function mapDividends(items, accountCurrency) {
   const rawAccountCurrency = String(accountCurrency || "").trim().toUpperCase();
   const accCcy = /^[A-Z]{3}$/.test(rawAccountCurrency) ? rawAccountCurrency : null;
@@ -557,17 +605,15 @@ export function mapDividends(items, accountCurrency) {
       : (grossAmt !== null && grossCurrency && grossCurrency === ccy && netAmt !== null && grossAmt >= netAmt
         ? Number((grossAmt - netAmt).toFixed(4))
         : null);
-    // Trading 212 expresa amountInEuro en EUR; grossAmountPerShare está en la divisa del instrumento.
+    // Official T212 schema: amount/currency are expressed in the account's primary currency.
+    // amountInEuro is a separate EUR value; preserve it, but never let it override amount
+    // when the account currency is already EUR (the two fields can disagree in bad records).
+    // grossAmountPerShare remains in the instrument currency.
     const euroConversion = toOptionalFiniteNumber(d?.amountInEuro);
-    const hasEuroConversion = euroConversion !== null;
-    const convAmt = netAmt !== null && ccy
-      ? (accCcy === "EUR" && hasEuroConversion
-        ? euroConversion
-        : (ccy === accCcy ? netAmt : null))
+    const convAmt = netAmt !== null && ccy && accCcy && ccy === accCcy
+      ? netAmt
       : null;
-    const fxUsed = convAmt !== null && netAmt !== null && netAmt !== 0
-      ? Number((convAmt / netAmt).toFixed(6))
-      : (ccy === accCcy && netAmt !== null ? 1 : null);
+    const fxUsed = convAmt !== null ? 1 : null;
 
     return {
       id: d?.reference || d?.id || null,
@@ -580,7 +626,7 @@ export function mapDividends(items, accountCurrency) {
       grossCurrency,
       tickerCurrency: tickerCcy,
       withholding: taxAmt,
-      amountInEuro: convAmt,
+      amountInEuro: euroConversion,
       convertedAmount: convAmt,
       baseCurrency: accCcy,
       fxRate: fxUsed,
@@ -589,7 +635,7 @@ export function mapDividends(items, accountCurrency) {
       quantity,
       currency: ccy,
       paidOn: d?.paidOn || d?.dateTime || null,
-      type: String(d?.type || "DIVIDEND")
+      type: typeof d?.type === "string" && d.type.trim() ? d.type.trim().toUpperCase() : null
     };
   });
 }
@@ -674,18 +720,14 @@ export function mapTransactions(items, accountCurrency) {
     const rawCurrency = String(t?.currency || "").trim().toUpperCase();
     const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
     const origAmt = toOptionalFiniteNumber(t?.amount);
-    // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
-    const euroConversion = toOptionalFiniteNumber(t?.amountInEuro);
-    const hasExplicitEuroConv = euroConversion !== null;
-    const convertedAmt = origAmt !== null && origCcy
-      ? (accCcy === "EUR" && hasExplicitEuroConv
-        ? euroConversion
-        : (origCcy === accCcy ? origAmt : null))
+    // The documented transactions endpoint exposes amount in transaction currency,
+    // currency, dateTime and reference. amountInEuro is not part of that schema:
+    // keep any extra field for audit, but never treat it as an FX conversion.
+    const euroAmountForAudit = toOptionalFiniteNumber(t?.amountInEuro);
+    const convertedAmt = origAmt !== null && origCcy && origCcy === accCcy
+      ? origAmt
       : null;
-    const hasExplicitConv = origAmt !== null && origCcy !== null && accCcy === "EUR" && hasExplicitEuroConv;
-    const fxRate = convertedAmt !== null && origAmt !== null && origAmt !== 0
-      ? Number((convertedAmt / origAmt).toFixed(6))
-      : (origCcy === accCcy && origAmt !== null ? 1 : null);
+    const fxRate = convertedAmt !== null ? 1 : null;
 
     return {
       id: t?.reference || t?.id || null,
@@ -693,11 +735,12 @@ export function mapTransactions(items, accountCurrency) {
       amount: origAmt,
       originalAmount: origAmt,
       originalCurrency: origCcy,
+      amountInEuro: euroAmountForAudit,
       convertedAmount: convertedAmt,
       baseCurrency: accCcy,
       fxRate,
-      fxDate: t?.dateTime || null,
-      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy && origAmt !== null ? "account_base" : "missing_fx"),
+      fxDate: convertedAmt !== null ? (t?.dateTime || null) : null,
+      fxSource: convertedAmt !== null ? "account_base" : "missing_fx",
       pendingConversion: convertedAmt === null,
       currency: origCcy,
       dateTime: t?.dateTime || null

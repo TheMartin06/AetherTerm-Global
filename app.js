@@ -39,7 +39,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let symbolOverrides = {};
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
-    const T212_HISTORY_CACHE_TTL_MS = 10 * 60 * 1000;
+    let lastT212SummaryAt = null;
+    let performanceAttributionModulePromise = null;
+    let performanceAttributionRenderSequence = 0;
+    const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
+    const T212_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
     let t212ActivityState = {
       pendingOrders: [],
       orders: [],
@@ -47,6 +51,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       transactions: [],
       cursors: { transactions: null, dividends: null, orders: null },
       doneSections: { transactions: false, dividends: false, orders: false },
+      transactionMappingRefreshPending: false,
+      dividendMappingRefreshPending: false,
       duplicatesRemoved: 0,
       truncated: false,
       transactionsTruncated: true,
@@ -54,103 +60,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       updatedAt: 0
     };
     let historyFetchInFlight = null;
+    let historySyncSeenIds = null;
 
     function computeMoneyWeightedXirr(cashFlows, terminalValue, terminalDate = new Date()) {
-      const flows = [];
-      for (const cf of (cashFlows || [])) {
-        const amt = Number(cf?.amount);
-        const ms = Date.parse(String(cf?.dateTime || ''));
-        if (Number.isFinite(amt) && amt !== 0 && Number.isFinite(ms)) {
-          flows.push({ amount: amt, ms });
-        }
-      }
-      const endMs = Date.parse(String(terminalDate instanceof Date ? terminalDate.toISOString() : terminalDate));
-      if (!flows.length || !(Number(terminalValue) > 0) || !Number.isFinite(endMs)) return null;
-
-      const hasNeg = flows.some(f => f.amount < 0);
-      const hasPos = flows.some(f => f.amount > 0);
-      const allFlows = [...flows, { amount: Number(terminalValue), ms: endMs }];
-      const t0 = Math.min(...allFlows.map(f => f.ms));
-      const dated = allFlows.map(f => ({
-        amount: f.amount,
-        years: Math.max(0, (f.ms - t0) / (365.25 * 24 * 3600 * 1000))
-      }));
-      const maxYears = Math.max(...dated.map(item => item.years));
-      if (!(hasNeg || hasPos) || maxYears <= 0.002) return null;
-
-      // Con más de un cambio de signo en los flujos ordenados pueden existir
-      // varias XIRR (o raíces tangentes). En ese caso no se elige una al azar.
-      const orderedFlows = allFlows
-        .map(item => ({ amount: item.amount, ms: item.ms }))
-        .sort((a, b) => a.ms - b.ms);
-      const groupedFlows = [];
-      for (const item of orderedFlows) {
-        const last = groupedFlows[groupedFlows.length - 1];
-        if (last && last.ms === item.ms) last.amount += item.amount;
-        else groupedFlows.push({ ...item });
-      }
-      const signs = groupedFlows
-        .map(item => Math.abs(item.amount) < 1e-10 ? 0 : (item.amount > 0 ? 1 : -1))
-        .filter(Boolean);
-      let signChanges = 0;
-      for (let i = 1; i < signs.length; i++) {
-        if (signs[i] !== signs[i - 1]) signChanges += 1;
-      }
-      if (signChanges !== 1) return null;
-
-      const npv = (rate) => {
-        if (rate <= -0.95) return Infinity;
-        return dated.reduce((acc, item) => acc + item.amount / Math.pow(1 + rate, item.years), 0);
-      };
-
-      // Buscar todas las raíces detectables en el intervalo admitido. Si hay más
-      // de una, la rentabilidad no es única y no debemos escoger una arbitrariamente.
-      const minRate = -0.8;
-      const maxRate = 2.0;
-      const scanSteps = 2048;
-      const brackets = [];
-      let previousRate = minRate;
-      let previousValue = npv(previousRate);
-      if (!Number.isFinite(previousValue)) return null;
-
-      for (let i = 1; i <= scanSteps; i++) {
-        const rate = minRate + ((maxRate - minRate) * i / scanSteps);
-        const value = npv(rate);
-        if (!Number.isFinite(value)) return null;
-
-        if (value === 0) {
-          if (previousValue !== 0) brackets.push({ exact: rate });
-        } else if (previousValue !== 0 &&
-          ((previousValue < 0 && value > 0) || (previousValue > 0 && value < 0))) {
-          brackets.push({ low: previousRate, high: rate, fLow: previousValue });
-        }
-
-        previousRate = rate;
-        previousValue = value;
-      }
-
-      if (brackets.length !== 1) return null;
-      const only = brackets[0];
-      if (only.exact !== undefined) return only.exact * 100;
-
-      let low = only.low;
-      let high = only.high;
-      let fLow = only.fLow;
-      for (let i = 0; i < 80; i++) {
-        const mid = (low + high) / 2;
-        const fMid = npv(mid);
-        if (!Number.isFinite(fMid)) return null;
-        if (Math.abs(fMid) < 1e-8 || (high - low) < 1e-8) return mid * 100;
-        if ((fLow < 0 && fMid > 0) || (fLow > 0 && fMid < 0)) {
-          high = mid;
-        } else {
-          low = mid;
-          fLow = fMid;
-        }
-      }
-      return ((low + high) / 2) * 100;
+      const calculator = window.AetherTermXirr?.computeMoneyWeightedXirr;
+      return typeof calculator === 'function'
+        ? calculator(cashFlows, terminalValue, terminalDate)
+        : null;
     }
-
     function renderIntegrityIndicator(acc, totalsMeta) {
       const badgeEl = document.getElementById('perf-integrity-badge');
       const sumEl = document.getElementById('perf-integrity-summary');
@@ -159,10 +76,26 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const hasSyncedHistory = Number(t212ActivityState.updatedAt || 0) > 0;
       const hasError = Boolean(t212ActivityState.lastError) || (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
-      const isPartial = Boolean(t212ActivityState.truncated) ||
+      const isPartial = hasError ||
+        Boolean(t212ActivityState.truncated) ||
         Boolean(t212ActivityState.transactionsTruncated) ||
         Number(totalsMeta.unconvertedTxCount || 0) > 0 ||
-        Number(totalsMeta.unconvertedDivCount || 0) > 0;
+        Number(totalsMeta.undatedExternalTxCount || 0) > 0 ||
+        Number(totalsMeta.unreliableExternalTxCount || 0) > 0 ||
+        Number(totalsMeta.duplicateExternalTxCount || 0) > 0 ||
+        Number(totalsMeta.unconvertedTransferCount || 0) > 0 ||
+        Number(totalsMeta.undatedTransferCount || 0) > 0 ||
+        Number(totalsMeta.unreliableTransferCount || 0) > 0 ||
+        Number(totalsMeta.duplicateTransferCount || 0) > 0 ||
+        Number(totalsMeta.unconvertedDivCount || 0) > 0 ||
+        Number(totalsMeta.returnOfCapitalCount || 0) > 0 ||
+        Number(totalsMeta.duplicateDividendCount || 0) > 0 ||
+        Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
+        Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
+        Number(totalsMeta.unclassifiedTransactionCount || 0) > 0 ||
+        !Boolean(t212ActivityState.doneSections?.transactions) ||
+        !Boolean(t212ActivityState.doneSections?.dividends) ||
+        !Boolean(t212ActivityState.doneSections?.orders);
 
       let statusLabel = 'Pendiente de sincronización';
       let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
@@ -184,23 +117,44 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
         summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
       } else if (isPartial) {
-        statusLabel = 'Parcial';
+        const allHistorySectionsDownloaded = Boolean(
+          t212ActivityState.doneSections?.transactions &&
+          t212ActivityState.doneSections?.dividends &&
+          t212ActivityState.doneSections?.orders
+        );
+        statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ${acc}`);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
+        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable`);
+        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID`);
+        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ${acc}`);
+        if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
+        if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
+        if (totalsMeta.duplicateTransferCount > 0) reasons.push(`${totalsMeta.duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
         if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
+        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
+        if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
+        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
+
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es)/coste(s) FX pendiente(s) de conciliar por separado`);
+        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
+        if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
         if (hasError) reasons.push('aviso en última petición');
-        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta.unconvertedTxCount)
+        const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
-          : 'Capital neto y TIR disponibles con las transacciones completas.';
-        summaryText = `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
+          : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
+        summaryText = allHistorySectionsDownloaded
+          ? `Las tres secciones del historial están descargadas. Conciliación pendiente: ${reasons.join(' · ')}. ${transactionStatus}`
+          : `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
       } else {
         statusLabel = 'Completo';
         badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
-        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión.';
+        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
       }
 
       badgeEl.textContent = statusLabel;
@@ -217,14 +171,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
         : '—';
       const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
-      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos: ${dupes} · Sync: ${syncTime}`;
+      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos (carga): ${dupes} · Sync: ${syncTime}`;
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
+    const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
+    const T212_DIVIDEND_MAPPING_PENDING_STORAGE = 'aetherterm_t212_dividend_mapping_pending_version';
+    const T212_DIVIDEND_MAPPING_VERSION = 4;
+    const T212_TRANSACTION_MAPPING_STORAGE = 'aetherterm_t212_transaction_mapping_version';
+    const T212_TRANSACTION_MAPPING_PENDING_STORAGE = 'aetherterm_t212_transaction_mapping_pending_version';
+    const T212_TRANSACTION_MAPPING_VERSION = 1;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
+    const HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250;
 
     function buildClientHistoryRecordKey(item, idx = 0) {
       if (!item || typeof item !== 'object') return `idx:${idx}`;
+      // A synthesized legacy fill ID keeps the row identifiable within its
+      // batch, but is not a broker ID. It must not be used to merge two
+      // different executions that happen to share the same visible fields.
+      if (item.sourceIdReliable === false) return `unreliable:${idx}`;
       const id = item.id ?? item.reference ?? null;
       // Orders, dividends and transactions are merged separately, so the T212
       // record ID alone is the stable deduplication key.
@@ -255,26 +220,56 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return { merged, dupes };
     }
 
-    function mergeTrading212HistoryBatch(section, batchItems) {
+    function createHistorySyncIdentitySets() {
+      return {
+        orders: new Set(),
+        dividends: new Set(),
+        transactions: new Set()
+      };
+    }
+
+    // Count only stable IDs repeated within this pagination run. Existing
+    // localStorage records are merge baselines, not fresh broker duplicates.
+    function countHistorySyncDuplicates(section, items) {
+      const seen = historySyncSeenIds?.[section];
+      if (!(seen instanceof Set)) return 0;
+      let duplicates = 0;
+      for (const item of (Array.isArray(items) ? items : [])) {
+        if (!item || typeof item !== 'object' || item.sourceIdReliable === false) continue;
+        const identity = item.id ?? item.reference;
+        if (identity === null || identity === undefined || !String(identity).trim()) continue;
+        const key = String(identity).trim();
+        if (seen.has(key)) duplicates += 1;
+        else seen.add(key);
+      }
+      return duplicates;
+    }
+
+    function mergeTrading212HistoryBatch(section, batchItems, serverDuplicateCount = 0) {
       const items = Array.isArray(batchItems) ? batchItems : [];
+      const safeServerDuplicateCount = Number(serverDuplicateCount);
+      const duplicatesInSync = countHistorySyncDuplicates(section, items) +
+        (Number.isFinite(safeServerDuplicateCount) && safeServerDuplicateCount > 0
+          ? Math.floor(safeServerDuplicateCount)
+          : 0);
       if (section === 'orders') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.orders, items);
         t212ActivityState.orders = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       } else if (section === 'dividends') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.dividends, items);
         t212ActivityState.dividends = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       } else if (section === 'transactions') {
         const merged = mergeHistoryItemsUnique(t212ActivityState.transactions, items);
         t212ActivityState.transactions = merged.merged;
-        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + merged.dupes;
+        t212ActivityState.duplicatesRemoved = Number(t212ActivityState.duplicatesRemoved || 0) + duplicatesInSync;
       }
       refreshHistoryOldestTimestamp();
     }
 
     function buildHistoryProgressPayload(state = {}) {
-      const caps = { orders: 1000, dividends: 1000, transactions: 1500 };
+      const caps = { orders: 2000, dividends: 1000, transactions: 2500 };
       const payload = {
         orders: [],
         dividends: [],
@@ -308,8 +303,155 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (e) {}
     }
 
-    function isTransactionHistoryIncomplete(state, unconvertedTxCount = 0) {
-      return !Boolean(state?.doneSections?.transactions) || Number(unconvertedTxCount || 0) > 0;
+    function getFreshCompleteAccountValuation(
+      accountState,
+      capturedAt,
+      expectedCurrency,
+      { now = Date.now(), maxAgeMs = PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS } = {}
+    ) {
+      if (!accountState || accountState.dataStatus !== "complete") return null;
+      if (typeof capturedAt !== "string" || !capturedAt.trim()) return null;
+      if (typeof now !== "number" || !Number.isFinite(now)) return null;
+      if (typeof maxAgeMs !== "number" || !Number.isFinite(maxAgeMs) || maxAgeMs < 0) return null;
+
+      const expected = normalizeCurrencyCode(expectedCurrency || "");
+      const currency = normalizeCurrencyCode(accountState.currency || "");
+      if (!/^[A-Z]{3}$/.test(expected) || currency !== expected) return null;
+
+      const total = toOptionalSnapshotNumber(accountState.cash?.total);
+      if (total === null || total < 0) return null;
+
+      const capturedAtMs = Date.parse(capturedAt);
+      if (!Number.isFinite(capturedAtMs)) return null;
+      const ageMs = now - capturedAtMs;
+      if (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > maxAgeMs) return null;
+
+      return { total, currency, capturedAtMs };
+    }
+
+    function isTransactionHistoryIncomplete(state, integrity = {}) {
+      const incompleteCounters = [
+        "unconvertedTxCount",
+        "undatedExternalTxCount",
+        "unclassifiedTransactionCount",
+        "unreliableExternalTxCount",
+        "duplicateExternalTxCount",
+        "unconvertedTransferCount",
+        "undatedTransferCount",
+        "unreliableTransferCount",
+        "duplicateTransferCount"
+      ];
+      return !Boolean(state?.doneSections?.transactions) ||
+        incompleteCounters.some((key) => Number(integrity?.[key] || 0) > 0);
+    }
+
+    function buildInvestAccountCashFlows(transactions, accountCurrency) {
+      const result = {
+        depositsSum: 0,
+        withdrawalsSum: 0,
+        transfersInSum: 0,
+        transfersOutSum: 0,
+        txMatchedCount: 0,
+        transferMatchedCount: 0,
+        unconvertedTxCount: 0,
+        undatedExternalTxCount: 0,
+        unreliableExternalTxCount: 0,
+        duplicateExternalTxCount: 0,
+        unconvertedTransferCount: 0,
+        undatedTransferCount: 0,
+        unreliableTransferCount: 0,
+        duplicateTransferCount: 0,
+        cashFlowSeries: []
+      };
+      const items = Array.isArray(transactions) ? transactions : [];
+      const seenCashFlowIds = new Set();
+
+      for (const transaction of items) {
+        const type = String(transaction?.type || "").trim().toUpperCase();
+        const isDeposit = type === "DEPOSIT";
+        const isWithdrawal = type === "WITHDRAW";
+        const isInternalTransfer = type === "TRANSFER";
+        if (!isDeposit && !isWithdrawal && !isInternalTransfer) continue;
+
+        const isTransfer = isInternalTransfer;
+        const rawAmount = transaction?.originalAmount ?? transaction?.amount;
+        const amount = rawAmount === null || rawAmount === undefined ||
+          (typeof rawAmount === "string" && rawAmount.trim() === "") ||
+          (typeof rawAmount !== "number" && typeof rawAmount !== "string")
+          ? null
+          : Number(rawAmount);
+        if (amount === null || !Number.isFinite(amount)) {
+          if (isTransfer) {
+            result.unconvertedTransferCount += 1;
+          } else {
+            result.txMatchedCount += 1;
+            result.unconvertedTxCount += 1;
+          }
+          continue;
+        }
+        if (amount === 0) continue;
+
+        const transactionIdentity = [transaction?.id, transaction?.reference]
+          .find((value) => value !== null && value !== undefined && String(value).trim() !== "");
+        if (transactionIdentity === undefined) {
+          if (isTransfer) result.unreliableTransferCount += 1;
+          else result.unreliableExternalTxCount += 1;
+        } else {
+          const stableId = String(transactionIdentity).trim();
+          if (seenCashFlowIds.has(stableId)) {
+            if (isTransfer) result.duplicateTransferCount += 1;
+            else result.duplicateExternalTxCount += 1;
+            continue;
+          }
+          seenCashFlowIds.add(stableId);
+        }
+
+        if (isTransfer) result.transferMatchedCount += 1;
+        else result.txMatchedCount += 1;
+
+        const convertedAmount = convertTransactionAmountToAccountCurrency(transaction, accountCurrency);
+        if (convertedAmount === null || !Number.isFinite(convertedAmount)) {
+          if (isTransfer) result.unconvertedTransferCount += 1;
+          else result.unconvertedTxCount += 1;
+          continue;
+        }
+
+        const absoluteAmount = Math.abs(convertedAmount);
+        const dateValue = typeof transaction?.dateTime === "string"
+          ? transaction.dateTime.trim()
+          : "";
+        const timestamp = dateValue ? Date.parse(dateValue) : NaN;
+        if (!Number.isFinite(timestamp)) {
+          if (isTransfer) result.undatedTransferCount += 1;
+          else result.undatedExternalTxCount += 1;
+          continue;
+        }
+
+        const normalizedDate = new Date(timestamp).toISOString();
+        if (isTransfer) {
+          // Trading 212's TRANSFER is a signed movement between its own accounts.
+          // For this Invest-account view, a positive amount enters Invest and a
+          // negative amount leaves it; neither is an external bank deposit.
+          if (convertedAmount > 0) {
+            result.transfersInSum += absoluteAmount;
+            result.cashFlowSeries.push({ amount: -absoluteAmount, dateTime: normalizedDate });
+          } else {
+            result.transfersOutSum += absoluteAmount;
+            result.cashFlowSeries.push({ amount: absoluteAmount, dateTime: normalizedDate });
+          }
+        } else if (isDeposit) {
+          result.depositsSum += absoluteAmount;
+          result.cashFlowSeries.push({ amount: -absoluteAmount, dateTime: normalizedDate });
+        } else {
+          result.withdrawalsSum += absoluteAmount;
+          result.cashFlowSeries.push({ amount: absoluteAmount, dateTime: normalizedDate });
+        }
+      }
+
+      result.netInvestCapital = result.depositsSum - result.withdrawalsSum +
+        result.transfersInSum - result.transfersOutSum;
+      result.cashFlowCount = result.txMatchedCount + result.transferMatchedCount;
+      return result;
     }
 
     function isHistoryCacheFresh(state, now = Date.now()) {
@@ -337,15 +479,77 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function loadHistoryProgressFromStorage() {
       try {
         const raw = JSON.parse(localStorage.getItem(T212_PROGRESS_STORAGE) || 'null');
-        if (!raw || typeof raw !== 'object') return;
-        t212ActivityState.orders = Array.isArray(raw.orders) ? raw.orders : (t212ActivityState.orders || []);
-        t212ActivityState.dividends = Array.isArray(raw.dividends) ? raw.dividends : (t212ActivityState.dividends || []);
-        t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
-        t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
-        t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
-        Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
-        if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
-        t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+        if (raw && typeof raw === 'object') {
+          t212ActivityState.orders = Array.isArray(raw.orders) ? raw.orders : (t212ActivityState.orders || []);
+          t212ActivityState.dividends = Array.isArray(raw.dividends) ? raw.dividends : (t212ActivityState.dividends || []);
+          t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
+          t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
+          t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+          if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
+          t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
+          Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
+        }
+
+        // Separate durable mapper markers: generic history-cache writes cannot
+        // certify that a section has been re-fetched with the current mapper.
+        const storedDividendMappingVersion = Number(
+          localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0
+        );
+        const storedTransactionMappingVersion = Number(
+          localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0
+        );
+        const storedDividendPendingVersion = Number(
+          localStorage.getItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE) || 0
+        );
+        const storedTransactionPendingVersion = Number(
+          localStorage.getItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE) || 0
+        );
+        t212ActivityState.dividendMappingRefreshPending =
+          storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION;
+        t212ActivityState.transactionMappingRefreshPending =
+          storedTransactionMappingVersion < T212_TRANSACTION_MAPPING_VERSION;
+
+        // A pending marker means a previous tab already began the migration.
+        // Keep its saved cursor and rows so an interrupted long history download
+        // can resume instead of restarting from page one on every reload.
+        const sectionsToRefresh = [];
+        if (t212ActivityState.dividendMappingRefreshPending &&
+            storedDividendPendingVersion !== T212_DIVIDEND_MAPPING_VERSION) {
+          sectionsToRefresh.push('dividends');
+        }
+        if (t212ActivityState.transactionMappingRefreshPending &&
+            storedTransactionPendingVersion !== T212_TRANSACTION_MAPPING_VERSION) {
+          sectionsToRefresh.push('transactions');
+        }
+
+        if (sectionsToRefresh.length) {
+          for (const section of sectionsToRefresh) {
+            t212ActivityState[section] = [];
+            t212ActivityState.cursors = {
+              ...(t212ActivityState.cursors || {}),
+              [section]: null
+            };
+            t212ActivityState.doneSections = {
+              ...(t212ActivityState.doneSections || {}),
+              [section]: false
+            };
+            const pendingStorageKey = section === 'dividends'
+              ? T212_DIVIDEND_MAPPING_PENDING_STORAGE
+              : T212_TRANSACTION_MAPPING_PENDING_STORAGE;
+            const pendingVersion = section === 'dividends'
+              ? T212_DIVIDEND_MAPPING_VERSION
+              : T212_TRANSACTION_MAPPING_VERSION;
+            try {
+              localStorage.setItem(pendingStorageKey, String(pendingVersion));
+            } catch (storageError) {}
+          }
+          t212ActivityState.updatedAt = 0;
+          Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
+          refreshHistoryOldestTimestamp();
+          saveHistoryProgressToStorage();
+          return;
+        }
+
         refreshHistoryOldestTimestamp();
       } catch (e) {}
     }
@@ -407,7 +611,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           dividends: !nextDone.dividends,
           transactions: !nextDone.transactions
         },
-        duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0) + mOrders.dupes + mDivs.dupes + mTx.dupes,
+        duplicatesRemoved: Number(t212ActivityState.duplicatesRemoved || 0),
         pendingConversionCount: hasSectionStatus
           ? Number(h.pendingConversionCount || 0)
           : Number(t212ActivityState.pendingConversionCount || 0),
@@ -424,20 +628,160 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    async function reserveT212HistoryRequestSlot(section) {
+    async function fetchT212HistoryBatch(section, url, headers) {
       const safeSection = ['orders', 'dividends', 'transactions'].includes(String(section))
         ? String(section)
         : 'unknown';
       const lockName = `aetherterm-t212-history-${safeSection}`;
+      const cooldownStorageKey = `aetherterm_t212_history_cooldown_v1_${safeSection}`;
 
-      // El navegador solo serializa pestañas del mismo perfil. La espera de
-      // 3,2 s se aplica una sola vez en el proxy, evitando duplicarla aquí.
-      try {
-        if (navigator?.locks?.request) {
-          return await navigator.locks.request(lockName, async () => Date.now());
+      const requestBatch = async () => {
+        let waitMs = 0;
+        try {
+          const nextAllowedAt = Number(localStorage.getItem(cooldownStorageKey) || 0);
+          if (Number.isFinite(nextAllowedAt) && nextAllowedAt > Date.now()) {
+            waitMs = nextAllowedAt - Date.now();
+          }
+        } catch (storageError) {}
+        if (waitMs > 0) await sleepMs(Math.min(waitMs, 60 * 60 * 1000));
+
+        const response = await fetch(url, { headers, cache: 'no-store' });
+        const retryAfterSeconds = Number(response.headers?.get?.('Retry-After') || 0);
+        const nextAllowedAt = retryAfterSeconds > 0
+          ? Date.now() + Math.min(3600, Math.ceil(retryAfterSeconds)) * 1000 + 500
+          : Date.now() + 250;
+        try {
+          localStorage.setItem(cooldownStorageKey, String(nextAllowedAt));
+        } catch (storageError) {}
+        return response;
+      };
+
+      // El bloqueo permanece activo durante el lote, no solo durante la
+      // reserva: dos pestañas del mismo perfil no pueden consumir el mismo cupo.
+      if (navigator?.locks?.request) {
+        return navigator.locks.request(lockName, requestBatch);
+      }
+      return requestBatch();
+    }
+
+    async function fetchTrading212HistorySection(secName, historyCurrency, headers, sectionErrors, publishSectionErrors) {
+      let fetchedPages = 0;
+      let consecutiveRateLimitRetries = 0;
+
+      while (!t212ActivityState.doneSections?.[secName] &&
+             fetchedPages < HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
+        const curCursor = t212ActivityState.cursors?.[secName] || '';
+        const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
+
+        const res = await fetchT212HistoryBatch(secName, qUrl, headers);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (parseError) {
+          data = null;
         }
-      } catch {}
-      return Date.now();
+
+        const pageCount = Number(data?.pagesFetched);
+        if (Number.isFinite(pageCount) && pageCount > 0) {
+          fetchedPages += Math.floor(pageCount);
+        }
+
+        if (!res.ok || !data || data.error || data.connected === false) {
+          const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
+          const errorMessage = res.status === 429
+            ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
+            : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
+          sectionErrors[secName] = errorMessage;
+          publishSectionErrors();
+
+          // Si el lote devolvió filas antes del error, se conservan; el cursor
+          // apunta a la primera página no completada y se reanuda desde ahí.
+          const partialItems = Array.isArray(data?.items) ? data.items : [];
+          if (partialItems.length) {
+            mergeTrading212HistoryBatch(secName, partialItems, data?.duplicatesRemoved);
+          }
+          if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
+          else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
+          saveHistoryProgressToStorage();
+          renderPerformanceDashboard();
+
+          if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
+            consecutiveRateLimitRetries += 1;
+            const retryDelaySeconds = retryAfter > 0
+              ? Math.min(3600, Math.ceil(retryAfter))
+              : 60;
+            await sleepMs(retryDelaySeconds * 1000 + 500);
+            continue;
+          }
+          break;
+        }
+
+        consecutiveRateLimitRetries = 0;
+        const batchItems = Array.isArray(data.items) ? data.items : [];
+        mergeTrading212HistoryBatch(secName, batchItems, data?.duplicatesRemoved);
+
+        t212ActivityState.doneSections[secName] = data.done === true;
+        t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
+        t212ActivityState.updatedAt = Date.now();
+
+        if (secName === 'dividends' && data.done === true) {
+          try {
+            localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
+            localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE);
+            t212ActivityState.dividendMappingRefreshPending = false;
+          } catch (storageError) {}
+        }
+        if (secName === 'transactions' && data.done === true) {
+          try {
+            localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION));
+            localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE);
+            t212ActivityState.transactionMappingRefreshPending = false;
+          } catch (storageError) {}
+        }
+
+        if (data.done !== true && !data.nextCursor) {
+          sectionErrors[secName] = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
+          publishSectionErrors();
+          saveHistoryProgressToStorage();
+          renderPerformanceDashboard();
+          break;
+        }
+
+        if (data.error) sectionErrors[secName] = String(data.error);
+        else delete sectionErrors[secName];
+        publishSectionErrors();
+
+        t212ActivityState.truncated = !(
+          t212ActivityState.doneSections.transactions &&
+          t212ActivityState.doneSections.dividends &&
+          t212ActivityState.doneSections.orders
+        );
+        t212ActivityState.transactionsTruncated = !t212ActivityState.doneSections.transactions;
+        saveHistoryProgressToStorage();
+        renderPerformanceDashboard();
+        renderDossierPendingOrders();
+
+        // Un lote puede haber agotado el cupo con una respuesta 200. Esperamos
+        // el reset comunicado por T212 antes de continuar con el cursor.
+        const quotaWaitSeconds = Number(data.retryAfterSeconds || 0);
+        if (data.done !== true && quotaWaitSeconds > 0) {
+          sectionErrors[secName] = `Lote recibido; cupo T212 agotado. Se reanudará en ${Math.ceil(quotaWaitSeconds)} s.`;
+          publishSectionErrors();
+          await sleepMs(Math.min(3600, Math.ceil(quotaWaitSeconds)) * 1000 + 500);
+          delete sectionErrors[secName];
+          publishSectionErrors();
+        }
+      }
+
+      if (!t212ActivityState.doneSections?.[secName] &&
+          fetchedPages >= HISTORY_CLIENT_MAX_PAGES_PER_SECTION) {
+        sectionErrors[secName] = `La sección ${secName} alcanzó el límite de ${HISTORY_CLIENT_MAX_PAGES_PER_SECTION} páginas por sincronización. El cursor se conserva para reanudar la descarga.`;
+        publishSectionErrors();
+        saveHistoryProgressToStorage();
+        renderPerformanceDashboard();
+      }
+
+      return Boolean(t212ActivityState.doneSections?.[secName]);
     }
 
     async function fetchTrading212HistoryIfNeeded(force = false) {
@@ -472,91 +816,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections = { transactions: false, dividends: false, orders: false };
       }
 
+      historySyncSeenIds = createHistorySyncIdentitySets();
+      t212ActivityState.duplicatesRemoved = 0;
       const headers = { 'Content-Type': 'application/json' };
 
       historyFetchInFlight = (async () => {
         t212ActivityState.loadingInProgress = true;
         t212ActivityState.lastError = null;
         renderPerformanceDashboard();
+
+        const sectionErrors = {};
+        const publishSectionErrors = () => {
+          t212ActivityState.lastError = HISTORY_SECTION_ORDER
+            .map((section) => sectionErrors[section])
+            .find(Boolean) || null;
+        };
+
         try {
-          for (const secName of HISTORY_SECTION_ORDER) {
-            if (t212ActivityState.doneSections?.[secName]) continue;
-            let guardSteps = 0;
-            let consecutiveRateLimitRetries = 0;
-            while (!t212ActivityState.doneSections?.[secName] && guardSteps < 80) {
-              guardSteps += 1;
-              const curCursor = t212ActivityState.cursors?.[secName] || '';
-              await reserveT212HistoryRequestSlot(secName);
-              const qUrl = `/api/t212?section=history&name=${encodeURIComponent(secName)}&currency=${encodeURIComponent(historyCurrency)}${curCursor ? `&cursor=${encodeURIComponent(curCursor)}` : ''}`;
-              const res = await fetch(qUrl, { headers, cache: 'no-store' });
-              let data = null;
-              try {
-                data = await res.json();
-              } catch (parseError) {
-                data = null;
-              }
-              if (!res.ok || !data || data.error || data.connected === false) {
-                const retryAfter = Number(data?.retryAfterSeconds || res.headers?.get?.('Retry-After') || 0);
-                t212ActivityState.lastError = res.status === 429
-                  ? `Límite de peticiones T212 (HTTP 429)${retryAfter > 0 ? `. Se reanudará en ${Math.ceil(retryAfter)} s.` : '. Se reintentará tras la ventana de espera.'}`
-                  : String(data?.error || `HTTP ${res.status || 'desconocido'}`);
-                // Si la respuesta incluye filas previas a un error, se conservan.
-                // El cursor apunta a la página fallida y se reanuda desde ahí.
-                const partialItems = Array.isArray(data?.items) ? data.items : [];
-                if (partialItems.length) mergeTrading212HistoryBatch(secName, partialItems);
-                if (data?.nextCursor) t212ActivityState.cursors[secName] = data.nextCursor;
-                else if (data?.retryable === false) t212ActivityState.cursors[secName] = null;
-                saveHistoryProgressToStorage();
-                renderPerformanceDashboard();
-
-                if (res.status === 429 && consecutiveRateLimitRetries < 2 && data?.retryable !== false) {
-                  consecutiveRateLimitRetries += 1;
-                  // Preferimos el reinicio exacto que comunica T212. Si no está
-                  // disponible, esperamos un minuto completo; nunca hacemos
-                  // reintentos rápidos que agraven el límite por cuenta.
-                  const retryDelaySeconds = retryAfter > 0
-                    ? Math.min(3600, Math.ceil(retryAfter))
-                    : 60;
-                  await sleepMs(retryDelaySeconds * 1000 + 500);
-                  continue;
-                }
-                break;
-              }
-
-              consecutiveRateLimitRetries = 0;
-              const batchItems = Array.isArray(data.items) ? data.items : [];
-              mergeTrading212HistoryBatch(secName, batchItems);
-
-              t212ActivityState.doneSections[secName] = data.done === true;
-              t212ActivityState.cursors[secName] = data.done === true ? null : (data.nextCursor || null);
-              t212ActivityState.updatedAt = Date.now();
-              if (data.done !== true && !data.nextCursor) {
-                t212ActivityState.lastError = 'Trading 212 no devolvió un cursor ni confirmó el final del historial. La sección queda pendiente.';
-                saveHistoryProgressToStorage();
-                renderPerformanceDashboard();
-                break;
-              }
-              t212ActivityState.lastError = data.error || null;
-              t212ActivityState.truncated = !(
-                t212ActivityState.doneSections.transactions &&
-                t212ActivityState.doneSections.dividends &&
-                t212ActivityState.doneSections.orders
+          // Cada endpoint tiene su propio cupo. Los tres se recuperan a la vez;
+          // dentro de cada uno, el proxy consume ráfagas de hasta seis páginas
+          // siguiendo los encabezados oficiales de límite y reset.
+          await Promise.all(HISTORY_SECTION_ORDER.map(async (secName) => {
+            if (t212ActivityState.doneSections?.[secName]) return;
+            try {
+              await fetchTrading212HistorySection(
+                secName,
+                historyCurrency,
+                headers,
+                sectionErrors,
+                publishSectionErrors
               );
-              t212ActivityState.transactionsTruncated = !t212ActivityState.doneSections.transactions;
+            } catch (error) {
+              sectionErrors[secName] = String(error?.message || 'Error de red al recuperar el historial.');
+              publishSectionErrors();
               saveHistoryProgressToStorage();
               renderPerformanceDashboard();
-              renderDossierPendingOrders();
-
-              // El proxy aplica la cadencia de 3,2 s; no duplicar la espera en el navegador.
             }
-            if (String(t212ActivityState.lastError || '').includes('HTTP 429')) break;
-          }
+          }));
+          publishSectionErrors();
           return true;
-        } catch (e) {
+        } catch (error) {
+          t212ActivityState.lastError = String(error?.message || 'Error inesperado recuperando el historial.');
           return false;
         } finally {
           t212ActivityState.loadingInProgress = false;
           historyFetchInFlight = null;
+          historySyncSeenIds = null;
           renderPerformanceDashboard();
         }
       })();
@@ -936,7 +1241,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const fromRate = getRateToAccountCurrency(fromCcy);
 
-      if (explicitConvertedBase !== null && explicitConvertedBase !== undefined && Number.isFinite(Number(explicitConvertedBase))) {
+      const hasExplicitConvertedBase =
+        (typeof explicitConvertedBase === 'number' && Number.isFinite(explicitConvertedBase)) ||
+        (typeof explicitConvertedBase === 'string' && explicitConvertedBase.trim() !== '' && Number.isFinite(Number(explicitConvertedBase)));
+      if (hasExplicitConvertedBase) {
         const expVal = Number(explicitConvertedBase);
         if (toCcy === 'EUR') {
           if (fromRate !== null && Math.abs(amt) > 0) {
@@ -973,21 +1281,45 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function computeKnownPerformanceTotal(realized, unrealized, dividends, options = {}) {
-      const realizedValue = realized !== null && realized !== undefined && Number.isFinite(Number(realized)) ? Number(realized) : null;
-      const unrealizedValue = unrealized !== null && unrealized !== undefined && Number.isFinite(Number(unrealized)) ? Number(unrealized) : null;
+      const parseOptionalFiniteNumber = (value) => {
+        if (value === null || value === undefined) return null;
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && value.trim() === '') return null;
+        const number = typeof value === 'number' ? value : Number(value);
+        return Number.isFinite(number) ? number : null;
+      };
+      const realizedValue = parseOptionalFiniteNumber(realized);
+      const unrealizedValue = parseOptionalFiniteNumber(unrealized);
       if (realizedValue === null || unrealizedValue === null) {
         return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
       }
-      const dividendValue = Number(dividends);
-      if (!Number.isFinite(dividendValue)) {
+      const dividendValue = parseOptionalFiniteNumber(dividends);
+      if (dividendValue === null) {
         return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
       }
       const incompleteReasons = [];
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
       if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
+      if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
+      if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
+      if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es)/coste(s) FX pendiente(s) de conciliar con el P&L del broker`);
+      const interestValue = options.interestIncome === null || options.interestIncome === undefined
+        ? 0
+        : parseOptionalFiniteNumber(options.interestIncome);
+      if (interestValue === null) {
+        incompleteReasons.push('el total de intereses no es válido');
+      }
+      if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
+      if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
+      // Aunque los importes estén disponibles, no declararlos definitivos sin conciliar
+      // dividendos e intereses frente al P&L reportado por Trading 212.
+      if (options.incomeComponentsReconciled !== true) {
+        incompleteReasons.push('pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker');
+      }
       return {
-        value: realizedValue + unrealizedValue + dividendValue,
-        complete: incompleteReasons.length === 0,
+        value: interestValue === null ? null : realizedValue + unrealizedValue + dividendValue + interestValue,
+        complete: interestValue !== null && incompleteReasons.length === 0,
         reason: incompleteReasons.join(' · ')
       };
     }
@@ -1006,9 +1338,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!targetCurrency || !originalCurrency || !Number.isFinite(originalAmount)) return null;
 
       const explicitConverted = transaction?.convertedAmount;
+      const hasExplicitConverted =
+        (typeof explicitConverted === 'number' && Number.isFinite(explicitConverted)) ||
+        (typeof explicitConverted === 'string' && explicitConverted.trim() !== '' && Number.isFinite(Number(explicitConverted)));
       const declaredBase = normalizeCurrencyCode(transaction?.baseCurrency || '') || '';
-      if (explicitConverted !== null && explicitConverted !== undefined &&
-        Number.isFinite(Number(explicitConverted)) && declaredBase === targetCurrency) {
+      if (hasExplicitConverted && declaredBase === targetCurrency) {
         return Number(explicitConverted);
       }
 
@@ -1017,51 +1351,79 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function convertDividendAmountToAccountCurrency(dividend, accountCurrency, amountType = 'NET') {
-      const rawNetAmount = dividend?.netAmount ?? dividend?.amount;
-      const netAmount = typeof rawNetAmount === 'number'
-        ? rawNetAmount
-        : (typeof rawNetAmount === 'string' && rawNetAmount.trim() !== ''
-          ? Number(rawNetAmount)
-          : NaN);
-      const rawGrossAmount = dividend?.grossAmount;
-      const grossAmount = rawGrossAmount !== null && rawGrossAmount !== undefined && Number.isFinite(Number(rawGrossAmount))
-        ? Number(rawGrossAmount)
-        : null;
+      const parseOptionalAmount = (value) => {
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && value.trim() === '') return null;
+        const number = typeof value === 'number' ? value : Number(value);
+        return Number.isFinite(number) ? number : null;
+      };
+
+      const targetCurrency = normalizeCurrencyCode(accountCurrency || '');
+      const netCurrency = normalizeCurrencyCode(dividend?.currency || '');
+      if (!/^[A-Z]{3}$/.test(targetCurrency) || !/^[A-Z]{3}$/.test(netCurrency)) return null;
+
+      const netAmount = parseOptionalAmount(dividend?.netAmount ?? dividend?.amount);
+      const grossAmount = parseOptionalAmount(dividend?.grossAmount);
+      const grossCurrency = normalizeCurrencyCode(
+        dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency
+      ) || netCurrency;
       const useGross = String(amountType).toUpperCase() === 'GROSS';
       if (useGross && grossAmount === null) return null;
 
-      const netCurrency = normalizeCurrencyCode(dividend?.currency || '');
-      if (!netCurrency) return null;
-      const grossCurrency = normalizeCurrencyCode(dividend?.grossCurrency || dividend?.tickerCurrency || netCurrency) || netCurrency;
       const sourceAmount = useGross ? grossAmount : netAmount;
       const sourceCurrency = useGross ? grossCurrency : netCurrency;
-      if (!Number.isFinite(sourceAmount)) return null;
+      if (sourceAmount === null || !Number.isFinite(sourceAmount)) return null;
 
-      // amountInEuro es una conversión del neto. Solo puede escalarse al bruto si ambos importes comparten divisa.
-      const canScaleNetConversion = !useGross || (grossCurrency === netCurrency && Number.isFinite(netAmount) && Math.abs(netAmount) > 1e-12);
-      const explicitRaw = canScaleNetConversion
-        ? (dividend?.amountInEuro ?? dividend?.convertedAmount)
-        : null;
-      let explicitBase = explicitRaw !== null && explicitRaw !== undefined && Number.isFinite(Number(explicitRaw))
-        ? Number(explicitRaw)
-        : null;
+      // Trading 212 returns amount/currency in the account's primary currency.
+      // amountInEuro is a separate EUR-side field, not a conversion rate and not
+      // an alternate account-currency amount. Without an explicit FX rate and
+      // conversion date, never use it to translate a historical payment.
+      if (sourceCurrency !== targetCurrency) return null;
 
-      if (explicitBase !== null && useGross && grossCurrency === netCurrency && Math.abs(netAmount) > 1e-12) {
-        explicitBase *= grossAmount / netAmount;
-      }
-
-      return convertAmountToAccountCurrency(
-        sourceAmount,
-        sourceCurrency,
-        accountCurrency,
-        explicitBase
-      );
+      return sourceAmount;
     }
 
     function renderDividendsAdvancedModule() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
-      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const allDistributions = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const classifyDistribution = (item) =>
+        window.AetherTermPerformanceSummary?.classifyDividendEvent(item?.type) || 'unclassified';
+      const dividends = allDistributions.filter((item) => classifyDistribution(item) === 'income');
+      const excludedDistributions = allDistributions.filter((item) => classifyDistribution(item) !== 'income');
+      const returnOfCapitalItems = excludedDistributions.filter((item) => classifyDistribution(item) === 'return_of_capital');
+      const taxAdjustmentItems = excludedDistributions.filter((item) => classifyDistribution(item) === 'tax_adjustment');
+      const unclassifiedDistributionCount = excludedDistributions.filter((item) => classifyDistribution(item) === 'unclassified').length;
+      let returnOfCapitalBaseTotal = 0;
+      let returnOfCapitalUnconvertedCount = 0;
+      for (const item of returnOfCapitalItems) {
+        const value = convertDividendAmountToAccountCurrency(item, acc, 'NET');
+        if (value !== null && Number.isFinite(value)) returnOfCapitalBaseTotal += value;
+        else returnOfCapitalUnconvertedCount += 1;
+      }
+      let taxAdjustmentBaseTotal = 0;
+      let taxAdjustmentUnconvertedCount = 0;
+      for (const item of taxAdjustmentItems) {
+        const value = convertDividendAmountToAccountCurrency(item, acc, 'NET');
+        if (value !== null && Number.isFinite(value)) taxAdjustmentBaseTotal += value;
+        else taxAdjustmentUnconvertedCount += 1;
+      }
+
+      const classificationNoteEl = document.getElementById('div-classification-note');
+      if (classificationNoteEl) {
+        const notes = [];
+        if (returnOfCapitalItems.length) {
+          notes.push(`${returnOfCapitalItems.length} devolución(es) de capital excluida(s) de ingresos (${returnOfCapitalBaseTotal.toFixed(2)} ${safeAcc}${returnOfCapitalUnconvertedCount ? ` · ${returnOfCapitalUnconvertedCount} sin convertir` : ''})`);
+        }
+        if (taxAdjustmentItems.length) {
+          notes.push(`${taxAdjustmentItems.length} ajuste(s) fiscal(es) separado(s) (${taxAdjustmentBaseTotal.toFixed(2)} ${safeAcc}${taxAdjustmentUnconvertedCount ? ` · ${taxAdjustmentUnconvertedCount} sin convertir` : ''})`);
+        }
+        if (unclassifiedDistributionCount) notes.push(`${unclassifiedDistributionCount} distribución(es) sin clasificar`);
+        classificationNoteEl.textContent = notes.length
+          ? `Clasificación de cobros: ${notes.join(' · ')}. No se incluyen en el total de dividendos ni en las previsiones.`
+          : (allDistributions.length ? 'Los cobros cargados están clasificados como ingresos.' : '');
+        classificationNoteEl.classList.toggle('hidden', notes.length === 0 && allDistributions.length === 0);
+      }
 
       const tkSel = document.getElementById('div-filter-ticker');
       const ccySel = document.getElementById('div-filter-currency');
@@ -1259,11 +1621,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             const sideLbl = isBuy === null ? 'OPERACIÓN' : (isBuy ? 'COMPRA' : 'VENTA');
             const sideCls = isBuy === null ? 'text-slate-400' : (isBuy ? 'text-emerald-400' : 'text-rose-400');
             const ccy = o.currency ? escapeHtml(o.currency) : 'divisa no disponible';
+            const priceCcy = o.fillPriceCurrency ? escapeHtml(o.fillPriceCurrency) : '';
             const hasQuantity = o.quantity !== null && o.quantity !== undefined && Number.isFinite(Number(o.quantity));
             const hasPrice = o.fillPrice !== null && o.fillPrice !== undefined && Number.isFinite(Number(o.fillPrice));
             const hasCost = o.fillCost !== null && o.fillCost !== undefined && Number.isFinite(Number(o.fillCost));
             const quantityLabel = hasQuantity ? `${formatCleanQty(Math.abs(Number(o.quantity)))} uds` : 'cantidad no disponible';
-            const priceLabel = hasPrice ? ` @ ${Number(o.fillPrice).toFixed(2)} ${ccy}` : '';
+            const priceLabel = hasPrice ? ` @ ${Number(o.fillPrice).toFixed(2)}${priceCcy ? ` ${priceCcy}` : ''}` : '';
             const costStr = hasCost ? ` · Neto ${Number(o.fillCost).toFixed(2)} ${ccy}` : '';
             return `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
               <div class="flex items-center gap-2 flex-wrap">
@@ -1280,66 +1643,414 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : `<div class="text-slate-400">No hay órdenes que coincidan con los filtros seleccionados.</div>`;
     }
 
-    function renderPerformanceDashboard() {
+    function performanceAttributionFlowIssueDetails(result = {}) {
+      const issues = new Set(Array.isArray(result.flowIssues) ? result.flowIssues : []);
+      const details = [];
+      const currency = normalizeCurrencyCode(result.accountCurrency || '') || 'la divisa de cuenta';
+
+      if (issues.has('incomplete_external_flow_history')) {
+        details.push('La paginación de transacciones no ha confirmado todavía el final del historial.');
+      }
+      if (Number(result.externalFlowMissingConversionCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingConversionCount)} depósito(s)/retirada(s) sin conversión histórica verificable a ${currency}.`);
+      }
+      if (Number(result.externalFlowMissingAmountCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingAmountCount)} flujo(s) DEPOSIT/WITHDRAW sin importe original válido.`);
+      }
+      if (Number(result.externalFlowMissingDateCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingDateCount)} flujo(s) DEPOSIT/WITHDRAW sin fecha válida.`);
+      }
+      if (Number(result.externalFlowMissingCurrencyCount || 0) > 0) {
+        details.push(`${Number(result.externalFlowMissingCurrencyCount)} flujo(s) DEPOSIT/WITHDRAW sin divisa de origen válida.`);
+      }
+      const unresolvedCauseCount =
+        Number(result.externalFlowMissingConversionCount || 0) +
+        Number(result.externalFlowMissingAmountCount || 0) +
+        Number(result.externalFlowMissingDateCount || 0) +
+        Number(result.externalFlowMissingCurrencyCount || 0);
+      if (Number(result.unresolvedExternalFlowCount || 0) > 0 && unresolvedCauseCount === 0) {
+        details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) DEPOSIT/WITHDRAW sin datos suficientes para calcular rentabilidad.`);
+      }
+      if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
+        details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable.`);
+      }
+      if (Number(result.duplicateExternalFlowIdentityCount || 0) > 0) {
+        details.push(`${Number(result.duplicateExternalFlowIdentityCount)} registro(s) DEPOSIT/WITHDRAW con ID duplicado.`);
+      }
+      if (Number(result.internalAccountTransferCount || 0) > 0) {
+        details.push(`${Number(result.internalAccountTransferCount)} transferencia(s) entre cuentas de Trading 212 contabilizada(s) como entrada/salida de la cuenta Invest, no como aportación bancaria externa.`);
+      }
+      if (Number(result.accountTransferMissingAmountCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingAmountCount)} transferencia(s) interna(s) sin importe original válido.`);
+      }
+      if (Number(result.accountTransferMissingDateCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingDateCount)} transferencia(s) interna(s) sin fecha válida.`);
+      }
+      if (Number(result.accountTransferMissingCurrencyCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingCurrencyCount)} transferencia(s) interna(s) sin divisa de origen válida.`);
+      }
+      if (Number(result.accountTransferMissingConversionCount || 0) > 0) {
+        details.push(`${Number(result.accountTransferMissingConversionCount)} transferencia(s) interna(s) sin conversión histórica verificable a ${currency}.`);
+      }
+      const unresolvedTransferCauseCount =
+        Number(result.accountTransferMissingAmountCount || 0) +
+        Number(result.accountTransferMissingDateCount || 0) +
+        Number(result.accountTransferMissingCurrencyCount || 0) +
+        Number(result.accountTransferMissingConversionCount || 0);
+      if (Number(result.unresolvedAccountTransferCount || 0) > 0 && unresolvedTransferCauseCount === 0) {
+        details.push(`${Number(result.unresolvedAccountTransferCount)} transferencia(s) interna(s) sin datos suficientes para calcular rentabilidad.`);
+      }
+      if (Number(result.unreliableInternalTransferIdentityCount || 0) > 0) {
+        details.push(`${Number(result.unreliableInternalTransferIdentityCount)} transferencia(s) interna(s) sin ID original fiable.`);
+      }
+      if (Number(result.duplicateInternalTransferIdentityCount || 0) > 0) {
+        details.push(`${Number(result.duplicateInternalTransferIdentityCount)} transferencia(s) interna(s) con ID duplicado.`);
+      }
+      if (Number(result.ambiguousTransactionCount || 0) > 0) {
+        details.push(`${Number(result.ambiguousTransactionCount)} movimiento(s) con tipo no reconocido; no se puede determinar su efecto en el capital Invest.`);
+      }
+
+      const knownIssues = new Set([
+        'incomplete_external_flow_history',
+        'unresolved_external_flows',
+        'unreliable_external_flow_identity',
+        'duplicate_external_flow_identity',
+        'unresolved_internal_account_transfers',
+        'unreliable_internal_transfer_identity',
+        'duplicate_internal_transfer_identity',
+        'ambiguous_transaction_types'
+      ]);
+      for (const issue of issues) {
+        if (!knownIssues.has(issue)) details.push(performanceAttributionIssueMessage(issue));
+      }
+      return [...new Set(details)].join(' · ');
+    }
+
+    function performanceAttributionIssueMessage(reason) {
+      const messages = {
+        incomplete_external_flow_history: "El historial de transacciones aún no está completo.",
+        incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes.",
+        incomplete_dividend_history: "El historial de distribuciones no está completo para atribuir los ingresos.",
+        incomplete_order_history: "El historial de órdenes y fills no está completo para conciliar el P&L realizado.",
+        unreconciled_income_components: "Los dividendos o intereses aún no están conciliados con el P&L oficial de Trading 212.",
+        unresolved_external_flows: "Hay entradas/salidas DEPOSIT/WITHDRAW sin importe o conversión en la divisa de cuenta.",
+        unreliable_external_flow_identity: "Hay movimientos DEPOSIT/WITHDRAW sin un identificador original fiable.",
+        duplicate_external_flow_identity: "Hay movimientos DEPOSIT/WITHDRAW duplicados por identidad de origen.",
+        unresolved_internal_account_transfers: "Hay transferencias entre cuentas de Trading 212 sin importe, fecha o conversión verificable para la cuenta Invest.",
+        unreliable_internal_transfer_identity: "Hay transferencias internas sin identificador original fiable.",
+        duplicate_internal_transfer_identity: "Hay transferencias internas duplicadas por identidad de origen.",
+        ambiguous_transaction_types: "Hay movimientos con tipos no reconocidos pendientes de clasificar.",
+        incomplete_snapshot_history: "La paginación del histórico de snapshots no ha terminado.",
+        insufficient_snapshots: "No hay suficientes valoraciones guardadas en Neon para calcular este periodo.",
+        snapshot_period_coverage_incomplete: "El histórico disponible empieza demasiado tarde: faltan capturas cerca del inicio del periodo seleccionado. No se calcula una rentabilidad de 3M, 6M o 1Y usando solo unos días de datos.",
+        snapshot_gap_too_large: "Hay un hueco de más de dos días entre valoraciones.",
+        incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
+        currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
+        external_flow_after_last_snapshot: "Hay un flujo posterior a la última valoración histórica.",
+        external_flow_after_terminal_snapshot: "La valoración final es anterior a un movimiento DEPOSIT/WITHDRAW.",
+        portfolio_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito, retirada o transferencia de la cuenta Invest.",
+        unavailable_external_flow_date: "Un flujo externo no tiene una fecha válida.",
+        unavailable_external_flow_amount: "Un flujo externo no tiene un importe disponible.",
+        external_flow_currency_mismatch: "Un flujo externo no está en la divisa de cuenta.",
+        terminal_snapshot_currency_mismatch: "La valoración final no coincide con la divisa de cuenta.",
+        incomplete_terminal_snapshot: "La valoración final es parcial.",
+        invalid_terminal_snapshot: "No hay una valoración final fechada disponible.",
+        invalid_terminal_value: "El valor final de cartera no es válido.",
+        no_unique_xirr_root_or_insufficient_flows: "No existe una XIRR única o faltan flujos para resolverla.",
+        xirr_calculator_not_supplied: "El cálculo XIRR no está disponible.",
+        invalid_account_currency: "No se conoce una divisa base válida para la cuenta."
+      };
+      return messages[reason] || "El cálculo no es comparable con los datos actuales.";
+    }
+
+    async function renderPerformanceAttributionPanel(accountCurrency, transactions, dividends, orders) {
+      const panel = document.getElementById("perf-attribution-panel");
+      if (!panel) return;
+
+      const statusEl = document.getElementById("perf-attribution-status");
+      const xirrStatusEl = document.getElementById("perf-attribution-xirr-status");
+      const xirrEl = document.getElementById("perf-attribution-xirr");
+      const xirrDetailEl = document.getElementById("perf-attribution-xirr-detail");
+      const dietzStatusEl = document.getElementById("perf-attribution-dietz-status");
+      const dietzEl = document.getElementById("perf-attribution-dietz");
+      const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
+      const detailEl = document.getElementById("perf-attribution-detail");
+      const setText = (element, value) => { if (element) element.textContent = value; };
+      const setStatus = (element, label, tone) => {
+        if (!element) return;
+        element.textContent = label;
+        const classes = {
+          success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/30",
+          warning: "px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-200 border border-amber-500/30",
+          neutral: "px-2 py-0.5 rounded text-[10px] font-bold bg-term-bg text-slate-400 border border-term-border"
+        };
+        element.className = classes[tone] || classes.neutral;
+      };
+
+      const sequence = ++performanceAttributionRenderSequence;
+      const currency = normalizeCurrencyCode(accountCurrency || "");
+      if (!currency || !t212AccountState) {
+        setStatus(statusEl, "Pendiente de sincronización", "neutral");
+        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
+        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
+        setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
+        return;
+      }
+
+      if (t212ActivityState.loadingInProgress) {
+        setStatus(statusEl, "Cargando historial", "warning");
+        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
+        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
+        setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
+        return;
+      }
+
+
+      const snapshots = Array.isArray(serverSnapshotsList)
+        ? serverSnapshotsList.map((snapshot) => ({ ...snapshot }))
+        : [];
+      const snapshotsComplete = hasCompleteServerSnapshotHistory(activeEvolutionPeriod);
+      const transactionsComplete = t212ActivityState.doneSections?.transactions === true;
+      const dividendsComplete = t212ActivityState.doneSections?.dividends === true;
+      const ordersComplete = t212ActivityState.doneSections?.orders === true;
+
+      try {
+        if (!performanceAttributionModulePromise) {
+          performanceAttributionModulePromise = import("./lib/performance-attribution.js");
+        }
+        const module = await performanceAttributionModulePromise;
+        if (sequence !== performanceAttributionRenderSequence) return;
+
+        const terminalValuation = module.normalizeFreshTerminalValuation({
+          capturedAt: lastT212SummaryAt,
+          total: t212AccountState?.cash?.total,
+          currency: t212AccountState?.currency,
+          dataStatus: t212AccountState?.dataStatus === "complete" ? "complete" : "partial",
+          source: "trading212_live_account_summary"
+        }, {
+          now: Date.now(),
+          maxAgeMs: PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS
+        });
+
+        const result = module.buildPortfolioPerformanceAttribution({
+          accountCurrency: currency,
+          transactions: Array.isArray(transactions) ? transactions : [],
+          dividends: Array.isArray(dividends) ? dividends : [],
+          orders: Array.isArray(orders) ? orders : [],
+          snapshots,
+          terminalValuation,
+          transactionsComplete,
+          dividendsComplete,
+          ordersComplete,
+          snapshotsComplete,
+          snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString(),
+          snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
+          incomeComponentsReconciled: false,
+          computeXirr: window.AetherTermXirr?.computeMoneyWeightedXirr,
+          maxIntervalDays: 2
+        });
+
+        if (sequence !== performanceAttributionRenderSequence) return;
+
+        const fullStatus = result.status === "complete" &&
+          result.componentAttributionStatus === "complete";
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+
+        if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
+          const sign = result.xirr >= 0 ? "+" : "";
+          setStatus(xirrStatusEl, "Calculada", "success");
+          setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
+          const terminalLabel = result.terminalSnapshotAt
+            ? formatMadridTimestamp(result.terminalSnapshotAt)
+            : "—";
+          const terminalSource = result.terminalValuationUsed
+            ? "valoración actual sincronizada"
+            : "último snapshot histórico";
+          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " movimiento(s) DEPOSIT/WITHDRAW + " +
+            Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
+            terminalSource + " " + terminalLabel + ".");
+        } else {
+          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setText(xirrEl, "—");
+          const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
+          const flowDetails = performanceAttributionFlowIssueDetails(result);
+          setText(xirrDetailEl, flowDetails || performanceAttributionIssueMessage(xirrReason));
+        }
+
+        const dietz = result.modifiedDietz || {};
+        if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
+          const sign = dietz.overallReturnPct >= 0 ? "+" : "";
+          setStatus(dietzStatusEl, "Completa", "success");
+          setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
+          setText(
+            dietzDetailEl,
+            dietz.intervalCount + " intervalo(s) · " + currency + " · " + activeEvolutionPeriod +
+              (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
+          );
+        } else {
+          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setText(dietzEl, "—");
+          const failedInterval = Array.isArray(dietz.intervals)
+            ? dietz.intervals.find((interval) => !interval.ok)
+            : null;
+          const dietzReason = failedInterval?.reason || dietz.reason || "insufficient_snapshots";
+          const flowDetails = dietzReason === "incomplete_external_flow_history"
+            ? performanceAttributionFlowIssueDetails({
+                ...result,
+                ...(result.modifiedDietzFlowDiagnostics || {}),
+                flowIssues: result.modifiedDietzFlowIssues || result.flowIssues
+              })
+            : "";
+          const localPeriodSnapshots = filterSnapshotsByPeriod(
+            dailySnapshotsList,
+            activeEvolutionPeriod,
+            currency
+          );
+          const snapshotSourceDetails = dietzReason === "insufficient_snapshots"
+            ? `Neon: ${snapshots.length} captura(s) en ${activeEvolutionPeriod}; Local: ${localPeriodSnapshots.length}. Modified Dietz solo utiliza capturas históricas de Neon, no la caché local del navegador.`
+            : dietzReason === "incomplete_snapshot_history"
+              ? "La consulta de Neon no ha confirmado que se haya descargado todo el histórico del periodo. Las capturas locales de la gráfica no completan esa validación."
+              : dietzReason === "snapshot_period_coverage_incomplete"
+                ? `Primera captura Neon: ${dietz.firstSnapshotAt ? formatMadridTimestamp(dietz.firstSnapshotAt) : "—"}; inicio solicitado: ${dietz.requestedWindowStartAt ? formatMadridTimestamp(dietz.requestedWindowStartAt) : "—"}. No hay cobertura suficiente para ${activeEvolutionPeriod}.`
+                : "";
+          setText(
+            dietzDetailEl,
+            flowDetails || snapshotSourceDetails || performanceAttributionIssueMessage(dietzReason)
+          );
+        }
+
+        const componentIssues = [];
+        if (Array.isArray(result.componentHistoryIssues)) {
+          result.componentHistoryIssues.forEach((issue) => componentIssues.push(performanceAttributionIssueMessage(issue)));
+        }
+        if (result.componentAttributionIncompleteEntryCount > 0) {
+          componentIssues.push(result.componentAttributionIncompleteEntryCount + " evento(s) con campos de atribución no disponibles o sin conciliar");
+        }
+        if (result.duplicateComponentSourceRecordCount > 0) {
+          componentIssues.push(result.duplicateComponentSourceRecordCount + " registro(s) con identidad de origen repetida");
+        }
+        if (result.internalAccountTransferCount > 0) {
+          componentIssues.push(result.internalAccountTransferCount + " transferencia(s) entre cuentas de Trading 212 incluidas en flujos de la cuenta Invest");
+        }
+        if (result.ambiguousTransactionCount > 0) {
+          componentIssues.push(result.ambiguousTransactionCount + " movimiento(s) con tipo no reconocido y efecto pendiente de clasificar");
+        }
+        if (result.unreliableComponentSourceIdCount > 0) {
+          componentIssues.push(result.unreliableComponentSourceIdCount + " evento(s) sin ID original fiable");
+        }
+        if (result.nonTradeFillCount > 0) {
+          componentIssues.push(result.nonTradeFillCount + " evento(s) corporativo(s) separados de las compraventas");
+        }
+        if (result.unclassifiedFillCount > 0) {
+          componentIssues.push(result.unclassifiedFillCount + " fill(s) sin tipo reconocido");
+        }
+        const distributionSummary = result.ledger?.summary || {};
+        if (distributionSummary.nonIncomeDistributions > 0) {
+          componentIssues.push(distributionSummary.nonIncomeDistributions + " devolución(es) de capital mostradas aparte de los dividendos");
+        }
+        if (distributionSummary.taxAdjustmentDistributions > 0) {
+          componentIssues.push(distributionSummary.taxAdjustmentDistributions + " ajuste(s) fiscales separado(s) de los ingresos");
+        }
+        if (distributionSummary.unclassifiedDistributions > 0) {
+          componentIssues.push(distributionSummary.unclassifiedDistributions + " distribución(es) sin clasificar");
+        }
+        if (result.unreconciledFeeCount > 0) {
+          componentIssues.push(result.unreconciledFeeCount + " comisión(es)/coste(s) FX pendiente(s) de conciliar");
+        }
+        if (componentIssues.length) {
+          setText(detailEl, "Atribución por componentes parcial: " + componentIssues.join(" · ") +
+            ". Los porcentajes de XIRR y Modified Dietz no suman estos conceptos por separado.");
+        } else {
+          setText(detailEl, "Componentes cargados sin incidencias de identidad o campos. La inclusión de dividendos, intereses y comisiones en el P&L oficial sigue sujeta a conciliación anti-duplicidad.");
+        }
+      } catch (error) {
+        if (sequence !== performanceAttributionRenderSequence) return;
+        performanceAttributionModulePromise = null;
+        setStatus(statusEl, "No disponible", "warning");
+        setStatus(xirrStatusEl, "No disponible", "neutral");
+        setText(xirrEl, "—");
+        setText(xirrDetailEl, "No se pudo cargar el módulo de atribución financiera.");
+        setStatus(dietzStatusEl, "No disponible", "neutral");
+        setText(dietzEl, "—");
+        setText(dietzDetailEl, "No se pudo calcular Modified Dietz con esta carga.");
+        setText(detailEl, "Se conservan los indicadores anteriores; no se han modificado snapshots ni datos de cuenta.");
+      }
+    }
+
+        function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
+      const classifyTransaction = (transaction) =>
+        window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
+      const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
+      const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
 
-      // 1. Movimientos externos de efectivo (ingresos y retiradas) con divisa base normalizada
-      let depositsSum = 0;
-      let withdrawalsSum = 0;
-      let txMatchedCount = 0;
-      let unconvertedTxCount = 0;
-      const cashFlowSeries = [];
-
-      for (const tx of transactions) {
-        const tType = String(tx.type || '').toUpperCase();
-        const isDeposit = tType.includes('DEPOSIT');
-        const isWithdraw = tType.includes('WITHDRAW');
-        if (!isDeposit && !isWithdraw) continue;
-
-        const rawOrigAmt = tx.originalAmount ?? tx.amount;
-        const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
-          ? NaN
-          : Number(rawOrigAmt);
-        if (!Number.isFinite(origAmt)) {
-          txMatchedCount += 1;
-          unconvertedTxCount += 1;
-          continue;
-        }
-        if (origAmt === 0) continue;
-
-        txMatchedCount += 1;
-        const convAmt = convertTransactionAmountToAccountCurrency(tx, acc);
-
-        if (convAmt === null || !Number.isFinite(convAmt)) {
-          unconvertedTxCount += 1;
-          continue;
-        }
-
-        const absConv = Math.abs(convAmt);
-        if (isDeposit) {
-          depositsSum += absConv;
-          if (tx.dateTime) cashFlowSeries.push({ amount: -absConv, dateTime: tx.dateTime });
-        } else if (isWithdraw) {
-          withdrawalsSum += absConv;
-          if (tx.dateTime) cashFlowSeries.push({ amount: absConv, dateTime: tx.dateTime });
-        }
-      }
+      // 1. Flujos de efectivo de la cuenta Invest: depósitos/retiradas externas y transferencias internas firmadas.
+      const investCashFlows = buildInvestAccountCashFlows(transactions, acc);
+      const {
+        depositsSum,
+        withdrawalsSum,
+        txMatchedCount,
+        transferMatchedCount,
+        transfersInSum,
+        transfersOutSum,
+        unconvertedTxCount,
+        undatedExternalTxCount,
+        unreliableExternalTxCount,
+        duplicateExternalTxCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount,
+        netInvestCapital,
+        cashFlowCount,
+        cashFlowSeries
+      } = investCashFlows;
 
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
+      let incomeDividendCount = 0;
       let unconvertedDivCount = 0;
+      let returnOfCapitalCount = 0;
+      let unclassifiedDistributionCount = 0;
+      let duplicateDividendCount = 0;
       const foreignDivByCcy = new Map();
       const byTickerMap = new Map();
       const seenDivIds = new Set();
+      const dedupedDividends = [];
 
       for (const d of dividends) {
-        const dedupId = d.id ? `${d.id}|${d.paidOn || ''}|${d.ticker || ''}` : null;
-        if (dedupId && seenDivIds.has(dedupId)) continue;
+        const dividendIdentity = [d.id, d.reference].find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+        const dedupId = dividendIdentity === undefined ? null : String(dividendIdentity).trim();
+        if (dedupId && seenDivIds.has(dedupId)) {
+          duplicateDividendCount += 1;
+          continue;
+        }
         if (dedupId) seenDivIds.add(dedupId);
+        dedupedDividends.push(d);
+
+        const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
+        if (distributionClass === 'return_of_capital') {
+          returnOfCapitalCount += 1;
+          continue;
+        }
+        if (distributionClass !== 'income') {
+          unclassifiedDistributionCount += 1;
+          continue;
+        }
+        incomeDividendCount += 1;
 
         const ccy = normalizeCurrencyCode(d.currency || '') || '—';
         const rawNetAmt = d.netAmount ?? d.amount;
@@ -1360,11 +2071,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
-      renderIntegrityIndicator(acc, { unconvertedTxCount, unconvertedDivCount });
+      renderIntegrityIndicator(acc, {
+        unconvertedTxCount,
+        undatedExternalTxCount,
+        unreliableExternalTxCount,
+        duplicateExternalTxCount,
+        unconvertedDivCount,
+        returnOfCapitalCount,
+        duplicateDividendCount,
+        unclassifiedDistributionCount,
+        unclassifiedTransactionCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount,
+        transferMatchedCount,
+        unreconciledFeeCount
+      });
 
-      const netDeposits = depositsSum - withdrawalsSum;
-      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, unconvertedTxCount);
-      const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
+      // Capital contributed to this Invest account includes cash entering/leaving
+      // it from other Trading 212 accounts, kept separately from bank deposits.
+      const netDeposits = netInvestCapital;
+      const isHistoryIncomplete = isTransactionHistoryIncomplete(t212ActivityState, {
+        unconvertedTxCount,
+        undatedExternalTxCount,
+        unclassifiedTransactionCount,
+        unreliableExternalTxCount,
+        duplicateExternalTxCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount
+      });
+      const freshAccountValuation = getFreshCompleteAccountValuation(
+        t212AccountState,
+        lastT212SummaryAt,
+        acc
+      );
+      const currentTotal = freshAccountValuation?.total ?? NaN;
+      const currentSummaryTimestamp = freshAccountValuation?.capturedAtMs ?? NaN;
+      const hasFreshAccountValue = freshAccountValuation !== null;
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
       const realRetEl = document.getElementById('perf-real-return');
@@ -1372,52 +2118,80 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const depBadgeEl = document.getElementById('perf-net-deposits-badge');
       const retBadgeEl = document.getElementById('perf-real-return-badge');
+      const allHistorySectionsDownloaded = Boolean(
+        t212ActivityState.doneSections?.transactions &&
+        t212ActivityState.doneSections?.dividends &&
+        t212ActivityState.doneSections?.orders
+      );
+      const transactionIntegrityReasons = [];
+      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica a ${safeAcc}`);
+      if (undatedExternalTxCount > 0) transactionIntegrityReasons.push(`${undatedExternalTxCount} flujo(s) DEPOSIT/WITHDRAW sin fecha válida`);
+      if (unconvertedTransferCount > 0) transactionIntegrityReasons.push(`${unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${safeAcc}`);
+      if (undatedTransferCount > 0) transactionIntegrityReasons.push(`${undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
+      if (unreliableTransferCount > 0) transactionIntegrityReasons.push(`${unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
+      if (duplicateTransferCount > 0) transactionIntegrityReasons.push(`${duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
+      if (unclassifiedTransactionCount > 0) transactionIntegrityReasons.push(`${unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
+      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable`);
+      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) DEPOSIT/WITHDRAW con ID duplicado`);
+      const transactionIntegrityDetail = allHistorySectionsDownloaded
+        ? `Descarga completa; conciliación pendiente: ${transactionIntegrityReasons.join(' · ') || 'faltan datos financieros verificables'}.`
+        : `Historial incompleto: ${transactionIntegrityReasons.join(' · ') || 'faltan secciones por descargar'}.`;
+      const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial';
+
       if (depBadgeEl) {
-        depBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 ? 'Completo' : 'Sin datos');
+        depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 ? 'Completo' : 'Sin datos');
       }
       if (retBadgeEl) {
-        retBadgeEl.textContent = isHistoryIncomplete ? 'Parcial' : (txMatchedCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && hasFreshAccountValue ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          depDetEl.textContent = 'Historial incompleto';
+          depDetEl.textContent = transactionIntegrityDetail;
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          realRetPctEl.textContent = 'Historial incompleto';
-        } else if (txMatchedCount > 0) {
+          realRetPctEl.textContent = transactionIntegrityDetail;
+        } else if (cashFlowCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
-          if (currentTotal > 0) {
+          depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
+          if (hasFreshAccountValue) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
             realRetEl.textContent = `${dSign}${diff.toFixed(2)} ${safeAcc}`;
             realRetEl.className = diff >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-            const xirrPct = computeMoneyWeightedXirr(cashFlowSeries, currentTotal, new Date());
-            if (xirrPct !== null && Number.isFinite(xirrPct)) {
-              const xSign = xirrPct >= 0 ? '+' : '';
-              realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
+            if (currentTotal > 0) {
+              const xirrPct = computeMoneyWeightedXirr(
+                cashFlowSeries,
+                currentTotal,
+                new Date(currentSummaryTimestamp)
+              );
+              if (xirrPct !== null && Number.isFinite(xirrPct)) {
+                const xSign = xirrPct >= 0 ? '+' : '';
+                realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
+              } else {
+                realRetPctEl.textContent = 'XIRR no computable con los flujos o la valoración terminal disponibles.';
+              }
             } else {
-              realRetPctEl.textContent = 'Rentabilidad % no computable con precisión (faltan fechas/flujos)';
+              realRetPctEl.textContent = 'XIRR no computable con un valor final de cartera igual a cero.';
             }
           } else {
             realRetEl.textContent = '—';
             realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-            realRetPctEl.textContent = 'Valor actual vs aportado';
+            realRetPctEl.textContent = 'Rentabilidad pendiente: falta una valoración T212 completa y sincronizada en los últimos 5 minutos.';
           }
         } else {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          depDetEl.textContent = 'Sin depósitos/retiradas en historial';
+          depDetEl.textContent = 'Sin depósitos, retiradas ni transferencias en el historial';
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Valor actual vs aportado';
         }
       }
 
-      const cashInterestSummary = window.AetherTermPerformanceSummary?.summarizeCashInterest(transactions, acc);
+      const cashInterestSummary = window.AetherTermPerformanceSummary?.summarizeInterestIncome(transactions, acc);
       const cashInterestTotalEl = document.getElementById('perf-cash-interest-total');
       const cashInterestDetailEl = document.getElementById('perf-cash-interest-detail');
       if (cashInterestTotalEl && cashInterestDetailEl) {
@@ -1431,21 +2205,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           .map((item) => `${item.amount >= 0 ? '+' : ''}${item.amount.toFixed(2)} ${item.currency}`)
           .join(' · ');
         const detailParts = [];
-        if (cashInterestSummary?.count) detailParts.push(`${cashInterestSummary.count} abono(s) de interés`);
+        if (cashInterestSummary?.cashCount) detailParts.push(`${cashInterestSummary.cashCount} abono(s) de interés sobre efectivo`);
+        if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de préstamo de acciones`);
         if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
         if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
+        if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
+        if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
         cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
       }
 
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
-      if (divTotEl) divTotEl.textContent = dividends.length ? `+${totalDivBase.toFixed(2)} ${safeAcc}` : '0.00 ' + safeAcc;
+      if (divTotEl) divTotEl.textContent = incomeDividendCount > 0
+        ? `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`
+        : '0.00 ' + safeAcc;
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
-          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v.toFixed(2)} ${c}`).join(', ')})`
+          ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} ${c}`).join(', ')})`
           : '';
-        divCntEl.textContent = `${dividends.length} cobros registrados${extraForeign}`;
+        const distributionCounts = [];
+        if (incomeDividendCount > 0) distributionCounts.push(`${incomeDividendCount} de ingreso`);
+        if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
+        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
+        divCntEl.textContent = dedupedDividends.length
+          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}`
+          : 'Sin distribuciones registradas';
       }
 
       const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
@@ -1463,29 +2248,44 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const divListEl = document.getElementById('perf-dividends-list');
       if (divListEl) {
-        divListEl.innerHTML = dividends.length
-          ? dividends.slice(0, 40).map((d) => {
+        divListEl.innerHTML = dedupedDividends.length
+          ? dedupedDividends.slice(0, 40).map((d) => {
               const dt = d.paidOn ? new Date(d.paidOn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
               const origCcy = normalizeCurrencyCode(d.currency || '') || '—';
               const rawOrigAmt = d.netAmount ?? d.amount;
               const origAmt = rawOrigAmt === null || rawOrigAmt === undefined || rawOrigAmt === ''
                 ? NaN
                 : Number(rawOrigAmt);
-              const convertedDividend = convertDividendAmountToAccountCurrency(d, acc, 'NET');
-              const convStr = convertedDividend !== null && Number.isFinite(convertedDividend)
-                ? ` (~${convertedDividend.toFixed(2)} ${safeAcc})`
-                : (origCcy !== acc ? ' · No sumado al total' : '');
+              const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
+              const isIncomeDistribution = distributionClass === 'income';
+              const distributionLabel = distributionClass === 'income'
+                ? 'Ingreso'
+                : (distributionClass === 'return_of_capital'
+                  ? 'Devolución de capital'
+                  : (distributionClass === 'tax_adjustment' ? 'Ajuste fiscal' : 'Sin clasificar'));
+              const distributionTone = distributionClass === 'income'
+                ? 'text-emerald-300'
+                : (distributionClass === 'return_of_capital'
+                  ? 'text-amber-300'
+                  : (distributionClass === 'tax_adjustment' ? 'text-cyan-300' : 'text-slate-400'));
+              // amount/currency are already in the account's primary currency.
+              // Do not display amountInEuro as a second, potentially contradictory FX amount.
+              const convStr = isIncomeDistribution && origCcy !== acc
+                ? ' · No sumado al total'
+                : '';
               const originalAmountLabel = Number.isFinite(origAmt)
                 ? `${origAmt.toFixed(2)} ${escapeHtml(origCcy)}`
                 : `Importe no disponible (${escapeHtml(origCcy)})`;
+              const amountPrefix = isIncomeDistribution && Number.isFinite(origAmt) && origAmt > 0 ? '+' : '';
               const taxStr = d.withholding !== null && d.withholding !== undefined && Number(d.withholding) > 0 ? ` · Ret. ${Number(d.withholding).toFixed(2)} ${escapeHtml(origCcy)}` : '';
               return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border/70">
                 <div class="flex items-center gap-2 min-w-0 flex-wrap">
                   <span class="font-bold text-white">${escapeHtml(d.company || d.short || d.ticker)}</span>
                   <span class="text-amber-300 text-[11px]">${escapeHtml(d.short || d.ticker)}</span>
+                  <span class="${distributionTone} text-[10px] font-semibold">${distributionLabel}</span>
                   <span class="text-slate-400">${escapeHtml(dt)}${escapeHtml(taxStr)}</span>
                 </div>
-                <span class="font-bold text-emerald-400 whitespace-nowrap">+${originalAmountLabel}${escapeHtml(convStr)}</span>
+                <span class="font-bold ${isIncomeDistribution ? 'text-emerald-400' : 'text-slate-300'} whitespace-nowrap">${amountPrefix}${originalAmountLabel}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
           : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
@@ -1586,9 +2386,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const knownDetEl = document.getElementById('perf-known-total-detail');
       if (knownTotalEl && knownDetEl) {
         const divVal = dividends.length ? totalDivBase : 0;
+        const interestVal = Number(cashInterestSummary?.baseTotal || 0);
         const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
+          interestIncome: interestVal,
           unconvertedDividends: unconvertedDivCount,
-          dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends)
+          unclassifiedDividends: unclassifiedDistributionCount,
+          returnOfCapitalDistributions: returnOfCapitalCount,
+          duplicateDividends: duplicateDividendCount,
+          unreconciledFees: unreconciledFeeCount,
+          dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
+          unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
+          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || unclassifiedTransactionCount > 0 || unconvertedTransferCount > 0 || undatedTransferCount > 0 || unreliableTransferCount > 0 || duplicateTransferCount > 0,
+          incomeComponentsReconciled: incomeDividendCount === 0 && Number(cashInterestSummary?.count || 0) === 0
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
@@ -1598,7 +2407,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const kSign = known.value >= 0 ? '+' : '';
           knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
+          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
         }
       }
 
@@ -2404,6 +3213,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
+    let serverSnapshotsHistoryComplete = false;
+    let serverSnapshotsHistoryPeriod = null;
     let neonServerConfigured = false;
     let neonStableIdentityConfigured = false;
 
@@ -2454,6 +3265,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
       fetchServerSnapshots(activeEvolutionPeriod);
       renderSnapshotsAndEvolutionChart();
+      const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
+      const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
+      const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      void renderPerformanceAttributionPanel(
+        normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || ""),
+        transactions,
+        dividends,
+        orders
+      );
+    }
+
+    function isSnapshotPaginationResponseComplete(response = {}) {
+      return Array.isArray(response?.snapshots) && response?.hasMore === false;
+    }
+
+    function isServerSnapshotHistoryComplete(state = {}, period = activeEvolutionPeriod) {
+      return state?.paginationComplete === true &&
+        state?.period === period &&
+        state?.stableIdentityConfigured === true;
+    }
+
+    function hasCompleteServerSnapshotHistory(period = activeEvolutionPeriod) {
+      return isServerSnapshotHistoryComplete({
+        paginationComplete: serverSnapshotsHistoryComplete,
+        period: serverSnapshotsHistoryPeriod,
+        stableIdentityConfigured: neonStableIdentityConfigured
+      }, period);
     }
 
     function buildSnapshotClientHeaders() {
@@ -2478,8 +3316,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const headers = buildSnapshotClientHeaders();
       const allRows = [];
       let offset = 0;
+      let paginationComplete = false;
+      serverSnapshotsHistoryComplete = false;
+      serverSnapshotsHistoryPeriod = period;
       // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
-      // cubren el histórico anual de la cadencia de 15 minutos sin truncarlo.
+      // cubren el histórico anual habitual de la cadencia de 15 minutos.
+      // Si el límite se agota y quedan páginas, no se declara completa la serie.
       const pageLimit = 5000;
       const maxPages = 10;
 
@@ -2490,19 +3332,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (!res.ok) {
             neonServerConfigured = false;
             neonStableIdentityConfigured = false;
+            serverSnapshotsHistoryComplete = false;
+            renderPerformanceDashboard();
             return;
           }
           const data = await res.json();
           neonServerConfigured = Boolean(data?.configured);
           neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
-          const batch = Array.isArray(data?.snapshots) ? data.snapshots : [];
+          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') break;
+          const batch = data.snapshots;
           allRows.push(...batch);
-          if (!data?.hasMore || batch.length < pageLimit) break;
+          if (isSnapshotPaginationResponseComplete(data)) {
+            paginationComplete = true;
+            break;
+          }
+          // A true hasMore response should contain a full page; an inconsistent
+          // short page is treated as incomplete rather than as an exhausted history.
+          if (batch.length < pageLimit) break;
           offset += batch.length;
         }
         serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
+        serverSnapshotsHistoryComplete = paginationComplete;
         renderSnapshotsAndEvolutionChart();
-      } catch (e) {}
+        renderPerformanceDashboard();
+      } catch (e) {
+        serverSnapshotsHistoryComplete = false;
+        renderPerformanceDashboard();
+      }
     }
 
     async function persistSnapshotToServer(_snap) {
@@ -2591,7 +3447,79 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
-    function filterSnapshotsByPeriod(list, period, baseCurrency) {
+    function getSnapshotPeriodStartMs(period, nowMs = Date.now()) {
+      if (typeof nowMs !== "number" || !Number.isFinite(nowMs)) return null;
+      const periodDays = {
+        "1D": 1,
+        "1W": 7,
+        "1M": 30,
+        "3M": 90,
+        "6M": 180,
+        "1Y": 365
+      };
+      const requestedPeriod = String(period || "1M").toUpperCase();
+      const days = periodDays[requestedPeriod] || periodDays["1M"];
+      return nowMs - days * 24 * 60 * 60 * 1000;
+    }
+
+    function formatSnapshotDuration(durationMs) {
+      if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) return "—";
+      const totalMinutes = Math.round(durationMs / 60000);
+      if (totalMinutes < 60) return totalMinutes + "m";
+      const totalHours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      const days = Math.floor(totalHours / 24);
+      const hours = totalHours % 24;
+      const parts = [];
+      if (days) parts.push(days + "d");
+      if (hours) parts.push(hours + "h");
+      if (minutes && days === 0) parts.push(minutes + "m");
+      return parts.join("") || "0m";
+    }
+
+    function summarizeSnapshotCoverage(periodRows, period, nowMs = Date.now()) {
+      const rows = Array.isArray(periodRows)
+        ? periodRows.filter((row) => Number.isFinite(row?._ms)).slice().sort((a, b) => a._ms - b._ms)
+        : [];
+      const requestedStartMs = getSnapshotPeriodStartMs(period, nowMs);
+      const firstMs = rows.length ? rows[0]._ms : null;
+      const lastMs = rows.length ? rows[rows.length - 1]._ms : null;
+      const observedSpanMs = rows.length > 1 ? Math.max(0, lastMs - firstMs) : 0;
+      const gaps = [];
+      for (let index = 1; index < rows.length; index += 1) {
+        const gap = rows[index]._ms - rows[index - 1]._ms;
+        if (Number.isFinite(gap) && gap >= 0) gaps.push(gap);
+      }
+      gaps.sort((a, b) => a - b);
+      const middle = Math.floor(gaps.length / 2);
+      const medianIntervalMs = !gaps.length
+        ? null
+        : gaps.length % 2
+          ? gaps[middle]
+          : (gaps[middle - 1] + gaps[middle]) / 2;
+      const openingLagMs = firstMs === null || requestedStartMs === null
+        ? null
+        : firstMs - requestedStartMs;
+      const neonCount = rows.filter((row) => row._storageSource === "neon").length;
+      const localCount = rows.filter((row) => row._storageSource !== "neon").length;
+
+      return {
+        sampleCount: rows.length,
+        requestedStartMs,
+        firstMs,
+        lastMs,
+        observedSpanMs,
+        openingLagMs,
+        medianIntervalMs,
+        neonCount,
+        localCount,
+        openingCoverageComplete: rows.length >= 2 &&
+          openingLagMs !== null &&
+          openingLagMs <= 3 * 60 * 60 * 1000
+      };
+    }
+
+    function filterSnapshotsByPeriod(list, period, baseCurrency, nowMs = Date.now()) {
       const targetCurrency = normalizeCurrencyCode(baseCurrency || '');
       if (!targetCurrency) return [];
       const sorted = [...list]
@@ -2601,27 +3529,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           normalizeCurrencyCode(s.currency || '') === targetCurrency)
         .sort((a, b) => a._ms - b._ms);
 
-      const nowMs = Date.now();
-      const dayMs = 24 * 60 * 60 * 1000;
-      const requestedPeriod = String(period || '1M').toUpperCase();
-      const supportedPeriods = new Set(['1D', '1W', '1M', '3M', '6M', '1Y']);
-      const p = supportedPeriods.has(requestedPeriod) ? requestedPeriod : '1M';
-      let minMs = -Infinity;
-      if (p === '1D') minMs = nowMs - 1 * dayMs;
-      else if (p === '1W') minMs = nowMs - 7 * dayMs;
-      else if (p === '1M') minMs = nowMs - 30 * dayMs;
-      else if (p === '3M') minMs = nowMs - 90 * dayMs;
-      else if (p === '6M') minMs = nowMs - 180 * dayMs;
-      else if (p === '1Y') minMs = nowMs - 365 * dayMs;
-
-      return sorted.filter(s => s._ms >= minMs);
+      const minMs = getSnapshotPeriodStartMs(period, nowMs);
+      return minMs === null ? [] : sorted.filter(s => s._ms >= minMs);
     }
 
     function renderSnapshotsAndEvolutionChart() {
       const metaEl = document.getElementById('vigilance-snapshots-meta');
       const modeEl = document.getElementById('evo-storage-mode');
+      const deltaLabelEl = document.getElementById('evo-period-delta-label');
       const deltaEl = document.getElementById('evo-period-delta');
       const prevCloseEl = document.getElementById('evo-prev-close-delta');
+      const minMaxLabelEl = document.getElementById('evo-min-max-label');
       const minMaxEl = document.getElementById('evo-min-max');
       const lastUpdEl = document.getElementById('evo-last-updated');
       const listEl = document.getElementById('vigilance-snapshots-list');
@@ -2630,11 +3548,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const mergedMap = new Map();
       for (const s of dailySnapshotsList) {
         const key = s.bucketAt || s.capturedAt || s.dayKey || String(s.ts);
-        mergedMap.set(key, s);
+        mergedMap.set(key, { ...s, _storageSource: "local" });
       }
       for (const s of serverSnapshotsList) {
         const key = s.bucketAt || s.capturedAt || getMadridDayKey(new Date(s.capturedAt));
-        mergedMap.set(key, { ...s, dayKey: getMadridDayKey(new Date(s.capturedAt)) });
+        mergedMap.set(key, {
+          ...s,
+          _storageSource: "neon",
+          dayKey: getMadridDayKey(new Date(s.capturedAt))
+        });
       }
 
       const allSnapshots = Array.from(mergedMap.values());
@@ -2647,21 +3569,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212AccountState?.currency || lastAccountCurrency || ''
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
+      const coverage = summarizeSnapshotCoverage(periodRows, activeEvolutionPeriod);
       const ccy = escapeHtml(evolutionCurrency || '—');
+      const sourceSummary = `Neon ${coverage.neonCount} · Local ${coverage.localCount}`;
+      const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
+      const observedCadence = coverage.medianIntervalMs === null
+        ? "Intervalo real: sin muestras suficientes"
+        : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
 
       if (modeEl) {
-        const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
-        modeEl.textContent = neonServerConfigured
-          ? `Neon activo · ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} · Cadencia: ${cadenceLabel}`
-          : `Caché local · Cadencia: ${cadenceLabel}`;
+        const identityLabel = neonServerConfigured
+          ? (neonStableIdentityConfigured ? "Neon configurado · identidad estable" : "Neon configurado · identidad ligada a T212")
+          : "Neon no configurado";
+        modeEl.textContent = identityLabel + " · " + sourceSummary + " · " + targetCadence + " · " + observedCadence;
       }
 
       if (!periodRows.length) {
-        if (metaEl) metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod}`;
+        if (deltaLabelEl) deltaLabelEl.textContent = "Variación";
+        if (minMaxLabelEl) minMaxLabelEl.textContent = "Máx / Mín";
+        if (metaEl) {
+          metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod} · ${sourceSummary}`;
+          metaEl.className = "text-amber-300";
+        }
         if (deltaEl) { deltaEl.textContent = '—'; deltaEl.className = 'font-bold text-slate-300'; }
         if (prevCloseEl) { prevCloseEl.textContent = '—'; prevCloseEl.className = 'font-bold text-slate-300'; }
         if (minMaxEl) minMaxEl.textContent = '—';
         if (lastUpdEl) lastUpdEl.textContent = '—';
+        if (metaEl) metaEl.className = "text-amber-300";
       } else {
         const first = periodRows[0];
         const last = periodRows[periodRows.length - 1];
@@ -2672,8 +3606,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pctDelta = Number(first.total) > 0 ? (absDelta / Number(first.total)) * 100 : null;
         const dSign = absDelta >= 0 ? '+' : '';
         const pctStr = pctDelta !== null ? ` (${dSign}${pctDelta.toFixed(2)}%)` : '';
-
-        if (metaEl) metaEl.textContent = `${periodRows.length} muestra(s) · Periodo ${activeEvolutionPeriod}`;
+        const observedRange = periodRows.length > 1
+          ? `${formatMadridTimestamp(first._ms)}–${formatMadridTimestamp(last._ms)} · ${formatSnapshotDuration(coverage.observedSpanMs)}`
+          : formatMadridTimestamp(first._ms);
+        const coverageLabel = coverage.openingCoverageComplete
+          ? "cobertura inicial disponible"
+          : "cobertura parcial; no representa todo el periodo";
+        if (metaEl) {
+          metaEl.textContent = `${periodRows.length} muestra(s) · ${activeEvolutionPeriod} · ${observedRange} · ${sourceSummary} · ${coverageLabel}`;
+          metaEl.className = coverage.openingCoverageComplete ? "text-slate-400" : "text-amber-300";
+        }
+        if (deltaLabelEl) deltaLabelEl.textContent = coverage.openingCoverageComplete ? "Var. periodo" : "Var. muestras";
+        if (minMaxLabelEl) minMaxLabelEl.textContent = coverage.openingCoverageComplete ? "Máx / Mín periodo" : "Máx / Mín disp.";
         if (deltaEl) {
           deltaEl.textContent = `${dSign}${absDelta.toFixed(2)} ${ccy}${pctStr}`;
           deltaEl.className = absDelta >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
@@ -2706,8 +3650,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const pplClass = hasPpl ? (Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400';
               const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L —';
               const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
+              const sourceLabel = s._storageSource === "neon" ? "NEON" : "LOCAL";
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
-                <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
+                <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))} · ${sourceLabel}${escapeHtml(statusTag)}</span>
                 <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || '—')}</span>
                 <span class="${pplClass}">${pplLabel}</span>
               </div>`;
@@ -2766,15 +3711,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       // Dibuja segmentos respetando huecos temporales (> 3.5 horas)
       const gapThresholdMs = 3.5 * 60 * 60 * 1000;
+      const firstSnapshotMs = periodRows[0]._ms;
+      const observedSpanMs = Math.max(1, periodRows[periodRows.length - 1]._ms - firstSnapshotMs);
       const isUp = vals[vals.length - 1] >= vals[0];
       ctx.strokeStyle = isUp ? '#10b981' : '#d49b42';
       ctx.lineWidth = 2;
 
       for (let i = 1; i < periodRows.length; i++) {
         const dtGap = periodRows[i]._ms - periodRows[i - 1]._ms;
-        const x0 = left + (pw * (i - 1)) / (periodRows.length - 1);
+        const x0 = left + pw * ((periodRows[i - 1]._ms - firstSnapshotMs) / observedSpanMs);
         const y0 = top + ph - ((Number(periodRows[i - 1].total) - lo) / (hi - lo)) * ph;
-        const x1 = left + (pw * i) / (periodRows.length - 1);
+        const x1 = left + pw * ((periodRows[i]._ms - firstSnapshotMs) / observedSpanMs);
         const y1 = top + ph - ((Number(periodRows[i].total) - lo) / (hi - lo)) * ph;
 
         if (dtGap > gapThresholdMs) {
@@ -4850,6 +5797,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         data.currency = accountCurrency;
 
         t212AccountState = data;
+        lastT212SummaryAt = new Date().toISOString();
         ingestTrading212HistoryPayload(data);
         const rawPositions = Array.isArray(data.positions) ? data.positions : [];
 

@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.12.10-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /aetherterm-v1.13.20-history-bursts/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.12.10-compiled-tailwind-static-assets-only/);
+    assert.match(serviceWorker, /aetherterm-v1.13.20-history-bursts/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -263,4 +263,222 @@ it("manual dividend event uses a valid account currency when position currency i
   assert.ok(appSource.includes("const positionCurrency = normalizeCurrencyCode(pos?.currency || '');"));
   assert.ok(appSource.includes("const accountCurrency = normalizeCurrencyCode(lastAccountCurrency || '');"));
   assert.ok(appSource.includes("const code = /^[A-Z]{3}$/.test(positionCurrency) ? positionCurrency : accountCurrency;"));
+});
+
+
+it("keeps the known performance total partial only when income components are present and unreconciled", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /incomeDividendCount \+= 1/);
+  assert.match(appSource, /incomeComponentsReconciled: incomeDividendCount === 0 && Number\(cashInterestSummary\?\.count \|\| 0\) === 0/);
+  assert.match(appSource, /returnOfCapitalDistributions: returnOfCapitalCount/);
+  assert.match(appSource, /pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker/);
+});
+
+
+it("explains incomplete transaction history in the performance attribution panel", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /incomplete_transaction_history: "El historial de transacciones no está completo para atribuir todos los componentes\."/);
+  assert.ok(appSource.includes("incomplete_dividend_history:"));
+  assert.ok(appSource.includes("incomplete_order_history:"));
+  assert.ok(appSource.includes("unreconciled_income_components:"));
+  assert.ok(appSource.includes("incomeComponentsReconciled: false"));
+});
+
+
+it("does not display a second amountInEuro conversion beside account-currency dividend amounts", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const listStart = appSource.indexOf("const divListEl = document.getElementById('perf-dividends-list')");
+  const listEnd = appSource.indexOf("const performanceSummary =", listStart);
+  assert.ok(listStart >= 0 && listEnd > listStart);
+  const listSource = appSource.slice(listStart, listEnd);
+  assert.match(listSource, /amount\/currency are already in the account's primary currency/);
+  assert.match(listSource, /origCcy !== acc/);
+  assert.doesNotMatch(listSource, /convertedDividendRaw/);
+  assert.doesNotMatch(listSource, /~\$\{convertedDividend/);
+});
+
+it("does not display capital returns or tax adjustments as dividend income", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.match(appSource, /Devolución de capital/);
+  assert.match(appSource, /Ajuste fiscal/);
+  assert.match(appSource, /Sin clasificar/);
+  assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
+  assert.ok(appSource.includes("divTotEl.textContent = incomeDividendCount > 0"));
+  assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
+  assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
+});
+
+
+it("marks unidentified external transactions as incomplete in the integrity indicator", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("unreliableExternalTxCount: 0"));
+  assert.ok(appSource.includes("totalsMeta.unreliableExternalTxCount || 0"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable"));
+  assert.ok(appSource.includes("unclassifiedTransactionCount,\n        unreliableExternalTxCount"));
+  assert.ok(appSource.includes("duplicateExternalTxCount: 0"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID"));
+});
+
+
+it("surfaces duplicate and unidentified interest records in the performance detail", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("cashInterestSummary?.duplicateCount"));
+  assert.ok(appSource.includes("cashInterestSummary?.unreliableIdentityCount"));
+  assert.ok(appSource.includes("duplicado(s) omitido(s) por ID de origen"));
+});
+
+
+it("labels the income distribution metric without calling every distribution a dividend", () => {
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  assert.ok(htmlSource.includes("Ingresos por distribuciones"));
+  assert.ok(htmlSource.includes("distribuciones clasificadas como ingreso y ya liquidadas"));
+  assert.ok(!htmlSource.includes(">Dividendos cobrados<"));
+});
+
+
+it("omits duplicate distribution IDs from the visible list and reports them as partial", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  assert.ok(appSource.includes("const dedupedDividends = []"));
+  assert.ok(appSource.includes("duplicateDividendCount += 1"));
+  assert.ok(appSource.includes("dedupedDividends.slice(0, 40)"));
+  assert.ok(appSource.includes("duplicateDividends: duplicateDividendCount"));
+  assert.ok(appSource.includes("duplicado(s) omitido(s)"));
+});
+
+
+it("explains the exact external-flow blockers for XIRR and Modified Dietz", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("function performanceAttributionFlowIssueDetails(result = {})"));
+  assert.ok(appSource.includes("result.unresolvedExternalFlowCount"));
+  assert.ok(appSource.includes("result.externalFlowMissingConversionCount"));
+  assert.ok(appSource.includes("result.externalFlowMissingAmountCount"));
+  assert.ok(appSource.includes("result.externalFlowMissingDateCount"));
+  assert.ok(appSource.includes("result.externalFlowMissingCurrencyCount"));
+  assert.ok(appSource.includes("const unresolvedCauseCount ="));
+  assert.ok(appSource.includes("result.ambiguousTransactionCount"));
+  assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(xirrReason)"));
+  assert.ok(appSource.includes('dietzReason === "incomplete_external_flow_history"'));
+  assert.ok(appSource.includes("flowDetails || snapshotSourceDetails || performanceAttributionIssueMessage(dietzReason)"));
+});
+
+
+it("separates downloaded transaction history from pending financial reconciliation in the capital cards", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const allHistorySectionsDownloaded = Boolean("));
+  assert.ok(appSource.includes("const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial'"));
+  assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica"));
+  assert.ok(appSource.includes("transactionIntegrityDetail"));
+});
+
+
+it("does not use the undocumented amountInEuro field as transaction FX", () => {
+  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+  const mapperStart = apiSource.indexOf("export function mapTransactions(");
+  const mapperEnd = apiSource.indexOf("\n}\n\nfunction mapPendingOrders", mapperStart);
+  assert.ok(mapperStart >= 0 && mapperEnd > mapperStart);
+  const mapperSource = apiSource.slice(mapperStart, mapperEnd);
+  assert.match(mapperSource, /amountInEuro is not part of that schema/);
+  assert.match(mapperSource, /amountInEuro: euroAmountForAudit/);
+  assert.doesNotMatch(mapperSource, /accCcy === "EUR" && hasExplicitEuroConv/);
+});
+
+
+it("treats TRANSFER as an internal Invest-account cash flow, not an external deposit or unknown movement", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const summarySource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
+  const ledgerSource = fs.readFileSync(new URL("./lib/performance-ledger.js", import.meta.url), "utf8");
+  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.ok(summarySource.includes('if (type === "TRANSFER") return "internal_account_transfer"'));
+  assert.ok(ledgerSource.includes('TRANSFER: "internal_account_transfer"'));
+  assert.ok(ledgerSource.includes('accountTransferDirection'));
+  assert.ok(ledgerSource.includes('flowClassification: externalFlowDirection'));
+  assert.ok(attributionSource.includes("const accountTransferEvents = ledger.entries.filter"));
+  assert.ok(attributionSource.includes("const portfolioFlowEvents = ledger.entries.filter"));
+  assert.ok(attributionSource.includes('entry.kind === "internal_account_transfer"'));
+  assert.ok(attributionSource.includes("portfolioFlowEvents.map((entry) => ({"));
+  assert.ok(appSource.includes("const isInternalTransfer = type === \"TRANSFER\""));
+  assert.ok(appSource.includes("result.transfersInSum += absoluteAmount"));
+  assert.ok(appSource.includes("result.transfersOutSum += absoluteAmount"));
+  assert.ok(appSource.includes("neither is an external bank deposit"));
+  assert.ok(appSource.includes("transferencia(s) interna(s)"));
+  assert.ok(htmlSource.includes("Capital neto de la cuenta Invest"));
+  assert.ok(htmlSource.includes("DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest"));
+});
+
+
+it("explains precise transfer reconciliation causes and treats sync errors as a partial state", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const isPartial = hasError ||"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin importe original válido"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin fecha válida"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin divisa de origen válida"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin conversión histórica verificable"));
+  assert.ok(appSource.includes("unresolvedTransferCauseCount === 0"));
+  assert.ok(appSource.includes("DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable"));
+});
+
+
+it("requires complete history sections and a fresh complete account valuation for the legacy return card", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.transactions)"));
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.dividends)"));
+  assert.ok(appSource.includes("!Boolean(t212ActivityState.doneSections?.orders)"));
+  assert.ok(appSource.includes("const freshAccountValuation = getFreshCompleteAccountValuation("));
+  assert.ok(appSource.includes("const hasFreshAccountValue = freshAccountValuation !== null"));
+  assert.ok(appSource.includes("toOptionalSnapshotNumber(accountState.cash?.total)"));
+  assert.ok(appSource.includes("new Date(currentSummaryTimestamp)"));
+  assert.ok(appSource.includes("XIRR no computable con un valor final de cartera igual a cero"));
+  assert.ok(appSource.includes("falta una valoración T212 completa y sincronizada en los últimos 5 minutos"));
+});
+
+
+it("renders Modified Dietz diagnostics from the selected snapshot window, not the entire account history", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("result.modifiedDietzFlowDiagnostics || {}"));
+  assert.ok(appSource.includes("result.modifiedDietzFlowIssues || result.flowIssues"));
+  assert.ok(attributionSource.includes("const dietzWindowStart = dietzSnapshotTimestamps.length"));
+  assert.ok(attributionSource.includes("return occurredAt > dietzWindowStart"));
+  assert.ok(attributionSource.includes("Keep later movements even when they post-date the last snapshot"));
+  assert.ok(attributionSource.includes("modifiedDietzFlowDiagnostics: dietzFlowDiagnostics"));
+});
+
+
+it("discloses observed snapshot coverage, storage origin and measured cadence", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes('_storageSource: "local"'));
+  assert.ok(appSource.includes('_storageSource: "neon"'));
+  assert.ok(appSource.includes("Neon ${coverage.neonCount} · Local ${coverage.localCount}"));
+  assert.ok(appSource.includes("Intervalo observado mediano: ~"));
+  assert.ok(appSource.includes('"Var. muestras"'));
+  assert.ok(appSource.includes("snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString()"));
+  assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
+  assert.ok(htmlSource.includes('id="evo-min-max-label"'));
+  assert.ok(htmlSource.includes("no como rendimiento del periodo completo"));
+});
+
+
+it("loads the three Trading 212 history sections concurrently and preserves per-section cooldowns", () => {
+  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+
+  assert.match(app, /async function fetchTrading212HistorySection\(/);
+  assert.match(app, /await Promise\.all\(HISTORY_SECTION_ORDER\.map\(async \(secName\)/);
+  assert.match(app, /async function fetchT212HistoryBatch\(/);
+  assert.match(app, /aetherterm_t212_history_cooldown_v1_/);
+  assert.match(app, /Retry-After/);
+  assert.match(app, /T212_HISTORY_CACHE_TTL_MS = 30 \* 60 \* 1000/);
+  assert.match(apiSource, /T212_HISTORY_BURST_PAGE_LIMIT = 6/);
+  assert.match(apiSource, /x-ratelimit-remaining/);
+  assert.match(apiSource, /x-ratelimit-reset/);
+  assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
 });

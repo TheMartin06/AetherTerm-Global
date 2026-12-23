@@ -1,57 +1,64 @@
 # AetherTerm GLOBAL
 
-Terminal financiera personal, desplegada en Vercel, con integración de Trading 212, cotizaciones, cartera, dividendos, noticias, gráficos y PWA.
+Terminal web de análisis financiero y cartera. La versión publicada integra Trading 212, consulta de cotizaciones y noticias, vistas de dividendos y rendimiento, inteligencia de cartera, snapshots históricos y PWA.
 
-## Versión actual: v1.11.0
+## Estado
 
-Publicada en producción el 17 de diciembre de 2026 tras fusionar la PR #1.
+- **Versión publicada:** [v1.12.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.12.0)
+- **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
+- **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
+- **v1.13:** candidata a cierre técnico en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). Incorpora XIRR y Modified Dietz defensivos, transferencias firmadas de Invest, estados de integridad y carga histórica por lotes con respeto de los límites de Trading 212. CI pasa **460/460 pruebas** y Preview v1.13.20 ha sido revisada visualmente. La conciliación contable de la cuenta sigue pendiente: 106 movimientos externos no tienen aún importe/conversión histórica verificable en EUR y el periodo mostrado solo tiene tres muestras locales, sin snapshots de Neon; por ello XIRR y Modified Dietz se mantienen correctamente como no comparables. No está fusionada ni publicada en producción.
 
-### Funcionalidad financiera
-- Integración de Trading 212 Live/Demo con selección explícita de entorno; las credenciales se mantienen en el servidor.
-- Cartera e historial con paginación progresiva, reanudación ante errores transitorios y tratamiento específico de HTTP 429.
-- Calendario y previsión de dividendos con distinción entre importes brutos, retenciones y netos, y soporte mult divisa.
-- Calculadora de reinversión de 1 a 70 años, con porcentaje de reinversión configurable, aportaciones, crecimiento del dividendo, revalorización del precio y retención fiscal.
-- Métricas que conservan como desconocidos los datos financieros ausentes; no se sustituyen por cero.
+## Qué incluye v1.12.0
 
-### Seguridad e identidad
-- Acceso de propietario mediante Auth0 y sesión de servidor con cookie HttpOnly, Secure y SameSite.
-- Validación OIDC, PKCE, state, nonce, firma/JWKS, issuer, audience y correo autorizado.
-- Claves de Gemini y Trading 212 exclusivamente en variables de entorno de servidor; nunca se envían ni guardan en el navegador.
-- Trading 212 exige `T212_ENV=live` o `T212_ENV=demo`; no hay un valor predeterminado implícito.
-- Snapshots con identidad estable por entorno y propietario cuando están configurados `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT`; identidad y buckets compartidos entre API y cron.
-- Las respuestas privadas y las API financieras usan caché privada/no-store. El service worker almacena solo recursos estáticos, no documentos HTML protegidos ni respuestas API.
-- Cabeceras de seguridad en Vercel. La CSP se mantiene en modo Report-Only para permitir revisar compatibilidad antes de activar bloqueo.
+- Composición y concentración de cartera desde Trading 212: pesos, mayores posiciones, HHI, número efectivo y exposición por divisa y tipo.
+- Capturas históricas diarias por instrumento, comparación entre fechas y exportación CSV.
+- Historial de órdenes, dividendos y transacciones con deduplicación, paginación progresiva, estado parcial explícito y respeto de límites de consulta.
+- Panel de rendimiento que distingue P&L realizado y no realizado, dividendos, intereses y efecto de divisa según disponibilidad de los datos. Los importes ausentes o no comparables no se convierten en cero.
+- Análisis de noticias con Gemini, usando `gemini-helium` como primera opción y fallback a otros modelos compatibles.
+- Inicio de sesión de propietario mediante Auth0 y funciones de servidor desplegadas en Vercel.
 
-### Arquitectura
-- Frontend: HTML, CSS y JavaScript sin framework, con estilos Tailwind compilados localmente.
-- Funciones Node.js en Vercel para Auth0, Trading 212, cotizaciones, noticias, Gemini, snapshots y tareas programadas.
-- Persistencia histórica en Neon PostgreSQL mediante `DATABASE_URL`.
-- `vercel.json` configura las capturas programadas con zona horaria `Europe/Madrid`: cada 15 minutos entre semana y cada 2 horas durante el fin de semana. El endpoint `/api/cron-snapshots` exige `CRON_SECRET` o `SCHEDULE_SECRET`.
+## Arquitectura
 
-### Variables de entorno principales
-- Auth0: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_BASE_URL`, `AUTH0_ALLOWED_EMAIL` y `AUTH_SESSION_SECRET`.
-- Trading 212: `T212_API_KEY`, `T212_API_SECRET` (cuando corresponda) y `T212_ENV`.
+- Frontend en HTML, CSS y JavaScript sin framework; Tailwind se compila localmente.
+- Funciones Node.js en Vercel para autenticación, Trading 212, cotizaciones, noticias, Gemini, snapshots y tareas programadas.
+- Neon PostgreSQL para snapshots históricos de cartera.
+- La conexión con Trading 212 y las claves de Gemini se gestionan en el servidor. No introduzcas secretos en el repositorio ni en el navegador.
+
+### Persistencia de snapshots
+
+La migración `migrations/001_portfolio_position_snapshots.sql` crea las tablas `portfolio_position_snapshots` y `portfolio_position_snapshot_items`. En el cierre de v1.12 se verificaron las tablas y su índice en Neon; estaban vacías al inicializarse, como se esperaba.
+
+## Variables de entorno
+
+Configura los valores en el proveedor de despliegue. No guardes valores secretos en Git.
+
+- Auth0: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_BASE_URL`, `AUTH0_ALLOWED_EMAIL`, `AUTH_SESSION_SECRET`.
+- Trading 212: `T212_API_KEY`, `T212_API_SECRET` cuando corresponda y `T212_ENV` (`live` o `demo` explícito).
 - Gemini: `GEMINI_API_KEY`.
-- Snapshots: `DATABASE_URL`, `CRON_SECRET` o `SCHEDULE_SECRET`, `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT`.
+- Snapshots: `DATABASE_URL`, `CRON_SECRET` o `SCHEDULE_SECRET`; `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT` cuando se configure la identidad estable de la cuenta.
 
-Los valores secretos no deben copiarse a archivos del repositorio ni compartirse en el navegador.
+## Desarrollo local
 
-### Validación del cierre v1.11.0
-- Login Auth0 real comprobado en Preview y producción.
-- Cartera Live de Trading 212 validada con 30 posiciones en Preview.
-- Noticias reales cargadas correctamente.
-- GitHub Actions en el head de la versión: **114 pruebas correctas, 0 fallidas**; sintaxis correcta, CSS reproducible y `npm audit` sin vulnerabilidades.
-- Despliegue de producción Vercel: READY.
+Requisitos: Node.js y npm.
 
-### Incidencia externa conocida: Gemini
+```bash
+npm install
+npm run build
+node --test
+```
 
-Durante la validación final, Google Gemini devolvió HTTP 503 por alta demanda tanto en `gemini-3.5-flash-lite` como en `gemini-3.7-flash`. La aplicación distingue la clave configurada de la disponibilidad efectiva, limita los tiempos de espera y muestra el motivo del error. No se debe interpretar el 503 como prueba de clave inválida ni de cuota agotada; la generación de análisis queda pendiente de la recuperación del proveedor.
+Las pruebas usan el runner integrado de Node.js. Para validar integraciones reales se necesitan las variables de entorno correspondientes; no compartas credenciales en incidencias ni en el chat.
 
-### Enlaces
-- Producción: https://aetherterm-global.vercel.app/
-- Repositorio: https://github.com/TheMartin06/AetherTerm-Global
-- PR de estabilización v1.11: https://github.com/TheMartin06/AetherTerm-Global/pull/1
+## Validación de v1.12.0
 
----
+La release se publicó desde el merge commit `3dd4ded617622546baa9adb3e87b6ea07d43c4e4`. CI pasó para el código publicado, Gemini generó correctamente el bloque «Análisis IA» en Preview y producción quedó desplegada desde ese commit. La disponibilidad de servicios externos puede variar después del cierre.
 
-v1.11.0 · 17 de diciembre de 2026
+## Cierre técnico de v1.13 y dirección de v1.14
+
+La primera entrega de la infraestructura de atribución se considera candidata a cierre: explica las fuentes, separa movimientos internos y externos y evita presentar cifras no comparables como rentabilidad real. Para conciliar los movimientos antiguos y validar el P&L de esta cuenta se necesita un CSV original de Trading 212, anonimizado y con referencias de origen; no se debe inferir FX histórico ni corregir diferencias por aproximación.
+
+La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todos los cuadrantes para que ningún panel parezca «ciego» sin explicar qué falta y cómo recuperarlo. DEGIRO y Trade Republic siguen en evaluación; no se anuncian como integraciones disponibles.
+
+El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
+

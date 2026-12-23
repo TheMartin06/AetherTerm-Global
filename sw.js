@@ -1,9 +1,13 @@
-const CACHE_NAME = "aetherterm-v1.12.10-compiled-tailwind-static-assets-only";
+const CACHE_NAME = "aetherterm-v1.13.20-history-bursts";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js",
+  "./app.js?v=1.13.20",
   "./performance-summary.js",
+  "./xirr.js",
+  "./lib/performance-ledger.js",
+  "./lib/modified-dietz.js",
+  "./lib/performance-attribution.js",
   "./position-snapshot-trend-browser.js",
   "./lib/position-snapshot-trend.js",
   "./lib/position-snapshot-comparison.js",

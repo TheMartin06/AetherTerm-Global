@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { mapOrdersHistory, mapT212AccountSummary } from "./api/t212.js";
+import { buildPerformanceLedger } from "./lib/performance-ledger.js";
 
 const helperSource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
 const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
@@ -68,6 +69,96 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.foreignByCurrency.length, 1);
     assert.equal(result.foreignByCurrency[0].currency, "USD");
     assert.equal(result.foreignByCurrency[0].amount, 2);
+  });
+
+  it("classifies every documented Trading 212 transaction type and keeps future types unknown", () => {
+    const helpers = loadSummaryHelpers();
+    assert.equal(helpers.classifyTransactionEvent("DEPOSIT"), "external_contribution");
+    assert.equal(helpers.classifyTransactionEvent("WITHDRAW"), "external_withdrawal");
+    assert.equal(helpers.classifyTransactionEvent("FEE"), "unreconciled_fee");
+    assert.equal(helpers.classifyTransactionEvent("TRANSFER"), "internal_account_transfer");
+    assert.equal(helpers.classifyTransactionEvent("INTEREST_ON_FREE_CASH"), "cash_interest");
+    assert.equal(helpers.classifyTransactionEvent("LENDING_INTEREST"), "securities_lending_income");
+    assert.equal(helpers.classifyTransactionEvent("NEW_UNKNOWN_TRANSACTION"), "unclassified");
+    assert.equal(helpers.classifyTransactionEvent(null), "unclassified");
+  });
+
+  it("keeps UI and ledger distribution classification in sync", () => {
+    const helpers = loadSummaryHelpers();
+    const types = [
+      "DIVIDEND",
+      "ORDINARY_MANUFACTURED_PAYMENT",
+      "RETURN_OF_CAPITAL_NON_US",
+      "DEMERGER",
+      "TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES",
+      "MULTIPLE_1042S_TAX_COMPONENTS_MANUFACTURED_PAYMENT",
+      "UNDOCUMENTED_FUTURE_DISTRIBUTION",
+      null
+    ];
+
+    for (const [index, type] of types.entries()) {
+      const ledger = buildPerformanceLedger({
+        accountCurrency: "EUR",
+        dividends: [{
+          id: "distribution-" + index,
+          type,
+          amount: 1,
+          currency: "EUR",
+          convertedAmount: 1,
+          baseCurrency: "EUR",
+          paidOn: "2026-01-01T10:00:00.000Z"
+        }]
+      });
+      assert.equal(ledger.entries[0].distributionClass, helpers.classifyDividendEvent(type));
+    }
+  });
+
+  it("classifies income, return-of-capital and tax distributions separately", () => {
+    const helpers = loadSummaryHelpers();
+    assert.equal(helpers.classifyDividendEvent("DIVIDEND"), "income");
+    assert.equal(helpers.classifyDividendEvent("INTEREST"), "income");
+    assert.equal(helpers.classifyDividendEvent("ORDINARY_MANUFACTURED_PAYMENT"), "income");
+    assert.equal(helpers.classifyDividendEvent("RETURN_OF_CAPITAL_NON_US"), "return_of_capital");
+    assert.equal(helpers.classifyDividendEvent("DEMERGER"), "return_of_capital");
+    assert.equal(helpers.classifyDividendEvent("TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES_MANUFACTURED_PAYMENT"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("MULTIPLE_1042S_TAX_COMPONENTS_MANUFACTURED_PAYMENT"), "tax_adjustment");
+    assert.equal(helpers.classifyDividendEvent("NEW_UNKNOWN_DISTRIBUTION"), "unclassified");
+    assert.equal(helpers.classifyDividendEvent(null), "unclassified");
+  });
+
+  it("incluye intereses de efectivo y préstamo cuando la divisa es comparable", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeInterestIncome([
+      { type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { type: "LENDING_INTEREST", amount: 0.2, currency: "EUR" },
+      { type: "LENDING_INTEREST", amount: 2, currency: "USD", convertedAmount: null, baseCurrency: "EUR" }
+    ], "EUR");
+
+    assert.equal(result.baseTotal, 1.45);
+    assert.equal(result.cashBaseTotal, 1.25);
+    assert.equal(result.lendingBaseTotal, 0.2);
+    assert.equal(result.cashCount, 1);
+    assert.equal(result.lendingCount, 2);
+    assert.equal(result.unconvertedCount, 1);
+    assert.equal(result.foreignByCurrency[0].currency, "USD");
+  });
+
+  it("deduplicates cash and lending interest by stable broker ID while preserving anonymous events", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeInterestIncome([
+      { id: "cash-interest-1", type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { id: "cash-interest-1", type: "INTEREST_ON_FREE_CASH", amount: 1.25, currency: "EUR" },
+      { id: "lending-interest-1", type: "LENDING_INTEREST", amount: 0.5, currency: "EUR" },
+      { type: "INTEREST_ON_FREE_CASH", amount: 0.2, currency: "EUR" }
+    ], "EUR");
+
+    assert.equal(result.count, 3);
+    assert.equal(result.baseTotal, 1.95);
+    assert.equal(result.cashCount, 2);
+    assert.equal(result.lendingCount, 1);
+    assert.equal(result.duplicateCount, 1);
+    assert.equal(result.unreliableIdentityCount, 1);
   });
 
   it("uses the first valid cash-interest amount and currency and rejects an invalid account currency", () => {
@@ -156,8 +247,8 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("reconcilia el P&L de los fills solo cuando el historial y las divisas son completos", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: 0, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: 0.07, realizedCurrency: "EUR" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" }
     ], "EUR", true, 0.07);
 
     assert.equal(result.value, 0.07);
@@ -170,9 +261,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("no presenta como conciliación completa los fills incompletos o de otra divisa", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: null, realizedCurrency: "EUR" },
-      { hasFill: true, realizedProfitLoss: 0.03, realizedCurrency: "USD" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: null, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.03, realizedCurrency: "USD" }
     ], "EUR", true, 0.10);
 
     assert.equal(result.value, 0.07);
@@ -186,10 +277,60 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("no compara el P&L de fills con el resumen mientras falte historial", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
-      { hasFill: true, realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
     ], "EUR", false, -1.25);
 
     assert.equal(result.value, -1.25);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+  });
+
+
+
+  it("excludes non-trade corporate-action fills from the realized trade P&L reconciliation", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "STOCK_SPLIT", realizedProfitLoss: 50, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "STOCK_DISTRIBUTION", realizedProfitLoss: 25, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.07);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.count, 3);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.nonTradeCount, 2);
+    assert.equal(result.unclassifiedFillCount, 0);
+    assert.equal(result.complete, true);
+    assert.equal(result.difference, 0);
+    assert.equal(result.reconciles, true);
+  });
+
+  it("does not reconcile realized trade P&L while any fill type remains unclassified", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, realizedProfitLoss: 0.03, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.10);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.unclassifiedFillCount, 1);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+    assert.equal(result.reconciles, false);
+  });
+
+  it("keeps undocumented future fill types unclassified instead of treating them as non-trade", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", realizedProfitLoss: 0.07, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "FUTURE_UNKNOWN_EVENT", realizedProfitLoss: 50, realizedCurrency: "EUR" }
+    ], "EUR", true, 0.07);
+
+    assert.equal(result.value, 0.07);
+    assert.equal(result.tradeCount, 1);
+    assert.equal(result.nonTradeCount, 0);
+    assert.equal(result.unclassifiedFillCount, 1);
     assert.equal(result.complete, false);
     assert.equal(result.difference, null);
   });
@@ -207,13 +348,30 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="app\.js"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.13\.20"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.12.10-/);
+    assert.match(workerSource, /aetherterm-v1.13.20-history-bursts/);
+    assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
-    assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeCashInterest\(transactions, acc\)/);
+    assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
+    assert.match(appSource, /allDistributions\.filter\(\(item\) => classifyDistribution\(item\) === 'income'\)/);
+    assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
+    assert.match(appSource, /unclassifiedDividends: unclassifiedDistributionCount/);
+    assert.match(appSource, /classifyTransactionEvent\(transaction\?\.type\)/);
+    assert.doesNotMatch(appSource, /ambiguousTransferCount/);
+    assert.match(appSource, /unreconciledFeeCount/);
+    assert.match(appSource, /unclassifiedTransactionCount/);
+    assert.match(htmlSource, /id="div-classification-note"/);
+    assert.match(appSource, /returnOfCapitalBaseTotal/);
+    assert.match(appSource, /taxAdjustmentBaseTotal/);
+    assert.match(appSource, /const dividends = allDistributions\.filter\(\(item\) => classifyDistribution\(item\) === 'income'\)/);
+    assert.match(appSource, /buildProjectedDividendCalendar\(dividends, lastDedupedPositions, acc\)/);
+    assert.match(appSource, /window\.AetherTermXirr\?\.computeMoneyWeightedXirr/);
+    assert.match(appSource, /window\.AetherTermPerformanceSummary\?\.summarizeInterestIncome\(transactions, acc\)/);
     assert.match(htmlSource, /id="perf-cash-interest-total"/);
-    assert.match(htmlSource, /Intereses sobre efectivo/);
+    assert.match(htmlSource, /Intereses e ingresos por préstamo/);
+    assert.match(appSource, /interestIncome: interestVal/);
+    assert.match(appSource, /unconvertedInterest:/);
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
     assert.match(appSource, /performanceSummary\?\.summarizeRealizedFillPnl/);
     assert.match(appSource, /fillAudit\.reconciles/);
