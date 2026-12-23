@@ -369,7 +369,7 @@ it("separates downloaded transaction history from pending financial reconciliati
   assert.ok(appSource.includes("const allHistorySectionsDownloaded = Boolean("));
   assert.ok(appSource.includes("const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial'"));
   assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
-  assert.ok(appSource.includes("depósito(s)/retirada(s) externa(s) sin importe válido o conversión histórica"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica"));
   assert.ok(appSource.includes("transactionIntegrityDetail"));
 });
 
