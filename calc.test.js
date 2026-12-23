@@ -1289,6 +1289,6 @@ describe("Rentabilidad — tipos de transacción incompletos", () => {
     const result = computeKnownPerformanceTotal(120, 35, 10, { unreconciledFees: 2 });
     assert.equal(result.value, 165);
     assert.equal(result.complete, false);
-    assert.match(result.reason, /2 comisión/);
+    assert.match(result.reason, /2 comisión\(es\)\/coste\(s\) FX/);
   });
 });
