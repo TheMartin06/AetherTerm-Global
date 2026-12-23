@@ -7,7 +7,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 - **Versión publicada:** [v1.12.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.12.0)
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
-- **v1.13:** en desarrollo en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). La rama incorpora la atribución con XIRR y Modified Dietz, transferencias firmadas de la cuenta Invest y controles de integridad diferenciados para el historial completo y el periodo seleccionado, cobertura real de snapshots y cadencia observada, además de carga del historial en paralelo y por lotes que respeta el cupo documentado de Trading 212. La validación automática actual pasa **460/460 pruebas**; falta la revisión visual de la versión de la rama en Preview y la conciliación contable final con los registros originales. No está publicada ni desplegada en producción.
+- **v1.13:** candidata a cierre técnico en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). Incorpora XIRR y Modified Dietz defensivos, transferencias firmadas de Invest, estados de integridad y carga histórica por lotes con respeto de los límites de Trading 212. CI pasa **460/460 pruebas** y Preview v1.13.20 ha sido revisada visualmente. La conciliación contable de la cuenta sigue pendiente: 106 movimientos externos no tienen aún importe/conversión histórica verificable en EUR y el periodo mostrado solo tiene tres muestras locales, sin snapshots de Neon; por ello XIRR y Modified Dietz se mantienen correctamente como no comparables. No está fusionada ni publicada en producción.
 
 ## Qué incluye v1.12.0
 
@@ -54,9 +54,11 @@ Las pruebas usan el runner integrado de Node.js. Para validar integraciones real
 
 La release se publicó desde el merge commit `3dd4ded617622546baa9adb3e87b6ea07d43c4e4`. CI pasó para el código publicado, Gemini generó correctamente el bloque «Análisis IA» en Preview y producción quedó desplegada desde ese commit. La disponibilidad de servicios externos puede variar después del cierre.
 
-## Dirección de v1.13
+## Cierre técnico de v1.13 y dirección de v1.14
 
-La línea propuesta en la planificación es explicar mejor el rendimiento a través del tiempo y preparar el producto para más usuarios y brokers. Antes de anunciar conectores o resultados financieros como completos, hay que definir el modelo de eventos, conciliarlo con los datos originales y verificar límites, permisos y aislamiento. DEGIRO y Trade Republic están en evaluación; no se anuncian como integraciones disponibles.
+La primera entrega de la infraestructura de atribución se considera candidata a cierre: explica las fuentes, separa movimientos internos y externos y evita presentar cifras no comparables como rentabilidad real. Para conciliar los movimientos antiguos y validar el P&L de esta cuenta se necesita un CSV original de Trading 212, anonimizado y con referencias de origen; no se debe inferir FX histórico ni corregir diferencias por aproximación.
 
-El alcance técnico y los criterios de aceptación están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). La PR de trabajo permanece abierta y no está publicada.
+La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todos los cuadrantes para que ningún panel parezca «ciego» sin explicar qué falta y cómo recuperarlo. DEGIRO y Trade Republic siguen en evaluación; no se anuncian como integraciones disponibles.
+
+El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
 
