@@ -62,7 +62,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1860, HEAD `6c3ff40cf122976f784063fb8a1ed6f4f9cbf9dc`: **446/446 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1866, HEAD `4650e7f28fa34e7e63c0903158a9e494816fa103`: **448/448 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
 - El bundle de la rama usa `app.js?v=1.13.18` y la caché `aetherterm-v1.13.18-strict-account-valuation`.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
