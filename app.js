@@ -92,7 +92,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(totalsMeta.duplicateDividendCount || 0) > 0 ||
         Number(totalsMeta.unclassifiedDistributionCount || 0) > 0 ||
         Number(totalsMeta.unreconciledFeeCount || 0) > 0 ||
-        Number(totalsMeta.unclassifiedTransactionCount || 0) > 0;
+        Number(totalsMeta.unclassifiedTransactionCount || 0) > 0 ||
+        !Boolean(t212ActivityState.doneSections?.transactions) ||
+        !Boolean(t212ActivityState.doneSections?.dividends) ||
+        !Boolean(t212ActivityState.doneSections?.orders);
 
       let statusLabel = 'Pendiente de sincronización';
       let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
@@ -1979,7 +1982,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unreliableTransferCount,
         duplicateTransferCount
       });
-      const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
+      const currentTotal = Number(t212AccountState?.cash?.total ?? NaN);
+      const currentSummaryTimestamp = typeof lastT212SummaryAt === 'string'
+        ? Date.parse(lastT212SummaryAt)
+        : NaN;
+      const currentSummaryAgeMs = Date.now() - currentSummaryTimestamp;
+      const hasFreshAccountValue = t212AccountState?.dataStatus === 'complete' &&
+        normalizeCurrencyCode(t212AccountState?.currency || '') === acc &&
+        Number.isFinite(currentTotal) &&
+        currentTotal >= 0 &&
+        Number.isFinite(currentSummaryAgeMs) &&
+        currentSummaryAgeMs >= 0 &&
+        currentSummaryAgeMs <= PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
       const depEl = document.getElementById('perf-net-deposits');
       const depDetEl = document.getElementById('perf-deposits-detail');
       const realRetEl = document.getElementById('perf-real-return');
@@ -2011,7 +2025,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 ? 'Completo' : 'Sin datos');
       }
       if (retBadgeEl) {
-        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && hasFreshAccountValue && currentTotal > 0 ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
@@ -2025,12 +2039,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
           depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
-          if (currentTotal > 0) {
+          if (hasFreshAccountValue && currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
             realRetEl.textContent = `${dSign}${diff.toFixed(2)} ${safeAcc}`;
             realRetEl.className = diff >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-            const xirrPct = computeMoneyWeightedXirr(cashFlowSeries, currentTotal, new Date());
+            const xirrPct = computeMoneyWeightedXirr(
+              cashFlowSeries,
+              currentTotal,
+              new Date(currentSummaryTimestamp)
+            );
             if (xirrPct !== null && Number.isFinite(xirrPct)) {
               const xSign = xirrPct >= 0 ? '+' : '';
               realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
@@ -2040,7 +2058,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           } else {
             realRetEl.textContent = '—';
             realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-            realRetPctEl.textContent = 'Valor actual vs aportado';
+            realRetPctEl.textContent = hasFreshAccountValue
+              ? 'Valor actual vs aportado'
+              : 'Rentabilidad pendiente: falta una valoración T212 completa y sincronizada en los últimos 5 minutos.';
           }
         } else {
           depEl.textContent = '—';
