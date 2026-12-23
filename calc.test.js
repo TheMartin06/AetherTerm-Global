@@ -232,7 +232,7 @@ describe("Historial — integridad de persistencia local", () => {
     }), true);
     assert.equal(isTransactionHistoryIncomplete({
       doneSections: { transactions: true, dividends: true, orders: true }
-    }, 1), true);
+    }, { unconvertedTxCount: 1 }), true);
   });
 
   it("mantiene completo un historial que cabe íntegro en el almacenamiento local", () => {
