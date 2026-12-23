@@ -150,6 +150,57 @@ test("keeps an undated unresolved flow relevant to Modified Dietz because its pe
   assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 1);
 });
 
+test("allows period Modified Dietz past an older unknown transaction but keeps lifetime XIRR partial", () => {
+  let xirrCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "old-unknown-event",
+      type: "UNRECOGNIZED_EVENT",
+      amount: 25,
+      currency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => { xirrCalled = true; return 10; }
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.ok(result.flowIssues.includes("ambiguous_transaction_types"));
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(xirrCalled, false);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.deepEqual(result.modifiedDietzFlowIssues, []);
+});
+
+test("blocks period Modified Dietz when an unknown transaction falls inside its window", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "period-unknown-event",
+      type: "UNRECOGNIZED_EVENT",
+      amount: 25,
+      currency: "EUR",
+      dateTime: "2026-01-10T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.ok(result.modifiedDietzFlowIssues.includes("ambiguous_transaction_types"));
+});
+
 test("still blocks Modified Dietz when an unresolved external flow falls inside the selected period", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
