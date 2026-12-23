@@ -51,6 +51,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       transactions: [],
       cursors: { transactions: null, dividends: null, orders: null },
       doneSections: { transactions: false, dividends: false, orders: false },
+      transactionMappingRefreshPending: false,
+      dividendMappingRefreshPending: false,
       duplicatesRemoved: 0,
       truncated: false,
       transactionsTruncated: true,
@@ -119,7 +121,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) sin FX a ${acc}`);
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} depósito(s)/retirada(s) externa(s) sin conversión histórica verificable a ${acc}`);
         if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) sin fecha válida`);
         if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) externo(s) sin ID original fiable`);
         if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) externo(s) duplicado(s) por ID`);
@@ -171,6 +173,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
     const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
     const T212_DIVIDEND_MAPPING_VERSION = 4;
+    const T212_TRANSACTION_MAPPING_STORAGE = 'aetherterm_t212_transaction_mapping_version';
+    const T212_TRANSACTION_MAPPING_VERSION = 1;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
     const HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250;
 
@@ -423,24 +427,35 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
         }
 
-        // Separate durable marker: generic cache saves cannot certify that the
-        // dividend section has been re-fetched with the current mapper.
+        // Separate durable mapper markers: generic history-cache writes cannot
+        // certify that a section has been re-fetched with the current mapper.
         const storedDividendMappingVersion = Number(
           localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0
         );
+        const storedTransactionMappingVersion = Number(
+          localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0
+        );
         t212ActivityState.dividendMappingRefreshPending =
           storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION;
+        t212ActivityState.transactionMappingRefreshPending =
+          storedTransactionMappingVersion < T212_TRANSACTION_MAPPING_VERSION;
 
-        if (t212ActivityState.dividendMappingRefreshPending) {
-          t212ActivityState.dividends = [];
-          t212ActivityState.cursors = {
-            ...(t212ActivityState.cursors || {}),
-            dividends: null
-          };
-          t212ActivityState.doneSections = {
-            ...(t212ActivityState.doneSections || {}),
-            dividends: false
-          };
+        const sectionsToRefresh = [];
+        if (t212ActivityState.dividendMappingRefreshPending) sectionsToRefresh.push('dividends');
+        if (t212ActivityState.transactionMappingRefreshPending) sectionsToRefresh.push('transactions');
+
+        if (sectionsToRefresh.length) {
+          for (const section of sectionsToRefresh) {
+            t212ActivityState[section] = [];
+            t212ActivityState.cursors = {
+              ...(t212ActivityState.cursors || {}),
+              [section]: null
+            };
+            t212ActivityState.doneSections = {
+              ...(t212ActivityState.doneSections || {}),
+              [section]: false
+            };
+          }
           t212ActivityState.updatedAt = 0;
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
           refreshHistoryOldestTimestamp();
@@ -641,6 +656,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 try {
                   localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
                   t212ActivityState.dividendMappingRefreshPending = false;
+                } catch (storageError) {}
+              }
+              if (secName === 'transactions' && data.done === true) {
+                try {
+                  localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION));
+                  t212ActivityState.transactionMappingRefreshPending = false;
                 } catch (storageError) {}
               }
               if (data.done !== true && !data.nextCursor) {
