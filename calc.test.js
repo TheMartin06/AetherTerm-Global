@@ -54,6 +54,8 @@ function loadAppHelpers(customFxMap = {}) {
         isTransactionHistoryIncomplete,
         compactDailySnapshotsForHistory,
         filterSnapshotsByPeriod,
+        getSnapshotPeriodStartMs,
+        summarizeSnapshotCoverage,
         computeDividendCompoundSimulation,
         convertAmountToAccountCurrency,
         convertTransactionAmountToAccountCurrency,
@@ -1366,5 +1368,52 @@ describe("Rentabilidad — tipos de transacción incompletos", () => {
     assert.equal(result.value, 165);
     assert.equal(result.complete, false);
     assert.match(result.reason, /2 comisión\(es\)\/coste\(s\) FX/);
+  });
+});
+
+
+describe("Histórico de cartera — cobertura y frecuencia real", () => {
+  it("uses the requested lookback boundaries for all supported periods", () => {
+    const { getSnapshotPeriodStartMs } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T14:30:00.000Z");
+    const day = 24 * 60 * 60 * 1000;
+
+    assert.equal(getSnapshotPeriodStartMs("3M", now), now - 90 * day);
+    assert.equal(getSnapshotPeriodStartMs("1Y", now), now - 365 * day);
+    assert.equal(getSnapshotPeriodStartMs("1D", now), now - day);
+  });
+
+  it("distinguishes a three-sample two-day chart from full three-month coverage", () => {
+    const { summarizeSnapshotCoverage } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T14:30:00.000Z");
+    const rows = [
+      { _ms: Date.parse("2026-12-21T14:37:00.000Z"), _storageSource: "local" },
+      { _ms: Date.parse("2026-12-22T23:32:00.000Z"), _storageSource: "local" },
+      { _ms: Date.parse("2026-12-23T14:28:00.000Z"), _storageSource: "neon" }
+    ];
+    const result = summarizeSnapshotCoverage(rows, "3M", now);
+
+    assert.equal(result.sampleCount, 3);
+    assert.equal(result.neonCount, 1);
+    assert.equal(result.localCount, 2);
+    assert.equal(result.openingCoverageComplete, false);
+    assert.ok(result.observedSpanMs < 2 * 24 * 60 * 60 * 1000);
+    assert.ok(result.openingLagMs > 80 * 24 * 60 * 60 * 1000);
+    assert.ok(result.medianIntervalMs > 20 * 60 * 60 * 1000);
+  });
+
+  it("marks the selected period coverage complete only when snapshots start near its opening", () => {
+    const { summarizeSnapshotCoverage } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T14:30:00.000Z");
+    const start = now - 90 * 24 * 60 * 60 * 1000;
+    const rows = [
+      { _ms: start + 30 * 60 * 1000, _storageSource: "neon" },
+      { _ms: start + 24 * 60 * 60 * 1000, _storageSource: "neon" }
+    ];
+
+    const result = summarizeSnapshotCoverage(rows, "3M", now);
+    assert.equal(result.openingCoverageComplete, true);
+    assert.equal(result.neonCount, 2);
+    assert.equal(result.localCount, 0);
   });
 });
