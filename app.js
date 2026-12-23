@@ -306,7 +306,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ambiguousTransferCount = 0,
       unclassifiedTransactionCount = 0,
       unreliableExternalTxCount = 0,
-      duplicateExternalTxCount = 0
+      duplicateExternalTxCount = 0,
+      unconvertedTransferCount = 0,
+      undatedTransferCount = 0,
+      unreliableTransferCount = 0,
+      duplicateTransferCount = 0
     ) {
       return !Boolean(state?.doneSections?.transactions) ||
         Number(unconvertedTxCount || 0) > 0 ||
@@ -314,29 +318,42 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(ambiguousTransferCount || 0) > 0 ||
         Number(unclassifiedTransactionCount || 0) > 0 ||
         Number(unreliableExternalTxCount || 0) > 0 ||
-        Number(duplicateExternalTxCount || 0) > 0;
+        Number(duplicateExternalTxCount || 0) > 0 ||
+        Number(unconvertedTransferCount || 0) > 0 ||
+        Number(undatedTransferCount || 0) > 0 ||
+        Number(unreliableTransferCount || 0) > 0 ||
+        Number(duplicateTransferCount || 0) > 0;
     }
 
     function buildExternalCashFlows(transactions, accountCurrency) {
       const result = {
         depositsSum: 0,
         withdrawalsSum: 0,
+        transfersInSum: 0,
+        transfersOutSum: 0,
         txMatchedCount: 0,
+        transferMatchedCount: 0,
         unconvertedTxCount: 0,
         undatedExternalTxCount: 0,
         unreliableExternalTxCount: 0,
         duplicateExternalTxCount: 0,
+        unconvertedTransferCount: 0,
+        undatedTransferCount: 0,
+        unreliableTransferCount: 0,
+        duplicateTransferCount: 0,
         cashFlowSeries: []
       };
       const items = Array.isArray(transactions) ? transactions : [];
-      const seenExternalFlowIds = new Set();
+      const seenCashFlowIds = new Set();
 
       for (const transaction of items) {
         const type = String(transaction?.type || "").trim().toUpperCase();
         const isDeposit = type === "DEPOSIT";
         const isWithdrawal = type === "WITHDRAW";
-        if (!isDeposit && !isWithdrawal) continue;
+        const isInternalTransfer = type === "TRANSFER";
+        if (!isDeposit && !isWithdrawal && !isInternalTransfer) continue;
 
+        const isTransfer = isInternalTransfer;
         const rawAmount = transaction?.originalAmount ?? transaction?.amount;
         const amount = rawAmount === null || rawAmount === undefined ||
           (typeof rawAmount === "string" && rawAmount.trim() === "") ||
@@ -344,29 +361,38 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? null
           : Number(rawAmount);
         if (amount === null || !Number.isFinite(amount)) {
-          result.txMatchedCount += 1;
-          result.unconvertedTxCount += 1;
+          if (isTransfer) {
+            result.unconvertedTransferCount += 1;
+          } else {
+            result.txMatchedCount += 1;
+            result.unconvertedTxCount += 1;
+          }
           continue;
         }
         if (amount === 0) continue;
 
         const transactionIdentity = [transaction?.id, transaction?.reference]
-          .find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+          .find((value) => value !== null && value !== undefined && String(value).trim() !== "");
         if (transactionIdentity === undefined) {
-          result.unreliableExternalTxCount += 1;
+          if (isTransfer) result.unreliableTransferCount += 1;
+          else result.unreliableExternalTxCount += 1;
         } else {
           const stableId = String(transactionIdentity).trim();
-          if (seenExternalFlowIds.has(stableId)) {
-            result.duplicateExternalTxCount += 1;
+          if (seenCashFlowIds.has(stableId)) {
+            if (isTransfer) result.duplicateTransferCount += 1;
+            else result.duplicateExternalTxCount += 1;
             continue;
           }
-          seenExternalFlowIds.add(stableId);
+          seenCashFlowIds.add(stableId);
         }
 
-        result.txMatchedCount += 1;
+        if (isTransfer) result.transferMatchedCount += 1;
+        else result.txMatchedCount += 1;
+
         const convertedAmount = convertTransactionAmountToAccountCurrency(transaction, accountCurrency);
         if (convertedAmount === null || !Number.isFinite(convertedAmount)) {
-          result.unconvertedTxCount += 1;
+          if (isTransfer) result.unconvertedTransferCount += 1;
+          else result.unconvertedTxCount += 1;
           continue;
         }
 
@@ -376,12 +402,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : "";
         const timestamp = dateValue ? Date.parse(dateValue) : NaN;
         if (!Number.isFinite(timestamp)) {
-          result.undatedExternalTxCount += 1;
+          if (isTransfer) result.undatedTransferCount += 1;
+          else result.undatedExternalTxCount += 1;
           continue;
         }
 
         const normalizedDate = new Date(timestamp).toISOString();
-        if (isDeposit) {
+        if (isTransfer) {
+          // Trading 212's TRANSFER is a signed movement between its own accounts.
+          // For this Invest-account view, a positive amount enters Invest and a
+          // negative amount leaves it; neither is an external bank deposit.
+          if (convertedAmount > 0) {
+            result.transfersInSum += absoluteAmount;
+            result.cashFlowSeries.push({ amount: -absoluteAmount, dateTime: normalizedDate });
+          } else {
+            result.transfersOutSum += absoluteAmount;
+            result.cashFlowSeries.push({ amount: absoluteAmount, dateTime: normalizedDate });
+          }
+        } else if (isDeposit) {
           result.depositsSum += absoluteAmount;
           result.cashFlowSeries.push({ amount: -absoluteAmount, dateTime: normalizedDate });
         } else {
@@ -390,6 +428,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
       }
 
+      result.netInvestCapital = result.depositsSum - result.withdrawalsSum +
+        result.transfersInSum - result.transfersOutSum;
+      result.cashFlowCount = result.txMatchedCount + result.transferMatchedCount;
       return result;
     }
 
@@ -1543,8 +1584,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(result.duplicateExternalFlowIdentityCount || 0) > 0) {
         details.push(`${Number(result.duplicateExternalFlowIdentityCount)} registro(s) de flujos externos con ID duplicado.`);
       }
+      if (Number(result.internalAccountTransferCount || 0) > 0) {
+        details.push(`${Number(result.internalAccountTransferCount)} transferencia(s) entre cuentas de Trading 212 contabilizada(s) como entrada/salida de la cuenta Invest, no como aportación bancaria externa.`);
+      }
+      if (Number(result.unresolvedAccountTransferCount || 0) > 0) {
+        details.push(`${Number(result.unresolvedAccountTransferCount)} transferencia(s) interna(s) sin importe, fecha o conversión verificable a ${currency}.`);
+      }
+      if (Number(result.unreliableInternalTransferIdentityCount || 0) > 0) {
+        details.push(`${Number(result.unreliableInternalTransferIdentityCount)} transferencia(s) interna(s) sin ID original fiable.`);
+      }
+      if (Number(result.duplicateInternalTransferIdentityCount || 0) > 0) {
+        details.push(`${Number(result.duplicateInternalTransferIdentityCount)} transferencia(s) interna(s) con ID duplicado.`);
+      }
       if (Number(result.ambiguousTransactionCount || 0) > 0) {
-        details.push(`${Number(result.ambiguousTransactionCount)} transferencia(s) o movimiento(s) sin clasificar; no se puede decidir si alteran el capital externo.`);
+        details.push(`${Number(result.ambiguousTransactionCount)} movimiento(s) con tipo no reconocido; no se puede determinar su efecto en el capital Invest.`);
       }
 
       const knownIssues = new Set([
@@ -1552,6 +1605,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         'unresolved_external_flows',
         'unreliable_external_flow_identity',
         'duplicate_external_flow_identity',
+        'unresolved_internal_account_transfers',
+        'unreliable_internal_transfer_identity',
+        'duplicate_internal_transfer_identity',
         'ambiguous_transaction_types'
       ]);
       for (const issue of issues) {
@@ -1567,17 +1623,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_dividend_history: "El historial de distribuciones no está completo para atribuir los ingresos.",
         incomplete_order_history: "El historial de órdenes y fills no está completo para conciliar el P&L realizado.",
         unreconciled_income_components: "Los dividendos o intereses aún no están conciliados con el P&L oficial de Trading 212.",
-        unresolved_external_flows: "Hay depósitos o retiradas sin importe o conversión en la divisa de cuenta.",
+        unresolved_external_flows: "Hay depósitos o retiradas externas sin importe o conversión en la divisa de cuenta.",
         unreliable_external_flow_identity: "Hay movimientos externos sin un identificador original fiable.",
         duplicate_external_flow_identity: "Hay movimientos externos duplicados por identidad de origen.",
-        ambiguous_transaction_types: "Hay transferencias o tipos de movimiento pendientes de clasificar.",
+        unresolved_internal_account_transfers: "Hay transferencias entre cuentas de Trading 212 sin importe, fecha o conversión verificable para la cuenta Invest.",
+        unreliable_internal_transfer_identity: "Hay transferencias internas sin identificador original fiable.",
+        duplicate_internal_transfer_identity: "Hay transferencias internas duplicadas por identidad de origen.",
+        ambiguous_transaction_types: "Hay movimientos con tipos no reconocidos pendientes de clasificar.",
         incomplete_snapshot_history: "La paginación del histórico de snapshots no ha terminado.",
         insufficient_snapshots: "Todavía no hay suficientes snapshots para calcular el periodo.",
         snapshot_gap_too_large: "Hay un hueco de más de dos días entre valoraciones.",
         incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
         currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
         external_flow_after_last_snapshot: "Hay un flujo posterior a la última valoración histórica.",
-        external_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito o retirada.",
+        external_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito o retirada externa.",
+        portfolio_flow_after_terminal_snapshot: "La valoración final es anterior a un depósito, retirada o transferencia de la cuenta Invest.",
         unavailable_external_flow_date: "Un flujo externo no tiene una fecha válida.",
         unavailable_external_flow_amount: "Un flujo externo no tiene un importe disponible.",
         external_flow_currency_mismatch: "Un flujo externo no está en la divisa de cuenta.",
@@ -1701,7 +1761,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const terminalSource = result.terminalValuationUsed
             ? "valoración actual sincronizada"
             : "último snapshot histórico";
-          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) · " + terminalSource + " " + terminalLabel + ".");
+          setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " flujo(s) externo(s) + " +
+            Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
+            terminalSource + " " + terminalLabel + ".");
         } else {
           setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
           setText(xirrEl, "—");
@@ -1743,8 +1805,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (result.duplicateComponentSourceRecordCount > 0) {
           componentIssues.push(result.duplicateComponentSourceRecordCount + " registro(s) con identidad de origen repetida");
         }
+        if (result.internalAccountTransferCount > 0) {
+          componentIssues.push(result.internalAccountTransferCount + " transferencia(s) entre cuentas de Trading 212 incluidas en flujos de la cuenta Invest");
+        }
         if (result.ambiguousTransactionCount > 0) {
-          componentIssues.push(result.ambiguousTransactionCount + " transferencia(s) o movimiento(s) sin clasificación fiable");
+          componentIssues.push(result.ambiguousTransactionCount + " movimiento(s) con tipo no reconocido y efecto pendiente de clasificar");
         }
         if (result.unreliableComponentSourceIdCount > 0) {
           componentIssues.push(result.unreliableComponentSourceIdCount + " evento(s) sin ID original fiable");
@@ -1797,7 +1862,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
-      const ambiguousTransferCount = transactions.filter((item) => classifyTransaction(item) === 'ambiguous_transfer').length;
+      const ambiguousTransferCount = 0; // TRANSFER es una transferencia interna de cuenta; solo los tipos desconocidos bloquean por clasificación.
       const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
       const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
 
@@ -1807,10 +1872,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         depositsSum,
         withdrawalsSum,
         txMatchedCount,
+        transferMatchedCount,
+        transfersInSum,
+        transfersOutSum,
         unconvertedTxCount,
         undatedExternalTxCount,
         unreliableExternalTxCount,
         duplicateExternalTxCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount,
+        netInvestCapital,
+        cashFlowCount,
         cashFlowSeries
       } = externalFlows;
 
@@ -1876,11 +1950,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         duplicateDividendCount,
         unclassifiedDistributionCount,
         ambiguousTransferCount,
-        unreconciledFeeCount,
-        unclassifiedTransactionCount
+        unclassifiedTransactionCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount,
+        unreconciledFeeCount
       });
 
-      const netDeposits = depositsSum - withdrawalsSum;
+      // Capital contributed to this Invest account includes cash entering/leaving
+      // it from other Trading 212 accounts, kept separately from bank deposits.
+      const netDeposits = netInvestCapital;
       const isHistoryIncomplete = isTransactionHistoryIncomplete(
         t212ActivityState,
         unconvertedTxCount,
@@ -1888,7 +1968,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ambiguousTransferCount,
         unclassifiedTransactionCount,
         unreliableExternalTxCount,
-        duplicateExternalTxCount
+        duplicateExternalTxCount,
+        unconvertedTransferCount,
+        undatedTransferCount,
+        unreliableTransferCount,
+        duplicateTransferCount
       );
       const currentTotal = Number(t212AccountState?.cash?.total ?? 0);
       const depEl = document.getElementById('perf-net-deposits');
@@ -1904,12 +1988,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.doneSections?.orders
       );
       const transactionIntegrityReasons = [];
-      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} flujo(s) externo(s) sin importe válido o conversión histórica a ${safeAcc}`);
+      if (unconvertedTxCount > 0) transactionIntegrityReasons.push(`${unconvertedTxCount} depósito(s)/retirada(s) externa(s) sin importe válido o conversión histórica a ${safeAcc}`);
       if (undatedExternalTxCount > 0) transactionIntegrityReasons.push(`${undatedExternalTxCount} flujo(s) externo(s) sin fecha válida`);
-      if (ambiguousTransferCount > 0) transactionIntegrityReasons.push(`${ambiguousTransferCount} transferencia(s) pendientes de clasificar`);
+      if (unconvertedTransferCount > 0) transactionIntegrityReasons.push(`${unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${safeAcc}`);
+      if (undatedTransferCount > 0) transactionIntegrityReasons.push(`${undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
+      if (unreliableTransferCount > 0) transactionIntegrityReasons.push(`${unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
+      if (duplicateTransferCount > 0) transactionIntegrityReasons.push(`${duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
       if (unclassifiedTransactionCount > 0) transactionIntegrityReasons.push(`${unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
-      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) sin ID original fiable`);
-      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) con ID duplicado`);
+      if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) externo(s) sin ID original fiable`);
+      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) externo(s) con ID duplicado`);
       const transactionIntegrityDetail = allHistorySectionsDownloaded
         ? `Descarga completa; conciliación pendiente: ${transactionIntegrityReasons.join(' · ') || 'faltan datos financieros verificables'}.`
         : `Historial incompleto: ${transactionIntegrityReasons.join(' · ') || 'faltan secciones por descargar'}.`;
@@ -1929,10 +2016,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = transactionIntegrityDetail;
-        } else if (txMatchedCount > 0) {
+        } else if (cashFlowCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Ingresos ${depositsSum.toFixed(2)} · Retiradas ${withdrawalsSum.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Depósitos externos ${depositsSum.toFixed(2)} · Retiradas externas ${withdrawalsSum.toFixed(2)} · Transferencias internas +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
           if (currentTotal > 0) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
@@ -1953,7 +2040,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else {
           depEl.textContent = '—';
           depEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-          depDetEl.textContent = 'Sin depósitos/retiradas en historial';
+          depDetEl.textContent = 'Sin depósitos, retiradas ni transferencias en el historial';
           realRetEl.textContent = '—';
           realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           realRetPctEl.textContent = 'Valor actual vs aportado';
@@ -2165,7 +2252,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
-          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || ambiguousTransferCount > 0 || unclassifiedTransactionCount > 0,
+          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || unclassifiedTransactionCount > 0 || unconvertedTransferCount > 0 || undatedTransferCount > 0 || unreliableTransferCount > 0 || duplicateTransferCount > 0,
           incomeComponentsReconciled: incomeDividendCount === 0 && Number(cashInterestSummary?.count || 0) === 0
         });
         if (known.value === null) {
