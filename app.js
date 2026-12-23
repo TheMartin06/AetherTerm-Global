@@ -1845,7 +1845,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             ? `Neon: ${snapshots.length} captura(s) en ${activeEvolutionPeriod}; Local: ${localPeriodSnapshots.length}. Modified Dietz solo utiliza capturas históricas de Neon, no la caché local del navegador.`
             : dietzReason === "incomplete_snapshot_history"
               ? "La consulta de Neon no ha confirmado que se haya descargado todo el histórico del periodo. Las capturas locales de la gráfica no completan esa validación."
-              : "";
+              : dietzReason === "snapshot_period_coverage_incomplete"
+                ? `Primera captura Neon: ${dietz.firstSnapshotAt ? formatMadridTimestamp(dietz.firstSnapshotAt) : "—"}; inicio solicitado: ${dietz.requestedWindowStartAt ? formatMadridTimestamp(dietz.requestedWindowStartAt) : "—"}. No hay cobertura suficiente para ${activeEvolutionPeriod}.`
+                : "";
           setText(
             dietzDetailEl,
             flowDetails || snapshotSourceDetails || performanceAttributionIssueMessage(dietzReason)
@@ -3500,7 +3502,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
       const observedCadence = coverage.medianIntervalMs === null
         ? "Intervalo real: sin muestras suficientes"
-        : "Intervalo real: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
+        : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
 
       if (modeEl) {
         const identityLabel = neonServerConfigured
@@ -3520,6 +3522,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (prevCloseEl) { prevCloseEl.textContent = '—'; prevCloseEl.className = 'font-bold text-slate-300'; }
         if (minMaxEl) minMaxEl.textContent = '—';
         if (lastUpdEl) lastUpdEl.textContent = '—';
+        if (metaEl) metaEl.className = "text-amber-300";
       } else {
         const first = periodRows[0];
         const last = periodRows[periodRows.length - 1];
