@@ -455,7 +455,7 @@ test("internal Trading 212 transfers participate in Invest capital flows but do 
   assert.ok(appSource.includes("result.transfersInSum += absoluteAmount"));
   assert.ok(appSource.includes("result.transfersOutSum += absoluteAmount"));
   assert.ok(appSource.includes("result.netInvestCapital = result.depositsSum - result.withdrawalsSum +"));
-  assert.ok(appSource.includes("Transferencias internas"));
+  assert.ok(appSource.includes("transferencia(s) interna(s)"));
   assert.ok(appSource.includes("Number(unconvertedTransferCount || 0) > 0"));
   assert.ok(appSource.includes("Number(undatedTransferCount || 0) > 0"));
   assert.ok(appSource.includes("Number(unreliableTransferCount || 0) > 0"));
