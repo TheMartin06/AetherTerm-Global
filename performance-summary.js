@@ -96,7 +96,7 @@
     if (type === "DEPOSIT") return "external_contribution";
     if (type === "WITHDRAW") return "external_withdrawal";
     if (type === "FEE") return "unreconciled_fee";
-    if (type === "TRANSFER") return "ambiguous_transfer";
+    if (type === "TRANSFER") return "internal_account_transfer";
     if (type === "INTEREST_ON_FREE_CASH") return "cash_interest";
     if (type === "LENDING_INTEREST") return "securities_lending_income";
     return "unclassified";
