@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.10-history-diagnostics/);
+    assert.match(serviceWorker, /aetherterm-v1.13.11-flow-diagnostics/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.10-history-diagnostics/);
+    assert.match(serviceWorker, /aetherterm-v1.13.11-flow-diagnostics/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -355,4 +355,15 @@ it("explains the exact external-flow blockers for XIRR and Modified Dietz", () =
   assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(xirrReason)"));
   assert.ok(appSource.includes('dietzReason === "incomplete_external_flow_history"'));
   assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(dietzReason)"));
+});
+
+
+it("separates downloaded transaction history from pending financial reconciliation in the capital cards", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const allHistorySectionsDownloaded = Boolean("));
+  assert.ok(appSource.includes("const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial'"));
+  assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
+  assert.ok(appSource.includes("flujo(s) externo(s) sin importe válido o conversión histórica"));
+  assert.ok(appSource.includes("transactionIntegrityDetail"));
 });
