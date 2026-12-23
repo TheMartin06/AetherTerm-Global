@@ -1250,6 +1250,24 @@ test("reports the exact blockers represented by the current partial-history indi
       baseCurrency: "EUR",
       dateTime: "2026-01-05T00:00:00.000Z"
     })),
+    ...Array.from({ length: 2 }, (_, index) => ({
+      id: `deposit-missing-amount-${index}`,
+      type: "DEPOSIT",
+      amount: null,
+      currency: "EUR",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    })),
+    ...Array.from({ length: 3 }, (_, index) => ({
+      id: `withdrawal-missing-date-${index}`,
+      type: "WITHDRAW",
+      amount: 10,
+      currency: "EUR",
+      convertedAmount: 10,
+      baseCurrency: "EUR",
+      dateTime: "not-a-valid-date"
+    })),
     ...Array.from({ length: 56 }, (_, index) => ({
       id: `ambiguous-transfer-${index}`,
       type: "TRANSFER",
@@ -1284,10 +1302,10 @@ test("reports the exact blockers represented by the current partial-history indi
     computeXirr: () => 10
   });
 
-  assert.equal(result.unresolvedExternalFlowCount, 106);
+  assert.equal(result.unresolvedExternalFlowCount, 111);
   assert.equal(result.externalFlowMissingConversionCount, 106);
-  assert.equal(result.externalFlowMissingAmountCount, 0);
-  assert.equal(result.externalFlowMissingDateCount, 0);
+  assert.equal(result.externalFlowMissingAmountCount, 2);
+  assert.equal(result.externalFlowMissingDateCount, 3);
   assert.equal(result.ambiguousTransactionCount, 56);
   assert.equal(result.unreconciledFeeCount, 106);
   assert.ok(result.flowIssues.includes("unresolved_external_flows"));
