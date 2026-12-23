@@ -424,3 +424,40 @@ test("requires explicit snapshot pagination completeness for a chained series", 
   assert.equal(result.ok, false);
   assert.equal(result.reason, "incomplete_snapshot_history");
 });
+
+
+test("rejects a selected period whose first snapshot begins long after its requested opening", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshotHistoryComplete: true,
+    requiredWindowStartAt: "2026-09-24T00:00:00.000Z",
+    maxOpeningSnapshotLagMs: 3 * 60 * 60 * 1000,
+    snapshots: [
+      snapshot("2026-12-21T14:37:00.000Z", 1738.79),
+      snapshot("2026-12-23T14:28:00.000Z", 1772.37)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "snapshot_period_coverage_incomplete");
+  assert.equal(result.intervals.length, 0);
+  assert.equal(result.openingLagMs > 80 * 24 * 60 * 60 * 1000, true);
+});
+
+test("accepts a period opening snapshot inside the configured capture tolerance", () => {
+  const result = buildModifiedDietzSeries({
+    historyComplete: true,
+    snapshotHistoryComplete: true,
+    requiredWindowStartAt: "2026-01-01T00:00:00.000Z",
+    maxOpeningSnapshotLagMs: 3 * 60 * 60 * 1000,
+    snapshots: [
+      snapshot("2026-01-01T01:30:00.000Z", 1000),
+      snapshot("2026-01-02T01:30:00.000Z", 1100)
+    ],
+    externalFlows: []
+  });
+
+  assert.equal(result.status, "complete");
+  assert.equal(result.intervalCount, 1);
+});
