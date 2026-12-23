@@ -62,11 +62,11 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1857, HEAD `22cc992e49fafb2e012698a1d0d27812bcfe3054`: **444/444 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1860, HEAD `6c3ff40cf122976f784063fb8a1ed6f4f9cbf9dc`: **446/446 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
 - El bundle de la rama usa `app.js?v=1.13.17` y la caché `aetherterm-v1.13.17-period-scoped-dietz`.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
-- XIRR exige el historial completo de flujos desde el inicio de la cuenta. Modified Dietz evalúa las incidencias de los movimientos que afectan al intervalo seleccionado: los movimientos fechados en o antes del snapshot inicial ya están incorporados en la valoración de apertura; las incidencias dentro del intervalo bloquean el resultado y un movimiento posterior a la última valoración impide usar un terminal obsoleto.
+- XIRR exige el historial completo de flujos desde el inicio de la cuenta. Modified Dietz evalúa las incidencias de los movimientos que afectan al intervalo seleccionado: los movimientos fechados en o antes del snapshot inicial ya están incorporados en la valoración de apertura; las incidencias dentro del intervalo bloquean el resultado y un movimiento posterior a la última valoración impide usar un terminal obsoleto. La tarjeta antigua de rentabilidad absoluta también exige una valoración completa, reciente y en la divisa de cuenta; rechaza importes vacíos, booleanos, timestamps futuros y saldos caducados, pero conserva un saldo cero real como válido.
 - Los extractos locales aportados respaldan la interpretación del signo de «Transferencia entre cuentas» para Invest. No se han incorporado al repositorio ni se han copiado importes o filas privadas a fixtures.
 - El extracto de tarjeta indica que usa financiación Just-in-Time y que su resumen no incluye las transferencias hacia/desde Invest. Las compras que ya aparecen como movimientos de efectivo de Invest no se deben volver a importar desde el extracto de tarjeta.
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
