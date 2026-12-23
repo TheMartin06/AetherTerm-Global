@@ -6,6 +6,8 @@ import analyzeHandler, { normalizeAnalysisArticles } from "./api/analyze.js";
 import t212Handler, {
   mapTransactions,
   mapT212AccountSummary,
+  fetchPaginatedBatch,
+  T212_HISTORY_BURST_PAGE_LIMIT,
   toOptionalFiniteNumber
 } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
@@ -924,5 +926,92 @@ describe("Sesión del propietario — expiración, integridad y CSRF", () => {
     const session = requireOwnerSession(request, response, env);
     assert.equal(session.email, "owner@example.com");
     assert.equal(response.statusCode, 0);
+  });
+});
+
+
+describe("Trading 212 — lotes de historial guiados por rate-limit", () => {
+  it("consume hasta seis páginas y se detiene cuando el encabezado remaining llega a cero", async () => {
+    assert.equal(T212_HISTORY_BURST_PAGE_LIMIT, 6);
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    let pageNumber = 0;
+    const resetAt = Math.ceil((Date.now() + 60_000) / 1000);
+
+    globalThis.fetch = async (url) => {
+      calls.push(String(url));
+      const current = pageNumber;
+      pageNumber += 1;
+      const remaining = Math.max(0, 5 - current);
+      return {
+        ok: true,
+        status: 200,
+        headers: {
+          get(name) {
+            if (String(name).toLowerCase() === "x-ratelimit-remaining") return String(remaining);
+            if (String(name).toLowerCase() === "x-ratelimit-reset") return String(resetAt);
+            return null;
+          }
+        },
+        json: async () => ({
+          items: [{ id: `transaction-${current}`, dateTime: `2026-01-0${current + 1}T00:00:00.000Z` }],
+          nextPagePath: `/api/v0/equity/history/transactions?limit=50&cursor=${current + 1}`
+        })
+      };
+    };
+
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/transactions",
+        { Authorization: "Basic unique-history-burst-test" },
+        null,
+        T212_HISTORY_BURST_PAGE_LIMIT
+      );
+
+      assert.equal(calls.length, 6);
+      assert.equal(result.pagesFetched, 6);
+      assert.equal(result.items.length, 6);
+      assert.equal(result.done, false);
+      assert.equal(result.truncated, true);
+      assert.equal(result.error, null);
+      assert.equal(result.nextCursor, "/api/v0/equity/history/transactions?limit=50&cursor=6");
+      assert.ok(result.retryAfterSeconds > 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("falla de forma conservadora a una sola página cuando T212 no aporta telemetría del cupo", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: [{ id: "one-page" }],
+          nextPagePath: "/api/v0/equity/history/transactions?limit=50&cursor=next"
+        })
+      };
+    };
+
+    try {
+      const result = await fetchPaginatedBatch(
+        "https://live.trading212.com",
+        "/api/v0/equity/history/transactions",
+        { Authorization: "Basic unique-history-no-headers-test" },
+        null,
+        T212_HISTORY_BURST_PAGE_LIMIT
+      );
+      assert.equal(calls, 1);
+      assert.equal(result.pagesFetched, 1);
+      assert.equal(result.done, false);
+      assert.equal(result.retryAfterSeconds, 60);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
