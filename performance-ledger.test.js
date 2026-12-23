@@ -200,7 +200,7 @@ test("keeps events with missing IDs separate and does not deduplicate similar so
   assert.equal(result.summary.unreliableSourceIds, 2);
 });
 
-test("sorts normalized source events chronologically and leaves transfers unclassified as external flows", () => {
+test("sorts normalized source events chronologically and classifies signed transfers within the Invest account", () => {
   const result = buildPerformanceLedger({
     accountCurrency: "EUR",
     transactions: [
@@ -210,9 +210,13 @@ test("sorts normalized source events chronologically and leaves transfers unclas
   });
 
   assert.equal(result.entries[0].sourceId, "earlier");
-  assert.equal(result.entries[1].kind, "transfer_unclassified");
-  assert.equal(result.entries[1].investorCashFlow, null);
-  assert.equal(result.entries[1].dataStatus, "partial");
+  assert.equal(result.entries[1].kind, "internal_account_transfer");
+  assert.equal(result.entries[1].accountTransferDirection, "transfer_in");
+  assert.equal(result.entries[1].portfolioFlowDirection, "transfer_in");
+  assert.equal(result.entries[1].flowClassification, "internal_account_transfer");
+  assert.equal(result.entries[1].investorCashFlow, -10);
+  assert.equal(result.entries[1].portfolioCashFlow, 10);
+  assert.equal(result.entries[1].dataStatus, "complete");
 });
 
 test("does not infer an account currency from malformed or missing metadata", () => {
@@ -463,4 +467,25 @@ test("marks an otherwise well-formed unknown transaction type as partial", () =>
   assert.equal(event.accountAmount, 25);
   assert.equal(result.summary.unclassifiedTransactions, 1);
   assert.equal(result.summary.partialEntries, 1);
+});
+
+
+test("signed internal transfers preserve their direction and use the Invest-account cash-flow perspective", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "transfer-in", type: "TRANSFER", amount: 24.67, currency: "EUR", dateTime: "2026-01-10T10:00:00Z" },
+      { id: "transfer-out", type: "TRANSFER", amount: -42.08, currency: "EUR", dateTime: "2026-01-11T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.entries[0].kind, "internal_account_transfer");
+  assert.equal(result.entries[0].accountTransferDirection, "transfer_in");
+  assert.equal(result.entries[0].investorCashFlow, -24.67);
+  assert.equal(result.entries[0].portfolioCashFlow, 24.67);
+  assert.equal(result.entries[1].kind, "internal_account_transfer");
+  assert.equal(result.entries[1].accountTransferDirection, "transfer_out");
+  assert.equal(result.entries[1].investorCashFlow, 42.08);
+  assert.equal(result.entries[1].portfolioCashFlow, -42.08);
+  assert.equal(result.entries.every((entry) => entry.dataStatus === "complete"), true);
 });
