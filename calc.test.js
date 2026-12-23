@@ -815,7 +815,13 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
         return {
           ok: true,
           status: 200,
-          headers: { get: () => null },
+          headers: {
+            get: (name) => {
+              if (name.toLowerCase() === "x-ratelimit-remaining") return "5";
+              if (name.toLowerCase() === "x-ratelimit-reset") return String(Math.ceil((Date.now() + 60_000) / 1000));
+              return null;
+            }
+          },
           json: async () => ({
             items: [{ id: "tx-page-one" }],
             nextPagePath: "/api/v0/equity/history/transactions?cursor=next"
@@ -877,6 +883,13 @@ describe("Trading 212 — protección de la paginación autenticada", () => {
     globalThis.fetch = async () => ({
       ok: true,
       status: 200,
+      headers: {
+        get: (name) => {
+          if (name.toLowerCase() === "x-ratelimit-remaining") return "5";
+          if (name.toLowerCase() === "x-ratelimit-reset") return String(Math.ceil((Date.now() + 60_000) / 1000));
+          return null;
+        }
+      },
       json: async () => ({
         items: [{ id: "one-page" }],
         nextPagePath: "/api/v0/equity/history/orders?limit=50"
