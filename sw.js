@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.17-period-scoped-dietz";
+const CACHE_NAME = "aetherterm-v1.13.18-strict-account-valuation";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.13.17",
+  "./app.js?v=1.13.18",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
