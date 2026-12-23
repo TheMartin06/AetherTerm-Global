@@ -418,3 +418,23 @@ test("capital and return cards do not label fully downloaded history as a pagina
   assert.ok(appSource.includes("const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial'"));
   assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
 });
+
+
+test("invalidates cached transactions until the documented transaction mapper completes a full refetch", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_STORAGE = 'aetherterm_t212_transaction_mapping_version'"));
+  assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_VERSION = 1"));
+  assert.ok(appSource.includes("localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0"));
+  assert.ok(appSource.includes("t212ActivityState.transactionMappingRefreshPending"));
+  assert.ok(appSource.includes("t212ActivityState.transactions = []"));
+  assert.ok(appSource.includes("transactions: false"));
+  assert.ok(appSource.includes("transactions: null"));
+  assert.ok(appSource.includes("secName === 'transactions' && data.done === true"));
+  assert.ok(appSource.includes("localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION))"));
+
+  const payloadStart = appSource.indexOf("function buildHistoryProgressPayload");
+  const payloadEnd = appSource.indexOf("function saveHistoryProgressToStorage", payloadStart);
+  const payloadSource = appSource.slice(payloadStart, payloadEnd);
+  assert.doesNotMatch(payloadSource, /transactionMappingVersion/);
+});
