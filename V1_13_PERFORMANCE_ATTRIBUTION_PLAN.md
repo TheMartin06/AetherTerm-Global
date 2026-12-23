@@ -62,9 +62,12 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 
 ### Última validación técnica y Preview (23-12-2026)
 
-- GitHub Actions #1876, HEAD `f6c7568afa82a48e0588c965c8dc3ad3083d0a7b`: **456/456 pruebas**, 0 fallos y 0 omitidas.
+- GitHub Actions #1883, HEAD `d4fc74cbb04ba1b1a2ef2c7cbf04cb8badce8817`: **460/460 pruebas**, 0 fallos y 0 omitidas.
 - `npm audit`: 0 vulnerabilidades; compilación Tailwind, reproducibilidad CSS y sintaxis JavaScript correctas.
-- El bundle de la rama usa `app.js?v=1.13.19` y la caché `aetherterm-v1.13.19-snapshot-coverage`.
+- El bundle de la rama usa `app.js?v=1.13.20` y la caché `aetherterm-v1.13.20-history-bursts`.
+- El cargador de historial recupera transacciones, dividendos y órdenes en paralelo; hace lotes de hasta seis páginas por endpoint, lee las cabeceras de rate-limit y espera al reset real. Si no recibe telemetría del cupo, se detiene tras la primera página y reintenta con margen conservador.
+- La caché de historial completo dura 30 minutos. Las secciones incompletas mantienen el cursor y nunca se publican como completas.
+- La carga en paralelo no multiplica la cuota de Trading 212: son tres endpoints independientes, cada uno con el límite documentado de seis solicitudes por minuto. Dentro de cada endpoint, las páginas siguen siendo secuenciales y se paran al agotarse el remanente.
 - El ledger y la interfaz reconocen `TRANSFER` como una transferencia firmada que cruza el límite de la cuenta Invest: positiva si entra y negativa si sale. Se incluye en capital neto, XIRR y Modified Dietz, pero se presenta separada de `DEPOSIT/WITHDRAW`. Los tipos desconocidos siguen bloqueando la atribución.
 - El gráfico de evolución separa muestras de Neon y de localStorage, informa de la cadencia mediana observada y escala el eje temporal con las marcas de tiempo reales.
 - Si el primer snapshot disponible está demasiado lejos del inicio solicitado, la UI etiqueta la cifra como variación entre muestras y no como rendimiento completo del periodo.
@@ -76,7 +79,7 @@ La rama incorpora `lib/performance-ledger.js`, `xirr.js`, `lib/modified-dietz.js
 - Las líneas de conversión y sus costes se mantienen distintas: `Cambio de divisa` representa movimiento entre monedas; `Tasa de cambio de divisa` es un coste. No se suman las patas de conversión como capital nuevo ni se vuelve a restar una comisión ya incorporada al P&L.
 - Los PDF aportan tipo, fecha, signo e importe, pero no un identificador de referencia común con la API para todas las filas. No se han emparejado movimientos por fecha/importe ni se han inferido conversiones.
 - El mapper conserva moneda e importe original y no utiliza `amountInEuro` de la transacción como conversión no documentada. El marcador de migración de caché permite reanudar una descarga interrumpida.
-- El último Preview que consta como verificado sigue siendo el SHA `4d85e3c1142c3a34e7b3e09f978d50ef502c4a10`, bundle v1.13.12, con estado `READY`. **La rama actual v1.13.19 no se ha desplegado a Preview en esta revisión; el siguiente despliegue autorizado será exclusivamente Preview.** Production, `main` y Neon no se han modificado.
+- El Preview v1.13.19 fue verificado visualmente el 23-12-2026. **La rama actual v1.13.20 aún no se ha desplegado a Preview**; se mantiene separada hasta completar esta revisión automática. Production, `main` y Neon no se han modificado.
 
 ### Evidencia pendiente para cerrar conciliación financiera
 
@@ -131,10 +134,14 @@ Estas reglas se consideran contratos del proyecto:
 
 Consulta de documentación oficial realizada el 22 de diciembre de 2026:
 
-- [Transacciones](https://docs.trading212.com/api/historical-events/transactions): `amount` está expresado en la moneda de la transacción; `currency` y `dateTime` deben conservarse; `reference` es su identificador. Los tipos documentados incluyen `WITHDRAW`, `DEPOSIT`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`. Límite publicado: 20 solicitudes por minuto.
-- [Órdenes históricas](https://docs.trading212.com/api/historical-events/orders_1): cada registro separa `order` y `fill`; el fill incluye `id`, `filledAt`, `quantity`, `price` y `walletImpact`, con `currency`, `fxRate`, `netValue` y `realisedProfitLoss`. El lado de la orden es `BUY` o `SELL`. Límite publicado: 20 solicitudes por minuto.
-- [Dividendos pagados](https://docs.trading212.com/api/historical-events/dividends): `amount` y `currency` corresponden a la moneda primaria de la cuenta; `grossAmountPerShare` está en la moneda del instrumento y `amountInEuro` es un campo separado. Límite publicado: 20 solicitudes por minuto.
+- [Transacciones](https://docs.trading212.com/api/historical-events/transactions): `amount` está expresado en la moneda de la transacción; `currency` y `dateTime` deben conservarse; `reference` es su identificador. Los tipos documentados incluyen `WITHDRAW`, `DEPOSIT`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`. Límite publicado: **6 solicitudes por minuto**.
+- [Órdenes históricas](https://docs.trading212.com/api/historical-events/orders_1): cada registro separa `order` y `fill`; el fill incluye `id`, `filledAt`, `quantity`, `price` y `walletImpact`, con `currency`, `fxRate`, `netValue` y `realisedProfitLoss`. El lado de la orden es `BUY` o `SELL`. Límite publicado: **6 solicitudes por minuto**.
+- [Dividendos pagados](https://docs.trading212.com/api/historical-events/dividends): `amount` y `currency` corresponden a la moneda primaria de la cuenta; `grossAmountPerShare` está en la moneda del instrumento y `amountInEuro` es un campo separado. Límite publicado: **6 solicitudes por minuto**.
 - Los tres endpoints usan paginación por cursor, con máximo de 50 registros por página. No asumir que una respuesta parcial contiene todo el historial.
+- La documentación expone cabeceras `x-ratelimit-limit`, `x-ratelimit-period`, `x-ratelimit-remaining` y `x-ratelimit-reset`. El cupo se aplica por cuenta; una ráfaga puede consumir las seis peticiones permitidas y debe esperar al reset antes de solicitar otra página.
+- El cargador v1.13.20 agrupa hasta seis páginas por llamada del proxy, inspecciona el remanente/reset después de cada respuesta y conserva el cursor exacto al agotar el cupo. Si faltan cabeceras, se detiene tras una página y usa una espera conservadora de 60 segundos en vez de continuar a ciegas.
+- Transacciones, dividendos y órdenes se recuperan en paralelo porque son tres endpoints con cuotas independientes; dentro de cada sección la paginación sigue siendo secuencial. El navegador coordina pestañas con Web Locks y guarda el cooldown por sección.
+- La caché del historial completo pasa de 10 a 30 minutos para evitar volver a descargar miles de registros en cada visita. Los cursores y las filas parciales siguen persistidos en localStorage para reanudar descargas interrumpidas; una sección truncada no se etiqueta como completa.
 
 Por tanto, el ledger conserva por separado la moneda de transacción, la moneda wallet y la moneda del instrumento cuando la fuente las distingue. No deriva moneda, sentido de flujo ni conversión a partir del ticker.
 
@@ -461,3 +468,22 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 7. Diseñar cualquier persistencia adicional únicamente si se demuestra necesaria; no añadir migraciones Neon por anticipado.
 
 **Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
+
+## 12. Dirección de la siguiente versión: visibilidad de todos los cuadrantes
+
+La revisión de Preview v1.13.19 confirma que la composición visual general es aceptable. La próxima evolución de interfaz (propuesta para v1.14, fuera del alcance de la release v1.13) debe evitar que un panel parezca «ciego» cuando en realidad no tiene datos, no está configurado o está bloqueado por integridad.
+
+Cada cuadrante o tarjeta del dashboard debe adoptar un estado explícito y consistente:
+
+- **Sin configurar:** el usuario aún no ha creado una alerta, regla o preferencia. Explicar la acción concreta para activarla.
+- **Sin datos:** la fuente está disponible, pero no devuelve registros para el periodo/activo elegido.
+- **Cargando:** indicar qué fuente o sección se está consultando y el progreso disponible.
+- **Parcial:** hay datos, pero falta paginación, conversión, identidad o cobertura temporal.
+- **Pendiente de conciliación:** los registros se han descargado, pero falta contrastarlos con otra fuente o confirmar su inclusión en el P&L.
+- **No comparable:** se conoce el motivo matemático/contable por el que no puede publicarse una cifra.
+- **Error:** mostrar el último error útil, la fuente afectada y si se conservaron los datos anteriores.
+
+Para cada cuadrante financiero, la matriz de cobertura debe registrar: fuente, hora de última actualización, periodo cubierto, número de registros, divisa, estado de integridad, causa de ausencia y acción de recuperación disponible. No se deben rellenar estados desconocidos con ceros, ni presentar un panel vacío sin explicación.
+
+La sección de alertas de precio no está rota en la captura: indica explícitamente que hay cero alertas configuradas y dirige a «Notas & Vigilancia». En cambio, XIRR y Modified Dietz muestran «No comparable» porque el historial real todavía tiene conversiones pendientes y el periodo seleccionado carece de snapshots históricos suficientes. La v1.14 debe hacer que esta diferencia sea visible de un vistazo, sin convertir un bloqueo correcto en una cifra inventada.
+
