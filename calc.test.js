@@ -1417,3 +1417,15 @@ describe("Histórico de cartera — cobertura y frecuencia real", () => {
     assert.equal(result.localCount, 0);
   });
 });
+
+
+describe("Trading 212 — caché del historial", () => {
+  it("conserva durante treinta minutos una descarga completa antes de volver a pedir todas las páginas", () => {
+    const { isHistoryCacheFresh } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T14:00:00.000Z");
+
+    assert.equal(isHistoryCacheFresh({ updatedAt: now - 29 * 60 * 1000 }, now), true);
+    assert.equal(isHistoryCacheFresh({ updatedAt: now - 31 * 60 * 1000 }, now), false);
+    assert.equal(isHistoryCacheFresh({ updatedAt: now + 1000 }, now), false);
+  });
+});
