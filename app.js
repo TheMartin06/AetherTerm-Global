@@ -1801,7 +1801,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             : null;
           const dietzReason = failedInterval?.reason || dietz.reason || "insufficient_snapshots";
           const flowDetails = dietzReason === "incomplete_external_flow_history"
-            ? performanceAttributionFlowIssueDetails(result)
+            ? performanceAttributionFlowIssueDetails({
+                ...result,
+                ...(result.modifiedDietzFlowDiagnostics || {}),
+                flowIssues: result.modifiedDietzFlowIssues || result.flowIssues
+              })
             : "";
           setText(dietzDetailEl, flowDetails || performanceAttributionIssueMessage(dietzReason));
         }
