@@ -374,6 +374,7 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version'"));
+  assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_PENDING_STORAGE = 'aetherterm_t212_dividend_mapping_pending_version'"));
   assert.ok(appSource.includes("const T212_DIVIDEND_MAPPING_VERSION = 4"));
   assert.ok(appSource.includes("localStorage.getItem(T212_DIVIDEND_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.dividendMappingRefreshPending"));
@@ -381,6 +382,8 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   assert.ok(appSource.includes("dividends: false"));
   assert.ok(appSource.includes("dividends: null"));
   assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
+  assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE, String(pendingVersion))"));
+  assert.ok(appSource.includes("localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE)"));
   assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION))"));
   assert.ok(appSource.includes("amount/currency are already in the account's primary currency."));
   assert.ok(appSource.includes("origCcy !== acc"));
@@ -424,6 +427,7 @@ test("invalidates cached transactions until the documented transaction mapper co
   const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
   assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_STORAGE = 'aetherterm_t212_transaction_mapping_version'"));
+  assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_PENDING_STORAGE = 'aetherterm_t212_transaction_mapping_pending_version'"));
   assert.ok(appSource.includes("const T212_TRANSACTION_MAPPING_VERSION = 1"));
   assert.ok(appSource.includes("localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0"));
   assert.ok(appSource.includes("t212ActivityState.transactionMappingRefreshPending"));
@@ -431,6 +435,8 @@ test("invalidates cached transactions until the documented transaction mapper co
   assert.ok(appSource.includes("transactions: false"));
   assert.ok(appSource.includes("transactions: null"));
   assert.ok(appSource.includes("secName === 'transactions' && data.done === true"));
+  assert.ok(appSource.includes("localStorage.setItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE, String(pendingVersion))"));
+  assert.ok(appSource.includes("localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE)"));
   assert.ok(appSource.includes("localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION))"));
 
   const payloadStart = appSource.indexOf("function buildHistoryProgressPayload");
