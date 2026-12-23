@@ -123,15 +123,26 @@ test("includes signed internal transfers in Invest-level XIRR and Modified Dietz
     accountCurrency: "EUR",
     transactionsComplete: true,
     snapshotsComplete: true,
-    transactions: [{
-      id: "transfer-1",
-      type: "TRANSFER",
-      amount: 100,
-      currency: "EUR",
-      convertedAmount: 100,
-      baseCurrency: "EUR",
-      dateTime: "2026-01-05T00:00:00.000Z"
-    }],
+    transactions: [
+      {
+        id: "transfer-in",
+        type: "TRANSFER",
+        amount: 100,
+        currency: "EUR",
+        convertedAmount: 100,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-05T00:00:00.000Z"
+      },
+      {
+        id: "transfer-out",
+        type: "TRANSFER",
+        amount: -40,
+        currency: "EUR",
+        convertedAmount: -40,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-06T00:00:00.000Z"
+      }
+    ],
     snapshots: [
       snapshot("2026-01-01T00:00:00.000Z", 1000),
       snapshot("2026-01-21T00:00:00.000Z", 1200)
@@ -141,10 +152,11 @@ test("includes signed internal transfers in Invest-level XIRR and Modified Dietz
 
   assert.equal(result.flowHistoryComplete, true);
   assert.equal(result.ambiguousTransactionCount, 0);
-  assert.equal(result.internalAccountTransferCount, 1);
+  assert.equal(result.internalAccountTransferCount, 2);
   assert.equal(result.unresolvedAccountTransferCount, 0);
   assert.ok(!result.flowIssues.includes("ambiguous_transaction_types"));
-  assert.equal(result.ledger.entries[0].investorCashFlow, -100);
+  assert.deepEqual(result.ledger.entries.map((entry) => entry.investorCashFlow), [-100, 40]);
+  assert.deepEqual(result.ledger.entries.map((entry) => entry.portfolioCashFlow), [100, -40]);
   assert.equal(result.xirr, 10);
   assert.equal(result.xirrStatus, "complete");
 });
