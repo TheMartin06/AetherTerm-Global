@@ -409,3 +409,16 @@ it("treats TRANSFER as an internal Invest-account cash flow, not an external dep
   assert.ok(htmlSource.includes("Capital neto de la cuenta Invest"));
   assert.ok(htmlSource.includes("DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest"));
 });
+
+
+it("explains precise transfer reconciliation causes and treats sync errors as a partial state", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const isPartial = hasError ||"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin importe original válido"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin fecha válida"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin divisa de origen válida"));
+  assert.ok(appSource.includes("transferencia(s) interna(s) sin conversión histórica verificable"));
+  assert.ok(appSource.includes("unresolvedTransferCauseCount === 0"));
+  assert.ok(appSource.includes("DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable"));
+});
