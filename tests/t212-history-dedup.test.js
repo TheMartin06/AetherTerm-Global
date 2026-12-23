@@ -409,3 +409,12 @@ test("history integrity indicator distinguishes fully downloaded sections from f
   assert.ok(appSource.includes("statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial'"));
   assert.ok(appSource.includes("Las tres secciones del historial están descargadas."));
 });
+
+
+test("capital and return cards do not label fully downloaded history as a pagination failure", () => {
+  const appSource = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+  assert.ok(appSource.includes("const allHistorySectionsDownloaded = Boolean("));
+  assert.ok(appSource.includes("const transactionBadgeLabel = allHistorySectionsDownloaded ? 'Conciliación' : 'Parcial'"));
+  assert.ok(appSource.includes("Descarga completa; conciliación pendiente:"));
+});
