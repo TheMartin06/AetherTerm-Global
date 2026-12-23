@@ -383,7 +383,7 @@ test("invalidates cached dividends until the current mapper finishes a complete 
   assert.ok(appSource.includes("dividends: false"));
   assert.ok(appSource.includes("dividends: null"));
   assert.ok(appSource.includes("secName === 'dividends' && data.done === true"));
-  assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE, String(pendingVersion))"));
+  assert.ok(appSource.includes("localStorage.setItem(pendingStorageKey, String(pendingVersion))"));
   assert.ok(appSource.includes("localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE)"));
   assert.ok(appSource.includes("localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION))"));
   assert.ok(appSource.includes("amount/currency are already in the account's primary currency."));
@@ -437,7 +437,7 @@ test("invalidates cached transactions until the documented transaction mapper co
   assert.ok(appSource.includes("transactions: false"));
   assert.ok(appSource.includes("transactions: null"));
   assert.ok(appSource.includes("secName === 'transactions' && data.done === true"));
-  assert.ok(appSource.includes("localStorage.setItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE, String(pendingVersion))"));
+  assert.ok(appSource.includes("localStorage.setItem(pendingStorageKey, String(pendingVersion))"));
   assert.ok(appSource.includes("localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE)"));
   assert.ok(appSource.includes("localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION))"));
 
