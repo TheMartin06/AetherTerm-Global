@@ -123,6 +123,33 @@ test("allows Modified Dietz to use a selected period when an unresolved historic
   assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 0);
 });
 
+test("keeps an undated unresolved flow relevant to Modified Dietz because its period cannot be established", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "undated-usd-deposit",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: null
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.ok(result.modifiedDietzFlowIssues.includes("unresolved_external_flows"));
+  assert.equal(result.modifiedDietzFlowDiagnostics.externalFlowMissingDateCount, 1);
+  assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 1);
+});
+
 test("still blocks Modified Dietz when an unresolved external flow falls inside the selected period", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
