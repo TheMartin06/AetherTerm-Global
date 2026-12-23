@@ -453,7 +453,7 @@ El merge, la release y el despliegue son decisiones posteriores e independientes
 3. Revisar el contrato y las pruebas de `lib/performance-ledger.js` y cerrar los casos de identidades no fiables.
 4. Hacer una conciliación sintética completa por transacciones, dividendos, fills, comisiones e intereses.
 5. Conciliar una muestra real autorizada y anonimizada para validar el P&L de Trading 212.
-6. Resolver los 106 movimientos históricos sin FX explícito y la diferencia detectada de 0,88 EUR, solo con evidencia histórica suficiente.
+6. Resolver los movimientos históricos sin FX explícito y la diferencia detectada de 0,88 EUR, solo con evidencia histórica suficiente.
 7. Diseñar cualquier persistencia adicional únicamente si se demuestra necesaria; no añadir migraciones Neon por anticipado.
 
 **Conclusión:** v1.13 debe convertir a AetherTerm de una aplicación que muestra el resultado de una cartera en una herramienta que puede explicar y defender de dónde sale ese resultado. La fiabilidad del ledger, de la moneda y de la atribución debe preceder a la expansión a más brokers o a nuevas métricas visuales.
