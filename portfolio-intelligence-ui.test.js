@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.18-strict-account-valuation/);
+    assert.match(serviceWorker, /aetherterm-v1.13.19-snapshot-coverage/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.18-strict-account-valuation/);
+    assert.match(serviceWorker, /aetherterm-v1.13.19-snapshot-coverage/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
