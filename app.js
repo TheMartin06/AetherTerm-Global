@@ -2025,7 +2025,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         depBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 ? 'Completo' : 'Sin datos');
       }
       if (retBadgeEl) {
-        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && hasFreshAccountValue && currentTotal > 0 ? 'Calculado' : 'Pendiente');
+        retBadgeEl.textContent = isHistoryIncomplete ? transactionBadgeLabel : (cashFlowCount > 0 && hasFreshAccountValue ? 'Calculado' : 'Pendiente');
       }
       if (depEl && depDetEl && realRetEl && realRetPctEl) {
         if (isHistoryIncomplete) {
@@ -2039,28 +2039,30 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
           depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
-          if (hasFreshAccountValue && currentTotal > 0) {
+          if (hasFreshAccountValue) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';
             realRetEl.textContent = `${dSign}${diff.toFixed(2)} ${safeAcc}`;
             realRetEl.className = diff >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-            const xirrPct = computeMoneyWeightedXirr(
-              cashFlowSeries,
-              currentTotal,
-              new Date(currentSummaryTimestamp)
-            );
-            if (xirrPct !== null && Number.isFinite(xirrPct)) {
-              const xSign = xirrPct >= 0 ? '+' : '';
-              realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
+            if (currentTotal > 0) {
+              const xirrPct = computeMoneyWeightedXirr(
+                cashFlowSeries,
+                currentTotal,
+                new Date(currentSummaryTimestamp)
+              );
+              if (xirrPct !== null && Number.isFinite(xirrPct)) {
+                const xSign = xirrPct >= 0 ? '+' : '';
+                realRetPctEl.textContent = `TIR/XIRR ${xSign}${xirrPct.toFixed(2)}% anualizada`;
+              } else {
+                realRetPctEl.textContent = 'XIRR no computable con los flujos o la valoración terminal disponibles.';
+              }
             } else {
-              realRetPctEl.textContent = 'Rentabilidad % no computable con precisión (faltan fechas/flujos)';
+              realRetPctEl.textContent = 'XIRR no computable con un valor final de cartera igual a cero.';
             }
           } else {
             realRetEl.textContent = '—';
             realRetEl.className = 'text-base font-extrabold text-slate-400 mt-1';
-            realRetPctEl.textContent = hasFreshAccountValue
-              ? 'Valor actual vs aportado'
-              : 'Rentabilidad pendiente: falta una valoración T212 completa y sincronizada en los últimos 5 minutos.';
+            realRetPctEl.textContent = 'Rentabilidad pendiente: falta una valoración T212 completa y sincronizada en los últimos 5 minutos.';
           }
         } else {
           depEl.textContent = '—';
