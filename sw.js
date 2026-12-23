@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.14-invest-cash-flow-integrity";
+const CACHE_NAME = "aetherterm-v1.13.15-precise-cash-flow-diagnostics";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.13.14",
+  "./app.js?v=1.13.15",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
