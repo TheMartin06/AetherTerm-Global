@@ -91,6 +91,63 @@ test("does not produce XIRR or Modified Dietz from an incomplete transaction his
   assert.equal(xirrCalled, false);
 });
 
+
+test("allows Modified Dietz to use a selected period when an unresolved historical flow is already in its opening snapshot", () => {
+  let xirrCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "old-usd-deposit",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-05T00:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => { xirrCalled = true; return 10; }
+  });
+
+  assert.equal(result.flowHistoryComplete, false);
+  assert.equal(result.xirrStatus, "not_comparable");
+  assert.equal(xirrCalled, false);
+  assert.equal(result.modifiedDietz.status, "complete");
+  assert.equal(result.modifiedDietz.overallReturnPct, 10);
+  assert.deepEqual(result.modifiedDietzFlowIssues, []);
+  assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 0);
+});
+
+test("still blocks Modified Dietz when an unresolved external flow falls inside the selected period", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [{
+      id: "period-usd-deposit",
+      type: "DEPOSIT",
+      amount: 100,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      dateTime: "2026-01-10T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-10T00:00:00.000Z", 1000),
+      snapshot("2026-01-11T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.ok(result.modifiedDietzFlowIssues.includes("unresolved_external_flows"));
+  assert.equal(result.modifiedDietzFlowDiagnostics.unresolvedExternalFlowCount, 1);
+});
 test("blocks both return methods when an external flow lacks historical conversion", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
