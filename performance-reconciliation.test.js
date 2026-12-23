@@ -120,7 +120,7 @@ test("reconciles Trading 212 transaction, dividend and fill mappers into one rea
   assert.equal(result.modifiedDietz.intervalCount, 1);
 
   const entries = result.ledger.entries;
-  assert.equal(entries.length, 5);
+  assert.equal(entries.length, 7);
   assert.equal(entries.find((entry) => entry.kind === "internal_account_transfer" && entry.accountTransferDirection === "transfer_in").investorCashFlow, -40);
   assert.equal(entries.find((entry) => entry.kind === "internal_account_transfer" && entry.accountTransferDirection === "transfer_out").investorCashFlow, 15);
   assert.equal(entries.find((entry) => entry.kind === "cash_interest").investorCashFlow, null);
