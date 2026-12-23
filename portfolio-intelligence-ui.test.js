@@ -137,12 +137,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.19-snapshot-coverage/);
+    assert.match(serviceWorker, /aetherterm-v1.13.20-snapshot-coverage/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.19-snapshot-coverage/);
+    assert.match(serviceWorker, /aetherterm-v1.13.20-snapshot-coverage/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -465,4 +465,20 @@ it("discloses observed snapshot coverage, storage origin and measured cadence", 
   assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
   assert.ok(htmlSource.includes('id="evo-min-max-label"'));
   assert.ok(htmlSource.includes("no como rendimiento del periodo completo"));
+});
+
+
+it("loads the three Trading 212 history sections concurrently and preserves per-section cooldowns", () => {
+  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+
+  assert.match(app, /async function fetchTrading212HistorySection\(/);
+  assert.match(app, /await Promise\.all\(HISTORY_SECTION_ORDER\.map\(async \(secName\)/);
+  assert.match(app, /async function fetchT212HistoryBatch\(/);
+  assert.match(app, /aetherterm_t212_history_cooldown_v1_/);
+  assert.match(app, /Retry-After/);
+  assert.match(app, /T212_HISTORY_CACHE_TTL_MS = 30 \* 60 \* 1000/);
+  assert.match(apiSource, /T212_HISTORY_BURST_PAGE_LIMIT = 6/);
+  assert.match(apiSource, /x-ratelimit-remaining/);
+  assert.match(apiSource, /x-ratelimit-reset/);
+  assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
 });
