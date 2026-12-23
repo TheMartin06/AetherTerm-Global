@@ -61,6 +61,7 @@ function loadAppHelpers(customFxMap = {}) {
         buildHistoryProgressPayload,
         getHistoryCompletionFlags,
         isTransactionHistoryIncomplete,
+        getFreshCompleteAccountValuation,
         isHistoryCacheFresh,
         ingestTrading212HistoryPayload,
         mergeTrading212HistoryBatch,
@@ -245,6 +246,39 @@ describe("Historial — integridad de persistencia local", () => {
     assert.equal(payload.doneSections.dividends, true);
     assert.equal(payload.cursors.dividends, "d-cursor");
     assert.equal(payload.updatedAt, 456);
+  });
+});
+
+describe("Rentabilidad — valoración terminal de cuenta", () => {
+  it("accepts a fresh complete zero valuation in the expected account currency", () => {
+    const { getFreshCompleteAccountValuation } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T12:00:00.000Z");
+    const result = getFreshCompleteAccountValuation({
+      dataStatus: "complete",
+      currency: "EUR",
+      cash: { total: 0 }
+    }, "2026-12-23T11:58:00.000Z", "EUR", { now, maxAgeMs: 300000 });
+
+    assert.equal(result.total, 0);
+    assert.equal(result.currency, "EUR");
+    assert.equal(result.capturedAtMs, Date.parse("2026-12-23T11:58:00.000Z"));
+  });
+
+  it("rejects stale, future, partial, wrong-currency and malformed account valuations", () => {
+    const { getFreshCompleteAccountValuation } = loadAppHelpers();
+    const now = Date.parse("2026-12-23T12:00:00.000Z");
+    const freshTime = "2026-12-23T11:59:00.000Z";
+    const complete = { dataStatus: "complete", currency: "EUR", cash: { total: 100 } };
+    const options = { now, maxAgeMs: 300000 };
+
+    assert.equal(getFreshCompleteAccountValuation(complete, "2026-12-23T11:54:59.999Z", "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation(complete, "2026-12-23T12:00:00.001Z", "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation({ ...complete, dataStatus: "partial" }, freshTime, "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation(complete, freshTime, "USD", options), null);
+    assert.equal(getFreshCompleteAccountValuation({ ...complete, currency: "EURO" }, freshTime, "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation({ ...complete, cash: { total: "" } }, freshTime, "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation({ ...complete, cash: { total: true } }, freshTime, "EUR", options), null);
+    assert.equal(getFreshCompleteAccountValuation(complete, "not-a-date", "EUR", options), null);
   });
 });
 
