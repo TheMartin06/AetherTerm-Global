@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.12-transaction-fx-audit";
+const CACHE_NAME = "aetherterm-v1.13.13-signed-account-transfers";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.13.12",
+  "./app.js?v=1.13.13",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
