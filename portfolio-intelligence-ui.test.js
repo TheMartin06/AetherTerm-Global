@@ -359,7 +359,7 @@ it("explains the exact external-flow blockers for XIRR and Modified Dietz", () =
   assert.ok(appSource.includes("result.ambiguousTransactionCount"));
   assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(xirrReason)"));
   assert.ok(appSource.includes('dietzReason === "incomplete_external_flow_history"'));
-  assert.ok(appSource.includes("flowDetails || performanceAttributionIssueMessage(dietzReason)"));
+  assert.ok(appSource.includes("flowDetails || snapshotSourceDetails || performanceAttributionIssueMessage(dietzReason)"));
 });
 
 
@@ -459,7 +459,7 @@ it("discloses observed snapshot coverage, storage origin and measured cadence", 
   assert.ok(appSource.includes('_storageSource: "local"'));
   assert.ok(appSource.includes('_storageSource: "neon"'));
   assert.ok(appSource.includes("Neon ${coverage.neonCount} · Local ${coverage.localCount}"));
-  assert.ok(appSource.includes("Intervalo real: ~"));
+  assert.ok(appSource.includes("Intervalo observado mediano: ~"));
   assert.ok(appSource.includes('"Var. muestras"'));
   assert.ok(appSource.includes("snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString()"));
   assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
