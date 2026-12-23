@@ -29,11 +29,25 @@ test("reconciles Trading 212 transaction, dividend and fill mappers into one rea
       dateTime: "2026-01-01T12:00:00.000Z"
     },
     {
+      reference: "transfer-in-1",
+      type: "TRANSFER",
+      amount: 40,
+      currency: "EUR",
+      dateTime: "2026-01-01T09:00:00.000Z"
+    },
+    {
       reference: "interest-1",
       type: "INTEREST_ON_FREE_CASH",
       amount: 1.25,
       currency: "EUR",
       dateTime: "2026-01-01T13:00:00.000Z"
+    },
+    {
+      reference: "transfer-out-1",
+      type: "TRANSFER",
+      amount: -15,
+      currency: "EUR",
+      dateTime: "2026-01-01T14:00:00.000Z"
     }
   ], "EUR");
 
@@ -91,10 +105,13 @@ test("reconciles Trading 212 transaction, dividend and fill mappers into one rea
 
   assert.equal(result.flowHistoryComplete, true);
   assert.equal(result.externalFlowCount, 2);
+  assert.equal(result.internalAccountTransferCount, 2);
+  assert.equal(result.portfolioFlowCount, 4);
   assert.equal(result.unresolvedExternalFlowCount, 0);
+  assert.equal(result.unresolvedAccountTransferCount, 0);
   assert.equal(result.ambiguousTransactionCount, 0);
   assert.equal(result.unreconciledFeeCount, 0);
-  assert.deepEqual(xirrCalls[0].flows.map((flow) => flow.amount), [-100, 20]);
+  assert.deepEqual(xirrCalls[0].flows.map((flow) => flow.amount), [-100, -40, 20, 15]);
   assert.equal(xirrCalls[0].terminalValue, 1100);
   assert.equal(xirrCalls[0].terminalDate, "2026-01-02T00:00:00.000Z");
   assert.equal(result.xirrStatus, "complete");
@@ -104,6 +121,8 @@ test("reconciles Trading 212 transaction, dividend and fill mappers into one rea
 
   const entries = result.ledger.entries;
   assert.equal(entries.length, 5);
+  assert.equal(entries.find((entry) => entry.kind === "internal_account_transfer" && entry.accountTransferDirection === "transfer_in").investorCashFlow, -40);
+  assert.equal(entries.find((entry) => entry.kind === "internal_account_transfer" && entry.accountTransferDirection === "transfer_out").investorCashFlow, 15);
   assert.equal(entries.find((entry) => entry.kind === "cash_interest").investorCashFlow, null);
   assert.equal(entries.find((entry) => entry.kind === "dividend_income").investorCashFlow, null);
   assert.equal(entries.find((entry) => entry.kind === "trade_execution").investorCashFlow, null);
