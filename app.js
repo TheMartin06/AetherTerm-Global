@@ -172,8 +172,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
     const T212_DIVIDEND_MAPPING_STORAGE = 'aetherterm_t212_dividend_mapping_version';
+    const T212_DIVIDEND_MAPPING_PENDING_STORAGE = 'aetherterm_t212_dividend_mapping_pending_version';
     const T212_DIVIDEND_MAPPING_VERSION = 4;
     const T212_TRANSACTION_MAPPING_STORAGE = 'aetherterm_t212_transaction_mapping_version';
+    const T212_TRANSACTION_MAPPING_PENDING_STORAGE = 'aetherterm_t212_transaction_mapping_pending_version';
     const T212_TRANSACTION_MAPPING_VERSION = 1;
     const HISTORY_SECTION_ORDER = ['transactions', 'dividends', 'orders'];
     const HISTORY_CLIENT_MAX_PAGES_PER_SECTION = 250;
@@ -435,14 +437,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const storedTransactionMappingVersion = Number(
           localStorage.getItem(T212_TRANSACTION_MAPPING_STORAGE) || 0
         );
+        const storedDividendPendingVersion = Number(
+          localStorage.getItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE) || 0
+        );
+        const storedTransactionPendingVersion = Number(
+          localStorage.getItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE) || 0
+        );
         t212ActivityState.dividendMappingRefreshPending =
           storedDividendMappingVersion < T212_DIVIDEND_MAPPING_VERSION;
         t212ActivityState.transactionMappingRefreshPending =
           storedTransactionMappingVersion < T212_TRANSACTION_MAPPING_VERSION;
 
+        // A pending marker means a previous tab already began the migration.
+        // Keep its saved cursor and rows so an interrupted long history download
+        // can resume instead of restarting from page one on every reload.
         const sectionsToRefresh = [];
-        if (t212ActivityState.dividendMappingRefreshPending) sectionsToRefresh.push('dividends');
-        if (t212ActivityState.transactionMappingRefreshPending) sectionsToRefresh.push('transactions');
+        if (t212ActivityState.dividendMappingRefreshPending &&
+            storedDividendPendingVersion !== T212_DIVIDEND_MAPPING_VERSION) {
+          sectionsToRefresh.push('dividends');
+        }
+        if (t212ActivityState.transactionMappingRefreshPending &&
+            storedTransactionPendingVersion !== T212_TRANSACTION_MAPPING_VERSION) {
+          sectionsToRefresh.push('transactions');
+        }
 
         if (sectionsToRefresh.length) {
           for (const section of sectionsToRefresh) {
@@ -455,6 +472,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               ...(t212ActivityState.doneSections || {}),
               [section]: false
             };
+            const pendingStorageKey = section === 'dividends'
+              ? T212_DIVIDEND_MAPPING_PENDING_STORAGE
+              : T212_TRANSACTION_MAPPING_PENDING_STORAGE;
+            const pendingVersion = section === 'dividends'
+              ? T212_DIVIDEND_MAPPING_VERSION
+              : T212_TRANSACTION_MAPPING_VERSION;
+            try {
+              localStorage.setItem(pendingStorageKey, String(pendingVersion));
+            } catch (storageError) {}
           }
           t212ActivityState.updatedAt = 0;
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
@@ -655,12 +681,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               if (secName === 'dividends' && data.done === true) {
                 try {
                   localStorage.setItem(T212_DIVIDEND_MAPPING_STORAGE, String(T212_DIVIDEND_MAPPING_VERSION));
+                  localStorage.removeItem(T212_DIVIDEND_MAPPING_PENDING_STORAGE);
                   t212ActivityState.dividendMappingRefreshPending = false;
                 } catch (storageError) {}
               }
               if (secName === 'transactions' && data.done === true) {
                 try {
                   localStorage.setItem(T212_TRANSACTION_MAPPING_STORAGE, String(T212_TRANSACTION_MAPPING_VERSION));
+                  localStorage.removeItem(T212_TRANSACTION_MAPPING_PENDING_STORAGE);
                   t212ActivityState.transactionMappingRefreshPending = false;
                 } catch (storageError) {}
               }
