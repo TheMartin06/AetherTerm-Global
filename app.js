@@ -1668,7 +1668,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         duplicate_internal_transfer_identity: "Hay transferencias internas duplicadas por identidad de origen.",
         ambiguous_transaction_types: "Hay movimientos con tipos no reconocidos pendientes de clasificar.",
         incomplete_snapshot_history: "La paginación del histórico de snapshots no ha terminado.",
-        insufficient_snapshots: "Todavía no hay suficientes snapshots para calcular el periodo.",
+        insufficient_snapshots: "No hay suficientes valoraciones guardadas en Neon para calcular este periodo.",
+        snapshot_period_coverage_incomplete: "El histórico disponible empieza demasiado tarde: faltan capturas cerca del inicio del periodo seleccionado. No se calcula una rentabilidad de 3M, 6M o 1Y usando solo unos días de datos.",
         snapshot_gap_too_large: "Hay un hueco de más de dos días entre valoraciones.",
         incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
         currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",
@@ -1777,6 +1778,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           dividendsComplete,
           ordersComplete,
           snapshotsComplete,
+          snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString(),
+          snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
           incomeComponentsReconciled: false,
           computeXirr: window.AetherTermXirr?.computeMoneyWeightedXirr,
           maxIntervalDays: 2
@@ -1833,7 +1836,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 flowIssues: result.modifiedDietzFlowIssues || result.flowIssues
               })
             : "";
-          setText(dietzDetailEl, flowDetails || performanceAttributionIssueMessage(dietzReason));
+          const localPeriodSnapshots = filterSnapshotsByPeriod(
+            dailySnapshotsList,
+            activeEvolutionPeriod,
+            currency
+          );
+          const snapshotSourceDetails = dietzReason === "insufficient_snapshots"
+            ? `Neon: ${snapshots.length} captura(s) en ${activeEvolutionPeriod}; Local: ${localPeriodSnapshots.length}. Modified Dietz solo utiliza capturas históricas de Neon, no la caché local del navegador.`
+            : dietzReason === "incomplete_snapshot_history"
+              ? "La consulta de Neon no ha confirmado que se haya descargado todo el histórico del periodo. Las capturas locales de la gráfica no completan esa validación."
+              : "";
+          setText(
+            dietzDetailEl,
+            flowDetails || snapshotSourceDetails || performanceAttributionIssueMessage(dietzReason)
+          );
         }
 
         const componentIssues = [];
@@ -3356,7 +3372,79 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
-    function filterSnapshotsByPeriod(list, period, baseCurrency) {
+    function getSnapshotPeriodStartMs(period, nowMs = Date.now()) {
+      if (typeof nowMs !== "number" || !Number.isFinite(nowMs)) return null;
+      const periodDays = {
+        "1D": 1,
+        "1W": 7,
+        "1M": 30,
+        "3M": 90,
+        "6M": 180,
+        "1Y": 365
+      };
+      const requestedPeriod = String(period || "1M").toUpperCase();
+      const days = periodDays[requestedPeriod] || periodDays["1M"];
+      return nowMs - days * 24 * 60 * 60 * 1000;
+    }
+
+    function formatSnapshotDuration(durationMs) {
+      if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) return "—";
+      const totalMinutes = Math.round(durationMs / 60000);
+      if (totalMinutes < 60) return totalMinutes + "m";
+      const totalHours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      const days = Math.floor(totalHours / 24);
+      const hours = totalHours % 24;
+      const parts = [];
+      if (days) parts.push(days + "d");
+      if (hours) parts.push(hours + "h");
+      if (minutes && days === 0) parts.push(minutes + "m");
+      return parts.join("") || "0m";
+    }
+
+    function summarizeSnapshotCoverage(periodRows, period, nowMs = Date.now()) {
+      const rows = Array.isArray(periodRows)
+        ? periodRows.filter((row) => Number.isFinite(row?._ms)).slice().sort((a, b) => a._ms - b._ms)
+        : [];
+      const requestedStartMs = getSnapshotPeriodStartMs(period, nowMs);
+      const firstMs = rows.length ? rows[0]._ms : null;
+      const lastMs = rows.length ? rows[rows.length - 1]._ms : null;
+      const observedSpanMs = rows.length > 1 ? Math.max(0, lastMs - firstMs) : 0;
+      const gaps = [];
+      for (let index = 1; index < rows.length; index += 1) {
+        const gap = rows[index]._ms - rows[index - 1]._ms;
+        if (Number.isFinite(gap) && gap >= 0) gaps.push(gap);
+      }
+      gaps.sort((a, b) => a - b);
+      const middle = Math.floor(gaps.length / 2);
+      const medianIntervalMs = !gaps.length
+        ? null
+        : gaps.length % 2
+          ? gaps[middle]
+          : (gaps[middle - 1] + gaps[middle]) / 2;
+      const openingLagMs = firstMs === null || requestedStartMs === null
+        ? null
+        : firstMs - requestedStartMs;
+      const neonCount = rows.filter((row) => row._storageSource === "neon").length;
+      const localCount = rows.filter((row) => row._storageSource !== "neon").length;
+
+      return {
+        sampleCount: rows.length,
+        requestedStartMs,
+        firstMs,
+        lastMs,
+        observedSpanMs,
+        openingLagMs,
+        medianIntervalMs,
+        neonCount,
+        localCount,
+        openingCoverageComplete: rows.length >= 2 &&
+          openingLagMs !== null &&
+          openingLagMs <= 3 * 60 * 60 * 1000
+      };
+    }
+
+    function filterSnapshotsByPeriod(list, period, baseCurrency, nowMs = Date.now()) {
       const targetCurrency = normalizeCurrencyCode(baseCurrency || '');
       if (!targetCurrency) return [];
       const sorted = [...list]
@@ -3366,27 +3454,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           normalizeCurrencyCode(s.currency || '') === targetCurrency)
         .sort((a, b) => a._ms - b._ms);
 
-      const nowMs = Date.now();
-      const dayMs = 24 * 60 * 60 * 1000;
-      const requestedPeriod = String(period || '1M').toUpperCase();
-      const supportedPeriods = new Set(['1D', '1W', '1M', '3M', '6M', '1Y']);
-      const p = supportedPeriods.has(requestedPeriod) ? requestedPeriod : '1M';
-      let minMs = -Infinity;
-      if (p === '1D') minMs = nowMs - 1 * dayMs;
-      else if (p === '1W') minMs = nowMs - 7 * dayMs;
-      else if (p === '1M') minMs = nowMs - 30 * dayMs;
-      else if (p === '3M') minMs = nowMs - 90 * dayMs;
-      else if (p === '6M') minMs = nowMs - 180 * dayMs;
-      else if (p === '1Y') minMs = nowMs - 365 * dayMs;
-
-      return sorted.filter(s => s._ms >= minMs);
+      const minMs = getSnapshotPeriodStartMs(period, nowMs);
+      return minMs === null ? [] : sorted.filter(s => s._ms >= minMs);
     }
 
     function renderSnapshotsAndEvolutionChart() {
       const metaEl = document.getElementById('vigilance-snapshots-meta');
       const modeEl = document.getElementById('evo-storage-mode');
+      const deltaLabelEl = document.getElementById('evo-period-delta-label');
       const deltaEl = document.getElementById('evo-period-delta');
       const prevCloseEl = document.getElementById('evo-prev-close-delta');
+      const minMaxLabelEl = document.getElementById('evo-min-max-label');
       const minMaxEl = document.getElementById('evo-min-max');
       const lastUpdEl = document.getElementById('evo-last-updated');
       const listEl = document.getElementById('vigilance-snapshots-list');
@@ -3395,11 +3473,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const mergedMap = new Map();
       for (const s of dailySnapshotsList) {
         const key = s.bucketAt || s.capturedAt || s.dayKey || String(s.ts);
-        mergedMap.set(key, s);
+        mergedMap.set(key, { ...s, _storageSource: "local" });
       }
       for (const s of serverSnapshotsList) {
         const key = s.bucketAt || s.capturedAt || getMadridDayKey(new Date(s.capturedAt));
-        mergedMap.set(key, { ...s, dayKey: getMadridDayKey(new Date(s.capturedAt)) });
+        mergedMap.set(key, {
+          ...s,
+          _storageSource: "neon",
+          dayKey: getMadridDayKey(new Date(s.capturedAt))
+        });
       }
 
       const allSnapshots = Array.from(mergedMap.values());
@@ -3412,17 +3494,28 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212AccountState?.currency || lastAccountCurrency || ''
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
+      const coverage = summarizeSnapshotCoverage(periodRows, activeEvolutionPeriod);
       const ccy = escapeHtml(evolutionCurrency || '—');
+      const sourceSummary = `Neon ${coverage.neonCount} · Local ${coverage.localCount}`;
+      const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
+      const observedCadence = coverage.medianIntervalMs === null
+        ? "Intervalo real: sin muestras suficientes"
+        : "Intervalo real: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
 
       if (modeEl) {
-        const cadenceLabel = detectCadenceModeNow() === 'weekend_2h' ? 'Fin de semana (2h)' : 'Entre semana (15m)';
-        modeEl.textContent = neonServerConfigured
-          ? `Neon activo · ${neonStableIdentityConfigured ? 'Identidad estable' : 'Identidad ligada a T212'} · Cadencia: ${cadenceLabel}`
-          : `Caché local · Cadencia: ${cadenceLabel}`;
+        const identityLabel = neonServerConfigured
+          ? (neonStableIdentityConfigured ? "Neon configurado · identidad estable" : "Neon configurado · identidad ligada a T212")
+          : "Neon no configurado";
+        modeEl.textContent = identityLabel + " · " + sourceSummary + " · " + targetCadence + " · " + observedCadence;
       }
 
       if (!periodRows.length) {
-        if (metaEl) metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod}`;
+        if (deltaLabelEl) deltaLabelEl.textContent = "Variación";
+        if (minMaxLabelEl) minMaxLabelEl.textContent = "Máx / Mín";
+        if (metaEl) {
+          metaEl.textContent = `Sin muestras en ${activeEvolutionPeriod} · ${sourceSummary}`;
+          metaEl.className = "text-amber-300";
+        }
         if (deltaEl) { deltaEl.textContent = '—'; deltaEl.className = 'font-bold text-slate-300'; }
         if (prevCloseEl) { prevCloseEl.textContent = '—'; prevCloseEl.className = 'font-bold text-slate-300'; }
         if (minMaxEl) minMaxEl.textContent = '—';
@@ -3437,8 +3530,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const pctDelta = Number(first.total) > 0 ? (absDelta / Number(first.total)) * 100 : null;
         const dSign = absDelta >= 0 ? '+' : '';
         const pctStr = pctDelta !== null ? ` (${dSign}${pctDelta.toFixed(2)}%)` : '';
-
-        if (metaEl) metaEl.textContent = `${periodRows.length} muestra(s) · Periodo ${activeEvolutionPeriod}`;
+        const observedRange = periodRows.length > 1
+          ? `${formatMadridTimestamp(first._ms)}–${formatMadridTimestamp(last._ms)} · ${formatSnapshotDuration(coverage.observedSpanMs)}`
+          : formatMadridTimestamp(first._ms);
+        const coverageLabel = coverage.openingCoverageComplete
+          ? "cobertura inicial disponible"
+          : "cobertura parcial; no representa todo el periodo";
+        if (metaEl) {
+          metaEl.textContent = `${periodRows.length} muestra(s) · ${activeEvolutionPeriod} · ${observedRange} · ${sourceSummary} · ${coverageLabel}`;
+          metaEl.className = coverage.openingCoverageComplete ? "text-slate-400" : "text-amber-300";
+        }
+        if (deltaLabelEl) deltaLabelEl.textContent = coverage.openingCoverageComplete ? "Var. periodo" : "Var. muestras";
+        if (minMaxLabelEl) minMaxLabelEl.textContent = coverage.openingCoverageComplete ? "Máx / Mín periodo" : "Máx / Mín disp.";
         if (deltaEl) {
           deltaEl.textContent = `${dSign}${absDelta.toFixed(2)} ${ccy}${pctStr}`;
           deltaEl.className = absDelta >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
@@ -3471,8 +3574,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const pplClass = hasPpl ? (Number(s.ppl) >= 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400';
               const pplLabel = hasPpl ? `P&L ${pSign}${Number(s.ppl).toFixed(2)}` : 'P&L —';
               const statusTag = s.dataStatus === 'partial' ? ' · Parcial' : '';
+              const sourceLabel = s._storageSource === "neon" ? "NEON" : "LOCAL";
               return `<div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-term-card/80 border border-term-border/60">
-                <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))}${escapeHtml(statusTag)}</span>
+                <span class="text-slate-300">${escapeHtml(formatMadridTimestamp(s._ms))} · ${sourceLabel}${escapeHtml(statusTag)}</span>
                 <span class="font-bold text-white">${Number(s.total).toFixed(2)} ${escapeHtml(s.currency || '—')}</span>
                 <span class="${pplClass}">${pplLabel}</span>
               </div>`;
@@ -3531,15 +3635,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       // Dibuja segmentos respetando huecos temporales (> 3.5 horas)
       const gapThresholdMs = 3.5 * 60 * 60 * 1000;
+      const firstSnapshotMs = periodRows[0]._ms;
+      const observedSpanMs = Math.max(1, periodRows[periodRows.length - 1]._ms - firstSnapshotMs);
       const isUp = vals[vals.length - 1] >= vals[0];
       ctx.strokeStyle = isUp ? '#10b981' : '#d49b42';
       ctx.lineWidth = 2;
 
       for (let i = 1; i < periodRows.length; i++) {
         const dtGap = periodRows[i]._ms - periodRows[i - 1]._ms;
-        const x0 = left + (pw * (i - 1)) / (periodRows.length - 1);
+        const x0 = left + pw * ((periodRows[i - 1]._ms - firstSnapshotMs) / observedSpanMs);
         const y0 = top + ph - ((Number(periodRows[i - 1].total) - lo) / (hi - lo)) * ph;
-        const x1 = left + (pw * i) / (periodRows.length - 1);
+        const x1 = left + pw * ((periodRows[i]._ms - firstSnapshotMs) / observedSpanMs);
         const y1 = top + ph - ((Number(periodRows[i].total) - lo) / (hi - lo)) * ph;
 
         if (dtGap > gapThresholdMs) {
