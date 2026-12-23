@@ -122,6 +122,7 @@ test("includes signed internal transfers in Invest-level XIRR and Modified Dietz
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
+    snapshotsComplete: true,
     transactions: [{
       id: "transfer-1",
       type: "TRANSFER",
@@ -956,7 +957,7 @@ test("does not compute XIRR from a historical valuation that predates an externa
   assert.equal(result.terminalValuationUsed, false);
   assert.equal(result.xirr, null);
   assert.equal(result.xirrStatus, "not_comparable");
-  assert.equal(result.xirrReason, "external_flow_after_terminal_snapshot");
+  assert.equal(result.xirrReason, "portfolio_flow_after_terminal_snapshot");
   assert.equal(result.modifiedDietz.status, "not_comparable");
 });
 
