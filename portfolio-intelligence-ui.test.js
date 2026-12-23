@@ -313,10 +313,10 @@ it("marks unidentified external transactions as incomplete in the integrity indi
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.ok(appSource.includes("unreliableExternalTxCount: 0"));
   assert.ok(appSource.includes("totalsMeta.unreliableExternalTxCount || 0"));
-  assert.ok(appSource.includes("movimiento(s) externo(s) sin ID original fiable"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable"));
   assert.ok(appSource.includes("unclassifiedTransactionCount,\n        unreliableExternalTxCount"));
   assert.ok(appSource.includes("duplicateExternalTxCount: 0"));
-  assert.ok(appSource.includes("movimiento(s) externo(s) duplicado(s) por ID"));
+  assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID"));
 });
 
 
