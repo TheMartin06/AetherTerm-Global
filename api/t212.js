@@ -688,18 +688,14 @@ export function mapTransactions(items, accountCurrency) {
     const rawCurrency = String(t?.currency || "").trim().toUpperCase();
     const origCcy = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
     const origAmt = toOptionalFiniteNumber(t?.amount);
-    // amountInEuro solo es directamente utilizable cuando la divisa base de la cuenta es EUR.
-    const euroConversion = toOptionalFiniteNumber(t?.amountInEuro);
-    const hasExplicitEuroConv = euroConversion !== null;
-    const convertedAmt = origAmt !== null && origCcy
-      ? (accCcy === "EUR" && hasExplicitEuroConv
-        ? euroConversion
-        : (origCcy === accCcy ? origAmt : null))
+    // The documented transactions endpoint exposes amount in transaction currency,
+    // currency, dateTime and reference. amountInEuro is not part of that schema:
+    // keep any extra field for audit, but never treat it as an FX conversion.
+    const euroAmountForAudit = toOptionalFiniteNumber(t?.amountInEuro);
+    const convertedAmt = origAmt !== null && origCcy && origCcy === accCcy
+      ? origAmt
       : null;
-    const hasExplicitConv = origAmt !== null && origCcy !== null && accCcy === "EUR" && hasExplicitEuroConv;
-    const fxRate = convertedAmt !== null && origAmt !== null && origAmt !== 0
-      ? Number((convertedAmt / origAmt).toFixed(6))
-      : (origCcy === accCcy && origAmt !== null ? 1 : null);
+    const fxRate = convertedAmt !== null ? 1 : null;
 
     return {
       id: t?.reference || t?.id || null,
@@ -707,11 +703,12 @@ export function mapTransactions(items, accountCurrency) {
       amount: origAmt,
       originalAmount: origAmt,
       originalCurrency: origCcy,
+      amountInEuro: euroAmountForAudit,
       convertedAmount: convertedAmt,
       baseCurrency: accCcy,
       fxRate,
-      fxDate: t?.dateTime || null,
-      fxSource: hasExplicitConv ? "t212_converted" : (origCcy === accCcy && origAmt !== null ? "account_base" : "missing_fx"),
+      fxDate: convertedAmt !== null ? (t?.dateTime || null) : null,
+      fxSource: convertedAmt !== null ? "account_base" : "missing_fx",
       pendingConversion: convertedAmt === null,
       currency: origCcy,
       dateTime: t?.dateTime || null
