@@ -125,8 +125,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} depósito(s)/retirada(s) externa(s) sin conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} depósito(s)/retirada(s) externa(s) sin fecha válida`);
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin conversión histórica verificable a ${acc}`);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
         if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) externo(s) sin ID original fiable`);
         if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) externo(s) duplicado(s) por ID`);
         if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin conversión histórica verificable a ${acc}`);
@@ -1589,7 +1589,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         Number(result.externalFlowMissingDateCount || 0) +
         Number(result.externalFlowMissingCurrencyCount || 0);
       if (Number(result.unresolvedExternalFlowCount || 0) > 0 && unresolvedCauseCount === 0) {
-        details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) externo(s) sin datos suficientes para calcular rentabilidad.`);
+        details.push(`${Number(result.unresolvedExternalFlowCount)} flujo(s) DEPOSIT/WITHDRAW sin datos suficientes para calcular rentabilidad.`);
       }
       if (Number(result.unreliableExternalFlowIdentityCount || 0) > 0) {
         details.push(`${Number(result.unreliableExternalFlowIdentityCount)} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable.`);
@@ -2010,7 +2010,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (duplicateTransferCount > 0) transactionIntegrityReasons.push(`${duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
       if (unclassifiedTransactionCount > 0) transactionIntegrityReasons.push(`${unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
       if (unreliableExternalTxCount > 0) transactionIntegrityReasons.push(`${unreliableExternalTxCount} flujo(s) DEPOSIT/WITHDRAW sin ID original fiable`);
-      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) externo(s) con ID duplicado`);
+      if (duplicateExternalTxCount > 0) transactionIntegrityReasons.push(`${duplicateExternalTxCount} flujo(s) DEPOSIT/WITHDRAW con ID duplicado`);
       const transactionIntegrityDetail = allHistorySectionsDownloaded
         ? `Descarga completa; conciliación pendiente: ${transactionIntegrityReasons.join(' · ') || 'faltan datos financieros verificables'}.`
         : `Historial incompleto: ${transactionIntegrityReasons.join(' · ') || 'faltan secciones por descargar'}.`;
