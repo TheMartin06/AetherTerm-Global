@@ -594,4 +594,15 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(app, /historyCaptureIsStale/);
   });
 
+
+  it("normaliza la cobertura de las comparaciones de capturas", () => {
+    assert.match(app, /function setPositionSnapshotComparisonStatus\(message, tone = 'neutral', statusInput = \{\}\)/);
+    assert.match(html, /id="position-snapshot-history-comparison-status" role="status" aria-live="polite"/);
+    assert.match(app, /state: 'loading',[\s\S]{0,80}hasPreviousData: true/);
+    assert.match(app, /comparisonState = comparisonReason === 'request_error' \? 'error' : 'not_comparable'/);
+    assert.match(app, /state: comparison\.completeComparison \? 'ready' : 'partial'/);
+    assert.match(app, /recordNoun: 'posición'/);
+    assert.match(app, /recordNounPlural: 'posiciones'/);
+  });
+
 });
