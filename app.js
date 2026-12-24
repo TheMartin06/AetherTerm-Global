@@ -7514,10 +7514,50 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return;
       }
 
-      const totalPortfolioValue = lastDedupedPositions.reduce((acc, item) => {
-        const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
-        return v !== null ? acc + v : acc;
-      }, 0);
+      const positionValuations = lastDedupedPositions.map((position) =>
+        detectPositionMetricsSafeVal(position, lastAccountCurrency)
+      );
+      const valuedCount = positionValuations.filter((value) =>
+        value !== null && Number.isFinite(value) && value > 0
+      ).length;
+      const knownPortfolioValue = positionValuations.reduce((sum, value) =>
+        value !== null && Number.isFinite(value) && value > 0 ? sum + value : sum
+      , 0);
+      const valuationComplete = valuedCount === lastDedupedPositions.length &&
+        lastDedupedPositions.length > 0 &&
+        Number.isFinite(knownPortfolioValue) &&
+        knownPortfolioValue > 0;
+      // A partial denominator would turn the valued subset into a false 100% portfolio.
+      const totalPortfolioValue = valuationComplete ? knownPortfolioValue : 0;
+
+      const summaryValueLabel = document.getElementById('portfolio-summary-value-label');
+      const summaryValue = document.getElementById('portfolio-summary-value');
+      const summaryCount = document.getElementById('portfolio-summary-count');
+      const summaryCoverage = document.getElementById('portfolio-summary-coverage');
+      const summaryCoverageCard = document.getElementById('portfolio-summary-coverage-card');
+      if (summaryValueLabel) {
+        summaryValueLabel.textContent = valuationComplete ? 'Valor total de cartera' : 'Valor conocido · subtotal';
+      }
+      if (summaryValue) {
+        summaryValue.textContent = knownPortfolioValue > 0
+          ? (valuationComplete ? '' : '~') +
+            knownPortfolioValue.toLocaleString('es-ES', { maximumFractionDigits: 2 }) +
+            ' ' + escapeHtml(lastAccountCurrency || '—')
+          : '—';
+      }
+      if (summaryCount) summaryCount.textContent = String(lastDedupedPositions.length);
+      if (summaryCoverage) summaryCoverage.textContent =
+        valuedCount + ' / ' + lastDedupedPositions.length;
+      if (summaryCoverageCard) {
+        summaryCoverageCard.classList.toggle('portfolio-summary-card-warning', !valuationComplete);
+        summaryCoverageCard.setAttribute(
+          'aria-label',
+          valuationComplete
+            ? 'Todas las posiciones tienen valoración comparable'
+            : valuedCount + ' de ' + lastDedupedPositions.length +
+              ' posiciones tienen valoración comparable; los pesos de cartera se ocultan'
+        );
+      }
 
       const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
       const enriched = lastDedupedPositions.map(p => ({
@@ -7561,11 +7601,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const valDisplay = (m.hasValidValuation && m.val !== null)
           ? `~${m.val.toFixed(1)} ${safeCcy}`
           : '—';
-        const weightDisplay = (m.hasValidValuation && m.weight !== null)
+        const weightDisplay = valuationComplete && m.hasValidValuation && m.weight !== null
           ? `${m.weight.toFixed(1)}%`
-          : '—';
-        const barWidth = (m.hasValidValuation && m.weight !== null)
-          ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
+          : 'No comparable';
+        const barWidth = (valuationComplete && m.hasValidValuation && m.weight !== null)
+          ? Math.min(100, Math.max(0, m.weight)).toFixed(1)
           : '0';
         const barWidthClass = Math.round(Number(barWidth));
 
@@ -7590,13 +7630,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="whitespace-nowrap">Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span>Act ${m.cur.toFixed(2)}${unitSuffix}</span>
+                <span>Actual ${m.cur.toFixed(2)}${unitSuffix}</span>
                 <span>${valDisplay}</span>
               </div>
             </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span>Peso cartera</span>
+                <span>${valuationComplete ? 'Peso en cartera' : 'Peso suspendido'}</span>
                 <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
               <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
