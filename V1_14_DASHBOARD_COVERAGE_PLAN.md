@@ -529,3 +529,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La suite cubre la selección de capturas completas de igual divisa, exclusión de parciales/errores/divisa distinta, fecha inicial/final, cambio nominal, cambio porcentual y base inicial cero.
 - Build de desarrollo v1.14.0-dev17. PR #6 abierta como Draft; release oficial v1.13.0.
 - Sin merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
+
+## 46. UI — evolución de concentración entre capturas (24-12-2026)
+
+- La comparación histórica incorpora dos indicadores divergentes centrados en cero: cambio del peso de la mayor posición (Top 1) y del peso acumulado de las cinco mayores (Top 5).
+- Se recalcula el ranking de cada fecha por separado; se comparan niveles de concentración, no identidades de posiciones ni rentabilidades individuales.
+- Solo se presenta cuando `completeComparison === true`, todos los pesos son numéricos y no negativos, y la suma de cada captura está dentro de la tolerancia de redondeo del 100%.
+- El resultado se expresa en puntos porcentuales (pp). Un aumento significa mayor peso relativo de los principales instrumentos; una bajada, menor peso relativo. No se atribuye el movimiento a rentabilidad.
+- Reutiliza el resultado de la comparación histórica que el usuario solicita; no incorpora llamadas nuevas a Neon o Trading 212 ni modifica el cálculo base.
+- Build de desarrollo actualizado a v1.14.0-dev18.
