@@ -78,13 +78,27 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   let price = Number(meta.regularMarketPrice || meta.previousClose || (history.length ? history[history.length - 1].c : 0));
   let prevClose = Number(meta.chartPreviousClose || meta.previousClose || price);
   let currency = (meta.currency || "USD").toUpperCase();
+  const providerTimestampSeconds = Number(meta.regularMarketTime);
+  const sourceUpdatedAt = Number.isFinite(providerTimestampSeconds) && providerTimestampSeconds > 0
+    ? new Date(providerTimestampSeconds * 1000).toISOString()
+    : history.length
+      ? new Date(history[history.length - 1].t).toISOString()
+      : null;
 
   if (currency === "GBP" && ticker.endsWith(".L") && price > 50) {
     currency = "GBX";
   }
 
   if (!price || price <= 0) return null;
-  return { price, prevClose, currency, range: safeRange, interval: safeInterval, history: history.slice(-150) };
+  return {
+    price,
+    prevClose,
+    currency,
+    range: safeRange,
+    interval: safeInterval,
+    sourceUpdatedAt,
+    history: history.slice(-150)
+  };
 }
 
 async function getFxToEur(currency) {
@@ -175,6 +189,7 @@ export default async function handler(req, res) {
       fxToEur: fxResult.rate != null ? Number(fxResult.rate.toFixed(5)) : null,
       fxFallback: fxResult.fxFallback,
       updatedAt: new Date().toISOString(),
+      sourceUpdatedAt: quote.sourceUpdatedAt,
       history: quote.history
     });
   } catch (err) {
