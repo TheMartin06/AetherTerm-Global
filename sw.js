@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.13.20-history-bursts";
+const CACHE_NAME = "aetherterm-v1.13.21-release-labels";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.13.20",
+  "./app.js?v=1.13.21",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
