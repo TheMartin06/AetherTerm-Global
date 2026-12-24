@@ -3791,6 +3791,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function evaluateAndRenderPriceAlerts() {
       const listEl = document.getElementById('vigilance-alerts-list');
       const countEl = document.getElementById('vigilance-alerts-count');
+      const summaryGridEl = document.getElementById('vigilance-alerts-summary-grid');
+      const stateBarEl = document.getElementById('vigilance-alerts-state-bar');
+      const stateLegendEl = document.getElementById('vigilance-alerts-state-legend');
       if (!listEl) return;
 
       const entries = Object.entries(assetNotesMap || {})
@@ -3799,7 +3802,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (countEl) countEl.textContent = entries.length + ' configuradas';
       if (!entries.length) {
-        listEl.innerHTML = '<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>';
+        if (summaryGridEl) {
+          summaryGridEl.innerHTML = '<div class="alert-summary-empty col-span-2 sm:col-span-4">Configura un precio objetivo desde la ficha de cualquier activo.</div>';
+        }
+        if (stateBarEl) {
+          stateBarEl.innerHTML = '<span class="alert-coverage-segment alert-coverage-ready bar-width-0"></span>' +
+            '<span class="alert-coverage-segment alert-coverage-stale bar-width-0"></span>' +
+            '<span class="alert-coverage-segment alert-coverage-unavailable bar-width-0"></span>';
+          stateBarEl.setAttribute('aria-label', 'Sin alertas configuradas; no hay cotizaciones que evaluar.');
+        }
+        if (stateLegendEl) stateLegendEl.textContent = 'La cobertura aparecerá cuando añadas objetivos.';
+        listEl.innerHTML = '<div class="alert-list-empty">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>';
         renderDashboardDataStatus('price-alerts-coverage-status', {
           state: 'empty',
           source: 'Configuración local',
@@ -3823,48 +3836,128 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       listEl.innerHTML = entries.map(([sym, cfg]) => {
         const target = Number(cfg.watchPrice);
         const evidence = getCurrentPriceEvidenceForSymbol(sym);
-        let statusText = 'Sin cotización verificable';
-        let statusCls = 'text-slate-400';
+        let statusLabel = 'Sin precio verificable';
+        let statusKind = 'unavailable';
+        let statusDetail = '';
+        let actualMarkup = '<span class="alert-price-value alert-price-muted">Sin dato actual</span>';
+        let gapMarkup = '';
 
         if (evidence.state === 'ready' && Number.isFinite(evidence.price) && evidence.price > 0) {
           readyCount += 1;
           const sourceMs = Date.parse(String(evidence.updatedAt || ''));
           if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
-          if (evidence.currency) currencies.add(evidence.currency);
+          if (/^[A-Z]{3}$/.test(String(evidence.currency || ''))) currencies.add(evidence.currency);
+
           const diffPct = ((evidence.price - target) / target) * 100;
           const reached = Math.abs(diffPct) <= 0.5;
+          const sign = diffPct > 0 ? '+' : '';
+          const diffText = sign + diffPct.toFixed(2) + '%';
+          const currencyLabel = /^[A-Z]{3}$/.test(String(evidence.currency || ''))
+            ? ' ' + escapeHtml(evidence.currency)
+            : '';
+
+          statusKind = reached ? 'reached' : 'ready';
+          statusLabel = reached
+            ? 'Objetivo alcanzado'
+            : (diffPct > 0 ? 'Por encima' : 'Por debajo');
+          statusDetail = diffText + ' respecto al objetivo';
+          actualMarkup = '<span class="alert-price-value">' +
+            evidence.price.toFixed(2) + currencyLabel + '</span>';
           if (reached) {
             reachedCount += 1;
-            statusText = 'ALCANZADO (' + evidence.price.toFixed(2) + ')';
-            statusCls = 'text-emerald-400 font-bold';
             notifyPriceAlertTriggered(sym, target, evidence.price);
-          } else {
-            const sign = diffPct >= 0 ? '+' : '';
-            statusText = 'Act ' + evidence.price.toFixed(2) + ' (' + sign + diffPct.toFixed(1) + '%)';
-            statusCls = 'text-amber-300';
           }
+
+          const clampedDiff = Math.max(-5, Math.min(5, diffPct));
+          const markerPosition = Math.round(((clampedDiff + 5) / 10) * 20) * 5;
+          const markerTone = reached ? 'alert-gap-marker-reached' :
+            (diffPct > 0 ? 'alert-gap-marker-above' : 'alert-gap-marker-below');
+          gapMarkup =
+            '<div class="alert-gap-block">' +
+              '<div class="alert-gap-track" role="img" aria-label="Precio actual ' +
+                evidence.price.toFixed(2) + currencyLabel + '; ' + diffText +
+                ' frente al objetivo. Escala visual limitada a menos cinco y más cinco por ciento.">' +
+                '<span class="alert-gap-target" aria-hidden="true"></span>' +
+                '<span class="alert-gap-marker alert-gap-marker-' + markerPosition + ' ' +
+                  markerTone + '" aria-hidden="true"></span>' +
+              '</div>' +
+              '<div class="alert-gap-axis"><span>−5%</span><span>Objetivo</span><span>+5%</span></div>' +
+            '</div>';
         } else if (evidence.state === 'stale') {
           staleCount += 1;
           const sourceMs = Date.parse(String(evidence.updatedAt || ''));
           if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
-          statusText = 'Precio antiguo · ' + (evidence.source || 'fuente');
-          statusCls = 'text-amber-200';
+          statusKind = 'stale';
+          statusLabel = 'Cotización antigua';
+          statusDetail = evidence.source ? 'Última fuente: ' + evidence.source : 'No se dibuja distancia sin precio actual verificable.';
+          actualMarkup = '<span class="alert-price-value alert-price-muted">Dato no actual</span>';
         } else {
           unavailableCount += 1;
-          statusText = evidence.reason || 'Sin cotización verificable';
+          statusKind = 'unavailable';
+          statusLabel = 'Sin precio verificable';
+          statusDetail = evidence.reason || 'No se puede calcular la distancia al objetivo.';
         }
 
         const safeSym = escapeHtml(sym);
         const noteSnippet = cfg.note
-          ? '<div class="text-[11px] text-slate-400 truncate mt-0.5">' + escapeHtml(cfg.note) + '</div>'
+          ? '<p class="alert-note-snippet">' + escapeHtml(cfg.note) + '</p>'
           : '';
+        const statusMarkup = '<span class="alert-state-chip alert-state-' + statusKind + '">' +
+          escapeHtml(statusLabel) + '</span>';
 
-        return '<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">' +
-          '<div class="min-w-0"><div class="flex items-center gap-2">' +
-          '<button type="button" data-vigilance-symbol="' + safeSym + '" class="font-bold text-white hover:text-amber-300 truncate">' + safeSym + '</button>' +
-          '<span class="text-slate-300">Obj: ' + target.toFixed(2) + '</span></div>' + noteSnippet + '</div>' +
-          '<span class="text-[11px] whitespace-nowrap ' + statusCls + '">' + escapeHtml(statusText) + '</span></div>';
+        return '<article class="alert-visual-card">' +
+          '<div class="alert-card-head">' +
+            '<button type="button" data-vigilance-symbol="' + safeSym +
+              '" class="alert-symbol-button">' + safeSym + '</button>' +
+            statusMarkup +
+          '</div>' +
+          '<div class="alert-card-prices">' +
+            '<div class="alert-price-cell"><span>Objetivo</span><strong>' +
+              target.toFixed(2) + '</strong></div>' +
+            '<div class="alert-price-cell"><span>Actual</span><strong>' +
+              actualMarkup + '</strong></div>' +
+            (statusKind === 'ready' || statusKind === 'reached'
+              ? '<div class="alert-gap-reading">' + escapeHtml(statusDetail) + '</div>'
+              : '<div class="alert-gap-reading alert-gap-reading-muted">' + escapeHtml(statusDetail) + '</div>') +
+          '</div>' +
+          gapMarkup +
+          noteSnippet +
+        '</article>';
       }).join('');
+
+      if (summaryGridEl) {
+        const metrics = [
+          { label: 'Configuradas', value: entries.length, kind: 'configured' },
+          { label: 'Objetivo alcanzado', value: reachedCount, kind: 'reached' },
+          { label: 'Cotización antigua', value: staleCount, kind: 'stale' },
+          { label: 'Sin precio', value: unavailableCount, kind: 'unavailable' }
+        ];
+        summaryGridEl.innerHTML = metrics.map((metric) =>
+          '<div class="alert-summary-metric alert-summary-' + metric.kind + '">' +
+            '<span>' + metric.label + '</span><strong>' + metric.value + '</strong></div>'
+        ).join('');
+      }
+
+      const readyWidth = Math.floor((readyCount / entries.length) * 100);
+      const staleWidth = Math.floor((staleCount / entries.length) * 100);
+      const unavailableWidth = Math.max(0, 100 - readyWidth - staleWidth);
+      if (stateBarEl) {
+        stateBarEl.innerHTML =
+          '<span class="alert-coverage-segment alert-coverage-ready bar-width-' + readyWidth + '"></span>' +
+          '<span class="alert-coverage-segment alert-coverage-stale bar-width-' + staleWidth + '"></span>' +
+          '<span class="alert-coverage-segment alert-coverage-unavailable bar-width-' + unavailableWidth + '"></span>';
+        stateBarEl.setAttribute(
+          'aria-label',
+          'Cobertura de cotizaciones: ' + readyCount + ' actuales, ' +
+            staleCount + ' antiguas y ' + unavailableCount + ' sin precio verificable.'
+        );
+      }
+      if (stateLegendEl) {
+        stateLegendEl.innerHTML =
+          '<span><i class="alert-legend-dot alert-coverage-ready"></i>Actuales ' + readyCount + '</span>' +
+          '<span><i class="alert-legend-dot alert-coverage-stale"></i>Antiguas ' + staleCount + '</span>' +
+          '<span><i class="alert-legend-dot alert-coverage-unavailable"></i>Sin precio ' + unavailableCount + '</span>';
+      }
 
       listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
         button.addEventListener('click', () => {
