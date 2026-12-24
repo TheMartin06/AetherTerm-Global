@@ -562,7 +562,7 @@ it("exposes dividend and order section coverage and does not invent a zero befor
 
   it("reports allocation coverage and suppresses percentages when only a valued subtotal exists", () => {
     assert.match(html, /id="allocation-coverage-status" role="status" aria-live="polite"/);
-    assert.match(app, /const comparablePositionCount = 0/);
+    assert.match(app, /let comparablePositionCount = 0/);
     assert.match(app, /allocationState = 'empty'/);
     assert.match(app, /allocationState = 'not_comparable'/);
     assert.match(app, /allocationState = 'partial'/);
