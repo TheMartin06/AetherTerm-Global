@@ -302,13 +302,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 18. Identificación del build de desarrollo y revalidación final (24-12-2026)
 
-- El título de navegador y la etiqueta visible muestran v1.14.0-dev15; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
+- El título de navegador y la etiqueta visible muestran v1.14.0-dev18; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
-- GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluyen estados normalizados de Gemini y analítica histórica, además del resumen global de cobertura en formato de franja discreta.
+- GitHub Actions #2124, HEAD 6d9e8fde03afc75c2639965e0240d411bf25346a: **537/537 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. La última iteración incluye el gráfico de evolución Top 1 / Top 5 de concentración entre capturas completas.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
-**Pendiente:** revisión visual de la versión v1.14.0-dev15 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
+**Pendiente de cierre:** revisión visual de la versión v1.14.0-dev18 en Vercel Preview, validación de flujos reales con la configuración de pruebas y conciliación final de los estados P0/P1. No se debe desplegar Preview sin autorización expresa ni tocar Production.
 
 ## 19. UI — jerarquía visual del resumen de cobertura (24-12-2026)
 
@@ -546,3 +546,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los tests cubren comparación completa, suma de pesos por captura cercana al 100%, eje cero, cambios expresados en puntos porcentuales y exclusión de datos parciales/no comparables.
 - Build de desarrollo v1.14.0-dev18. PR #6 sigue abierta como Draft; release estable v1.13.0.
 - La revisión visual en Vercel Preview y la validación final de flujos reales siguen pendientes de autorización; no se ha desplegado Preview ni Production y no hay cambios en Neon.
+
+## 48. Estado de cierre y tareas restantes (24-12-2026)
+
+- Desarrollo de código F0–F3: implementado en la rama; F4 estática (tests, sintaxis, auditoría de dependencias y reproducibilidad CSS) verificada por GitHub Actions #2126 con **537/537 pruebas**, 0 fallos.
+- Build visible: v1.14.0-dev18. PR #6 abierta como Draft; `main` continúa en v1.13.0.
+- Para considerar v1.14 cerrada faltan: (1) auditoría final de cobertura de estados en las rutas P0/P1 restantes; (2) revisión visual en Vercel Preview con datos de prueba y configuración aislada; (3) comprobar integraciones, histórico/Neon, gráficos y exportaciones en navegador real; (4) corregir incidencias encontradas y repetir CI; (5) preparar changelog/release y revisar la PR antes de cualquier merge.
+- P2 de calendarios oficiales de festivos y cierres anticipados permanece fuera del cierre funcional actual: el horario se describe como habitual/orientativo y no como confirmación de mercado abierto.
+- No se ha desplegado Preview ni Production. La revisión de Preview requiere autorización expresa; Production, merge y release siguen bloqueados hasta la aprobación correspondiente.
