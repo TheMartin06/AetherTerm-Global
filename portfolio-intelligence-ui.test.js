@@ -8,6 +8,7 @@ const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "
 const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
+const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-status-browser.js", import.meta.url), "utf8");
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la release v1.13.0 en la cabecera, el título, el changelog y las copias", () => {
@@ -141,12 +142,12 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev1/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev1/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -485,4 +486,36 @@ it("loads the three Trading 212 history sections concurrently and preserves per-
   assert.match(apiSource, /x-ratelimit-remaining/);
   assert.match(apiSource, /x-ratelimit-reset/);
   assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
+});
+
+
+describe("UI — cobertura explícita de cartera y Trading 212", () => {
+  it("carga y cachea el contrato de estado de datos antes de inicializar la interfaz", () => {
+    assert.match(html, /<script type="module" src="dashboard-data-status-browser\.js"><\/script>/);
+    assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
+    assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
+    assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev1/);
+    assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
+    assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
+  });
+
+  it("muestra un estado accesible para posiciones y distingue un vacío confirmado de un fallo", () => {
+    assert.match(html, /id="portfolio-data-status" role="status" aria-live="polite"/);
+    assert.match(app, /function renderDashboardDataStatus\(elementId, input = \{\}, compact = false\)/);
+    assert.match(app, /positions\.length === 0[\s\S]{0,100}'empty'/);
+    assert.match(app, /positions\.length > 0[\s\S]{0,160}'partial'/);
+    assert.match(app, /Trading 212 confirmó que no hay posiciones abiertas/);
+    assert.match(app, /hasPreviousData: Boolean\(t212AccountState\)/);
+    assert.match(app, /isStale: Boolean\(t212AccountState\)/);
+  });
+
+  it("distingue conciliación pendiente, datos no comparables y errores con datos anteriores en inteligencia", () => {
+    assert.match(app, /function getPortfolioIntelligenceCoverageState\(data\)/);
+    assert.match(app, /return 'needs_reconciliation'/);
+    assert.match(app, /return 'not_comparable'/);
+    assert.match(app, /createPortfolioIntelligenceCoverage\(/);
+    assert.match(app, /hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
+    assert.match(app, /state: 'error'[\s\S]{0,180}hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
+  });
 });
