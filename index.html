@@ -853,6 +853,10 @@
         </div>
       </div>
 
+      <p id="portfolio-data-status" role="status" aria-live="polite"
+        class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+        Trading 212 todavía no se ha consultado.
+      </p>
       <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
           Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
@@ -1501,6 +1505,7 @@
     </div>
   </div>
 
+    <script type="module" src="dashboard-data-status-browser.js"></script>
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
