@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev8 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev9 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev8</span>
+          <span>v1.14.0-dev9</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1379,11 +1379,26 @@
             <span class="font-bold text-amber-300">Alertas de Precio (localStorage)</span>
             <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
           </div>
+          <div id="vigilance-alerts-summary" class="space-y-2">
+            <div id="vigilance-alerts-summary-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div class="alert-summary-empty col-span-2 sm:col-span-4">Sin niveles de vigilancia configurados.</div>
+            </div>
+            <div class="space-y-1.5">
+              <div id="vigilance-alerts-state-bar" role="img"
+                aria-label="Cobertura de cotizaciones pendiente"
+                class="alert-coverage-track">
+                <span class="alert-coverage-segment alert-coverage-ready bar-width-0"></span>
+                <span class="alert-coverage-segment alert-coverage-stale bar-width-0"></span>
+                <span class="alert-coverage-segment alert-coverage-unavailable bar-width-0"></span>
+              </div>
+              <div id="vigilance-alerts-state-legend" class="alert-coverage-legend"></div>
+            </div>
+          </div>
           <p id="price-alerts-coverage-status" role="status" aria-live="polite"
             class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
             Sin alertas de precio configuradas.
           </p>
-          <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
+          <div id="vigilance-alerts-list" class="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto">
             <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
           </div>
         </div>
@@ -1597,7 +1612,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev8 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev9 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1646,7 +1661,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev8"></script>
+    <script src="app.js?v=1.14.0-dev9"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
