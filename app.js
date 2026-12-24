@@ -5827,19 +5827,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast('Comparación histórica CSV descargada.', 'success');
     }
 
-    function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
-      const status = document.getElementById('position-snapshot-history-comparison-status');
-      if (!status) return;
-      status.textContent = message;
-      status.className = 'text-[11px] leading-relaxed ' + (
-        tone === 'error'
-          ? 'text-rose-300'
-          : tone === 'warning'
-            ? 'text-amber-200'
-            : tone === 'success'
-              ? 'text-emerald-300'
-              : 'text-slate-300'
-      );
+    function setPositionSnapshotComparisonStatus(message, tone = 'neutral', statusInput = {}) {
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      const fallbackState = tone === 'error'
+        ? 'error'
+        : tone === 'warning'
+          ? 'not_comparable'
+          : tone === 'success'
+            ? 'ready'
+            : 'not_requested';
+      return renderDashboardDataStatus('position-snapshot-history-comparison-status', {
+        ...statusInput,
+        state: statusInput.state || fallbackState,
+        source: statusInput.source || 'Neon',
+        updatedAt: statusInput.updatedAt || selected?.capturedAt || null,
+        recordCount: Object.prototype.hasOwnProperty.call(statusInput, 'recordCount')
+          ? statusInput.recordCount
+          : null,
+        recordNoun: 'posición',
+        recordNounPlural: 'posiciones',
+        currency: statusInput.currency || selected?.baseCurrency || null,
+        requestedPeriod: statusInput.requestedPeriod ||
+          (selected?.snapshotDate ? 'Comparación de ' + selected.snapshotDate : 'Comparación de capturas'),
+        hasPreviousData: typeof statusInput.hasPreviousData === 'boolean'
+          ? statusInput.hasPreviousData
+          : Boolean(selected),
+        summary: message
+      });
     }
 
     function renderPositionSnapshotComparison(comparison) {
@@ -5859,9 +5873,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
         };
         table.textContent = '';
+        const comparisonReason = comparison && comparison.reason;
+        const comparisonState = comparisonReason === 'request_error' ? 'error' : 'not_comparable';
         setPositionSnapshotComparisonStatus(
-          messages[comparison && comparison.reason] || 'No se puede realizar esta comparación.',
-          'warning'
+          messages[comparisonReason] || (comparisonReason === 'request_error'
+            ? 'No se pudo consultar la captura anterior guardada en Neon.'
+            : 'No se puede realizar esta comparación.'),
+          comparisonState === 'error' ? 'error' : 'warning',
+          {
+            state: comparisonState,
+            hasPreviousData: Boolean(positionSnapshotHistoryState.selectedSnapshot),
+            retryable: comparisonState === 'error',
+            requestedPeriod: positionSnapshotHistoryState.selectedSnapshot?.snapshotDate
+              ? 'Comparación de ' + positionSnapshotHistoryState.selectedSnapshot.snapshotDate
+              : 'Comparación de capturas'
+          }
         );
         return;
       }
@@ -5874,7 +5900,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         (comparison.completeComparison
           ? '. Las aperturas y cierres se identifican porque ambas capturas son completas.'
           : '. Solo se comparan tickers presentes en ambas capturas y con valores disponibles; las ausencias no se consideran cero.'),
-        comparison.completeComparison ? 'success' : 'warning'
+        comparison.completeComparison ? 'success' : 'warning',
+        {
+          state: comparison.completeComparison ? 'ready' : 'partial',
+          recordCount: Array.isArray(comparison.positions) ? comparison.positions.length : null,
+          currency: comparison.currency,
+          updatedAt: positionSnapshotHistoryState.selectedSnapshot?.capturedAt || null,
+          hasPreviousData: true,
+          retryable: false
+        }
       );
 
       if (!comparison.positions.length) {
@@ -5958,7 +5992,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (select) select.disabled = true;
       if (olderButton) olderButton.disabled = true;
       if (panel) panel.classList.remove('hidden');
-      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212…');
+      setPositionSnapshotComparisonStatus(
+        'Consultando la captura anterior guardada en Neon. No se consulta Trading 212…',
+        'neutral',
+        {
+          state: 'loading',
+          hasPreviousData: true,
+          currency: selected.baseCurrency,
+          requestedPeriod: 'Comparación de ' + selected.snapshotDate
+        }
+      );
 
       positionSnapshotHistoryState.comparisonInFlight = (async () => {
         try {
