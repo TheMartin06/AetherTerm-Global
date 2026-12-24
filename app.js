@@ -7864,11 +7864,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
       camera.position.z = 5.3;
 
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      } catch (error) {
+        renderer = null;
+        globeRendererCoverage = 'error';
+        renderGlobeNewsCoverage();
+        return;
+      }
       globeRendererCoverage = 'ready';
       renderGlobeNewsCoverage();
-      renderer.setSize(width, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
       scene.add(new THREE.AmbientLight(0xefeae0, 0.92));
       const dirLight = new THREE.DirectionalLight(0xd49b42, 0.35);
