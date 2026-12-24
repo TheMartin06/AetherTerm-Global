@@ -4448,6 +4448,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         escapeHtml(matched.key) + ': ' + escapeHtml(label) + '</span>';
     }
 
+    let lastMarketHoursRenderMinute = null;
+
     function renderMarketHoursGrid() {
       const grid = document.getElementById('market-hours-grid');
       const updated = document.getElementById('markets-schedule-updated');
@@ -4457,6 +4459,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         updated.textContent = 'MAD ' +
           now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
       }
+      const currentMinute = Math.floor(now.getTime() / 60000);
+      if (lastMarketHoursRenderMinute === currentMinute) return;
+      lastMarketHoursRenderMinute = currentMinute;
       grid.innerHTML = getMarketSessions().map((session) => {
         const status = getMarketSessionStatusNow(session, now);
         const dotClass = status.open ? 'bg-emerald-400' : 'bg-slate-500';
