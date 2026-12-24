@@ -3519,8 +3519,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
+    let serverSnapshotsRawList = [];
     let serverSnapshotsHistoryComplete = false;
     let serverSnapshotsHistoryPeriod = null;
+    let serverSnapshotsLoading = false;
+    let serverSnapshotsLastError = null;
+    let serverSnapshotsNotConfiguredReason = null;
+    let serverSnapshotsLastFetchedAt = 0;
+    let serverSnapshotsPaginationLimited = false;
+    let serverSnapshotsRequestSequence = 0;
     let neonServerConfigured = false;
     let neonStableIdentityConfigured = false;
 
@@ -3620,9 +3627,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
       const headers = buildSnapshotClientHeaders();
+      const requestId = ++serverSnapshotsRequestSequence;
       const allRows = [];
       let offset = 0;
       let paginationComplete = false;
+      let responseSeen = false;
+      let fetchError = null;
+      serverSnapshotsLoading = true;
+      serverSnapshotsLastError = null;
+      serverSnapshotsPaginationLimited = false;
       serverSnapshotsHistoryComplete = false;
       serverSnapshotsHistoryPeriod = period;
       // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
@@ -3630,41 +3643,105 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // Si el límite se agota y quedan páginas, no se declara completa la serie.
       const pageLimit = 5000;
       const maxPages = 10;
+      renderSnapshotsAndEvolutionChart();
 
       try {
         for (let page = 0; page < maxPages; page++) {
-          const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
+          const url = '/api/snapshots?period=' + encodeURIComponent(period) +
+            '&limit=' + pageLimit + '&offset=' + offset;
           const res = await fetch(url, { headers, cache: 'no-store' });
-          if (!res.ok) {
+          if (requestId !== serverSnapshotsRequestSequence) return null;
+
+          let data = null;
+          try { data = await res.json(); }
+          catch (error) {
+            fetchError = 'El servidor devolvió una respuesta de histórico no válida.';
+            break;
+          }
+          if (requestId !== serverSnapshotsRequestSequence) return null;
+
+          if (data?.configured === false) {
             neonServerConfigured = false;
             neonStableIdentityConfigured = false;
-            serverSnapshotsHistoryComplete = false;
-            renderPerformanceDashboard();
-            return;
+            serverSnapshotsNotConfiguredReason = String(
+              data.error || 'Neon no está configurado para consultar el histórico persistido.'
+            ).slice(0, 220);
+            break;
           }
-          const data = await res.json();
-          neonServerConfigured = Boolean(data?.configured);
-          neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
-          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') break;
+          if (!res.ok) {
+            if (data?.configured === true) {
+              neonServerConfigured = true;
+              neonStableIdentityConfigured = data.stableIdentityConfigured === true;
+            }
+            fetchError = String(
+              data?.error || 'No se pudo consultar el histórico (HTTP ' + res.status + ').'
+            ).slice(0, 220);
+            break;
+          }
+          if (data?.configured !== true) {
+            fetchError = 'El servidor no ha confirmado que el histórico esté configurado.';
+            break;
+          }
+
+          neonServerConfigured = true;
+          neonStableIdentityConfigured = data.stableIdentityConfigured === true;
+          serverSnapshotsNotConfiguredReason = null;
+          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') {
+            fetchError = 'La respuesta del histórico no contiene una página y un indicador hasMore válidos.';
+            break;
+          }
+
+          responseSeen = true;
           const batch = data.snapshots;
           allRows.push(...batch);
           if (isSnapshotPaginationResponseComplete(data)) {
             paginationComplete = true;
             break;
           }
-          // A true hasMore response should contain a full page; an inconsistent
-          // short page is treated as incomplete rather than as an exhausted history.
+          // Una respuesta hasMore=true debe contener una página completa.
+          // Una página corta e inconsistente no equivale al final del histórico.
           if (batch.length < pageLimit) break;
           offset += batch.length;
         }
-        serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
+
+        if (requestId !== serverSnapshotsRequestSequence) return null;
+        if (responseSeen) {
+          const rowKey = (row, index) => String(
+            row?.bucketAt || row?.capturedAt || row?.id || row?.ts || ('row-' + index)
+          );
+          const mergedRawRows = new Map(
+            serverSnapshotsRawList.map((row, index) => [rowKey(row, index), row])
+          );
+          allRows.forEach((row, index) => mergedRawRows.set(rowKey(row, index), row));
+          serverSnapshotsRawList = Array.from(mergedRawRows.values());
+          serverSnapshotsList = serverSnapshotsRawList.filter(hasUsableSnapshotTotal);
+        }
+
         serverSnapshotsHistoryComplete = paginationComplete;
-        renderSnapshotsAndEvolutionChart();
-        renderPerformanceDashboard();
-      } catch (e) {
-        serverSnapshotsHistoryComplete = false;
-        renderPerformanceDashboard();
+        serverSnapshotsPaginationLimited = !paginationComplete &&
+          responseSeen &&
+          allRows.length >= pageLimit * maxPages;
+        if (!fetchError && responseSeen && !paginationComplete && !serverSnapshotsPaginationLimited) {
+          fetchError = 'La paginación del histórico terminó de forma inconsistente; no se declara completa.';
+        }
+        serverSnapshotsLastError = fetchError;
+        serverSnapshotsLastFetchedAt = Date.now();
+      } catch (error) {
+        if (requestId === serverSnapshotsRequestSequence) {
+          serverSnapshotsLastError = String(
+            error?.message || 'Error de red al consultar el histórico persistido.'
+          ).slice(0, 220);
+          serverSnapshotsHistoryComplete = false;
+          serverSnapshotsLastFetchedAt = Date.now();
+        }
+      } finally {
+        if (requestId === serverSnapshotsRequestSequence) {
+          serverSnapshotsLoading = false;
+          renderSnapshotsAndEvolutionChart();
+          renderPerformanceDashboard();
+        }
       }
+      return null;
     }
 
     async function persistSnapshotToServer(_snap) {
@@ -3876,6 +3953,112 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
       const coverage = summarizeSnapshotCoverage(periodRows, activeEvolutionPeriod);
+      const periodStartMs = getSnapshotPeriodStartMs(activeEvolutionPeriod);
+      const isWithinActivePeriod = (snapshot) => {
+        const timestamp = getSnapshotMs(snapshot);
+        return Number.isFinite(timestamp) &&
+          periodStartMs !== null &&
+          timestamp >= periodStartMs &&
+          normalizeCurrencyCode(snapshot?.currency || '') === evolutionCurrency;
+      };
+      const excludedErrorCount = serverSnapshotsRawList.filter((snapshot) =>
+        snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
+      ).length;
+      const partialSnapshotCount = periodRows.filter((snapshot) =>
+        snapshot.dataStatus === 'partial'
+      ).length;
+      let maxGapMs = 0;
+      for (let index = 1; index < periodRows.length; index += 1) {
+        maxGapMs = Math.max(maxGapMs, periodRows[index]._ms - periodRows[index - 1]._ms);
+      }
+      const hasLargeGap = maxGapMs > 3.5 * 60 * 60 * 1000;
+      const latestPeriodMs = coverage.lastMs;
+      const latestPeriodSnapshot = periodRows.length ? periodRows[periodRows.length - 1] : null;
+      const freshnessLimitMs = latestPeriodSnapshot?.cadenceMode === 'weekend_2h'
+        ? 6 * 60 * 60 * 1000
+        : latestPeriodSnapshot?.cadenceMode === 'intraday_30m'
+          ? 90 * 60 * 1000
+          : 45 * 60 * 1000;
+      const snapshotsAreStale = Number.isFinite(latestPeriodMs) &&
+        latestPeriodMs > 0 &&
+        Date.now() - latestPeriodMs > freshnessLimitMs;
+      const serverHistoryComplete = hasCompleteServerSnapshotHistory(activeEvolutionPeriod);
+      const hasAnyPeriodData = periodRows.length > 0 ||
+        coverage.localCount > 0 ||
+        coverage.neonCount > 0;
+      let evolutionCoverageState = 'not_requested';
+      let evolutionCoverageSummary = '';
+      if (serverSnapshotsLoading) {
+        evolutionCoverageState = 'loading';
+        evolutionCoverageSummary = 'Consultando el histórico persistido de ' + activeEvolutionPeriod +
+          '; se mantienen las muestras locales y la última lectura válida.';
+      } else if (serverSnapshotsLastError) {
+        evolutionCoverageState = 'error';
+        evolutionCoverageSummary = serverSnapshotsLastError +
+          (hasAnyPeriodData ? ' Se conserva la última serie válida disponible.' : '');
+      } else if (!serverSnapshotsHistoryPeriod) {
+        evolutionCoverageState = 'not_requested';
+        evolutionCoverageSummary = 'El histórico de evolución todavía no se ha consultado.';
+      } else if (!neonServerConfigured) {
+        evolutionCoverageState = hasAnyPeriodData ? 'partial' : 'not_configured';
+        evolutionCoverageSummary = hasAnyPeriodData
+          ? 'Neon no está disponible. Se muestran únicamente las capturas locales o ya conservadas; no se confirma cobertura persistida.'
+          : (serverSnapshotsNotConfiguredReason || 'Neon no está configurado y no hay capturas locales para este periodo.');
+      } else if (excludedErrorCount > 0 || partialSnapshotCount > 0) {
+        evolutionCoverageState = 'needs_reconciliation';
+        evolutionCoverageSummary = excludedErrorCount + ' captura(s) con error y ' +
+          partialSnapshotCount + ' captura(s) parciales detectadas. Los puntos inválidos se excluyen y no se consideran ceros.';
+      } else if (!periodRows.length) {
+        evolutionCoverageState = serverHistoryComplete ? 'empty' : 'partial';
+        evolutionCoverageSummary = serverHistoryComplete
+          ? 'Neon confirmó que no hay capturas válidas para ' + activeEvolutionPeriod + '.'
+          : 'No hay muestras válidas, pero la consulta no confirmó el final del histórico.';
+      } else if (!serverHistoryComplete || !coverage.openingCoverageComplete || hasLargeGap || serverSnapshotsPaginationLimited) {
+        evolutionCoverageState = 'partial';
+        const reasons = [];
+        if (!serverSnapshotsHistoryComplete) reasons.push('paginación persistida incompleta');
+        if (!neonStableIdentityConfigured) reasons.push('identidad estable de cuenta pendiente');
+        if (!coverage.openingCoverageComplete) reasons.push('falta cobertura del inicio del periodo');
+        if (hasLargeGap) reasons.push('hay huecos superiores a 3,5 horas');
+        if (serverSnapshotsPaginationLimited) reasons.push('se alcanzó el límite de 50.000 capturas');
+        evolutionCoverageSummary = 'Cobertura parcial de ' + activeEvolutionPeriod + ': ' +
+          (reasons.join(' · ') || 'faltan muestras para confirmar el periodo completo') + '.';
+      } else if (snapshotsAreStale) {
+        evolutionCoverageState = 'stale';
+        evolutionCoverageSummary = 'La última captura supera el intervalo de frescura esperado. Se conserva la serie, pero no se presenta como actual.';
+      } else {
+        evolutionCoverageState = 'ready';
+        evolutionCoverageSummary = 'Cobertura inicial confirmada para ' + activeEvolutionPeriod +
+          ' con identidad estable, paginación completa y ' + periodRows.length + ' muestras comparables.';
+      }
+
+      renderDashboardDataStatus('snapshot-evolution-coverage-status', {
+        state: evolutionCoverageState,
+        source: 'Neon ' + coverage.neonCount + ' · Local ' + coverage.localCount,
+        updatedAt: Number.isFinite(latestPeriodMs) && latestPeriodMs > 0
+          ? new Date(latestPeriodMs).toISOString()
+          : null,
+        recordCount: periodRows.length,
+        recordNoun: 'muestra',
+        recordNounPlural: 'muestras',
+        currency: /^[A-Z]{3}$/.test(evolutionCurrency) ? evolutionCurrency : null,
+        requestedPeriod: activeEvolutionPeriod,
+        coveredFrom: coverage.firstMs ? new Date(coverage.firstMs).toISOString() : null,
+        coveredTo: coverage.lastMs ? new Date(coverage.lastMs).toISOString() : null,
+        hasPreviousData: hasAnyPeriodData,
+        isStale: evolutionCoverageState === 'stale',
+        retryable: ['error', 'partial', 'stale'].includes(evolutionCoverageState),
+        reasonCodes: [
+          ...(!serverHistoryComplete ? ['server_pagination_incomplete'] : []),
+          ...(!neonStableIdentityConfigured && neonServerConfigured ? ['stable_identity_pending'] : []),
+          ...(!coverage.openingCoverageComplete && periodRows.length ? ['period_opening_gap'] : []),
+          ...(hasLargeGap ? ['snapshot_interval_gap'] : []),
+          ...(excludedErrorCount ? ['snapshot_errors_excluded'] : []),
+          ...(partialSnapshotCount ? ['partial_snapshots_present'] : []),
+          ...(serverSnapshotsPaginationLimited ? ['snapshot_page_limit_reached'] : [])
+        ],
+        summary: evolutionCoverageSummary
+      });
       const ccy = escapeHtml(evolutionCurrency || '—');
       const sourceSummary = `Neon ${coverage.neonCount} · Local ${coverage.localCount}`;
       const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
