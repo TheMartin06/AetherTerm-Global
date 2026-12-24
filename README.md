@@ -62,3 +62,10 @@ La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todo
 
 El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
 
+## Desarrollo de v1.14 — observabilidad y cobertura de datos
+
+La planificación y auditoría inicial están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El objetivo es que cada bloque del dashboard indique qué datos tiene, de qué fuente proceden, qué periodo cubren, cuándo se actualizaron y qué falta cuando no puede mostrar una cifra.
+
+La primera base de código añade un contrato puro para estados de datos (`not_configured`, `not_requested`, `loading`, `ready`, `empty`, `partial`, `needs_reconciliation`, `not_comparable`, `stale` y `error`), junto con pruebas para impedir que los valores desconocidos se conviertan en ceros. Todavía no está conectado a los paneles; la integración se hará por fases para no alterar de golpe la aplicación publicada.
+
+Esta línea de desarrollo conserva los servicios actuales y no introduce proveedores de pago, órdenes de Trading 212 ni migraciones Neon. No se ha desplegado a Vercel Production.
