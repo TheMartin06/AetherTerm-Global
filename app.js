@@ -4603,6 +4603,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         period: coverageInput.period || 'Consulta actual',
         recordCount: coverageInput.recordCount ?? data?.composition?.positionCount ?? null,
         recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
         currency: coverageInput.currency || data?.account?.currency || data?.composition?.baseCurrency || null,
         hasUsableData: coverageInput.hasUsableData ?? Boolean(data),
         maxAgeMs: coverageInput.maxAgeMs ?? 60 * 1000,
@@ -4943,6 +4944,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         period: coverageInput.period || null,
         recordCount,
         recordLabel: 'capturas',
+        recordLabelSingular: 'captura',
         hasUsableData: coverageInput.hasUsableData ??
           (Array.isArray(positionSnapshotHistoryState.snapshots) && positionSnapshotHistoryState.snapshots.length > 0),
         maxAgeMs: coverageInput.maxAgeMs ?? 26 * 60 * 60 * 1000,
@@ -5775,6 +5777,37 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
 
+    function setPortfolioPositionsCoverage(input = {}) {
+      const status = document.getElementById('portfolio-positions-coverage-status');
+      const grid = document.getElementById('portfolio-positions-grid');
+      const coverage = resolveDashboardCoverage({
+        source: 'Trading 212',
+        recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
+        ...input
+      });
+      if (status) {
+        status.textContent = coverage.message;
+        status.dataset.coverageStatus = coverage.status;
+        status.dataset.coverageFreshness = coverage.freshness;
+        status.className = 'text-[11px] ' + (
+          coverage.tone === 'danger'
+            ? 'text-rose-300'
+            : coverage.tone === 'warning'
+              ? 'text-amber-300'
+              : coverage.tone === 'success'
+                ? 'text-emerald-300'
+                : 'text-slate-400'
+        );
+      }
+      if (grid) {
+        grid.dataset.coverageStatus = coverage.status;
+        grid.dataset.coverageFreshness = coverage.freshness;
+      }
+      setDashboardCoverageMetadata('portfolio-positions-coverage-meta', coverage);
+      return coverage;
+    }
+
     function renderPortfolioSectionCards(positions, currency) {
       const grid = document.getElementById('portfolio-positions-grid');
       if (!grid) return;
@@ -5783,7 +5816,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
-        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
+        setPortfolioPositionsCoverage({
+          status: 'no_data',
+          message: 'Trading 212 ha confirmado que no hay posiciones abiertas en la cuenta Invest.',
+          recordCount: 0,
+          hasUsableData: true,
+          currency: lastAccountCurrency,
+          updatedAt: lastT212SummaryAt,
+          period: 'Posiciones abiertas'
+        });
+        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">La consulta se ha completado y confirma que no hay posiciones abiertas en tu cuenta Invest.</div>`;
         return;
       }
 
@@ -5812,6 +5854,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
 
       const safeCcy = escapeHtml(lastAccountCurrency || '—');
+      const unvaluedPositions = enriched.filter(({ metrics }) => !metrics.hasValidValuation).length;
+      setPortfolioPositionsCoverage({
+        status: unvaluedPositions > 0 ? 'partial' : 'ready',
+        message: unvaluedPositions > 0
+          ? `${lastDedupedPositions.length} posiciones recibidas; ${unvaluedPositions} sin valoración completa en ${lastAccountCurrency}. Se conservan sin inventar sus importes.`
+          : `${lastDedupedPositions.length} posiciones recibidas y valoradas desde Trading 212.`,
+        recordCount: lastDedupedPositions.length,
+        hasUsableData: true,
+        currency: lastAccountCurrency,
+        updatedAt: lastT212SummaryAt,
+        period: 'Posiciones abiertas',
+        reason: unvaluedPositions > 0 ? 'Faltan campos de valoración en algunas posiciones.' : null,
+        nextStep: unvaluedPositions > 0 ? 'Revisar la moneda y los campos de valoración devueltos por Trading 212.' : null
+      });
       grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
@@ -5929,16 +5985,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         // evita que ambas rutas consulten simultáneamente la misma cuenta.
         const sharedSlot = await reserveT212AccountSummarySlot();
         if (!sharedSlot.allowed) {
+          if (t212AccountState) {
+            setPortfolioPositionsCoverage({
+              status: 'ready',
+              message: 'Se conserva la última cartera recibida; otra pestaña ha consultado Trading 212 hace poco.',
+              recordCount: Array.isArray(t212AccountState.positions) ? t212AccountState.positions.length : null,
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              currency: t212AccountState.currency
+            });
+          }
           if (notify) showToast('Otra consulta de Trading 212 se ha realizado hace poco; se conservan los datos actuales.', 'info');
           return false;
         }
 
+        setPortfolioPositionsCoverage({
+          status: 'loading',
+          message: 'Consultando las posiciones abiertas de Trading 212…',
+          hasUsableData: Boolean(t212AccountState),
+          updatedAt: lastT212SummaryAt,
+          currency: t212AccountState?.currency || null
+        });
         const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
           if (!t212AccountState) {
             updateT212StatusUI(false);
+            setPortfolioPositionsCoverage({
+              status: serverIntegrationStatus.trading212?.configured ? 'error' : 'not_configured',
+              message: data.error || (serverIntegrationStatus.trading212?.configured
+                ? 'No se pudo consultar la cartera de Trading 212.'
+                : 'Trading 212 no está configurado en el servidor.'),
+              hasUsableData: false,
+              nextStep: serverIntegrationStatus.trading212?.configured
+                ? 'Comprueba la conexión e inténtalo de nuevo.'
+                : 'Configura la integración desde el panel de Trading 212.'
+            });
+          } else {
+            setPortfolioPositionsCoverage({
+              status: 'error',
+              message: 'Falló la actualización de Trading 212: ' + (data.error || 'servicio no disponible') + '. Se conserva la última cartera válida.',
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              recordCount: Array.isArray(t212AccountState.positions) ? t212AccountState.positions.length : null,
+              currency: t212AccountState.currency
+            });
           }
           if (notify) showToast(data.error || 'Trading 212 ocupado; manteniendo datos actuales', 'info');
           return false;
@@ -5946,7 +6038,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const accountCurrency = normalizeCurrencyCode(data.currency);
         if (!/^[A-Z]{3}$/.test(accountCurrency)) {
-          if (!t212AccountState) updateT212StatusUI(false);
+          if (!t212AccountState) {
+            updateT212StatusUI(false);
+            setPortfolioPositionsCoverage({
+              status: 'not_comparable',
+              message: 'Trading 212 no ha devuelto una divisa base válida. No se refresca la valoración.',
+              hasUsableData: false,
+              nextStep: 'Revisar la divisa de cuenta devuelta por Trading 212.'
+            });
+          } else {
+            setPortfolioPositionsCoverage({
+              status: 'not_comparable',
+              message: 'La última actualización no contiene una divisa base válida; se conserva la cartera anterior.',
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              currency: t212AccountState.currency
+            });
+          }
           if (notify) showToast(
             'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
             'info'
@@ -6054,6 +6162,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         return true;
       } catch (e) {
+        setPortfolioPositionsCoverage({
+          status: 'error',
+          message: t212AccountState
+            ? 'Error de red al actualizar Trading 212. Se conserva la última cartera válida.'
+            : 'No se ha podido establecer la primera conexión con Trading 212.',
+          hasUsableData: Boolean(t212AccountState),
+          updatedAt: lastT212SummaryAt,
+          recordCount: Array.isArray(t212AccountState?.positions) ? t212AccountState.positions.length : null,
+          currency: t212AccountState?.currency || null,
+          nextStep: 'Comprueba la conexión y vuelve a sincronizar.'
+        });
         if (notify) showToast('Error de red al conectar con Trading 212', 'info');
         return false;
       }
