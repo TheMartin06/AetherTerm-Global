@@ -1841,7 +1841,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
       const detailEl = document.getElementById("perf-attribution-detail");
       const setText = (element, value) => { if (element) element.textContent = value; };
-      const setStatus = (element, label, tone) => {
+      const setStatus = (element, label, tone, coverageStatus = null) => {
         if (!element) return;
         element.textContent = label;
         const classes = {
@@ -1850,16 +1850,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           neutral: "px-2 py-0.5 rounded text-[10px] font-bold bg-term-bg text-slate-400 border border-term-border"
         };
         element.className = classes[tone] || classes.neutral;
+        element.dataset.coverageStatus = coverageStatus || (
+          tone === 'success' ? 'ready' : tone === 'warning' ? 'partial' : 'not_loaded'
+        );
+        element.dataset.coverageFreshness = 'unknown';
       };
 
       const sequence = ++performanceAttributionRenderSequence;
       const currency = normalizeCurrencyCode(accountCurrency || "");
       if (!currency || !t212AccountState) {
-        setStatus(statusEl, "Pendiente de sincronización", "neutral");
-        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setStatus(statusEl, "Pendiente de sincronización", "neutral", 'not_loaded');
+        setStatus(xirrStatusEl, "Pendiente", "neutral", 'not_loaded');
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'not_loaded');
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
         setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
@@ -1867,11 +1871,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (t212ActivityState.loadingInProgress) {
-        setStatus(statusEl, "Cargando historial", "warning");
-        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setStatus(statusEl, "Cargando historial", "warning", 'loading');
+        setStatus(xirrStatusEl, "Cargando", "neutral", 'loading');
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Cargando", "neutral", 'loading');
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
         setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
@@ -1927,11 +1931,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const fullStatus = result.status === "complete" &&
           result.componentAttributionStatus === "complete";
-        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+        const attributionCoverageStatus = fullStatus
+          ? 'ready'
+          : result.componentAttributionStatus === 'partial'
+            ? 'reconciliation_pending'
+            : (result.status === 'partial' ? 'partial' : 'not_comparable');
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning", attributionCoverageStatus);
 
         if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
           const sign = result.xirr >= 0 ? "+" : "";
-          setStatus(xirrStatusEl, "Calculada", "success");
+          setStatus(xirrStatusEl, "Calculada", "success", 'ready');
           setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
@@ -1943,7 +1952,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
             terminalSource + " " + terminalLabel + ".");
         } else {
-          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setStatus(
+            xirrStatusEl,
+            result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente",
+            "warning",
+            result.xirrStatus === "not_comparable" ? 'not_comparable' : 'partial'
+          );
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const flowDetails = performanceAttributionFlowIssueDetails(result);
@@ -1953,7 +1967,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dietz = result.modifiedDietz || {};
         if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
           const sign = dietz.overallReturnPct >= 0 ? "+" : "";
-          setStatus(dietzStatusEl, "Completa", "success");
+          setStatus(dietzStatusEl, "Completa", "success", 'ready');
           setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
           setText(
             dietzDetailEl,
@@ -1961,7 +1975,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
           );
         } else {
-          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setStatus(
+            dietzStatusEl,
+            dietz.ok ? "Parcial" : "No comparable",
+            "warning",
+            dietz.ok ? 'partial' : 'not_comparable'
+          );
           setText(dietzEl, "—");
           const failedInterval = Array.isArray(dietz.intervals)
             ? dietz.intervals.find((interval) => !interval.ok)
