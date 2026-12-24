@@ -4672,7 +4672,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               : coverage.tone === 'success'
                 ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
                 : coverage.tone === 'info'
-                  ? 'border-sky-500/30 bg-term-bg text-sky-200'
+                  ? 'border-cyan-500/30 bg-term-bg text-cyan-300'
                   : 'border-term-border bg-term-bg text-slate-300'
         );
         applyDashboardCoverageState(status, coverage);
@@ -5012,7 +5012,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             : coverage.tone === 'success'
               ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
               : coverage.tone === 'info'
-                ? 'border-sky-500/30 bg-term-bg text-sky-200'
+                ? 'border-cyan-500/30 bg-term-bg text-cyan-300'
                 : 'border-term-border bg-term-bg text-slate-300'
       );
       applyDashboardCoverageState(status, coverage);
