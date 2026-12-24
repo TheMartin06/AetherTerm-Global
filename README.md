@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev2` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev3` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -83,7 +83,7 @@ Las copias JSON indican expresamente que son locales del navegador: no incluyen 
 
 GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La ejecución incluye estados normalizados de configuración Gemini y analítica de capturas históricas. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama de trabajo.
 
-La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev2 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
+La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev3 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
 
 No se ha fusionado PR #6 ni se han realizado despliegues a Vercel Preview o Production. La revisión visual en Preview sigue pendiente de autorización expresa. Los horarios regulares de mercado ya son sensibles a la zona horaria y al horario de verano. La validación de festivos, medias sesiones y cierres extraordinarios sigue pendiente; por eso la UI lo presenta como horario habitual orientativo y no como confirmación de mercado abierto. La versión publicada continúa siendo v1.13.0.
 
@@ -93,4 +93,8 @@ La interfaz de v1.14 sí recibe cambios deliberados: resumen global de cobertura
 
 ### Refinamiento visual v1.14 — cartera y concentración
 
-La vista de inteligencia de cartera prioriza ahora tres métricas principales (capital invertido, efectivo disponible y número de posiciones), separa visualmente la concentración del capital y representa el peso de la mayor posición y del Top 5 mediante barras comparables. Los avisos metodológicos quedan plegados para reducir texto permanente. Los gráficos solo muestran proporciones cuando la valoración está completa; cuando no es comparable, la barra no simula un cero. Se mantiene la versión de desarrollo v1.14.0-dev2 y no se cambia la versión del esquema de backup.
+La vista de inteligencia de cartera prioriza ahora tres métricas principales (capital invertido, efectivo disponible y número de posiciones), separa visualmente la concentración del capital y representa el peso de la mayor posición y del Top 5 mediante barras comparables. Los avisos metodológicos quedan plegados para reducir texto permanente. Los gráficos solo muestran proporciones cuando la valoración está completa; cuando no es comparable, la barra no simula un cero. Se mantiene la versión de desarrollo v1.14.0-dev3 y no se cambia la versión del esquema de backup.
+
+### Refinamiento visual v1.14 — desglose del rendimiento
+
+Se incorpora un gráfico horizontal de P&L realizado, P&L no realizado, distribuciones e intereses. Solo se dibuja cuando el resumen confirma que todos los componentes son completos y comparables; los datos ausentes no se sustituyen por cero y la escala se explica como comparación de magnitudes, no como porcentaje del resultado total. Las definiciones de los indicadores quedan plegadas en una sección desplegable. La compilación de desarrollo pasa a v1.14.0-dev3; la versión del esquema de backup continúa en v1.13.0.
