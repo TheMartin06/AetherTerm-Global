@@ -3449,19 +3449,88 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
+    function getCurrentPriceEvidenceForSymbol(sym) {
+      const upper = String(sym || '').trim().toUpperCase();
+      const activeSymbol = String(appState.activeSymbol || '').trim().toUpperCase();
+      if (upper && upper === activeSymbol && lastValidLiveQuote?.symbol === upper) {
+        const sourceMs = Date.parse(String(lastValidLiveQuote.sourceUpdatedAt || ''));
+        if (!Number.isFinite(sourceMs) || sourceMs <= 0) {
+          return {
+            state: 'not_comparable',
+            price: null,
+            reason: 'Yahoo Finance no facilitó la hora real de mercado.'
+          };
+        }
+        if (Date.now() - sourceMs > LIVE_QUOTE_MAX_AGE_MS) {
+          return {
+            state: 'stale',
+            price: null,
+            source: 'Yahoo Finance',
+            updatedAt: lastValidLiveQuote.sourceUpdatedAt,
+            reason: 'La última cotización supera las cuatro horas.'
+          };
+        }
+        return {
+          state: 'ready',
+          price: Number(lastValidLiveQuote.price),
+          currency: lastValidLiveQuote.currency,
+          source: 'Yahoo Finance',
+          updatedAt: lastValidLiveQuote.sourceUpdatedAt
+        };
+      }
+
+      const position = lastDedupedPositions.find((item) =>
+        String(item.tvSymbol || '').trim().toUpperCase() === upper
+      );
+      if (position) {
+        const summaryMs = Date.parse(String(lastT212SummaryAt || ''));
+        if (!Number.isFinite(summaryMs) || summaryMs <= 0) {
+          return {
+            state: 'not_comparable',
+            price: null,
+            reason: 'La última sincronización de Trading 212 no tiene fecha verificable.'
+          };
+        }
+        if (Date.now() - summaryMs > T212_POSITION_PRICE_MAX_AGE_MS) {
+          return {
+            state: 'stale',
+            price: null,
+            source: 'Trading 212',
+            updatedAt: lastT212SummaryAt,
+            reason: 'La última sincronización de Trading 212 supera una hora.'
+          };
+        }
+        const price = Number(position.currentPrice);
+        if (Number.isFinite(price) && price > 0) {
+          return {
+            state: 'ready',
+            price,
+            currency: lastAccountCurrency || t212AccountState?.currency || null,
+            source: 'Trading 212',
+            updatedAt: new Date(summaryMs).toISOString()
+          };
+        }
+        return {
+          state: 'not_comparable',
+          price: null,
+          reason: 'Trading 212 no ha facilitado un precio positivo para esta posición.'
+        };
+      }
+
+      return {
+        state: 'not_comparable',
+        price: null,
+        reason: 'No hay una cotización verificable reciente para este símbolo.'
+      };
+    }
+
     function getCurrentPriceForSymbol(sym) {
-      const upper = String(sym || '').toUpperCase();
-      if (upper === String(appState.activeSymbol || '').toUpperCase()) {
-        const entryVal = parseFloat(document.getElementById('t212-entry')?.value);
-        if (Number.isFinite(entryVal) && entryVal > 0) return entryVal;
-      }
-      const pos = lastDedupedPositions.find(p => String(p.tvSymbol || '').toUpperCase() === upper);
-      if (pos && Number(pos.currentPrice) > 0) return Number(pos.currentPrice);
-      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === upper);
-      if (preset && Number(preset.currentPrice || preset.defaultEntry) > 0) {
-        return Number(preset.currentPrice || preset.defaultEntry);
-      }
-      return null;
+      const evidence = getCurrentPriceEvidenceForSymbol(sym);
+      return evidence.state === 'ready' &&
+        Number.isFinite(evidence.price) &&
+        evidence.price > 0
+        ? evidence.price
+        : null;
     }
 
     function evaluateAndRenderPriceAlerts() {
@@ -3470,54 +3539,117 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!listEl) return;
 
       const entries = Object.entries(assetNotesMap || {})
-        .filter(([, cfg]) => cfg && cfg.watchPrice !== null && cfg.watchPrice !== undefined && Number.isFinite(Number(cfg.watchPrice)) && Number(cfg.watchPrice) > 0);
+        .filter(([, cfg]) => cfg && cfg.watchPrice !== null && cfg.watchPrice !== undefined &&
+          Number.isFinite(Number(cfg.watchPrice)) && Number(cfg.watchPrice) > 0);
 
-      if (countEl) countEl.textContent = `${entries.length} configuradas`;
-
+      if (countEl) countEl.textContent = entries.length + ' configuradas';
       if (!entries.length) {
-        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
+        listEl.innerHTML = '<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>';
+        renderDashboardDataStatus('price-alerts-coverage-status', {
+          state: 'empty',
+          source: 'Configuración local',
+          recordCount: 0,
+          recordNoun: 'alerta',
+          recordNounPlural: 'alertas',
+          requestedPeriod: 'Vigilancia de precios',
+          hasPreviousData: false,
+          summary: 'No hay alertas de precio configuradas.'
+        });
         return;
       }
 
+      let readyCount = 0;
+      let staleCount = 0;
+      let unavailableCount = 0;
+      let reachedCount = 0;
+      let latestUpdateMs = 0;
+      const currencies = new Set();
+
       listEl.innerHTML = entries.map(([sym, cfg]) => {
         const target = Number(cfg.watchPrice);
-        const cur = getCurrentPriceForSymbol(sym);
-        let statusText = 'Sin precio ref.';
+        const evidence = getCurrentPriceEvidenceForSymbol(sym);
+        let statusText = 'Sin cotización verificable';
         let statusCls = 'text-slate-400';
 
-        if (cur !== null && cur > 0) {
-          const diffPct = ((cur - target) / target) * 100;
+        if (evidence.state === 'ready' && Number.isFinite(evidence.price) && evidence.price > 0) {
+          readyCount += 1;
+          const sourceMs = Date.parse(String(evidence.updatedAt || ''));
+          if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
+          if (evidence.currency) currencies.add(evidence.currency);
+          const diffPct = ((evidence.price - target) / target) * 100;
           const reached = Math.abs(diffPct) <= 0.5;
           if (reached) {
-            statusText = `ALCANZADO (${cur.toFixed(2)})`;
+            reachedCount += 1;
+            statusText = 'ALCANZADO (' + evidence.price.toFixed(2) + ')';
             statusCls = 'text-emerald-400 font-bold';
-            notifyPriceAlertTriggered(sym, target, cur);
+            notifyPriceAlertTriggered(sym, target, evidence.price);
           } else {
             const sign = diffPct >= 0 ? '+' : '';
-            statusText = `Act ${cur.toFixed(2)} (${sign}${diffPct.toFixed(1)}%)`;
+            statusText = 'Act ' + evidence.price.toFixed(2) + ' (' + sign + diffPct.toFixed(1) + '%)';
             statusCls = 'text-amber-300';
           }
+        } else if (evidence.state === 'stale') {
+          staleCount += 1;
+          const sourceMs = Date.parse(String(evidence.updatedAt || ''));
+          if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
+          statusText = 'Precio antiguo · ' + (evidence.source || 'fuente');
+          statusCls = 'text-amber-200';
+        } else {
+          unavailableCount += 1;
+          statusText = evidence.reason || 'Sin cotización verificable';
         }
 
         const safeSym = escapeHtml(sym);
-        const noteSnippet = cfg.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cfg.note)}</div>` : '';
+        const noteSnippet = cfg.note
+          ? '<div class="text-[11px] text-slate-400 truncate mt-0.5">' + escapeHtml(cfg.note) + '</div>'
+          : '';
 
-        return `<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <button type="button" data-vigilance-symbol="${safeSym}" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
-              <span class="text-slate-300">Obj: ${target.toFixed(2)}</span>
-            </div>
-            ${noteSnippet}
-          </div>
-          <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
-        </div>`;
+        return '<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><div class="flex items-center gap-2">' +
+          '<button type="button" data-vigilance-symbol="' + safeSym + '" class="font-bold text-white hover:text-amber-300 truncate">' + safeSym + '</button>' +
+          '<span class="text-slate-300">Obj: ' + target.toFixed(2) + '</span></div>' + noteSnippet + '</div>' +
+          '<span class="text-[11px] whitespace-nowrap ' + statusCls + '">' + escapeHtml(statusText) + '</span></div>';
       }).join('');
+
       listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
         button.addEventListener('click', () => {
           const symbol = button.getAttribute('data-vigilance-symbol') || '';
           selectActiveAsset(symbol, symbol);
         });
+      });
+
+      let coverageState = 'ready';
+      if (readyCount === 0 && staleCount > 0 && unavailableCount === 0) {
+        coverageState = 'stale';
+      } else if (readyCount === 0 && unavailableCount > 0) {
+        coverageState = 'not_comparable';
+      } else if (readyCount + staleCount + unavailableCount < entries.length || staleCount > 0 || unavailableCount > 0) {
+        coverageState = 'partial';
+      }
+      const summaryParts = [
+        entries.length + ' alerta(s) configurada(s)',
+        readyCount + ' con precio verificable',
+        reachedCount + ' alcanzada(s)'
+      ];
+      if (staleCount) summaryParts.push(staleCount + ' con precio antiguo');
+      if (unavailableCount) summaryParts.push(unavailableCount + ' sin precio verificable');
+      renderDashboardDataStatus('price-alerts-coverage-status', {
+        state: coverageState,
+        source: 'Trading 212 / Yahoo Finance',
+        updatedAt: latestUpdateMs > 0 ? new Date(latestUpdateMs).toISOString() : null,
+        recordCount: entries.length,
+        recordNoun: 'alerta',
+        recordNounPlural: 'alertas',
+        currency: currencies.size === 1 ? Array.from(currencies)[0] : null,
+        requestedPeriod: 'Vigilancia de precios',
+        hasPreviousData: readyCount + staleCount > 0,
+        isStale: coverageState === 'stale',
+        retryable: coverageState !== 'ready',
+        reasonCodes: [
+          ...(staleCount ? ['alert_quote_stale'] : []),
+          ...(unavailableCount ? ['alert_quote_unavailable'] : [])
+        ],
+        summary: summaryParts.join(' · ') + '.'
       });
     }
 
