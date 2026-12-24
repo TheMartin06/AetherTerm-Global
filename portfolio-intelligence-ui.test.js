@@ -517,7 +517,7 @@ it("presenta la cobertura del histórico en chips y limita el relleno a interval
   assert.match(appSource, /modeEl\.innerHTML = \[/);
   assert.match(appSource, /escapeHtml\(identityLabel\)/);
   assert.match(appSource, /escapeHtml\(sourceSummary\)/);
-  assert.match(appSource, /ctx\.lineTo\(x0, top \+ ph\)/);
+  assert.match(appSource, /ctx\\.moveTo\\(x0, top \\+ ph\\)/);
   assert.match(appSource, /if \(dtGap > gapThresholdMs\)/);
   assert.match(appSource, /rgba\(16, 185, 129, 0\.10\)/);
   assert.match(stylesSource, /\.evo-meta-chip-list/);
