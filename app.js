@@ -3960,10 +3960,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           periodStartMs !== null &&
           timestamp >= periodStartMs;
       };
-      const excludedErrorCount = serverSnapshotsRawList.filter((snapshot) =>
+      const excludedServerErrorCount = serverSnapshotsRawList.filter((snapshot) =>
         snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
       ).length;
-      const partialSnapshotCount = serverSnapshotsRawList.filter((snapshot) => {
+      const excludedLocalErrorCount = dailySnapshotsList.filter((snapshot) =>
+        snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
+      ).length;
+      const excludedErrorCount = excludedServerErrorCount + excludedLocalErrorCount;
+      const partialSnapshotCount = allSnapshots.filter((snapshot) => {
         if (snapshot?.dataStatus !== 'partial' || !isWithinActivePeriod(snapshot)) return false;
         const snapshotCurrency = normalizeCurrencyCode(snapshot?.currency || '');
         return !snapshotCurrency || snapshotCurrency === evolutionCurrency;
