@@ -12,6 +12,16 @@ let selectedCardId = null;
 let expandedIds = new Set();
 let newsReqSeq = 0;
 let fewActiveNewsNotice = false;
+let currentNewsCoverage = {
+  state: "not_requested",
+  source: "Google News RSS · Yahoo Finance",
+  recordCount: null,
+  recordNoun: "noticia",
+  recordNounPlural: "noticias",
+  requestedPeriod: "Últimos 7 días",
+  hasPreviousData: false,
+  summary: "Las noticias todavía no se han consultado."
+};
 const NOISE_EXCLUSION_TERMS = [
   "Seasonal Returns Chart",
   "faustino oro",
@@ -481,30 +491,158 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
   }
 }
 
+function setNewsCoverageStatus(input = {}) {
+  const hasPreviousData = typeof input.hasPreviousData === "boolean"
+    ? input.hasPreviousData
+    : currentNewsList.length > 0;
+  const coverage = {
+    ...currentNewsCoverage,
+    ...input,
+    source: input.source || currentNewsCoverage.source || "Google News RSS · Yahoo Finance",
+    recordNoun: "noticia",
+    recordNounPlural: "noticias",
+    requestedPeriod: input.requestedPeriod || "Últimos 7 días",
+    hasPreviousData
+  };
+  currentNewsCoverage = coverage;
+
+  if (typeof window.renderDashboardDataStatus === "function") {
+    return window.renderDashboardDataStatus("news-feed-coverage-status", coverage, true);
+  }
+
+  const element = document.getElementById("news-feed-coverage-status");
+  if (element) {
+    const labels = {
+      not_configured: "Sin configurar",
+      not_requested: "Pendiente",
+      loading: "Cargando",
+      ready: "Actualizado",
+      empty: "Sin noticias",
+      partial: "Parcial",
+      needs_reconciliation: "Pendiente de conciliación",
+      not_comparable: "No comparable",
+      stale: "Datos antiguos",
+      error: "Error"
+    };
+    element.textContent = (labels[coverage.state] || "Error") + ": " +
+      String(coverage.summary || "Estado de noticias no disponible.");
+    element.dataset.coverageStatus = coverage.state || "error";
+    element.dataset.coverageHasPreviousData = hasPreviousData ? "true" : "false";
+  }
+  return coverage;
+}
+
+function combineNewsQueryResults(results = []) {
+  const rows = Array.isArray(results) ? results.filter(Boolean) : [];
+  const best = rows.slice().sort((a, b) => (b.items?.length || 0) - (a.items?.length || 0))[0] || {
+    items: [],
+    coverage: { state: "error", summary: "No se pudo consultar ninguna fuente de noticias." }
+  };
+  const failed = rows.some((row) => ["error", "partial"].includes(row.coverage?.state));
+  const allFailed = rows.length > 0 && rows.every((row) => row.coverage?.state === "error");
+  const items = Array.isArray(best.items) ? best.items : [];
+  const state = items.length
+    ? (failed ? "partial" : (best.coverage?.state || "ready"))
+    : allFailed
+      ? "error"
+      : failed
+        ? "partial"
+        : (best.coverage?.state || "empty");
+  const baseSummary = best.coverage?.summary || "Consulta de noticias completada.";
+  return {
+    items,
+    coverage: {
+      ...(best.coverage || {}),
+      state,
+      summary: rows.length > 1 && failed
+        ? baseSummary + " Una de las ventanas de búsqueda falló; se conserva el mejor resultado disponible."
+        : baseSummary,
+      hasPreviousData: false
+    }
+  };
+}
+
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
   const fetchWithWindow = async (whenWindow) => {
-    const params = new URLSearchParams({ q, mode, when: whenWindow, _t: Date.now().toString() });
-    if (ticker) params.set("ticker", ticker);
-    const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data.items) ? data.items : [];
+    try {
+      const params = new URLSearchParams({ q, mode, when: whenWindow, _t: Date.now().toString() });
+      if (ticker) params.set("ticker", ticker);
+      const res = await fetch(\`/api/news?\${params.toString()}\`, { cache: "no-store" });
+      let data = {};
+      try { data = await res.json(); }
+      catch (error) {
+        return {
+          items: [],
+          coverage: {
+            state: "error",
+            source: "API de noticias",
+            requestedPeriod: whenWindow,
+            retryable: true,
+            summary: "El servidor devolvió una respuesta de noticias no válida."
+          }
+        };
+      }
+      if (!res.ok) {
+        return {
+          items: [],
+          coverage: {
+            ...(data.coverage || {}),
+            state: "error",
+            source: data.coverage?.source || "API de noticias",
+            requestedPeriod: whenWindow,
+            retryable: true,
+            summary: String(data?.error || data.coverage?.summary || "No se pudo consultar el servicio de noticias.")
+          }
+        };
+      }
+      if (!Array.isArray(data.items)) {
+        return {
+          items: [],
+          coverage: {
+            state: "error",
+            source: "API de noticias",
+            requestedPeriod: whenWindow,
+            retryable: true,
+            summary: "La respuesta del servidor no contiene una lista de noticias válida."
+          }
+        };
+      }
+      return {
+        items: data.items,
+        coverage: data.coverage && typeof data.coverage === "object"
+          ? data.coverage
+          : {
+              state: data.items.length ? "ready" : "empty",
+              source: "API de noticias",
+              recordCount: data.items.length,
+              requestedPeriod: whenWindow,
+              summary: data.items.length
+                ? "Se han recibido titulares."
+                : "La consulta ha terminado sin titulares."
+            }
+      };
+    } catch (error) {
+      return {
+        items: [],
+        coverage: {
+          state: "error",
+          source: "API de noticias",
+          requestedPeriod: whenWindow,
+          retryable: true,
+          summary: String(error?.message || "Error de red al consultar noticias.").slice(0, 220)
+        }
+      };
+    }
   };
 
-  try {
-    if (mode === "mix") {
-      const items2d = await fetchWithWindow("2d");
-      if (items2d.length >= 5) return items2d;
-      const items7d = await fetchWithWindow("7d");
-      return items7d.length > items2d.length ? items7d : items2d;
-    }
-
+  if (mode === "mix") {
+    const items2d = await fetchWithWindow("2d");
+    if (items2d.items.length >= 5 && items2d.coverage.state !== "error") return items2d;
     const items7d = await fetchWithWindow("7d");
-    if (items7d.length < 3) return items7d;
-    return items7d;
-  } catch (e) {
-    return [];
+    return combineNewsQueryResults([items2d, items7d]);
   }
+
+  return fetchWithWindow("7d");
 }
 
 async function fetchFreshNews() {
@@ -513,7 +651,6 @@ async function fetchFreshNews() {
   if (!feedEl) return;
 
   renderNewsHeaderBar();
-
   const btnIcon = document.getElementById("ai-refresh-icon");
   if (btnIcon) btnIcon.classList.add("animate-spin");
 
@@ -524,17 +661,33 @@ async function fetchFreshNews() {
   const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+  const retainedCount = currentNewsList.length;
+  const retainedUpdatedAt = currentNewsCoverage.updatedAt || currentNewsCoverage.coveredTo || null;
 
-  feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
+  setNewsCoverageStatus({
+    state: "loading",
+    source: "Google News RSS · Yahoo Finance",
+    updatedAt: retainedUpdatedAt,
+    recordCount: retainedCount || null,
+    requestedPeriod: "Últimos 7 días",
+    hasPreviousData: retainedCount > 0,
+    isStale: Boolean(retainedUpdatedAt && Date.now() - Date.parse(retainedUpdatedAt) > 30 * 60 * 1000),
+    summary: retainedCount
+      ? "Actualizando titulares de " + topicForAnalysis + "; se conservan las " + retainedCount + " noticias de la última lectura."
+      : "Consultando titulares y cobertura geográfica de " + topicForAnalysis + "."
+  });
+
+  if (!retainedCount && !currentGeminiCard) {
+    feedEl.innerHTML = \`<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (\${escapeHtml(topicForAnalysis)})...</div>\`;
+  }
 
   try {
-    let rawItems = [];
-
+    let newsResult;
     if (newsMode === "ACTIVE") {
       const symUpper = String(sym || "").toUpperCase();
       const cleanedTopic = cleanTopicForSearch(activeTopicLabel) || activeTopicLabel.trim();
       const labelLower = cleanedTopic.toLowerCase();
-      const formattedTopic = /\s/.test(cleanedTopic) ? `"${cleanedTopic}"` : cleanedTopic;
+      const formattedTopic = /\s/.test(cleanedTopic) ? \`"\${cleanedTopic}"\` : cleanedTopic;
       let queryWithFinance = formattedTopic;
       if (symUpper.includes("XAU") || labelLower === "oro" || labelLower.includes("precio del oro")) {
         queryWithFinance = "precio del oro";
@@ -543,11 +696,36 @@ async function fetchFreshNews() {
       } else if (symUpper.includes("IBC") || symUpper.includes("NDX")) {
         queryWithFinance = activeTopicLabel;
       }
-      rawItems = await queryLocalApiNews(queryWithFinance, activeYahoo, "single");
+      newsResult = await queryLocalApiNews(queryWithFinance, activeYahoo, "single");
       if (myReq !== newsReqSeq) return;
     } else {
-      rawItems = await queryLocalApiNews("mercados globales", "", "mix");
+      newsResult = await queryLocalApiNews("mercados globales", "", "mix");
       if (myReq !== newsReqSeq) return;
+    }
+
+    const rawItems = Array.isArray(newsResult?.items) ? newsResult.items : [];
+    const sourceCoverage = newsResult?.coverage && typeof newsResult.coverage === "object"
+      ? newsResult.coverage
+      : {
+          state: rawItems.length ? "ready" : "error",
+          summary: "No se recibió el estado de cobertura de las fuentes."
+        };
+
+    if (!rawItems.length && sourceCoverage.state === "error") {
+      setNewsCoverageStatus({
+        ...sourceCoverage,
+        recordCount: retainedCount || null,
+        hasPreviousData: retainedCount > 0,
+        isStale: retainedCount > 0,
+        summary: String(sourceCoverage.summary || "No se pudo consultar ninguna fuente de noticias.") +
+          (retainedCount ? " Se conserva la última lectura válida." : " No hay una lectura anterior disponible.")
+      });
+      renderFilteredNews();
+      if (typeof window.syncGlobeWithRealNews === "function") {
+        const previousGlobeItems = currentGeminiCard ? [currentGeminiCard, ...currentNewsList] : currentNewsList;
+        window.syncGlobeWithRealNews(previousGlobeItems);
+      }
+      return;
     }
 
     const candidates = [];
@@ -591,10 +769,29 @@ async function fetchFreshNews() {
       return 0;
     }).slice(0, 12);
 
-    const geminiArticles = picked.slice(0, 8);
-    const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
-    const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
+    if (!picked.length) {
+      currentNewsList = [];
+      currentGeminiCard = null;
+      const isPartial = sourceCoverage.state === "partial";
+      setNewsCoverageStatus({
+        ...sourceCoverage,
+        state: isPartial ? "partial" : "empty",
+        recordCount: 0,
+        updatedAt: sourceCoverage.updatedAt || new Date().toISOString(),
+        coveredTo: sourceCoverage.coveredTo || null,
+        hasPreviousData: false,
+        summary: isPartial
+          ? "Las fuentes han respondido de forma parcial, pero no quedan titulares utilizables tras los filtros de calidad."
+          : "Las fuentes han respondido; no hay titulares relevantes para este activo y periodo."
+      });
+      renderFilteredNews();
+      if (typeof window.syncGlobeWithRealNews === "function") window.syncGlobeWithRealNews([]);
+      return;
+    }
 
+    const geminiArticles = picked.slice(0, 8);
+    const cacheScope = \`\${newsMode}|\${topicForAnalysis}|\${sym}\`;
+    const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
 
     let bundle = readGeminiSessionCache(cacheKey);
     if (!bundle) {
@@ -623,15 +820,15 @@ async function fetchFreshNews() {
       if (!summaryEs || summaryEs.toLowerCase() === titleEs.toLowerCase() || summaryEs.toLowerCase() === art.title.toLowerCase()) {
         summaryEs = art.rawDesc && art.rawDesc.toLowerCase() !== art.title.toLowerCase()
           ? art.rawDesc
-          : `Fuente: ${art.publisher} (${art.date}). Abre el enlace para leer el artículo completo.`;
+          : \`Fuente: \${art.publisher} (\${art.date}). Abre el enlace para leer el artículo completo.\`;
       }
 
       const fullText = decodeHtmlEntities(
-        `Medio: ${art.publisher} · Fecha: ${art.date}\n\n${summaryEs}`
+        \`Medio: \${art.publisher} · Fecha: \${art.date}\\n\\n\${summaryEs}\`
       );
 
       return {
-        id: `real_${Date.now()}_${i}`,
+        id: \`real_\${Date.now()}_\${i}\`,
         title: titleEs,
         summary: summaryEs,
         fullText,
@@ -674,20 +871,20 @@ async function fetchFreshNews() {
       const cleanDrivers = (Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym])
         .map(d => stripPictographics(decodeHtmlEntities(d)))
         .filter(Boolean);
-      const sourceMetaLine = `Basado en ${picked.length} titulares · el más reciente: ${newestDateLabel}`;
+      const sourceMetaLine = \`Basado en \${picked.length} titulares · el más reciente: \${newestDateLabel}\`;
       currentGeminiCard = {
-        id: `gemini_${Date.now()}`,
+        id: \`gemini_\${Date.now()}\`,
         isGeminiAnalysis: true,
-        region: stripPictographics(decodeHtmlEntities(sit.region || `[GLB] ${sym} · ${dateStr}`)),
+        region: stripPictographics(decodeHtmlEntities(sit.region || \`[GLB] \${sym} · \${dateStr}\`)),
         lat: Number.isFinite(Number(sit.lat)) ? Number(sit.lat) : 40.41,
         lng: Number.isFinite(Number(sit.lng)) ? Number(sit.lng) : -3.70,
         hubKey: sit.hubKey || "FRANKFURT",
         impactLevel: ["critical", "high", "medium"].includes(sit.impactLevel) ? sit.impactLevel : "high",
-        title: stripPictographics(decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`)),
+        title: stripPictographics(decodeHtmlEntities(sit.situationTitle || \`Lectura IA: \${topicForAnalysis} (\${dateStr})\`)),
         summary: sumText,
         sourceMetaLine,
-        contextOnly: `Contexto: ${biasText}`,
-        driversOnly: `Claves (${dateStr}): ${cleanDrivers.join(" · ")}`,
+        contextOnly: \`Contexto: \${biasText}\`,
+        driversOnly: \`Claves (\${dateStr}): \${cleanDrivers.join(" · ")}\`,
         bias: biasText,
         keyDrivers: cleanDrivers.slice(0, 3),
         impacts: [{
@@ -704,11 +901,28 @@ async function fetchFreshNews() {
     } else {
       currentGeminiCard = null;
       noGeminiKeyNotice = false;
+      geminiErrorNotice = "";
     }
 
     const combinedForGlobe = currentGeminiCard
       ? [currentGeminiCard, ...currentNewsList]
       : currentNewsList;
+
+    const latestCoverageSummary = sourceCoverage.state === "partial"
+      ? (sourceCoverage.summary || "Cobertura de noticias parcial.")
+      : "Se han recibido titulares desde las fuentes consultadas.";
+    setNewsCoverageStatus({
+      ...sourceCoverage,
+      state: sourceCoverage.state === "partial" ? "partial" : "ready",
+      updatedAt: sourceCoverage.updatedAt || new Date().toISOString(),
+      recordCount: currentNewsList.length,
+      recordNoun: "noticia",
+      recordNounPlural: "noticias",
+      coveredTo: sourceCoverage.coveredTo || (newestTs ? new Date(newestTs).toISOString() : null),
+      hasPreviousData: true,
+      isStale: false,
+      summary: currentNewsList.length + " noticias para " + topicForAnalysis + ". " + latestCoverageSummary
+    });
 
     selectedCardId = currentNewsList[0]?.id || currentGeminiCard?.id || null;
     renderFilteredNews();
@@ -717,9 +931,21 @@ async function fetchFreshNews() {
       window.syncGlobeWithRealNews(combinedForGlobe);
     }
   } catch (e) {
-    feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">Error al consultar noticias: ${escapeHtml(e.message || e)}</div>`;
+    if (myReq !== newsReqSeq) return;
+    const message = String(e?.message || e || "Error al consultar noticias.").slice(0, 220);
+    setNewsCoverageStatus({
+      state: "error",
+      source: "Google News RSS · Yahoo Finance",
+      updatedAt: retainedUpdatedAt,
+      recordCount: retainedCount || null,
+      hasPreviousData: retainedCount > 0,
+      isStale: retainedCount > 0,
+      retryable: true,
+      summary: message + (retainedCount ? " Se conserva la última lectura válida." : "")
+    });
+    renderFilteredNews();
   } finally {
-    if (btnIcon) btnIcon.classList.remove("animate-spin");
+    if (myReq === newsReqSeq && btnIcon) btnIcon.classList.remove("animate-spin");
   }
 }
 
@@ -855,11 +1081,14 @@ function renderFilteredNews() {
       </article>`;
   }).join("");
 
-  const endNoticeHtml = (newsMode === "ACTIVE" && (currentNewsList.length < 3 || fewActiveNewsNotice))
+  const endNoticeHtml = (newsMode === "ACTIVE" && currentNewsList.length > 0 && (currentNewsList.length < 3 || fewActiveNewsNotice))
     ? `<div class="px-3 py-2.5 rounded-lg bg-term-card border border-term-border text-xs text-slate-400 text-center">No hay más noticias de este activo en los últimos 7 días</div>`
     : "";
+  const emptyNoticeHtml = !currentGeminiCard && !currentNewsList.length
+    ? `<div class="px-3 py-3 rounded-lg bg-term-card border border-term-border text-xs text-slate-400 text-center">${escapeHtml(currentNewsCoverage.summary || "Todavía no hay noticias disponibles.")}</div>`
+    : "";
 
-  feedEl.innerHTML = geminiHtml + newsHtml + endNoticeHtml;
+  feedEl.innerHTML = geminiHtml + newsHtml + endNoticeHtml + emptyNoticeHtml;
 
   feedEl.querySelectorAll("[data-gemini-news-id]").forEach((card) => {
     card.addEventListener("click", (event) => {
