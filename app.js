@@ -4513,6 +4513,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
     }
 
+    function escapeCsvSafeDataCell(value) {
+      if (typeof value === 'number' && Number.isFinite(value)) return escapeCsvCell(value);
+      const raw = String(value ?? '');
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim())) return escapeCsvCell(raw);
+      return escapeCsvSpreadsheetTextCell(raw);
+    }
+
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
@@ -4672,16 +4679,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const rows = lastDedupedPositions.map((p) => {
         const m = computePositionMetrics(p, totalVal, acc);
         return [
-          escapeCsvSpreadsheetTextCell(p.short || p.ticker),
-          escapeCsvSpreadsheetTextCell(p.tvSymbol),
+          p.short || p.ticker,
+          p.tvSymbol,
           m.qty,
           m.avg,
           m.cur,
-          escapeCsvSpreadsheetTextCell(m.unitCcy || acc),
+          m.unitCcy || acc,
           m.val !== null ? m.val.toFixed(2) : '',
           m.weight !== null ? m.weight.toFixed(2) : '',
           m.ppl.toFixed(2)
-        ].map(escapeCsvCell).join(';');
+        ].map(escapeCsvSafeDataCell).join(';');
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-posiciones-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
@@ -4787,14 +4794,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const rows = divs.map((d) => {
         const converted = convertDividendAmountToAccountCurrency(d, accountCcy, 'NET');
         return [
-          escapeCsvSpreadsheetTextCell(d.paidOn || ''),
-          escapeCsvSpreadsheetTextCell(d.short || d.ticker || ''),
+          d.paidOn || '',
+          d.short || d.ticker || '',
           d.quantity ?? '',
           d.amount ?? '',
-          escapeCsvSpreadsheetTextCell(d.currency || ''),
+          d.currency || '',
           converted !== null && Number.isFinite(converted) ? converted.toFixed(2) : '',
-          escapeCsvSpreadsheetTextCell(accountCcy)
-        ].map(escapeCsvCell).join(';');
+          accountCcy
+        ].map(escapeCsvSafeDataCell).join(';');
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
@@ -4858,15 +4865,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
       const rows = orders.map((o) => [
-        escapeCsvSpreadsheetTextCell(o.createdAt || ''),
-        escapeCsvSpreadsheetTextCell(o.short || o.ticker || ''),
-        escapeCsvSpreadsheetTextCell(o.type || ''),
-        escapeCsvSpreadsheetTextCell(o.status || ''),
+        o.createdAt || '',
+        o.short || o.ticker || '',
+        o.type || '',
+        o.status || '',
         o.quantity ?? '',
         o.fillPrice ?? '',
         o.fillCost ?? '',
-        escapeCsvSpreadsheetTextCell(o.currency || '')
-      ].map(escapeCsvCell).join(';'));
+        o.currency || ''
+      ].map(escapeCsvSafeDataCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
       const sectionCoverage = getT212HistorySectionExportCoverage('orders');
