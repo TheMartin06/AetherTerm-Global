@@ -682,6 +682,18 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(serviceWorker, /\.\/lib\/dividend-history\.js/);
   });
 
+  it("no presenta como total de cartera un subtotal con posiciones sin valoración", () => {
+    assert.match(html, /id="portfolio-summary-value-label"/);
+    assert.match(html, /id="portfolio-summary-coverage"/);
+    assert.match(html, /const valuedCount = positionValuations\.filter/);
+    assert.match(app, /const valuationComplete = valuedCount === lastDedupedPositions\.length/);
+    assert.match(app, /const totalPortfolioValue = valuationComplete \? knownPortfolioValue : 0/);
+    assert.match(app, /Valor conocido · subtotal/);
+    assert.match(app, /'No comparable'/);
+    assert.match(app, /Peso suspendido/);
+    assert.match(styles, /\.portfolio-summary-card-warning/);
+  });
+
 it("presenta los estados de Gemini y Trading 212 como tarjetas sin confundir configuración y consulta", () => {
   assert.match(html, /id="t212-modal-state-label"/);
   assert.match(html, /id="t212-modal-environment"/);
