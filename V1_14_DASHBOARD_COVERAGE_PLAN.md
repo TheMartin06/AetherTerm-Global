@@ -381,7 +381,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 27. Verificación tras el gráfico del simulador y control de frescura (24-12-2026)
 
-- GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos.
+- GitHub Actions #2050, HEAD b58aed14d9032be21899ac5dba7e290d22b3c0e0: **523/523 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre la curva anual del simulador y la condición de datos frescos/reclasificación actual para etiquetar el gráfico mensual de dividendos como completo.
 - El build v1.14.0-dev8 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
@@ -401,3 +401,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La curva añade un área tenue bajo cada intervalo consecutivo observado. Los huecos superiores a 3,5 horas conservan el trazo discontinuo y no reciben relleno, evitando sugerir continuidad donde faltan capturas.
 - El canvas recibe una descripción accesible y la superficie del gráfico una capa visual sutil sin dependencias ni nuevas peticiones.
 - Build de desarrollo actualizado a v1.14.0-dev8.
+
+## 30. Verificación del rediseño de distribución e histórico (24-12-2026)
+
+- GitHub Actions #2050, HEAD b58aed14d9032be21899ac5dba7e290d22b3c0e0: **523/523 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- La suite cubre la geometría de anillos SVG, la protección frente a subtotales incompletos, las leyendas accesibles, la caché estática, los chips de procedencia/cadencia y el relleno de la curva únicamente entre muestras observadas.
+- Build de desarrollo v1.14.0-dev8; release oficial v1.13.0. PR #6 sigue abierta como Draft.
+- No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
