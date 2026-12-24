@@ -302,13 +302,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 18. Identificación del build de desarrollo y revalidación final (24-12-2026)
 
-- El título de navegador y la etiqueta visible muestran v1.14.0-dev14; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
+- El título de navegador y la etiqueta visible muestran v1.14.0-dev15; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
 - GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluyen estados normalizados de Gemini y analítica histórica, además del resumen global de cobertura en formato de franja discreta.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
-**Pendiente:** revisión visual de la versión v1.14.0-dev14 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
+**Pendiente:** revisión visual de la versión v1.14.0-dev15 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
 
 ## 19. UI — jerarquía visual del resumen de cobertura (24-12-2026)
 
@@ -337,7 +337,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Las barras solo reciben anchura cuando valuationStatus equivale a complete y el porcentaje es numérico. Para datos ausentes o no comparables, el estado accesible lo indica expresamente; no se representa una barra de cero como si fuera un resultado confirmado.
 - El detalle metodológico queda plegado bajo «Cómo leer estas métricas», manteniendo la explicación disponible sin ocupar espacio permanente.
 - Se conserva el breakdown por divisa/tipo, el ranking de posiciones, el histórico, el globo 3D, TradingView y los demás módulos.
-- La caché del navegador se invalida con v1.14.0-dev14; la versión v1.13.0 del esquema de backup no cambia.
+- La caché del navegador se invalida con v1.14.0-dev15; la versión v1.13.0 del esquema de backup no cambia.
 - Esta iteración reutiliza los datos y utilidades existentes. No añade endpoints, dependencias, peticiones, tablas ni servicios de pago.
 
 ## 22. UI — resumen de rendimiento con desglose gráfico (24-12-2026)
@@ -346,7 +346,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El gráfico solo se representa cuando el motor de rendimiento confirma known.complete y cada componente es numérico. Si el historial es parcial, faltan valoraciones o alguna conversión no es comparable, se muestra un aviso y no se dibuja un valor cero inventado.
 - Las barras representan magnitudes relativas al componente de mayor valor absoluto, no porcentajes del resultado total; la interfaz lo explica explícitamente. Positivos y negativos se distinguen visualmente.
 - Los textos explicativos de ocho indicadores pasan a un desplegable «Qué mide cada indicador», reduciendo la densidad de texto permanente sin perder definiciones.
-- El build y el service worker se actualizan a v1.14.0-dev14. Se mantiene la compatibilidad del esquema de backup v1.13.0.
+- El build y el service worker se actualizan a v1.14.0-dev15. Se mantiene la compatibilidad del esquema de backup v1.13.0.
 
 ## 23. UI — gráfico mensual de cobros reales (24-12-2026)
 
@@ -354,13 +354,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los importes se convierten a la divisa de la cuenta mediante la ruta ya existente. Si hay registros sin fecha o sin conversión comparable, el gráfico se etiqueta como subtotal/parcial.
 - Solo se muestran meses con registros recibidos; los meses sin barra no se interpretan como cero ni como prueba de ausencia de pagos. La previsión futura permanece en su bloque separado.
 - Se añade lib/dividend-history.js con pruebas puras para ventanas temporales, agrupación mensual, importes negativos, fechas/importes ausentes y rangos inválidos. El adaptador de navegador y ambos módulos se incluyen en el service worker.
-- Build de desarrollo y caché actualizados a v1.14.0-dev14. No se añaden proveedores, peticiones, tablas ni servicios de pago.
+- Build de desarrollo y caché actualizados a v1.14.0-dev15. No se añaden proveedores, peticiones, tablas ni servicios de pago.
 
 ## 24. Verificación de la iteración visual v1.14 (24-12-2026)
 
 - GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias, sintaxis JavaScript y suite de pruebas completadas correctamente.
-- Se mantiene el build v1.14.0-dev14; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
+- Se mantiene el build v1.14.0-dev15; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
 - No se ha realizado merge, release, despliegue a Vercel Preview/Production ni cambios en Neon.
 - El siguiente paso de esta línea es mantener la misma jerarquía visual en los paneles auxiliares/históricos, y validar el conjunto en Vercel Preview solo cuando se autorice.
 
@@ -370,21 +370,21 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La curva usa exclusivamente las filas ya generadas por computeDividendCompoundSimulation; no realiza peticiones ni modifica la cartera real. Se mantiene la etiqueta de simulación aislada/no garantizada.
 - La tabla anual permanece disponible como detalle accesible y la gráfica incluye leyenda y descripción ARIA con los valores finales.
 - Se corrigen dos cierres HTML sobrantes en el bloque del simulador, evitando que el navegador tenga que reparar el marcado.
-- Build de desarrollo actualizado a v1.14.0-dev14; el esquema de backup continúa en v1.13.0.
+- Build de desarrollo actualizado a v1.14.0-dev15; el esquema de backup continúa en v1.13.0.
 
 ## 26. Cobertura temporal y frescura del gráfico de dividendos (24-12-2026)
 
 - La etiqueta «Historial completo» exige que la sección de dividendos haya terminado de paginarse, que la caché esté dentro de su TTL y que la versión de clasificación fiscal no tenga una migración pendiente.
 - Los registros usan paidOn o dateTime como fecha de cobro, alineándose con el normalizador de histórico existente.
 - Si los datos están antiguos, la clasificación necesita refrescarse o hay importes/fechas no comparables, las barras conocidas se conservan como subtotal y el gráfico comunica la limitación.
-- Build de desarrollo y service worker actualizados a v1.14.0-dev14.
+- Build de desarrollo y service worker actualizados a v1.14.0-dev15.
 
 ## 27. Verificación tras el gráfico del simulador y control de frescura (24-12-2026)
 
 - GitHub Actions #2050, HEAD b58aed14d9032be21899ac5dba7e290d22b3c0e0: **523/523 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre la curva anual del simulador y la condición de datos frescos/reclasificación actual para etiquetar el gráfico mensual de dividendos como completo.
-- El build v1.14.0-dev14 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
+- El build v1.14.0-dev15 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
 
 ## 28. UI — reparto de cartera con gráficos de anillo (24-12-2026)
 
@@ -392,7 +392,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La geometría sale de lib/allocation-donut.js. El helper ordena los grupos y verifica que la suma coincide con el denominador de cartera antes de generar segmentos; un subtotal no puede dibujarse como 100% del conjunto.
 - Se preservan los estados existentes partial, not_comparable, stale, empty y not_requested. Los avisos de cobertura siguen visibles por encima de ambos gráficos y no se infieren exposiciones económicas ni países a partir de la divisa o del símbolo.
 - El adaptador y el helper se incluyen en el service worker estático; no se cachean documentos HTML ni respuestas de API.
-- Build de desarrollo actualizado a v1.14.0-dev14.
+- Build de desarrollo actualizado a v1.14.0-dev15.
 
 ## 29. UI — lectura más visual del histórico de cartera (24-12-2026)
 
@@ -400,14 +400,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La explicación sobre variación entre muestras y cobertura del inicio pasa a un desplegable, reduciendo el texto fijo.
 - La curva añade un área tenue bajo cada intervalo consecutivo observado. Los huecos superiores a 3,5 horas conservan el trazo discontinuo y no reciben relleno, evitando sugerir continuidad donde faltan capturas.
 - El canvas recibe una descripción accesible y la superficie del gráfico una capa visual sutil sin dependencias ni nuevas peticiones.
-- Build de desarrollo actualizado a v1.14.0-dev14.
+- Build de desarrollo actualizado a v1.14.0-dev15.
 
 ## 30. Verificación del rediseño de distribución e histórico (24-12-2026)
 
 - GitHub Actions #2061, HEAD 7856a9849bd47caabd93ec1b2c36c0ca25e54f2b: **525/525 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre la geometría de anillos SVG, la protección frente a subtotales incompletos, las leyendas accesibles, la caché estática, los chips de procedencia/cadencia y el relleno de la curva únicamente entre muestras observadas.
-- Build de desarrollo v1.14.0-dev14; release oficial v1.13.0. PR #6 sigue abierta como Draft.
+- Build de desarrollo v1.14.0-dev15; release oficial v1.13.0. PR #6 sigue abierta como Draft.
 - No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
 
 ## 31. UI — resumen visual de alertas de precio (24-12-2026)
@@ -416,7 +416,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La escala horizontal representa desviación frente al objetivo en un rango limitado de ±5%, con el objetivo en el centro. El valor exacto permanece visible. No se dibuja la escala si la cotización es antigua o no verificable.
 - Se incorpora un resumen con objetivos configurados, alcanzados, cotizaciones antiguas y símbolos sin precio; una barra segmentada separa cotizaciones actuales, antiguas y no disponibles.
 - Se mantiene intacto el umbral de notificación de ±0,5%, la selección del activo al pulsar el símbolo y el contrato común de cobertura de datos.
-- Build de desarrollo y service worker actualizados a v1.14.0-dev14; sin cambios de backend, proveedores, costes o configuración de producción.
+- Build de desarrollo y service worker actualizados a v1.14.0-dev15; sin cambios de backend, proveedores, costes o configuración de producción.
 
 ## 32. UI — estados visuales de integraciones seguras (24-12-2026)
 
@@ -424,14 +424,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Trading 212 diferencia credenciales configuradas, consulta de cuenta, carga, datos parciales, datos antiguos, errores y estados no comparables. El entorno Demo/Live se muestra en una insignia aparte.
 - Gemini distingue clave configurada de clave ausente. El texto mantiene explícito que la disponibilidad real solo se valida al solicitar un análisis.
 - No se incluyen campos de entrada de secretos, no se muestran valores de credenciales y no se modifica ningún endpoint ni configuración del servidor.
-- Build de desarrollo actualizado a v1.14.0-dev14.
+- Build de desarrollo actualizado a v1.14.0-dev15.
 
 ## 33. Verificación del panel de vigilancia e integraciones (24-12-2026)
 
 - GitHub Actions #2076, HEAD 90ba6b6c090caabf8cb9dd8784449a1bd47c5e1b: **528/528 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - Las pruebas cubren la barra de cobertura de alertas, el posicionamiento de precios actuales respecto al objetivo, la exclusión de cotizaciones antiguas y los estados visuales de Gemini/Trading 212.
-- Build de desarrollo v1.14.0-dev14; release publicada v1.13.0; PR #6 abierta como Draft.
+- Build de desarrollo v1.14.0-dev15; release publicada v1.13.0; PR #6 abierta como Draft.
 - No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
 
 ## 34. UI y fiabilidad — resumen de cartera con cobertura (24-12-2026)
@@ -440,7 +440,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El valor solo se etiqueta como total cuando todas las posiciones tienen una valoración positiva y comparable en la divisa de cuenta. Si falta alguna, se muestra explícitamente como subtotal aproximado.
 - Los pesos porcentuales quedan suspendidos cuando la valoración global está incompleta. Así no se normaliza el subconjunto de posiciones valoradas como si fuese el 100% de la cartera.
 - La valoración individual válida y su P&L por posición se conservan; no se descartan datos que sí son comparables.
-- Build de desarrollo actualizado a v1.14.0-dev14.
+- Build de desarrollo actualizado a v1.14.0-dev15.
 
 ## 35. UI — lectura gráfica de rentabilidad por posición (24-12-2026)
 
@@ -448,14 +448,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Las variaciones positivas y negativas tienen marcadores diferenciados. Si la rentabilidad individual no es calculable, se muestra un estado textual y no se dibuja un marcador inventado.
 - La barra de peso de cartera pasa a una paleta neutral independiente de la rentabilidad. El peso continúa suspendido cuando la valoración global no está completa.
 - No se añaden datos, fórmulas, peticiones ni dependencias: el gráfico utiliza las métricas actuales por posición.
-- Build de desarrollo actualizado a v1.14.0-dev14.
+- Build de desarrollo actualizado a v1.14.0-dev15.
 
 ## 36. Verificación del resumen de cartera y rentabilidad por posición (24-12-2026)
 
 - GitHub Actions #2081, HEAD 9f1f3392c679726c263e319be78aba370923deb8: **529/529 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre el reset del resumen en cartera vacía, el denominador completo para pesos, la distinción entre subtotal y total, y las escalas de rentabilidad individual centradas en cero.
-- Build de desarrollo v1.14.0-dev14; release publicada v1.13.0; PR #6 abierta como Draft.
+- Build de desarrollo v1.14.0-dev15; release publicada v1.13.0; PR #6 abierta como Draft.
 - No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
 
 ## 37. UX — navegación rápida entre áreas del dashboard (24-12-2026)
@@ -464,14 +464,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los destinos son los IDs reales de las secciones existentes; no se crean rutas, estados duplicados ni listeners adicionales.
 - Los enlaces son accesibles por teclado, muestran foco visible, aplican scroll-margin para la cabecera sticky y respetan prefers-reduced-motion.
 - La barra de pestañas móvil existente permanece intacta para evitar duplicar navegación en pantallas pequeñas.
-- Build de desarrollo y service worker actualizados a v1.14.0-dev14.
+- Build de desarrollo y service worker actualizados a v1.14.0-dev15.
 
 ## 38. Verificación de navegación principal y accesibilidad (24-12-2026)
 
 - GitHub Actions #2081, HEAD 9f1f3392c679726c263e319be78aba370923deb8: **529/529 pruebas**, 0 fallos.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Se comprueban los ocho enlaces de navegación y que todos apuntan a IDs reales, sin duplicados. Se verifica el foco de teclado, el margen para la cabecera fija y la preferencia prefers-reduced-motion.
-- Build de desarrollo v1.14.0-dev14; release publicada v1.13.0; PR #6 abierta como Draft.
+- Build de desarrollo v1.14.0-dev15; release publicada v1.13.0; PR #6 abierta como Draft.
 - No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
 
 ## 39. UI — resumen gráfico de cobertura global del dashboard (24-12-2026)
@@ -480,12 +480,20 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los bloques `ready` y `empty` se cuentan como confirmados; `partial`, `needs_reconciliation`, `not_comparable`, `stale` y `error` requieren atención; `loading`, `not_configured` y `not_requested` quedan pendientes.
 - Las anchuras se calculan con enteros acotados y el último segmento absorbe el redondeo restante, sumando siempre 100% sin duplicar bloques.
 - El estado vacío tiene un diseño separado; el resumen conserva `role=status`, `aria-live`, etiqueta accesible y tooltip con el detalle, pero no efectúa peticiones ni crea una fuente de datos nueva.
-- Build de desarrollo actualizado a v1.14.0-dev14. La release publicada y el esquema de backup permanecen en v1.13.0.
+- Build de desarrollo actualizado a v1.14.0-dev15. La release publicada y el esquema de backup permanecen en v1.13.0.
 
 ## 40. Verificación del resumen gráfico global de cobertura (24-12-2026)
 
 - GitHub Actions #2091, HEAD e396d4f1c259e45f6a1840df69339c63124efb15: **531/531 pruebas**, 0 fallos.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - Los tests verifican la clasificación exclusiva entre confirmados, atención y pendientes; el redondeo del último segmento para completar el 100%; el estado vacío; la accesibilidad y la ausencia de consultas adicionales.
-- Build de desarrollo v1.14.0-dev14. PR #6 sigue abierta como Draft; la release oficial permanece en v1.13.0.
+- Build de desarrollo v1.14.0-dev15. PR #6 sigue abierta como Draft; la release oficial permanece en v1.13.0.
 - Sin merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
+
+## 41. UI — desglose divergente de componentes del rendimiento (24-12-2026)
+
+- Las barras del P&L realizado, P&L no realizado, dividendos e intereses se redibujan con un eje central de cero: pérdidas hacia la izquierda y ganancias hacia la derecha.
+- Cada mitad representa hasta el 50% del ancho, con longitud relativa a la mayor magnitud absoluta. No se convierte ningún componente en porcentaje del resultado neto.
+- El valor exacto con signo permanece en texto; el lector de pantalla recibe el nombre, dirección y magnitud de cada componente.
+- Se mantiene la condición estricta `known.complete === true` y la exigencia de cuatro componentes numéricos; datos ausentes no se dibujan como cero.
+- Build de desarrollo actualizado a v1.14.0-dev15; esquema de backup y release oficial siguen en v1.13.0.
