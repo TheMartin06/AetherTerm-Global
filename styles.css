@@ -1092,3 +1092,97 @@ input[type="number"],
 .position-return-marker-90 { left: 90%; }
 .position-return-marker-95 { left: 95%; }
 .position-return-marker-100 { left: 100%; }
+
+
+/* v1.14 desktop navigation: direct, quiet access to the major terminal areas. */
+.dashboard-section-nav {
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.35rem 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dashboard-section-nav-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.dashboard-section-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.1rem 0;
+}
+
+.dashboard-section-nav-links::-webkit-scrollbar {
+  display: none;
+}
+
+.dashboard-section-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.38rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 0.32rem 0.58rem;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.dashboard-section-link:hover,
+.dashboard-section-link:focus-visible {
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--border);
+  outline: none;
+}
+
+.dashboard-section-link:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.dashboard-section-index {
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.54rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+#pane-center-col,
+#pane-globe-col,
+#pane-news-col,
+#portfolio-intelligence-section,
+#portfolio-section,
+#performance-section,
+#vigilance-section,
+#closing-section {
+  scroll-margin-top: 7.5rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .dashboard-section-link {
+    transition: none;
+  }
+}
