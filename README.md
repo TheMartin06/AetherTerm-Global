@@ -66,6 +66,10 @@ El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUT
 
 La planificación y auditoría inicial están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El objetivo es que cada bloque del dashboard indique qué datos tiene, de qué fuente proceden, qué periodo cubren, cuándo se actualizaron y qué falta cuando no puede mostrar una cifra. El trabajo está abierto en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), inicialmente como borrador.
 
-La primera base de código añade un contrato puro para estados de datos (`not_configured`, `not_requested`, `loading`, `ready`, `empty`, `partial`, `needs_reconciliation`, `not_comparable`, `stale` y `error`), junto con pruebas para impedir que los valores desconocidos se conviertan en ceros. Todavía no está conectado a los paneles; la integración se hará por fases para no alterar de golpe la aplicación publicada.
+La primera integración ya conecta el contrato puro a la cabecera de Trading 212, las posiciones abiertas y la inteligencia de cartera. Los estados distinguen configuración, consulta pendiente/en curso, lectura completa, cuenta sin posiciones, cobertura parcial, falta de comparabilidad, conciliación pendiente y error. La interfaz expone origen, número de posiciones, divisa y fecha de la última lectura; un fallo no borra los datos válidos anteriores y un array vacío solo se presenta como cartera vacía cuando la fuente ha confirmado la consulta.
 
-Esta línea de desarrollo conserva los servicios actuales y no introduce proveedores de pago, órdenes de Trading 212 ni migraciones Neon. No se ha desplegado a Vercel Production.
+La inteligencia de cartera mantiene separado el banner de integridad financiera de v1.13 y ahora explica cuándo no hay posiciones, cuándo la valoración no es comparable y cuándo la suma necesita conciliación. El adaptador de navegador y el contrato puro quedan incluidos en la caché estática del service worker, sin almacenar documentos HTML ni respuestas de API.
+
+GitHub Actions #1913, HEAD `7873e33dfed3146328e46c8c7e3ddd4bf711bfd2`: **473/473 pruebas**, 0 fallos; sintaxis JavaScript, CSS reproducible y auditoría de dependencias completados correctamente.
+
+Esta línea de desarrollo conserva los servicios actuales y no introduce proveedores de pago, órdenes de Trading 212 ni migraciones Neon. No se ha desplegado a Vercel Preview ni Production.
