@@ -671,15 +671,30 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(sameCurrency.withholding, 0.5);
   });
 
+  it("dibuja la simulación anual a partir de las mismas filas que alimentan la tabla", () => {
+    const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    const stylesSrc = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+    assert.match(htmlSrc, /id="dcalc-projection-chart" role="img"/);
+    assert.match(htmlSrc, /Evolución simulada por año/);
+    assert.match(appSrc, /const rows = Array\.isArray\(sim\.yearlyRows\) \? sim\.yearlyRows : \[\]/);
+    assert.match(appSrc, /pointsFor\('contributedCapital'\)/);
+    assert.match(appSrc, /pointsFor\('capitalNoReinv'\)/);
+    assert.match(appSrc, /pointsFor\('capitalReinv'\)/);
+    assert.match(appSrc, /projectionChart\.setAttribute\(\s*'aria-label'/);
+    assert.match(stylesSrc, /\.simulation-chart-line-reinvest/);
+  });
+
   it("identifica el build v1.14 en desarrollo, conserva la release v1.13.0 y no expone APP_TOKEN", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev4"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev5"));
     assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
     assert.ok(htmlSrc.includes("PR #6 · No publicada"));
-    assert.ok(readmeSrc.includes("v1.14.0-dev4"));
+    assert.ok(readmeSrc.includes("v1.14.0-dev5"));
     assert.ok(htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
