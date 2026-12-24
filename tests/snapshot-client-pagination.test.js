@@ -36,8 +36,9 @@ test("evolution coverage distinguishes persisted completeness, local-only sample
   assert.match(app, /state\?\.paginationComplete === true/);
   assert.match(app, /state\?\.period === period/);
   assert.match(app, /state\?\.stableIdentityConfigured === true/);
-  assert.match(app, /excludedErrorCount = serverSnapshotsRawList\.filter/);
-  assert.match(app, /partialSnapshotCount = serverSnapshotsRawList\.filter/);
+  assert.match(app, /excludedServerErrorCount = serverSnapshotsRawList\.filter/);
+  assert.match(app, /excludedLocalErrorCount = dailySnapshotsList\.filter/);
+  assert.match(app, /partialSnapshotCount = allSnapshots\.filter/);
   assert.match(app, /snapshotCurrency === evolutionCurrency/);
   assert.match(app, /const hasLargeGap = maxGapMs > 3\.5 \* 60 \* 60 \* 1000/);
   assert.match(app, /serverSnapshotsLoading[\s\S]*evolutionCoverageState = 'loading'/);
