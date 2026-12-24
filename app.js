@@ -4459,14 +4459,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const sourceSummary = `Neon ${coverage.neonCount} · Local ${coverage.localCount}`;
       const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
       const observedCadence = coverage.medianIntervalMs === null
-        ? "Intervalo real: sin muestras suficientes"
-        : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
+        ? "Mediana: sin muestras"
+        : "Mediana: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
 
       if (modeEl) {
         const identityLabel = neonServerConfigured
-          ? (neonStableIdentityConfigured ? "Neon configurado · identidad estable" : "Neon configurado · identidad ligada a T212")
+          ? (neonStableIdentityConfigured ? "Neon · identidad estable" : "Neon · identidad T212")
           : "Neon no configurado";
-        modeEl.textContent = identityLabel + " · " + sourceSummary + " · " + targetCadence + " · " + observedCadence;
+        modeEl.innerHTML = [
+          '<span class="evo-meta-chip">' + escapeHtml(identityLabel) + '</span>',
+          '<span class="evo-meta-chip">' + escapeHtml(sourceSummary) + '</span>',
+          '<span class="evo-meta-chip evo-meta-chip-muted">' + escapeHtml(targetCadence) + '</span>',
+          '<span class="evo-meta-chip">' + escapeHtml(observedCadence) + '</span>'
+        ].join('');
       }
 
       if (!periodRows.length) {
@@ -4619,6 +4624,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ctx.stroke();
           ctx.restore();
         } else {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x0, top + ph);
+          ctx.lineTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1, top + ph);
+          ctx.closePath();
+          ctx.fillStyle = isUp
+            ? 'rgba(16, 185, 129, 0.10)'
+            : 'rgba(212, 155, 66, 0.10)';
+          ctx.fill();
+          ctx.restore();
+
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
