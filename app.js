@@ -6621,9 +6621,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         {
           state,
           source: 'Histórico de posiciones',
-          recordCount: selected && Number.isSafeInteger(Number(selected.positionCount))
-            ? Number(selected.positionCount)
-            : null,
+          recordCount: selected &&
+            selected.positionCount !== null &&
+            selected.positionCount !== undefined &&
+            selected.positionCount !== '' &&
+            Number.isSafeInteger(Number(selected.positionCount))
+              ? Number(selected.positionCount)
+              : null,
           recordNoun: 'posición',
           recordNounPlural: 'posiciones',
           requestedPeriod: 'Captura seleccionada',
