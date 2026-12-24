@@ -497,3 +497,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El valor exacto con signo permanece en texto; el lector de pantalla recibe el nombre, dirección y magnitud de cada componente.
 - Se mantiene la condición estricta `known.complete === true` y la exigencia de cuatro componentes numéricos; datos ausentes no se dibujan como cero.
 - Build de desarrollo actualizado a v1.14.0-dev15; esquema de backup y release oficial siguen en v1.13.0.
+
+## 42. Verificación del gráfico divergente de rendimiento (24-12-2026)
+
+- GitHub Actions #2100, HEAD 1aa88c19cd190192598efe88ac22a58a0aa97fb6: **531/531 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- La prueba comprueba el anclaje de ganancias a la derecha y pérdidas a la izquierda, el eje cero central, la escala máxima del 50% por lado, las cifras firmadas accesibles y la conservación del guard de comparabilidad completa.
+- Build de desarrollo v1.14.0-dev15. PR #6 abierta como Draft; release oficial v1.13.0.
+- No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
