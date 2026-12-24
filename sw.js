@@ -13,6 +13,7 @@ const ASSETS_TO_CACHE = [
   "./lib/position-snapshot-comparison.js",
   "./lib/portfolio-analytics.js",
   "./lib/backup-import.js",
+  "./lib/dashboard-coverage.js",
   "./calc.js",
   "./news.js",
   "./index-events.js",
