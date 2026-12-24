@@ -273,9 +273,17 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - CSV de distribuciones y órdenes: diferencia no solicitado, vacío confirmado, parcial, antiguo y error. Una sección sin consultar o con paginación incompleta no se anuncia como CSV vacío; las conversiones no disponibles dejan celdas vacías y aparecen en el detalle.
 - Resumen transversal: nueva banda accesible al inicio del dashboard, que agrega estados ya presentes en los paneles P0/P1. No añade llamadas de API ni nuevas cuotas y distingue lecturas válidas, vacíos confirmados, cargas, incidencias y fuentes aún no consultadas/configuradas.
 - No se añaden proveedores de pago, escrituras a Trading 212 ni migraciones de Neon. Se reutilizan las colecciones y respuestas de los paneles ya existentes.
-- GitHub Actions #1972, HEAD 00303b05c589d1406b032272d46f7f9f6b86ef3e: **493/493 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. Los CSV de Trading 212 aplican protección contra fórmulas a campos de texto, preservan números y separan los errores de historial por sección.
+- GitHub Actions #1976, HEAD 1d4b40a9a35c6725cb54d000d91c9981b6bccde3: **496/496 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. Los CSV de Trading 212 aplican protección contra fórmulas a campos de texto, preservan números y separan los errores de historial por sección.
 - PR #6 sigue abierta como borrador; main sin cambios. No se ha creado release ni se han desplegado Preview o Production.
 
 **Cierre de F3:** cotizaciones, alertas, noticias/globo, copias/exportaciones y resumen transversal de cobertura están integrados y cubiertos por pruebas.
 
-**Siguiente fase:** F4 — auditoría final de regresiones y validación visual. No se desplegará a Preview hasta contar con autorización expresa. Los horarios de mercado permanecen en P2 hasta auditar sus fuentes.
+**Avance F4 — auditoría estática de regresiones (24-12-2026):**
+- 293 identificadores del HTML revisados; no hay IDs duplicados.
+- Los 18 destinos de cobertura del resumen transversal existen en el HTML y/o están conectados a los renderizadores correspondientes.
+- Los scripts locales de la página coinciden con la lista de recursos estáticos del service worker, incluida la URL versionada app.js?v=1.14.0-dev1.
+- Confirmado que el service worker no cachea navegación/documentos HTML, rutas /api/ ni recursos de otros orígenes.
+- Corregida una suposición de divisa en el endpoint de cotizaciones: la ausencia de meta.currency ya no se transforma en USD y un código de divisa ausente no produce una conversión EUR por defecto. Añadidas pruebas para divisas ISO válidas, ausencia/valores inválidos y la regla GBX de LSE. Esta comprobación queda cubierta en la siguiente ejecución CI del HEAD actualizado.
+- La validación visual real sigue pendiente porque requiere Vercel Preview. No se ha solicitado ni realizado ese despliegue.
+
+**Siguiente fase:** completar la validación CI del ajuste de divisa y la auditoría estática; después, revisar visualmente en Preview solo cuando se autorice. Los horarios de mercado permanecen en P2 hasta auditar sus fuentes.
