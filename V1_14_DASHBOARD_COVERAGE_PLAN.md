@@ -358,7 +358,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 24. Verificación de la iteración visual v1.14 (24-12-2026)
 
-- GitHub Actions #2022, HEAD 9f8d91bc78d9292761bba62c9cede0bf040160d0: **515/515 pruebas**, 0 fallos.
+- GitHub Actions #2024, HEAD 30c54348a796eba6f21476be76e79da426e0c02d: **515/515 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias, sintaxis JavaScript y suite de pruebas completadas correctamente.
 - Se mantiene el build v1.14.0-dev4; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
 - No se ha realizado merge, release, despliegue a Vercel Preview/Production ni cambios en Neon.
