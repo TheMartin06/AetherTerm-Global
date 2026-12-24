@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev17 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev18 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev17</span>
+          <span>v1.14.0-dev18</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -882,6 +882,9 @@
             <section id="position-snapshot-history-comparison" class="hidden rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2">
               <p id="position-snapshot-history-comparison-status" role="status" aria-live="polite"
                 class="text-[11px] leading-relaxed text-slate-300"></p>
+              <div id="position-snapshot-history-concentration-shift" class="position-history-concentration-summary" role="status" aria-live="polite">
+                <p class="position-history-concentration-empty">La variación de concentración aparecerá tras una comparación completa.</p>
+              </div>
               <div class="flex justify-start">
                 <button type="button" id="position-snapshot-history-comparison-export" data-csp-action="102" hidden
                   class="px-3 py-2 rounded-lg border border-term-border bg-term-bg hover:bg-term-elevated text-xs font-semibold text-emerald-300">
@@ -1681,7 +1684,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev17 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev18 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1734,7 +1737,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev17"></script>
+    <script src="app.js?v=1.14.0-dev18"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
