@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev3 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev4 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev3</span>
+          <span>v1.14.0-dev4</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1092,6 +1092,22 @@
           </div>
         </div>
 
+        <section id="dividend-history-chart-panel" class="editorial-metric-cell p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[11px] font-bold text-white">Cobros mensuales · últimos 12 meses</h3>
+              <p class="text-[10px] text-slate-400 mt-0.5">Ingresos reales convertibles, agrupados por mes. Las barras no incluyen previsiones.</p>
+            </div>
+            <span id="dividend-history-chart-status" class="text-[10px] font-mono text-slate-500">Pendiente</span>
+          </div>
+          <div id="dividend-monthly-history-chart" role="img"
+            aria-label="Cobros mensuales de dividendos del historial recibido; solo se muestran meses con registros"
+            class="space-y-2">
+            <p class="text-[11px] text-slate-500">El gráfico aparecerá al consultar el historial de dividendos.</p>
+          </div>
+          <p class="text-[10px] text-slate-500">Solo se dibujan meses con cobros registrados. Un mes sin barra no confirma por sí solo que no hubiera pagos.</p>
+        </section>
+
         <!-- F11.2 Previsión de ingresos (Diaria, Mensual, Trimestral, Anual) + Filtros -->
         <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1549,7 +1565,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev3 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev4 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1593,10 +1609,11 @@
 
     <script type="module" src="dashboard-data-status-browser.js"></script>
     <script type="module" src="market-hours-browser.js"></script>
+    <script type="module" src="dividend-history-browser.js"></script>
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev3"></script>
+    <script src="app.js?v=1.14.0-dev4"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
