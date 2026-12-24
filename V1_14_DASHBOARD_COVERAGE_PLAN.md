@@ -302,13 +302,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 18. Identificación del build de desarrollo y revalidación final (24-12-2026)
 
-- El título de navegador y la etiqueta visible muestran v1.14.0-dev7; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
+- El título de navegador y la etiqueta visible muestran v1.14.0-dev8; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
 - GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluyen estados normalizados de Gemini y analítica histórica, además del resumen global de cobertura en formato de franja discreta.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
-**Pendiente:** revisión visual de la versión v1.14.0-dev7 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
+**Pendiente:** revisión visual de la versión v1.14.0-dev8 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
 
 ## 19. UI — jerarquía visual del resumen de cobertura (24-12-2026)
 
@@ -337,7 +337,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Las barras solo reciben anchura cuando valuationStatus equivale a complete y el porcentaje es numérico. Para datos ausentes o no comparables, el estado accesible lo indica expresamente; no se representa una barra de cero como si fuera un resultado confirmado.
 - El detalle metodológico queda plegado bajo «Cómo leer estas métricas», manteniendo la explicación disponible sin ocupar espacio permanente.
 - Se conserva el breakdown por divisa/tipo, el ranking de posiciones, el histórico, el globo 3D, TradingView y los demás módulos.
-- La caché del navegador se invalida con v1.14.0-dev7; la versión v1.13.0 del esquema de backup no cambia.
+- La caché del navegador se invalida con v1.14.0-dev8; la versión v1.13.0 del esquema de backup no cambia.
 - Esta iteración reutiliza los datos y utilidades existentes. No añade endpoints, dependencias, peticiones, tablas ni servicios de pago.
 
 ## 22. UI — resumen de rendimiento con desglose gráfico (24-12-2026)
@@ -346,7 +346,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El gráfico solo se representa cuando el motor de rendimiento confirma known.complete y cada componente es numérico. Si el historial es parcial, faltan valoraciones o alguna conversión no es comparable, se muestra un aviso y no se dibuja un valor cero inventado.
 - Las barras representan magnitudes relativas al componente de mayor valor absoluto, no porcentajes del resultado total; la interfaz lo explica explícitamente. Positivos y negativos se distinguen visualmente.
 - Los textos explicativos de ocho indicadores pasan a un desplegable «Qué mide cada indicador», reduciendo la densidad de texto permanente sin perder definiciones.
-- El build y el service worker se actualizan a v1.14.0-dev7. Se mantiene la compatibilidad del esquema de backup v1.13.0.
+- El build y el service worker se actualizan a v1.14.0-dev8. Se mantiene la compatibilidad del esquema de backup v1.13.0.
 
 ## 23. UI — gráfico mensual de cobros reales (24-12-2026)
 
@@ -354,13 +354,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los importes se convierten a la divisa de la cuenta mediante la ruta ya existente. Si hay registros sin fecha o sin conversión comparable, el gráfico se etiqueta como subtotal/parcial.
 - Solo se muestran meses con registros recibidos; los meses sin barra no se interpretan como cero ni como prueba de ausencia de pagos. La previsión futura permanece en su bloque separado.
 - Se añade lib/dividend-history.js con pruebas puras para ventanas temporales, agrupación mensual, importes negativos, fechas/importes ausentes y rangos inválidos. El adaptador de navegador y ambos módulos se incluyen en el service worker.
-- Build de desarrollo y caché actualizados a v1.14.0-dev7. No se añaden proveedores, peticiones, tablas ni servicios de pago.
+- Build de desarrollo y caché actualizados a v1.14.0-dev8. No se añaden proveedores, peticiones, tablas ni servicios de pago.
 
 ## 24. Verificación de la iteración visual v1.14 (24-12-2026)
 
 - GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias, sintaxis JavaScript y suite de pruebas completadas correctamente.
-- Se mantiene el build v1.14.0-dev7; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
+- Se mantiene el build v1.14.0-dev8; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
 - No se ha realizado merge, release, despliegue a Vercel Preview/Production ni cambios en Neon.
 - El siguiente paso de esta línea es mantener la misma jerarquía visual en los paneles auxiliares/históricos, y validar el conjunto en Vercel Preview solo cuando se autorice.
 
@@ -370,21 +370,21 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La curva usa exclusivamente las filas ya generadas por computeDividendCompoundSimulation; no realiza peticiones ni modifica la cartera real. Se mantiene la etiqueta de simulación aislada/no garantizada.
 - La tabla anual permanece disponible como detalle accesible y la gráfica incluye leyenda y descripción ARIA con los valores finales.
 - Se corrigen dos cierres HTML sobrantes en el bloque del simulador, evitando que el navegador tenga que reparar el marcado.
-- Build de desarrollo actualizado a v1.14.0-dev7; el esquema de backup continúa en v1.13.0.
+- Build de desarrollo actualizado a v1.14.0-dev8; el esquema de backup continúa en v1.13.0.
 
 ## 26. Cobertura temporal y frescura del gráfico de dividendos (24-12-2026)
 
 - La etiqueta «Historial completo» exige que la sección de dividendos haya terminado de paginarse, que la caché esté dentro de su TTL y que la versión de clasificación fiscal no tenga una migración pendiente.
 - Los registros usan paidOn o dateTime como fecha de cobro, alineándose con el normalizador de histórico existente.
 - Si los datos están antiguos, la clasificación necesita refrescarse o hay importes/fechas no comparables, las barras conocidas se conservan como subtotal y el gráfico comunica la limitación.
-- Build de desarrollo y service worker actualizados a v1.14.0-dev7.
+- Build de desarrollo y service worker actualizados a v1.14.0-dev8.
 
 ## 27. Verificación tras el gráfico del simulador y control de frescura (24-12-2026)
 
 - GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre la curva anual del simulador y la condición de datos frescos/reclasificación actual para etiquetar el gráfico mensual de dividendos como completo.
-- El build v1.14.0-dev7 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
+- El build v1.14.0-dev8 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
 
 ## 28. UI — reparto de cartera con gráficos de anillo (24-12-2026)
 
@@ -392,4 +392,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La geometría sale de lib/allocation-donut.js. El helper ordena los grupos y verifica que la suma coincide con el denominador de cartera antes de generar segmentos; un subtotal no puede dibujarse como 100% del conjunto.
 - Se preservan los estados existentes partial, not_comparable, stale, empty y not_requested. Los avisos de cobertura siguen visibles por encima de ambos gráficos y no se infieren exposiciones económicas ni países a partir de la divisa o del símbolo.
 - El adaptador y el helper se incluyen en el service worker estático; no se cachean documentos HTML ni respuestas de API.
-- Build de desarrollo actualizado a v1.14.0-dev7.
+- Build de desarrollo actualizado a v1.14.0-dev8.
+
+## 29. UI — lectura más visual del histórico de cartera (24-12-2026)
+
+- Se convierten origen, identidad y cadencia observada en chips breves; se mantiene el estado de cobertura por encima del gráfico.
+- La explicación sobre variación entre muestras y cobertura del inicio pasa a un desplegable, reduciendo el texto fijo.
+- La curva añade un área tenue bajo cada intervalo consecutivo observado. Los huecos superiores a 3,5 horas conservan el trazo discontinuo y no reciben relleno, evitando sugerir continuidad donde faltan capturas.
+- El canvas recibe una descripción accesible y la superficie del gráfico una capa visual sutil sin dependencias ni nuevas peticiones.
+- Build de desarrollo actualizado a v1.14.0-dev8.
