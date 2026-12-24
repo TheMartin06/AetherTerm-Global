@@ -6710,6 +6710,54 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       const trend = builder(snapshots, baseCurrency);
+      const summaryEl = document.getElementById('position-snapshot-history-trend-summary');
+      const summarizer = window.summarizePositionSnapshotTrend;
+      if (summaryEl) {
+        const summary = typeof summarizer === 'function' ? summarizer(trend) : null;
+        if (!summary || !summary.available) {
+          summaryEl.innerHTML =
+            '<div class="position-snapshot-trend-summary-empty">' +
+              'No hay capturas completas comparables para resumir esta serie. ' +
+              'Los registros parciales, fallidos o en otra divisa no se usan como extremos del periodo.' +
+            '</div>';
+        } else {
+          const latestValue = formatPortfolioIntelligenceMoney(summary.lastValue, summary.currency);
+          const rangeLabel = summary.firstDate === summary.lastDate
+            ? summary.firstDate
+            : summary.firstDate + ' → ' + summary.lastDate;
+          let changeValue = '—';
+          let changeDetail = 'Se necesitan dos capturas completas para calcular un cambio.';
+          let changeTone = 'neutral';
+          if (summary.change !== null) {
+            const changePrefix = summary.change > 0 ? '+' : '';
+            changeValue = changePrefix + formatPortfolioIntelligenceMoney(summary.change, summary.currency);
+            changeTone = summary.change > 0 ? 'positive' : summary.change < 0 ? 'negative' : 'neutral';
+            changeDetail = summary.changePct === null
+              ? 'Porcentaje no definido porque la primera valoración es cero.'
+              : (summary.changePct > 0 ? '+' : '') +
+                summary.changePct.toFixed(2) + ' % sobre el primer valor observado.';
+          }
+          summaryEl.innerHTML =
+            '<div class="position-snapshot-trend-summary-card">' +
+              '<span>Último valor completo</span>' +
+              '<strong>' + escapeHtml(latestValue) + '</strong>' +
+              '<small>' + escapeHtml(summary.lastDate || 'Fecha desconocida') + '</small>' +
+            '</div>' +
+            '<div class="position-snapshot-trend-summary-card position-snapshot-trend-summary-' + changeTone + '">' +
+              '<span>Cambio de valor observado</span>' +
+              '<strong>' + escapeHtml(changeValue) + '</strong>' +
+              '<small>' + escapeHtml(changeDetail) + '</small>' +
+            '</div>' +
+            '<div class="position-snapshot-trend-summary-card">' +
+              '<span>Capturas completas</span>' +
+              '<strong>' + summary.completeSnapshotCount + '</strong>' +
+              '<small>' + escapeHtml(rangeLabel) + '</small>' +
+            '</div>' +
+            '<p class="position-snapshot-trend-summary-note">' +
+              'Cambio de valoración, no rentabilidad: también puede reflejar aportaciones, retiradas, compras, ventas y movimientos de divisa.' +
+            '</p>';
+        }
+      }
       const points = [
         ...trend.series.reportedInvestedValue.flat(),
         ...trend.series.positionsValueSum.flat()
