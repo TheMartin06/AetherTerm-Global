@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev1 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev2 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev1</span>
+          <span>v1.14.0-dev2</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -639,36 +639,45 @@
       </div>
 
       <div id="portfolio-intelligence-content" class="hidden space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5">
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Invertido</div>
-            <div id="portfolio-intel-invested" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Posiciones abiertas</div>
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 xl:col-span-6 gap-2.5">
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Capital invertido</div>
+              <div id="portfolio-intel-invested" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Efectivo disponible</div>
+              <div id="portfolio-intel-cash" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones abiertas</div>
+              <div id="portfolio-intel-count" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
           </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Disponible</div>
-            <div id="portfolio-intel-cash" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Efectivo para operar según T212</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones</div>
-            <div id="portfolio-intel-count" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Instrumentos abiertos</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posición</div>
-            <div id="portfolio-intel-top1" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Peso sobre lo invertido</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Top 5</div>
-            <div id="portfolio-intel-top5" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Peso conjunto</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Equivalentes</div>
-            <div id="portfolio-intel-effective" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: —</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 xl:col-span-6 gap-2.5">
+            <div class="editorial-metric-cell p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posición</span>
+                <span id="portfolio-intel-top1" class="text-sm font-bold text-amber-300 tabular-nums">—</span>
+              </div>
+              <div id="portfolio-intel-top1-track" role="img" aria-label="Peso de la mayor posición; pendiente de datos comparables" class="portfolio-intel-bar-track mt-3">
+                <div id="portfolio-intel-top1-bar" aria-hidden="true" class="portfolio-intel-bar-fill portfolio-intel-concentration-fill-top1 bar-width-0"></div>
+              </div>
+            </div>
+            <div class="editorial-metric-cell p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase tracking-wide text-slate-400">Peso Top 5</span>
+                <span id="portfolio-intel-top5" class="text-sm font-bold text-sky-300 tabular-nums">—</span>
+              </div>
+              <div id="portfolio-intel-top5-track" role="img" aria-label="Peso conjunto de las cinco mayores posiciones; pendiente de datos comparables" class="portfolio-intel-bar-track mt-3">
+                <div id="portfolio-intel-top5-bar" aria-hidden="true" class="portfolio-intel-bar-fill portfolio-intel-concentration-fill-top5 bar-width-0"></div>
+              </div>
+            </div>
+            <div class="editorial-metric-cell p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones equivalentes</div>
+              <div id="portfolio-intel-effective" class="mt-2 text-xl font-bold text-white tabular-nums">—</div>
+              <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: —</div>
+            </div>
           </div>
         </div>
 
@@ -706,14 +715,19 @@
           </div>
         </article>
 
-        <div class="rounded-lg border border-term-border/70 bg-term-bg px-3 py-2.5 space-y-1">
-          <p id="portfolio-intelligence-method" class="text-[11px] text-slate-300">
-            La concentración se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
-          </p>
-          <p class="text-[10px] leading-relaxed text-slate-500">
-            La divisa de cotización no equivale a la exposición económica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
-          </p>
-          <p id="portfolio-intel-updated" class="text-[10px] text-slate-500"></p>
+        <div class="rounded-lg border border-term-border/70 bg-term-bg px-3 py-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p id="portfolio-intelligence-method" class="text-[11px] text-slate-300">
+              La concentración se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
+            </p>
+            <p id="portfolio-intel-updated" class="text-[10px] text-slate-500"></p>
+          </div>
+          <details class="portfolio-intel-method-details">
+            <summary class="text-[10px] font-semibold text-slate-400 hover:text-slate-200">Cómo leer estas métricas</summary>
+            <p class="mt-2 text-[10px] leading-relaxed text-slate-500">
+              La divisa de cotización no equivale a la exposición económica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
+            </p>
+          </details>
         </div>
 
         <article class="rounded-xl border border-term-border bg-term-card p-3 space-y-3">
@@ -1506,7 +1520,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev1 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev2 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1553,7 +1567,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev1"></script>
+    <script src="app.js?v=1.14.0-dev2"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
