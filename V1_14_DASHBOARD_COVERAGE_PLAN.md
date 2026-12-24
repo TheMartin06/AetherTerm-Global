@@ -513,3 +513,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Solo se presenta cuando la valoración está completa y se cumple `0 ≤ Top 1 ≤ Top 5 ≤ 100`. Si no, el gráfico vuelve a un estado no comparable y no inventa porcentajes.
 - La suma de anchos enteros se mantiene en 100%; el segmento residual absorbe el redondeo. Las etiquetas conservan los porcentajes originales a una decimal.
 - Sin cambios en API, proveedor, peticiones, fórmulas de concentración ni esquema de backup. Build de desarrollo v1.14.0-dev16.
+
+## 44. UI — resumen de valoración observada en histórico diario (24-12-2026)
+
+- Se añaden tres indicadores sobre la curva histórica: último valor invertido completo, cambio observado desde la primera captura completa y número de capturas completas del intervalo.
+- El cálculo queda aislado en `summarizePositionSnapshotTrend` y utiliza exclusivamente filas `complete`, de la misma divisa y con `reportedInvestedValue` no negativo.
+- Con una única observación no se publica cambio; con base inicial cero no se publica porcentaje. Los importes exactos y las fechas inicial/final siguen visibles.
+- El texto aclara que la diferencia es un cambio de valoración y no rentabilidad, pues puede recoger aportaciones, retiradas, compras, ventas y cambios de divisa.
+- No se añaden peticiones ni cambia el endpoint, el esquema de snapshots o la metodología de rentabilidad. Build de desarrollo v1.14.0-dev17.
