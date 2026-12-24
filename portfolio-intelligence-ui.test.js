@@ -103,7 +103,9 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     }
     assert.match(app, /const endpoint = '\/api\/position-snapshots\?limit=90&offset=' \+ offset \+ suffix/);
     assert.match(app, /payload\.migrationRequired/);
-    assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
+    assert.match(app, /if \(!positionSnapshotHistoryState\.snapshots\.length\)[\s\S]*position-snapshot-history-content/);
+    assert.match(app, /hasPreviousData: positionSnapshotHistoryState\.snapshots\.length > 0/);
+    assert.doesNotMatch(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
     assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.pageOffset : 0/);
     assert.match(app, /positionSnapshotHistoryState\.pageOffset \+= fetchedPageRows\.length/);
     assert.match(app, /if \(selected && !snapshots\.some\(\(row\) => row\.snapshotDate === selected\.snapshotDate\)\)/);
@@ -197,7 +199,8 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /typeof value !== 'number' && typeof value !== 'string'/);
     assert.match(app, /typeof value === 'string' && value\.trim\(\) === ''/);
     assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
-    assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
+    assert.match(app, /serverSnapshotsRawList = Array\.from\(mergedRawRows\.values\(\)\)/);
+    assert.match(app, /serverSnapshotsList = serverSnapshotsRawList\.filter\(hasUsableSnapshotTotal\)/);
     assert.match(app, /\.filter\(s => Number\.isFinite\(s\._ms\) &&\s+hasUsableSnapshotTotal\(s\) &&\s+normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency\)/);
     assert.match(app, /const total = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
     assert.match(app, /if \(total === null \|\| total < 0 \|\| !acc\)/);
@@ -571,6 +574,23 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(app, /Se omiten los porcentajes para no presentar el subtotal valorado como si fuera el 100% de la cartera/);
     assert.match(app, /if \(allocationState === 'partial' \|\| allocationState === 'not_comparable'\)/);
     assert.match(app, /No hay posiciones abiertas/);
+  });
+
+
+  it("aplica cobertura al histórico diario detallado y conserva las capturas válidas ante errores", () => {
+    assert.match(html, /id="position-snapshot-history-status" role="status" aria-live="polite"/);
+    assert.match(app, /function setPositionSnapshotHistoryStatus\(message, tone = 'neutral', statusInput = \{\}\)/);
+    assert.match(app, /selectedHistoryState = 'needs_reconciliation'/);
+    assert.match(app, /selectedHistoryState = 'not_comparable'/);
+    assert.match(app, /selectedHistoryState = 'partial'/);
+    assert.match(app, /selectedHistoryState = 'empty'/);
+    assert.match(app, /selectedHistoryState = 'stale'/);
+    assert.match(app, /state: 'loading'/);
+    assert.match(app, /state: 'not_configured'/);
+    assert.match(app, /state: 'error'[\s\S]{0,300}hasPreviousData: positionSnapshotHistoryState\.snapshots\.length > 0/);
+    assert.match(app, /positionSnapshotHistoryState\.lastError = String\(errorMessage\)\.slice\(0, 220\)/);
+    assert.match(app, /stableIdentityConfigured/);
+    assert.match(app, /historyCaptureIsStale/);
   });
 
 });
