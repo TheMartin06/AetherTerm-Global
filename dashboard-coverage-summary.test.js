@@ -9,6 +9,11 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
   it("coloca un estado accesible en la parte superior de la vista", () => {
     assert.match(html, /id="dashboard-coverage-summary" role="status" aria-live="polite"/);
     assert.match(html, /Este indicador no realiza peticiones adicionales/);
+    assert.match(html, /id="dashboard-coverage-summary"[\\s\\S]*?border-b border-term-border\\/70 bg-transparent/);
+    assert.match(app, /elementId === 'dashboard-coverage-summary'/);
+    assert.match(app, /border-b bg-transparent px-1 py-1\\.5 text-\\[10px\\] leading-relaxed font-mono/);
+    assert.match(app, /border-rose-500\\/30 text-rose-200/);
+    assert.match(app, /border-amber-500\\/30 text-amber-200/);
   });
 
   it("agrega solo estados ya renderizados y distingue atención, carga y pendientes", () => {
