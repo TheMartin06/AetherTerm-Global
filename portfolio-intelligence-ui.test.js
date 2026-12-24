@@ -559,4 +559,18 @@ it("exposes dividend and order section coverage and does not invent a zero befor
   assert.ok(interestCoveragePosition >= 0 && interestValuePosition > interestCoveragePosition);
 });
 
+
+  it("reports allocation coverage and suppresses percentages when only a valued subtotal exists", () => {
+    assert.match(html, /id="allocation-coverage-status" role="status" aria-live="polite"/);
+    assert.match(app, /const comparablePositionCount = 0/);
+    assert.match(app, /allocationState = 'empty'/);
+    assert.match(app, /allocationState = 'not_comparable'/);
+    assert.match(app, /allocationState = 'partial'/);
+    assert.match(app, /allocationState = 'stale'/);
+    assert.match(app, /renderDashboardDataStatus\('allocation-coverage-status'/);
+    assert.match(app, /Se omiten los porcentajes para no presentar el subtotal valorado como si fuera el 100% de la cartera/);
+    assert.match(app, /if \(allocationState === 'partial' \|\| allocationState === 'not_comparable'\)/);
+    assert.match(app, /No hay posiciones abiertas/);
+  });
+
 });
