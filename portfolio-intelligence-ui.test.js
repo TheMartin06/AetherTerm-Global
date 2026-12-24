@@ -504,7 +504,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(html, /id="portfolio-data-status" role="status" aria-live="polite"/);
     assert.match(app, /function renderDashboardDataStatus\(elementId, input = \{\}, compact = false\)/);
     assert.match(app, /positions\.length === 0[\s\S]{0,100}'empty'/);
-    assert.match(app, /unvaluedPositionCount > 0[\\s\\S]{0,80}'partial'/);
+    assert.match(app, /unvaluedPositionCount > 0[\s\S]{0,80}'partial'/);
     assert.match(app, /Trading 212 confirmó que no hay posiciones abiertas/);
     assert.match(app, /hasPreviousData: Boolean\(t212AccountState\)/);
     assert.match(app, /isStale: Boolean\(t212AccountState\)/);
