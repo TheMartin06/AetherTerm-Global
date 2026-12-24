@@ -49,9 +49,8 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
     const visualEnd = app.indexOf("function renderDashboardCoverageEmpty(", visualStart);
     const visualRenderer = app.slice(visualStart, visualEnd);
     assert.ok(visualStart >= 0 && visualEnd > visualStart);
-    assert.match(visualRenderer, /confirmed \+\s*' bloques correctos'/);
-    assert.match(visualRenderer, /attention \+\s*' requieren atención'/);
-    assert.match(visualRenderer, /pending \+\s*' pendientes'/);
+    assert.ok(visualRenderer.includes("' bloques correctos, ' + attention + ' requieren atención y '"));
+    assert.ok(visualRenderer.includes("pending + ' pendientes, de ' + total"));
     const summaryStart = app.indexOf("function renderDashboardCoverageSummary()");
     const summaryEnd = app.indexOf("function renderDashboardDataStatus(", summaryStart);
     assert.doesNotMatch(app.slice(summaryStart, summaryEnd), /fetch\(/);
