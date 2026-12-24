@@ -1375,3 +1375,65 @@ html {
   .dashboard-coverage-metric { gap: 0.25rem; }
   .dashboard-coverage-metric > span { font-size: 0.52rem; }
 }
+
+
+/* v1.14 invested-position concentration mix: top 1, ranks 2–5 and the rest. */
+.portfolio-intel-stacked-track {
+  display: flex;
+  width: 100%;
+  height: 0.85rem;
+  gap: 2px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--bg);
+}
+
+.portfolio-intel-stacked-segment {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 180ms ease-out;
+}
+
+.portfolio-intel-segment-top1 { background: linear-gradient(90deg, #a16207, #fbbf24); }
+.portfolio-intel-segment-next { background: linear-gradient(90deg, #0369a1, #38bdf8); }
+.portfolio-intel-segment-rest { background: linear-gradient(90deg, #475569, #94a3b8); }
+
+.portfolio-intel-concentration-legend-item {
+  display: grid;
+  grid-template-columns: 0.45rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.2rem 0.35rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.58rem;
+}
+
+.portfolio-intel-concentration-legend-item > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-intel-concentration-legend-item > strong {
+  grid-column: 2;
+  color: var(--text);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio-intel-legend-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  grid-row: span 2;
+}
+
+@media (max-width: 520px) {
+  .portfolio-intel-concentration-legend-item { font-size: 0.52rem; }
+  .portfolio-intel-concentration-legend-item > strong { font-size: 0.64rem; }
+}
