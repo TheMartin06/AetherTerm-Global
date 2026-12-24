@@ -575,3 +575,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Únicamente una divisa EUR confirmada inicia con conversión 1:1. Para USD, GBP, GBX y otras divisas, el FX queda pendiente hasta que `/api/quote` devuelva un cambio positivo y verificable.
 - `selectActiveAsset` ya bloquea la conversión cuando `fxToEur` no es positivo; el cambio aprovecha ese guard existente, no modifica cálculos ni contratos de API.
 - Build visible actualizado a v1.14.0-dev19; el esquema de backup y release oficial siguen en v1.13.0.
+
+## 52. Verificación de divisa y FX en búsqueda manual (24-12-2026)
+
+- GitHub Actions #2134, HEAD 29a79519b78f49286a043474cb31c7603fa8241d: **543/543 pruebas**, 0 fallos.
+- Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente.
+- La prueba de UI verifica que un símbolo sin divisa no recibe EUR ni conversión 1:1 por defecto; los atajos conocidos declaran USD/EUR y solo EUR confirmado arranca con FX 1.
+- Build visible v1.14.0-dev19. PR #6 continúa abierta como Draft; `main` permanece en v1.13.0.
+- No se ha desplegado Preview/Production ni se han modificado Neon o Trading 212.
