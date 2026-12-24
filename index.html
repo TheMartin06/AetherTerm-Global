@@ -855,7 +855,9 @@
         </div>
       </div>
 
-      <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
+      <p id="portfolio-positions-coverage-status" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[11px] text-slate-400">Conecta Trading 212 o espera a la primera consulta automática.</p>
+      <p id="portfolio-positions-coverage-meta" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Sin consultar</p>
+      <div id="portfolio-positions-grid" data-coverage-status="not_loaded" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
           Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
         </div>
@@ -1265,11 +1267,12 @@
         <div class="lg:col-span-5 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-amber-300">Alertas de Precio (localStorage)</span>
-            <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
+            <span id="vigilance-alerts-count" data-coverage-status="not_configured" class="text-[11px] text-slate-400">0 configuradas</span>
           </div>
-          <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
+          <div id="vigilance-alerts-list" data-coverage-status="not_configured" class="space-y-1.5 max-h-56 overflow-y-auto">
             <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
           </div>
+          <p id="vigilance-alerts-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_configured">Origen: Notas & Vigilancia · Almacenamiento local</p>
         </div>
 
         <!-- Columna 2 (7 cols): Gráfico de evolución de cartera (F06-F07) -->
