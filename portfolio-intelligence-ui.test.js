@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev15/);
-    assert.match(html, /<span>v1\.14\.0-dev15<\/span>/);
-    assert.match(html, /v1\.14\.0-dev15 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev16/);
+    assert.match(html, /<span>v1\.14\.0-dev16<\/span>/);
+    assert.match(html, /v1\.14\.0-dev16 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -75,6 +75,34 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(styles, /\.portfolio-intel-concentration-fill-top5/);
     assert.match(styles, /\.portfolio-intel-method-details/);
     assert.doesNotMatch(app, /portfolio-intel-concentration-fill[^\n]*style=/);
+  });
+
+  it("visualiza la concentración como Top 1, posiciones 2–5 y resto sin inventar porcentajes", () => {
+    for (const id of [
+      "portfolio-intel-concentration-mix",
+      "portfolio-intel-concentration-stacked",
+      "portfolio-intel-concentration-top1",
+      "portfolio-intel-concentration-next",
+      "portfolio-intel-concentration-rest"
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'));
+    }
+    assert.match(html, /Peso sobre las posiciones invertidas · efectivo excluido/);
+    assert.match(app, /function renderPortfolioIntelligenceConcentrationMix\\(concentration, valuationComplete\\)/);
+    assert.match(app, /top1 >= 0 && top1 <= top5 && top5 <= 100/);
+    assert.match(app, /const nextWeight = Math\\.max\\(0, top5 - top1\\)/);
+    assert.match(app, /const restWeight = Math\\.max\\(0, 100 - top5\\)/);
+    assert.match(app, /const restWidth = Math\\.max\\(0, 100 - top1Width - nextWidth\\)/);
+    assert.match(app, /Los porcentajes suman el 100%; el efectivo disponible queda excluido/);
+    assert.match(app, /renderPortfolioIntelligenceConcentrationMix\\(concentration, valuationComplete\\)/);
+    assert.match(styles, /\\.portfolio-intel-stacked-track/);
+    assert.match(styles, /\\.portfolio-intel-segment-top1/);
+    assert.match(styles, /\\.portfolio-intel-segment-next/);
+    assert.match(styles, /\\.portfolio-intel-segment-rest/);
+    assert.doesNotMatch(app.slice(
+      app.indexOf("function renderPortfolioIntelligenceConcentrationMix"),
+      app.indexOf("function renderPortfolioIntelligence(data)")
+    ), /style\\s*=/i);
   });
 
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
@@ -167,14 +195,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev15/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev15/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev15/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev16/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev16/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev16/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev15/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev16/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -548,7 +576,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev15/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev16/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
