@@ -1,8 +1,8 @@
-const CACHE_NAME = "aetherterm-v1.14-data-status-dev6";
+const CACHE_NAME = "aetherterm-v1.14-data-status-dev7";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./app.js?v=1.14.0-dev6",
+  "./app.js?v=1.14.0-dev7",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",
@@ -14,6 +14,8 @@ const ASSETS_TO_CACHE = [
   "./lib/market-hours.js",
   "./dividend-history-browser.js",
   "./lib/dividend-history.js",
+  "./allocation-donut-browser.js",
+  "./lib/allocation-donut.js",
   "./position-snapshot-trend-browser.js",
   "./lib/position-snapshot-trend.js",
   "./lib/position-snapshot-comparison.js",
