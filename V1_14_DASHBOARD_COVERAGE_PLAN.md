@@ -549,8 +549,21 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 48. Estado de cierre y tareas restantes (24-12-2026)
 
-- Desarrollo de código F0–F3: implementado en la rama; F4 estática (tests, sintaxis, auditoría de dependencias y reproducibilidad CSS) verificada por GitHub Actions #2126 con **537/537 pruebas**, 0 fallos.
+- Desarrollo de código F0–F3: implementado en la rama; F4 estática (tests, sintaxis, auditoría de dependencias y reproducibilidad CSS) verificada por GitHub Actions #2129 con **542/542 pruebas**, 0 fallos.
 - Build visible: v1.14.0-dev18. PR #6 abierta como Draft; `main` continúa en v1.13.0.
 - Para considerar v1.14 cerrada faltan: (1) auditoría final de cobertura de estados en las rutas P0/P1 restantes; (2) revisión visual en Vercel Preview con datos de prueba y configuración aislada; (3) comprobar integraciones, histórico/Neon, gráficos y exportaciones en navegador real; (4) corregir incidencias encontradas y repetir CI; (5) preparar changelog/release y revisar la PR antes de cualquier merge.
 - P2 de calendarios oficiales de festivos y cierres anticipados permanece fuera del cierre funcional actual: el horario se describe como habitual/orientativo y no como confirmación de mercado abierto.
 - No se ha desplegado Preview ni Production. La revisión de Preview requiere autorización expresa; Production, merge y release siguen bloqueados hasta la aprobación correspondiente.
+
+## 49. F4 — cobertura de la ruta privada de cotizaciones (24-12-2026)
+
+- Se añade `api-quote-handler.test.js` para probar el handler completo, no solo el normalizador de divisa: respuesta de cotización, hora del proveedor separada de hora de consulta, fallback a la última vela cuando falta `regularMarketTime`, fallo de conversión FX, divisa no ISO, autenticación, método HTTP y longitud máxima de símbolo.
+- La prueba confirma que el fallo de FX no borra el precio original ni inventa un cambio de divisa; la respuesta lo señala mediante `fxFallback: true` y `fxToEur: null`.
+- No se cambia el comportamiento de producción de la ruta; esta iteración añade cobertura de regresión para las rutas P1 de cotización.
+- Build de interfaz permanece en v1.14.0-dev18; no hay cambio de HTML, assets, esquema de backup ni service worker.
+
+## 50. Verificación de la cobertura del handler de cotizaciones (24-12-2026)
+
+- GitHub Actions #2129, HEAD 8f296704ddb3049019cf623edc83910609d74aac: **542/542 pruebas**, 0 fallos.
+- Compilación Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- Se mantiene PR #6 abierta como Draft. `main` continúa en v1.13.0; no se ha desplegado Preview/Production, ni se ha modificado Neon o Trading 212.
