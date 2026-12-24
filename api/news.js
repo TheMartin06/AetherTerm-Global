@@ -84,7 +84,7 @@ async function fetchYahooFinanceNews(queryOrTicker, limit = 8, diagnostics = nul
   const q = decodeEntities(queryOrTicker).trim();
   if (!q) return [];
   try {
-    const searchUrl = \`https://query1.finance.yahoo.com/v1/finance/search?q=\${encodeURIComponent(q)}&quotesCount=2&newsCount=\${limit}\`;
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=${limit}`;
     const res = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
       cache: "no-store"
@@ -160,7 +160,7 @@ export default async function handler(req, res) {
       const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
       const [gMix, yMix] = await Promise.all([
         Promise.all(mixQueries.slice(0, 3).map((mq) =>
-          fetchRssUrl(\`https://news.google.com/rss/search?q=\${encodeURIComponent(\`\${mq} when:\${when}\`)}&hl=es&gl=ES&ceid=ES:es\`, diagnostics)
+          fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(`${mq} when:${when}`)}&hl=es&gl=ES&ceid=ES:es`, diagnostics)
         )),
         Promise.all(mixQueries.map((mq) => fetchYahooFinanceNews(mq, 3, diagnostics)))
       ]);
@@ -171,11 +171,11 @@ export default async function handler(req, res) {
         }
       }
     } else {
-      const googleQuery = rawQ ? \`\${rawQ} when:\${when}\` : "";
+      const googleQuery = rawQ ? `${rawQ} when:${when}` : "";
       const queriesToTry = googleQuery
         ? [
-            \`https://news.google.com/rss/search?q=\${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es\`,
-            \`https://news.google.com/rss/search?q=\${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en\`
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es`,
+            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en`
           ]
         : [];
 
