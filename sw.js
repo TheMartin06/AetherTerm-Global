@@ -1,4 +1,4 @@
-const CACHE_NAME = "aetherterm-v1.13.21-release-labels";
+const CACHE_NAME = "aetherterm-v1.14-data-status-dev1";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
@@ -8,6 +8,8 @@ const ASSETS_TO_CACHE = [
   "./lib/performance-ledger.js",
   "./lib/modified-dietz.js",
   "./lib/performance-attribution.js",
+  "./dashboard-data-status-browser.js",
+  "./lib/dashboard-data-status.js",
   "./position-snapshot-trend-browser.js",
   "./lib/position-snapshot-trend.js",
   "./lib/position-snapshot-comparison.js",
