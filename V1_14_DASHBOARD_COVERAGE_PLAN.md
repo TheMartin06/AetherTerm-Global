@@ -355,3 +355,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Solo se muestran meses con registros recibidos; los meses sin barra no se interpretan como cero ni como prueba de ausencia de pagos. La previsión futura permanece en su bloque separado.
 - Se añade lib/dividend-history.js con pruebas puras para ventanas temporales, agrupación mensual, importes negativos, fechas/importes ausentes y rangos inválidos. El adaptador de navegador y ambos módulos se incluyen en el service worker.
 - Build de desarrollo y caché actualizados a v1.14.0-dev4. No se añaden proveedores, peticiones, tablas ni servicios de pago.
+
+## 24. Verificación de la iteración visual v1.14 (24-12-2026)
+
+- GitHub Actions #2022, HEAD 9f8d91bc78d9292761bba62c9cede0bf040160d0: **515/515 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias, sintaxis JavaScript y suite de pruebas completadas correctamente.
+- Se mantiene el build v1.14.0-dev4; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
+- No se ha realizado merge, release, despliegue a Vercel Preview/Production ni cambios en Neon.
+- El siguiente paso de esta línea es mantener la misma jerarquía visual en los paneles auxiliares/históricos, y validar el conjunto en Vercel Preview solo cuando se autorice.
