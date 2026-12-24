@@ -4467,6 +4467,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return escapeCsvCell(safe);
     }
 
+    function getLocalBackupRecordCount() {
+      const counts = [
+        favoriteSymbolsSet?.size || 0,
+        Object.keys(assetNotesMap || {}).length,
+        triggeredAlertKeysSet?.size || 0,
+        Array.isArray(dailySnapshotsList) ? dailySnapshotsList.length : 0,
+        Array.isArray(tickerTapeItems) ? tickerTapeItems.length : 0,
+        Object.keys(symbolOverrides || {}).length
+      ];
+      return counts.reduce((total, count) => total + count, 0);
+    }
+
+    function countNormalizedBackupEntries(backup = {}) {
+      return [
+        Array.isArray(backup.favorites) ? backup.favorites.length : 0,
+        backup.assetNotes && typeof backup.assetNotes === 'object' ? Object.keys(backup.assetNotes).length : 0,
+        Array.isArray(backup.triggeredAlerts) ? backup.triggeredAlerts.length : 0,
+        Array.isArray(backup.dailySnapshots) ? backup.dailySnapshots.length : 0,
+        Array.isArray(backup.tickerTape) ? backup.tickerTape.length : 0,
+        backup.symbolOverrides && typeof backup.symbolOverrides === 'object' ? Object.keys(backup.symbolOverrides).length : 0
+      ].reduce((total, count) => total + count, 0);
+    }
+
+    function setBackupCoverageStatus(state, summary, metadata = {}) {
+      const existingCount = getLocalBackupRecordCount();
+      return renderDashboardDataStatus('backup-status-summary', {
+        state,
+        source: metadata.source || 'Navegador · almacenamiento local',
+        updatedAt: metadata.updatedAt || new Date().toISOString(),
+        recordCount: Object.prototype.hasOwnProperty.call(metadata, 'recordCount')
+          ? metadata.recordCount
+          : null,
+        recordNoun: metadata.recordNoun || 'elemento',
+        recordNounPlural: metadata.recordNounPlural || 'elementos',
+        currency: metadata.currency || null,
+        requestedPeriod: metadata.requestedPeriod || 'Copia y exportaciones',
+        hasPreviousData: typeof metadata.hasPreviousData === 'boolean'
+          ? metadata.hasPreviousData
+          : existingCount > 0,
+        isStale: metadata.isStale === true,
+        retryable: typeof metadata.retryable === 'boolean' ? metadata.retryable : null,
+        reasonCodes: Array.isArray(metadata.reasonCodes) ? metadata.reasonCodes : [],
+        summary
+      });
+    }
+
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
@@ -4480,25 +4526,59 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         symbolOverrides: symbolOverrides
       };
       const dayKey = getMadridDayKey();
-      triggerFileDownload(`aetherterm-backup-${dayKey}.json`, JSON.stringify(payload, null, 2), 'application/json');
-      const sumEl = document.getElementById('backup-status-summary');
-      if (sumEl) sumEl.textContent = `Copia JSON exportada el ${dayKey} (${payload.favorites.length} favoritos · ${Object.keys(payload.assetNotes).length} notas · ${payload.dailySnapshots.length} fotos).`;
-      showToast('Copia de seguridad JSON descargada.', 'success');
+      try {
+        triggerFileDownload('aetherterm-backup-' + dayKey + '.json', JSON.stringify(payload, null, 2), 'application/json');
+        const recordCount = countNormalizedBackupEntries(payload);
+        setBackupCoverageStatus(
+          'ready',
+          'Copia JSON local descargada: ' + payload.favorites.length + ' favoritos, ' +
+            Object.keys(payload.assetNotes).length + ' notas, ' + payload.triggeredAlerts.length +
+            ' alertas, ' + payload.dailySnapshots.length + ' fotos, ' + payload.tickerTape.length +
+            ' símbolos de tira y ' + Object.keys(payload.symbolOverrides).length +
+            ' equivalencias. No incluye credenciales, historial del servidor ni snapshots persistidos en Neon.',
+          {
+            recordCount,
+            recordNoun: 'elemento',
+            recordNounPlural: 'elementos',
+            requestedPeriod: 'JSON local',
+            hasPreviousData: recordCount > 0
+          }
+        );
+        showToast('Copia de seguridad JSON descargada.', 'success');
+      } catch (error) {
+        setBackupCoverageStatus('error', 'No se pudo generar la copia JSON local. No se ha confirmado ningún archivo descargado.', {
+          recordCount: getLocalBackupRecordCount(),
+          requestedPeriod: 'JSON local',
+          retryable: true
+        });
+        showToast('No se pudo generar la copia de seguridad JSON.', 'error');
+      }
     }
 
     async function handleImportBackupJson(ev) {
       const file = ev?.target?.files?.[0];
       if (!file) return;
+      setBackupCoverageStatus('loading', 'Validando la copia JSON local. Todavía no se ha aplicado ningún cambio.', {
+        recordCount: getLocalBackupRecordCount(),
+        requestedPeriod: 'Importación JSON',
+        hasPreviousData: getLocalBackupRecordCount() > 0
+      });
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
         const normalizeBackupImportPayload = window.normalizeBackupImportPayload;
         if (typeof normalizeBackupImportPayload !== 'function') {
+          setBackupCoverageStatus('error', 'No se pudo cargar el normalizador de copias; el archivo no se ha aplicado.', {
+            recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', retryable: true
+          });
           showToast('No se ha podido cargar el normalizador de copias de seguridad.', 'error');
           return;
         }
         const normalizedBackup = normalizeBackupImportPayload(parsed, MAX_DAILY_SNAPSHOTS);
         if (!normalizedBackup.ok) {
+          setBackupCoverageStatus('error', 'El JSON no tiene una estructura de copia compatible (' + String(normalizedBackup.reason || 'formato no válido') + '). No se han importado datos.', {
+            recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', retryable: false
+          });
           showToast('Archivo JSON no válido.', 'info');
           return;
         }
@@ -4533,10 +4613,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderQuickAssetsBar();
         updateActiveAssetDossier();
         refreshVigilancePanel();
-        const sumEl = document.getElementById('backup-status-summary');
-        if (sumEl) sumEl.textContent = `Copia restaurada desde ${file.name}.`;
+        const importedCount = countNormalizedBackupEntries(backup);
+        setBackupCoverageStatus(
+          'ready',
+          'Copia local restaurada desde ' + String(file.name || 'archivo JSON').slice(0, 100) +
+            ': ' + importedCount + ' elementos compatibles aplicados. La importación solo actualiza datos locales; no modifica Trading 212 ni restaura datos persistidos en Neon.',
+          { recordCount: importedCount, recordNoun: 'elemento', recordNounPlural: 'elementos', requestedPeriod: 'Importación JSON', hasPreviousData: importedCount > 0 }
+        );
         showToast('Copia de seguridad restaurada.', 'success');
       } catch (e) {
+        setBackupCoverageStatus('error', 'No se pudo leer o aplicar el archivo JSON. Los datos locales anteriores se conservan; revisa que el archivo sea una copia válida.', {
+          recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', hasPreviousData: getLocalBackupRecordCount() > 0, retryable: true
+        });
         showToast('No se pudo leer el archivo JSON.', 'info');
       } finally {
         ev.target.value = '';
@@ -4545,11 +4633,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function exportPositionsCsv() {
       if (!lastDedupedPositions.length) {
+        const confirmedEmpty = Boolean(t212AccountState && Array.isArray(t212AccountState.positions));
+        setBackupCoverageStatus(
+          confirmedEmpty ? 'empty' : 'not_requested',
+          confirmedEmpty
+            ? 'Trading 212 ha confirmado cero posiciones abiertas; no se ha generado un CSV de cartera.'
+            : 'No hay una lectura confirmada de posiciones abiertas; no se presenta la ausencia como una cartera vacía.',
+          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'CSV de cartera', hasPreviousData: false }
+        );
         showToast('No hay posiciones abiertas para exportar.', 'info');
         return;
       }
       const acc = normalizeCurrencyCode(lastAccountCurrency);
       if (!/^[A-Z]{3}$/.test(acc)) {
+        setBackupCoverageStatus('not_comparable', 'Hay posiciones, pero falta una divisa base válida de la cuenta; no se ha generado un CSV con importes ambiguos.', {
+          recordCount: lastDedupedPositions.length, recordNoun: 'posición', recordNounPlural: 'posiciones', requestedPeriod: 'CSV de cartera', hasPreviousData: true
+        });
         showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
@@ -4574,13 +4673,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-posiciones-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const unvaluedCount = lastDedupedPositions.filter((position) =>
+        detectPositionMetricsSafeVal(position, acc) === null
+      ).length;
+      setBackupCoverageStatus(
+        unvaluedCount ? 'partial' : 'ready',
+        unvaluedCount
+          ? 'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones en ' + acc + '; ' + unvaluedCount + ' no tienen valoración comparable y sus celdas quedan vacías.'
+          : 'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones valoradas en ' + acc + '.',
+        { recordCount: lastDedupedPositions.length, recordNoun: 'posición', recordNounPlural: 'posiciones', currency: acc, requestedPeriod: 'Cartera actual', hasPreviousData: true }
+      );
       showToast('CSV de cartera descargado.', 'success');
     }
 
     function exportDividendsCsv() {
       const divs = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       if (!divs.length) {
-        showToast('No hay dividendos en el historial para exportar.', 'info');
+        const confirmedEmpty = t212ActivityState.doneSections?.dividends === true;
+        setBackupCoverageStatus(
+          confirmedEmpty ? 'empty' : 'partial',
+          confirmedEmpty ? 'Trading 212 ha confirmado que no hay distribuciones en el historial consultado.' : 'El historial de dividendos no está completo; no se confirma un CSV vacío.',
+          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'Historial de dividendos', hasPreviousData: false }
+        );
+        showToast('No hay dividendos confirmados para exportar.', 'info');
         return;
       }
       const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
@@ -4603,13 +4718,34 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const unconvertedCount = divs.filter((dividend) =>
+        convertDividendAmountToAccountCurrency(dividend, accountCcy, 'NET') === null
+      ).length;
+      const sectionComplete = t212ActivityState.doneSections?.dividends === true;
+      const partial = !sectionComplete || unconvertedCount > 0;
+      setBackupCoverageStatus(
+        partial ? 'partial' : 'ready',
+        partial
+          ? 'CSV de dividendos descargado con ' + divs.length + ' registros en ' + accountCcy + '; ' +
+            (!sectionComplete ? 'la paginación sigue incompleta' : '') +
+            (unconvertedCount ? (sectionComplete ? '' : ' y ') + unconvertedCount + ' importes no se han podido convertir' : '') +
+            '. Las celdas no convertibles quedan vacías.'
+          : 'CSV de dividendos descargado con ' + divs.length + ' registros y conversión disponible en ' + accountCcy + '.',
+        { recordCount: divs.length, recordNoun: 'distribución', recordNounPlural: 'distribuciones', currency: accountCcy, requestedPeriod: 'Historial de dividendos', hasPreviousData: true }
+      );
       showToast('CSV de dividendos descargado.', 'success');
     }
 
     function exportOrdersCsv() {
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       if (!orders.length) {
-        showToast('No hay órdenes en el historial para exportar.', 'info');
+        const confirmedEmpty = t212ActivityState.doneSections?.orders === true;
+        setBackupCoverageStatus(
+          confirmedEmpty ? 'empty' : 'partial',
+          confirmedEmpty ? 'Trading 212 ha confirmado que no hay órdenes en el historial consultado.' : 'El historial de órdenes no está completo; no se confirma un CSV vacío.',
+          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'Historial de órdenes', hasPreviousData: false }
+        );
+        showToast('No hay órdenes confirmadas para exportar.', 'info');
         return;
       }
       const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
@@ -4625,6 +4761,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ].map(escapeCsvCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const sectionComplete = t212ActivityState.doneSections?.orders === true;
+      setBackupCoverageStatus(
+        sectionComplete ? 'ready' : 'partial',
+        sectionComplete
+          ? 'CSV de órdenes descargado con ' + orders.length + ' registros de la sección completa.'
+          : 'CSV de órdenes descargado como subtotal: ' + orders.length + ' registros; Trading 212 aún no ha confirmado el final de la sección.',
+        { recordCount: orders.length, recordNoun: 'orden', recordNounPlural: 'órdenes', requestedPeriod: 'Historial de órdenes', hasPreviousData: true }
+      );
       showToast('CSV de órdenes descargado.', 'success');
     }
 
