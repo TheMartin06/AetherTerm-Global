@@ -486,3 +486,20 @@ it("loads the three Trading 212 history sections concurrently and preserves per-
   assert.match(apiSource, /x-ratelimit-reset/);
   assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
 });
+
+
+it("uses the v1.14 coverage contract for portfolio intelligence and persisted snapshot history", () => {
+  assert.match(app, /function resolveDashboardCoverage\(/);
+  assert.match(app, /function applyDashboardCoverageState\(/);
+  assert.match(app, /setDashboardCoverageMetadata\('portfolio-intelligence-coverage-meta'/);
+  assert.match(app, /status: 'reconciliation_pending'/);
+  assert.match(app, /status: 'not_comparable'/);
+  assert.match(app, /status: 'no_data'/);
+  assert.match(app, /status: 'not_configured'/);
+  assert.match(app, /status: 'loading'/);
+  assert.match(app, /hasUsableData: Boolean\(portfolioIntelligenceState\.data\)/);
+  assert.match(html, /id="portfolio-intelligence-coverage-meta"/);
+  assert.match(html, /id="position-snapshot-history-coverage-meta"/);
+  assert.match(app, /payload\.configured === false/);
+  assert.match(app, /positionSnapshotHistoryState\.snapshots\.length > 0/);
+});
