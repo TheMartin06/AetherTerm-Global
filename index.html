@@ -1391,10 +1391,13 @@
         </div>
         <div class="lg:col-span-7 bg-term-bg p-3 rounded-xl border border-term-border space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-amber-300 font-bold">Estado Horario de Mercados (Hora Madrid)</span>
-            <span id="markets-schedule-updated" class="text-[11px] text-slate-400">En tiempo real</span>
+            <span class="text-amber-300 font-bold">Horario habitual por bolsa</span>
+            <span id="markets-schedule-updated" class="text-[11px] text-slate-400">Reloj Madrid</span>
           </div>
           <div id="market-hours-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]"></div>
+          <p id="market-hours-limitations" class="text-[10px] leading-relaxed text-slate-500">
+            Cada sesión usa la zona horaria propia de su bolsa y se ajusta automáticamente al horario de verano. Es un horario regular orientativo: no verifica festivos, cierres anticipados, subastas ni interrupciones del mercado.
+          </p>
         </div>
       </div>
     </section>
@@ -1538,6 +1541,7 @@
   </div>
 
     <script type="module" src="dashboard-data-status-browser.js"></script>
+    <script type="module" src="market-hours-browser.js"></script>
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
