@@ -521,3 +521,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Con una única observación no se publica cambio; con base inicial cero no se publica porcentaje. Los importes exactos y las fechas inicial/final siguen visibles.
 - El texto aclara que la diferencia es un cambio de valoración y no rentabilidad, pues puede recoger aportaciones, retiradas, compras, ventas y cambios de divisa.
 - No se añaden peticiones ni cambia el endpoint, el esquema de snapshots o la metodología de rentabilidad. Build de desarrollo v1.14.0-dev17.
+
+## 45. Verificación del resumen de evolución histórica (24-12-2026)
+
+- GitHub Actions #2114, HEAD 36d88592482fafb670ca50c20932194fde2e87a4: **536/536 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- La suite cubre la selección de capturas completas de igual divisa, exclusión de parciales/errores/divisa distinta, fecha inicial/final, cambio nominal, cambio porcentual y base inicial cero.
+- Build de desarrollo v1.14.0-dev17. PR #6 abierta como Draft; release oficial v1.13.0.
+- Sin merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
