@@ -94,6 +94,9 @@ describe("UI — horario local de mercados y limitaciones explícitas", () => {
     assert.match(html, /no verifica festivos, cierres anticipados, subastas ni interrupciones/i);
     assert.match(html, /<script type="module" src="market-hours-browser\.js"><\/script>/);
     assert.match(app, /function getMarketSessions\(\)/);
+    assert.match(app, /let lastMarketHoursRenderMinute = null/);
+    assert.match(app, /const currentMinute = Math\.floor\(now\.getTime\(\) \/ 60000\)/);
+    assert.match(app, /if \(lastMarketHoursRenderMinute === currentMinute\) return/);
     assert.match(app, /window\.AetherTermMarketHours\?\.getMarketSessionStatusNow/);
     assert.match(app, /Horario habitual/);
     assert.match(serviceWorker, /\.\/market-hours-browser\.js/);
