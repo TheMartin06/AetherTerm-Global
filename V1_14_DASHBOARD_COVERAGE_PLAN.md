@@ -505,3 +505,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La prueba comprueba el anclaje de ganancias a la derecha y pérdidas a la izquierda, el eje cero central, la escala máxima del 50% por lado, las cifras firmadas accesibles y la conservación del guard de comparabilidad completa.
 - Build de desarrollo v1.14.0-dev15. PR #6 abierta como Draft; release oficial v1.13.0.
 - No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
+
+## 43. UI — mapa visual de concentración por bloques (24-12-2026)
+
+- La sección Inteligencia añade una barra segmentada Top 1 / posiciones 2–5 / resto, calculada a partir de `top1WeightPct` y `top5WeightPct` que ya entrega el endpoint.
+- El denominador permanece en las posiciones invertidas, coherente con HHI y pesos existentes; el efectivo disponible queda fuera y se indica junto al gráfico.
+- Solo se presenta cuando la valoración está completa y se cumple `0 ≤ Top 1 ≤ Top 5 ≤ 100`. Si no, el gráfico vuelve a un estado no comparable y no inventa porcentajes.
+- La suma de anchos enteros se mantiene en 100%; el segmento residual absorbe el redondeo. Las etiquetas conservan los porcentajes originales a una decimal.
+- Sin cambios en API, proveedor, peticiones, fórmulas de concentración ni esquema de backup. Build de desarrollo v1.14.0-dev16.
