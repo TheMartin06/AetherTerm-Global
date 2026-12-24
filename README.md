@@ -64,7 +64,7 @@ El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUT
 
 ## Desarrollo de v1.14 — observabilidad y cobertura de datos
 
-La planificación y auditoría inicial están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El objetivo es que cada bloque del dashboard indique qué datos tiene, de qué fuente proceden, qué periodo cubren, cuándo se actualizaron y qué falta cuando no puede mostrar una cifra.
+La planificación y auditoría inicial están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El objetivo es que cada bloque del dashboard indique qué datos tiene, de qué fuente proceden, qué periodo cubren, cuándo se actualizaron y qué falta cuando no puede mostrar una cifra. El trabajo está abierto en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), inicialmente como borrador.
 
 La primera base de código añade un contrato puro para estados de datos (`not_configured`, `not_requested`, `loading`, `ready`, `empty`, `partial`, `needs_reconciliation`, `not_comparable`, `stale` y `error`), junto con pruebas para impedir que los valores desconocidos se conviertan en ceros. Todavía no está conectado a los paneles; la integración se hará por fases para no alterar de golpe la aplicación publicada.
 
