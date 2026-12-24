@@ -28,7 +28,10 @@ describe("UI — cobertura real de copias locales y exportaciones", () => {
 
   it("distingue historial no consultado, vacío confirmado, parcial, antiguo y error en CSV de dividendos/órdenes", () => {
     assert.match(app, /function getT212HistorySectionExportCoverage\(section\)/);
+    assert.match(app, /const errorMessage = String\(t212ActivityState\.sectionErrors\?\.\[section\] \|\| ''\)/);
     assert.match(app, /if \(hasError\) state = 'error'/);
+    assert.match(app, /sectionErrors: \{ transactions: null, dividends: null, orders: null \}/);
+    assert.match(app, /t212ActivityState\.sectionErrors = \{[\s\S]{0,180}orders: sectionErrors\.orders \|\| null/);
     assert.match(app, /else if \(complete\) state = isStale \? 'stale' : \(rows\.length \? 'ready' : 'empty'\)/);
     assert.match(app, /else if \(hasAttempt\) state = 'partial'/);
     assert.match(app, /sectionCoverage\.state === 'not_requested'/);
