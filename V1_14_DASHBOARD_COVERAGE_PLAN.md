@@ -229,7 +229,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Pruebas UI nuevas para el adaptador, la caché estática, el vacío confirmado, la cobertura parcial y la conservación de datos anteriores. GitHub Actions #1913, HEAD 7873e33dfed3146328e46c8c7e3ddd4bf711bfd2: **473/473 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis correcta y auditoría de dependencias completada.
 - PR #6 sigue abierta como borrador. Sin merge, sin cambios en main, sin release, sin migraciones Neon y sin despliegues de Preview o Production.
 
-**Siguiente foco:** cerrar F2 con los estados de snapshots y evolución histórica: distinguir consulta pendiente, cobertura parcial del periodo, histórico completo, datos antiguos y errores, manteniendo separadas las capturas locales de las persistidas en Neon. Después, revisar P0/P1 restantes del dashboard y hacer la validación visual en Preview solo cuando esté autorizado.
+**Siguiente foco:** auditoría final de cobertura del dashboard (P0/P1), con especial atención a los estados de otros paneles de datos históricos y a los límites de datos demo/producción. La validación visual queda reservada a Vercel Preview cuando se autorice; no tocar Production.
 
 
 ## 13. F2 — rendimiento, ingresos y reparto (24-12-2026)
@@ -244,4 +244,20 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - GitHub Actions #1929, HEAD f3f6a1a63aac8b48e4aae309515f36bbb8058635: **476/476 pruebas**, 0 fallos, CSS reproducible, sintaxis correcta y auditoría de dependencias completada.
 - PR #6 sigue abierta como borrador; main sin cambios. Sin release y sin despliegues de Preview o Production.
 
-**Pendiente para cerrar F2:** estado de snapshots/evolución, con periodos realmente cubiertos, origen Local/Neon, frescura y confirmación de histórico completo. No mezclar capturas locales con la cobertura persistida ni permitir que una respuesta vacía/no confirmada se presente como periodo sin actividad.
+**Cierre de F2:** snapshots/evolución, histórico diario detallado y comparaciones ya usan el contrato de cobertura. Persistencia Local/Neon diferenciada; periodos cubiertos, paginación, identidad estable, huecos, frescura, errores y resultados vacíos no confirmados quedan explicitados. Se conservan las últimas lecturas válidas. Las pruebas finales se documentan en la sección 14.
+
+
+## 14. F2 — snapshots y evolución histórica (24-12-2026)
+
+- Evolución agregada: nueva zona accesible snapshot-evolution-coverage-status; diferencia muestras Local y Neon, fecha/periodo, divisa, ventana realmente cubierta, origen, estado de paginación y frescura.
+- Paginación de Neon: recuperación paginada hasta 50.000 filas; el histórico no se marca completo mientras hasMore no sea falso en la última página. Un bloque corto con hasMore=true, un error de red, una respuesta inválida o el límite de páginas no se interpretan como final correcto.
+- Cobertura temporal: comprueba apertura del periodo, huecos superiores a 3,5 horas, capturas parciales o erróneas, identidad estable y caducidad según cadencia (laborable, intradía o fin de semana). Los registros de error se conservan aparte de las muestras válidas, sin convertirlos en ceros.
+- Resultado vacío: solo se confirma empty cuando Neon confirma paginación completa, periodo correcto e identidad estable. Si solo hay capturas locales o el servidor no confirma el final, el estado permanece parcial/no configurado.
+- Resiliencia: identificador de petición para evitar que una respuesta antigua sobrescriba el periodo actual. Los fallos no vacían la serie válida anterior; se muestra el error y se indica que los datos previos se conservan.
+- Histórico diario detallado: el estado normalizado distingue carga, no configurado/migración pendiente, captura vacía confirmada, captura parcial, error, falta de comparabilidad, conciliación y antigüedad. La migración SQL sigue siendo manual y no se ejecuta desde el navegador.
+- Comparación de capturas: cobertura ready si ambas son completas y comparables, partial si solo pueden compararse registros presentes en ambos lados, not_comparable ante errores, divisas distintas o detalle inválido, y error si falla la lectura.
+- Se añade metadato de unidad de recuento al contrato común (muestras, capturas, posiciones, dividendos, órdenes, movimientos) para que el detalle no rotule todo como posiciones.
+- GitHub Actions #1939, HEAD 88181386058242f41e8e8c63b0bc9a3bc97ce818: **479/479 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- PR #6 sigue abierta como borrador. Sin merge, release, migraciones Neon ni despliegues Vercel Preview/Production.
+
+**Siguiente foco:** revisar P0/P1 pendientes del dashboard y auditar paneles auxiliares/históricos. La validación visual de la interfaz se hará en Preview solo cuando esté autorizada; Production permanece intacta.
