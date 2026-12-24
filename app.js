@@ -2786,29 +2786,43 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             );
           } else {
             const maxMagnitude = Math.max(0, ...contributionRows.map((row) => Math.abs(row.numeric)));
-            contributionStatus.textContent = 'Completo · escala relativa';
+            contributionStatus.textContent = 'Completo · eje de equilibrio';
+            const accessibleRows = contributionRows.map((row) =>
+              row.label + ': ' + (row.numeric >= 0 ? 'ganancia ' : 'pérdida ') +
+              Math.abs(row.numeric).toFixed(2) + ' ' + safeAcc
+            ).join('. ');
             contributionChart.setAttribute(
               'aria-label',
-              'Componentes completos del resultado conocido. Las barras comparan magnitudes absolutas, no porcentajes del total.'
+              'Componentes completos del resultado conocido. El eje central representa cero; ' +
+              'las pérdidas se extienden hacia la izquierda y las ganancias hacia la derecha. ' +
+              accessibleRows + '. Las barras comparan magnitudes absolutas, no porcentajes del total.'
             );
-            contributionChart.innerHTML = contributionRows.map((row) => {
+            const axisLegend = [
+              '<div class="performance-contribution-axis-legend" aria-hidden="true">',
+              '<span>− Pérdida</span><span>0</span><span>Ganancia +</span>',
+              '</div>'
+            ].join('');
+            contributionChart.innerHTML = axisLegend + contributionRows.map((row) => {
               const magnitude = Math.abs(row.numeric);
               const width = maxMagnitude > 0
-                ? Math.min(100, Math.round((magnitude / maxMagnitude) * 100))
+                ? Math.min(50, Math.round((magnitude / maxMagnitude) * 50))
                 : 0;
               const amount = (row.numeric >= 0 ? '+' : '') +
                 row.numeric.toFixed(2) + ' ' + safeAcc;
               const tone = row.numeric >= 0
-                ? 'performance-contribution-positive'
-                : 'performance-contribution-negative';
+                ? 'performance-contribution-positive performance-contribution-to-right'
+                : 'performance-contribution-negative performance-contribution-to-left';
               return [
-                '<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">',
+                '<div class="performance-contribution-row">',
+                '<div class="performance-contribution-row-head">',
                 '<span class="text-[11px] text-slate-300">' + row.label + '</span>',
                 '<span class="text-[11px] font-mono font-semibold ' +
                   (row.numeric >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + amount + '</span>',
-                '<div class="performance-contribution-track col-span-2">',
-                '<div class="performance-contribution-fill ' + tone +
-                  ' bar-width-' + width + '"></div>',
+                '</div>',
+                '<div class="performance-contribution-track" aria-hidden="true">',
+                '<span class="performance-contribution-zero"></span>',
+                '<span class="performance-contribution-fill ' + tone +
+                  ' bar-width-' + width + '"></span>',
                 '</div></div>'
               ].join('');
             }).join('');
