@@ -4618,7 +4618,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           'ready',
           'Copia local restaurada desde ' + String(file.name || 'archivo JSON').slice(0, 100) +
             ': ' + importedCount + ' elementos compatibles aplicados. La importación solo actualiza datos locales; no modifica Trading 212 ni restaura datos persistidos en Neon.',
-          { recordCount: importedCount, recordNoun: 'elemento', recordNounPlural: 'elementos', requestedPeriod: 'Importación JSON', hasPreviousData: importedCount > 0 }
+          { source: 'Archivo JSON local', recordCount: importedCount, recordNoun: 'elemento', recordNounPlural: 'elementos', requestedPeriod: 'Importación JSON', hasPreviousData: importedCount > 0 }
         );
         showToast('Copia de seguridad restaurada.', 'success');
       } catch (e) {
@@ -4633,13 +4633,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function exportPositionsCsv() {
       if (!lastDedupedPositions.length) {
+        const summaryTimestamp = Date.parse(String(lastT212SummaryAt || ''));
+        const summaryIsStale = !Number.isFinite(summaryTimestamp) ||
+          Date.now() - summaryTimestamp > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
         const confirmedEmpty = Boolean(t212AccountState && Array.isArray(t212AccountState.positions));
+        const emptyState = confirmedEmpty ? (summaryIsStale ? 'stale' : 'empty') : 'not_requested';
         setBackupCoverageStatus(
-          confirmedEmpty ? 'empty' : 'not_requested',
+          emptyState,
           confirmedEmpty
-            ? 'Trading 212 ha confirmado cero posiciones abiertas; no se ha generado un CSV de cartera.'
+            ? summaryIsStale
+              ? 'La última lectura de Trading 212 confirmó cero posiciones, pero supera el intervalo de frescura esperado; no se presenta como cartera actual.'
+              : 'Trading 212 ha confirmado cero posiciones abiertas; no se ha generado un CSV de cartera.'
             : 'No hay una lectura confirmada de posiciones abiertas; no se presenta la ausencia como una cartera vacía.',
-          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'CSV de cartera', hasPreviousData: false }
+          { source: 'Trading 212', recordCount: confirmedEmpty ? 0 : null, updatedAt: lastT212SummaryAt, requestedPeriod: 'CSV de cartera', hasPreviousData: false, isStale: summaryIsStale, retryable: summaryIsStale }
         );
         showToast('No hay posiciones abiertas para exportar.', 'info');
         return;
@@ -4647,7 +4653,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const acc = normalizeCurrencyCode(lastAccountCurrency);
       if (!/^[A-Z]{3}$/.test(acc)) {
         setBackupCoverageStatus('not_comparable', 'Hay posiciones, pero falta una divisa base válida de la cuenta; no se ha generado un CSV con importes ambiguos.', {
-          recordCount: lastDedupedPositions.length, recordNoun: 'posición', recordNounPlural: 'posiciones', requestedPeriod: 'CSV de cartera', hasPreviousData: true
+          source: 'Trading 212',
+          recordCount: lastDedupedPositions.length,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          updatedAt: lastT212SummaryAt,
+          requestedPeriod: 'CSV de cartera',
+          hasPreviousData: true
         });
         showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
@@ -4676,12 +4688,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const unvaluedCount = lastDedupedPositions.filter((position) =>
         detectPositionMetricsSafeVal(position, acc) === null
       ).length;
+      const summaryTimestamp = Date.parse(String(lastT212SummaryAt || ''));
+      const summaryIsStale = !Number.isFinite(summaryTimestamp) ||
+        Date.now() - summaryTimestamp > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+      const positionCoverageState = unvaluedCount
+        ? 'partial'
+        : summaryIsStale ? 'stale' : 'ready';
       setBackupCoverageStatus(
-        unvaluedCount ? 'partial' : 'ready',
-        unvaluedCount
-          ? 'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones en ' + acc + '; ' + unvaluedCount + ' no tienen valoración comparable y sus celdas quedan vacías.'
-          : 'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones valoradas en ' + acc + '.',
-        { recordCount: lastDedupedPositions.length, recordNoun: 'posición', recordNounPlural: 'posiciones', currency: acc, requestedPeriod: 'Cartera actual', hasPreviousData: true }
+        positionCoverageState,
+        'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones en ' + acc + '.' +
+          (unvaluedCount ? ' ' + unvaluedCount + ' no tienen valoración comparable y sus celdas quedan vacías.' : '') +
+          (summaryIsStale ? ' La lectura de cuenta es antigua o no tiene hora verificable.' : ''),
+        {
+          source: 'Trading 212',
+          recordCount: lastDedupedPositions.length,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          currency: acc,
+          updatedAt: lastT212SummaryAt,
+          requestedPeriod: 'Cartera actual',
+          hasPreviousData: true,
+          isStale: summaryIsStale,
+          retryable: summaryIsStale || unvaluedCount > 0
+        }
       );
       showToast('CSV de cartera descargado.', 'success');
     }
@@ -4730,6 +4759,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 ? 'El último historial completo de dividendos es antiguo; se conserva como referencia, pero no se presenta como actual.'
                 : 'El historial de dividendos no está completo; no se confirma un CSV vacío.';
         setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          source: 'Trading 212',
           recordCount: sectionCoverage.state === 'empty' ? 0 : null,
           updatedAt: sectionCoverage.updatedAt,
           requestedPeriod: 'Historial de dividendos',
@@ -4742,6 +4772,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       if (!/^[A-Z]{3}$/.test(accountCcy)) {
+        setBackupCoverageStatus('not_comparable', 'Hay distribuciones en el historial, pero falta una divisa base válida de la cuenta; no se han generado importes convertidos.', {
+          source: 'Trading 212',
+          recordCount: divs.length,
+          recordNoun: 'distribución',
+          recordNounPlural: 'distribuciones',
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: true
+        });
         showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
@@ -4779,6 +4817,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           (reasons.length ? '; cobertura: ' + reasons.join(' · ') + '. Las celdas no convertibles quedan vacías.' : '. Historial completo y conversiones disponibles.'),
         {
           recordCount: divs.length,
+          source: 'Trading 212',
           recordNoun: 'distribución',
           recordNounPlural: 'distribuciones',
           currency: accountCcy,
@@ -4806,6 +4845,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 ? 'El último historial completo de órdenes es antiguo; se conserva como referencia, pero no se presenta como actual.'
                 : 'El historial de órdenes no está completo; no se confirma un CSV vacío.';
         setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          source: 'Trading 212',
           recordCount: sectionCoverage.state === 'empty' ? 0 : null,
           updatedAt: sectionCoverage.updatedAt,
           requestedPeriod: 'Historial de órdenes',
@@ -4843,6 +4883,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                   ? 'La fuente no ha confirmado la consulta.'
                   : 'Trading 212 todavía no ha confirmado el final de la sección.'),
         {
+          source: 'Trading 212',
           recordCount: orders.length,
           recordNoun: 'orden',
           recordNounPlural: 'órdenes',
