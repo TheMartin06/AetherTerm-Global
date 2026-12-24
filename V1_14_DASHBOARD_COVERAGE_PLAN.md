@@ -481,3 +481,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Las anchuras se calculan con enteros acotados y el último segmento absorbe el redondeo restante, sumando siempre 100% sin duplicar bloques.
 - El estado vacío tiene un diseño separado; el resumen conserva `role=status`, `aria-live`, etiqueta accesible y tooltip con el detalle, pero no efectúa peticiones ni crea una fuente de datos nueva.
 - Build de desarrollo actualizado a v1.14.0-dev14. La release publicada y el esquema de backup permanecen en v1.13.0.
+
+## 40. Verificación del resumen gráfico global de cobertura (24-12-2026)
+
+- GitHub Actions #2091, HEAD e396d4f1c259e45f6a1840df69339c63124efb15: **531/531 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- Los tests verifican la clasificación exclusiva entre confirmados, atención y pendientes; el redondeo del último segmento para completar el 100%; el estado vacío; la accesibilidad y la ausencia de consultas adicionales.
+- Build de desarrollo v1.14.0-dev14. PR #6 sigue abierta como Draft; la release oficial permanece en v1.13.0.
+- Sin merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
