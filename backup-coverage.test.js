@@ -40,6 +40,14 @@ describe("UI — cobertura real de copias locales y exportaciones", () => {
     assert.match(app, /Trading 212 todavía no ha confirmado el final de la sección/);
   });
 
+  it("protege los campos de texto contra fórmulas CSV sin convertir números negativos en texto", () => {
+    assert.match(app, /function escapeCsvSafeDataCell\(value\)/);
+    assert.match(app, /if \(typeof value === 'number' && Number\.isFinite\(value\)\) return escapeCsvCell\(value\)/);
+    assert.match(app, /if \(/);
+    assert.match(app, /return escapeCsvSpreadsheetTextCell\(raw\)/);
+    assert.match(app, /\.map\(escapeCsvSafeDataCell\)\.join\('; '\)/);
+  });
+
   it("explica celdas vacías por valoraciones o conversiones no comparables", () => {
     assert.match(app, /const unvaluedCount = lastDedupedPositions\.filter/);
     assert.match(app, /no tienen valoración comparable y sus celdas quedan vacías/);
