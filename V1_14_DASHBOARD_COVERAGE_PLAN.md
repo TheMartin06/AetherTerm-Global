@@ -567,3 +567,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - GitHub Actions #2129, HEAD 8f296704ddb3049019cf623edc83910609d74aac: **542/542 pruebas**, 0 fallos.
 - Compilación Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - Se mantiene PR #6 abierta como Draft. `main` continúa en v1.13.0; no se ha desplegado Preview/Production, ni se ha modificado Neon o Trading 212.
+
+## 51. P0 — búsqueda manual sin suposición de divisa ni paridad (24-12-2026)
+
+- La búsqueda universal deja de crear activos personalizados con `quoteCcy: EUR` y `fxToEur: 1.0` por defecto. Esa combinación podía alimentar el calculador de riesgo con una divisa/conversión ficticia antes de recibir una cotización verificable.
+- Los atajos conocidos declaran su divisa de cotización (EUR para índices/acciones BME listadas, USD para oro/plata XAU/XAG). Los resultados de resolución sin divisa conservan `quoteCcy: —` y `fxToEur: null`.
+- Únicamente una divisa EUR confirmada inicia con conversión 1:1. Para USD, GBP, GBX y otras divisas, el FX queda pendiente hasta que `/api/quote` devuelva un cambio positivo y verificable.
+- `selectActiveAsset` ya bloquea la conversión cuando `fxToEur` no es positivo; el cambio aprovecha ese guard existente, no modifica cálculos ni contratos de API.
+- Build visible actualizado a v1.14.0-dev19; el esquema de backup y release oficial siguen en v1.13.0.
