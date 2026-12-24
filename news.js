@@ -5,6 +5,7 @@ const GEMINI_SESSION_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
+let currentGeminiUpdatedAt = null;
 let noGeminiKeyNotice = false;
 let geminiErrorNotice = "";
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
@@ -173,7 +174,7 @@ function readGeminiSessionCache(cacheKey) {
       sessionStorage.removeItem(cacheKey);
       return null;
     }
-    return entry.data || null;
+    return { data: entry.data || null, ts: entry.ts };
   } catch (e) {
     return null;
   }
@@ -584,9 +585,12 @@ async function fetchFreshNews() {
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
   const requestScope = `${newsMode}|${topicForAnalysis}|${sym}`;
-  if (currentNewsScope !== requestScope) {
+  const sameNewsScope = currentNewsScope === requestScope;
+  const previousGeminiCard = sameNewsScope ? currentGeminiCard : null;
+  if (!sameNewsScope) {
     currentNewsList = [];
     currentGeminiCard = null;
+    currentGeminiUpdatedAt = null;
     selectedCardId = null;
     currentNewsScope = requestScope;
     currentNewsUpdatedAt = null;
@@ -661,9 +665,13 @@ async function fetchFreshNews() {
         feedEl.innerHTML = `<div class="p-3.5 text-xs text-rose-300">${escapeHtml(message)}</div>`;
       }
       setNewsCoverageStatus("gemini-coverage-status", {
-        status: "not_loaded",
+        status: previousGeminiCard ? "error" : "not_loaded",
         source: "Gemini",
-        message: "No se ha solicitado análisis IA porque la consulta de noticias ha fallado."
+        hasUsableData: Boolean(previousGeminiCard),
+        updatedAt: currentGeminiUpdatedAt,
+        message: previousGeminiCard
+          ? "No se pudo actualizar Gemini; se conserva el último análisis de este mismo activo."
+          : "No se ha solicitado análisis IA porque la consulta de noticias ha fallado."
       });
       return;
     }
@@ -735,14 +743,26 @@ async function fetchFreshNews() {
           : `${picked.length} titulares recuperados para ${topicForAnalysis}.`
     });
 
-    let bundle = readGeminiSessionCache(cacheKey);
+    const cacheEntry = geminiArticles.length > 0 ? readGeminiSessionCache(cacheKey) : null;
+    let bundle = cacheEntry?.data || null;
     const geminiCacheHit = Boolean(bundle);
-    if (!bundle) {
+    let geminiUpdatedAt = cacheEntry?.ts || null;
+    if (geminiArticles.length === 0) {
+      bundle = {
+        authorized: true,
+        configured: true,
+        items: [],
+        situation: null,
+        error: null,
+        skipped: true
+      };
+    } else if (!bundle) {
       setNewsCoverageStatus("gemini-coverage-status", {
         status: "loading",
         source: "Gemini",
         period: "Análisis de titulares actuales",
-        hasUsableData: Boolean(currentGeminiCard),
+        hasUsableData: Boolean(previousGeminiCard),
+        updatedAt: currentGeminiUpdatedAt,
         message: "Solicitando el análisis IA de los titulares recuperados…"
       });
       bundle = await fetchSingleGeminiBundle({
@@ -754,6 +774,7 @@ async function fetchFreshNews() {
       });
       if (myReq !== newsReqSeq) return;
       if (bundle && bundle.authorized && (bundle.items?.length || bundle.situation?.situationSummary)) {
+        geminiUpdatedAt = Date.now();
         writeGeminiSessionCache(cacheKey, bundle);
       }
     }
@@ -845,25 +866,36 @@ async function fetchFreshNews() {
         }]
       };
     } else if (!bundle?.authorized) {
-      currentGeminiCard = null;
-      noGeminiKeyNotice = bundle?.configured === false;
+      currentGeminiCard = previousGeminiCard;
+      noGeminiKeyNotice = bundle?.configured === false && !previousGeminiCard;
       geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 480);
     } else {
       currentGeminiCard = null;
+      currentGeminiUpdatedAt = null;
       noGeminiKeyNotice = false;
     }
 
-    const geminiCoverageStatus = !bundle?.authorized
-      ? (bundle?.configured === false ? "not_configured" : "error")
-      : currentGeminiCard
-        ? "ready"
-        : "partial";
+    if (currentGeminiCard && bundle?.authorized) {
+      currentGeminiUpdatedAt = geminiUpdatedAt || Date.now();
+    }
+
+    const geminiCoverageStatus = bundle?.skipped
+      ? "no_data"
+      : !bundle?.authorized
+        ? (bundle?.configured === false ? "not_configured" : "error")
+        : currentGeminiCard
+          ? "ready"
+          : "partial";
     setNewsCoverageStatus("gemini-coverage-status", {
       status: geminiCoverageStatus,
       source: geminiCacheHit ? "Gemini · caché de sesión" : "Gemini",
       period: "Análisis de titulares actuales",
       hasUsableData: Boolean(currentGeminiCard),
-      message: geminiCoverageStatus === "not_configured"
+      updatedAt: currentGeminiUpdatedAt,
+      maxAgeMs: 10 * 60 * 1000,
+      message: geminiCoverageStatus === "no_data"
+        ? "No hay titulares aptos para analizar; no se ha consumido una llamada a Gemini."
+        : geminiCoverageStatus === "not_configured"
         ? "Gemini no está configurado en el servidor; las noticias siguen disponibles sin análisis IA."
         : geminiCoverageStatus === "error"
           ? "Gemini no ha podido generar el análisis: " + (bundle?.error || "servicio no disponible") + "."
