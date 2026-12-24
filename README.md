@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev16` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev17` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -150,3 +150,7 @@ El desglose de P&L realizado, P&L no realizado, dividendos e intereses utiliza a
 ### Refinamiento visual v1.14 — concentración de cartera por bloques
 
 La sección Inteligencia añade una barra segmentada para interpretar de un vistazo qué parte del capital invertido corresponde a la mayor posición, a las posiciones 2–5 y al resto. Los valores se derivan de Top 1 y Top 5 del cálculo existente; la última sección absorbe el redondeo para completar el 100%. El efectivo se excluye expresamente porque el denominador del HHI y de los pesos es el conjunto de posiciones invertidas. El componente se oculta como no comparable si la valoración no está completa o si los porcentajes no cumplen 0 ≤ Top 1 ≤ Top 5 ≤ 100. Build de desarrollo: v1.14.0-dev16.
+
+### Refinamiento visual v1.14 — resumen de evolución histórica
+
+El histórico diario añade tres indicadores: último valor invertido completo, cambio de valoración desde la primera captura completa y número de observaciones completas en el intervalo. El cambio no se presenta como rentabilidad porque puede incluir aportaciones, retiradas, compras, ventas y movimientos de divisa. Solo se calculan extremos con capturas completas de la misma divisa; los registros parciales, fallidos y no comparables no contaminan el resumen. Build de desarrollo: v1.14.0-dev17.
