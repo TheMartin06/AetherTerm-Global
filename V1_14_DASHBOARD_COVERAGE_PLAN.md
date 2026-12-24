@@ -305,7 +305,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El título de navegador y la etiqueta visible muestran v1.14.0-dev1; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
-- GitHub Actions #1995, HEAD 979399b53f8ad8b7a742bf377aff504b6d77222c: **504/504 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluye el resumen global de cobertura con estilo de franja discreta, validado en CI.
+- GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluyen estados normalizados de Gemini y analítica histórica, además del resumen global de cobertura en formato de franja discreta.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
 **Pendiente:** revisión visual de la versión v1.14.0-dev1 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
@@ -319,3 +319,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - PR #6 sigue abierta como borrador; `main` sin cambios. No se ha desplegado Preview ni Production.
 
 **Siguiente trabajo de interfaz:** mantener la limpieza visual y consistencia entre los paneles nuevos, y revisar el conjunto en Preview cuando se autorice. El rediseño completo de navegación queda fuera del alcance de esta entrega para no poner en riesgo funciones existentes.
+
+## 20. P0 — estados de integración Gemini y análisis histórico (24-12-2026)
+
+- Gemini ya no comunica «configurado» como si el modelo estuviera necesariamente disponible: la clave configurada se muestra como pendiente de validación hasta que se solicita un análisis; la falta de GEMINI_API_KEY queda como no configurada. El botón de cabecera distingue ambos casos con texto, punto de estado neutro/aviso, `title` y `aria-label`.
+- El modal de Gemini actualiza el estado con `role=status` y `aria-live=polite`. El resumen transversal incorpora este estado y permite detectar la configuración pendiente sin nuevas llamadas de red.
+- La analítica de una captura histórica deja de mostrar únicamente mensajes de texto sin estado. Ahora diferencia `not_requested`, `partial`, `error`, `not_comparable`, `ready` y `empty`; no transforma un recuento histórico desconocido en cero.
+- El estado de analítica histórica también se anuncia de forma accesible y se integra en el resumen del dashboard.
+- GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos. Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
+- PR #6 sigue abierta como borrador; `main` sin cambios. No se ha desplegado Preview ni Production.
+
+**Siguiente trabajo:** seguir con la revisión de consistencia visual de los paneles de historial/integraciones, sin rediseñar navegación ni eliminar el mapa 3D o los gráficos de velas. La inspección visual integrada queda pendiente de autorización de Vercel Preview.
