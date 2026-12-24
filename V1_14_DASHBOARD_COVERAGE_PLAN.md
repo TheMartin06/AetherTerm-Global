@@ -273,7 +273,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - CSV de distribuciones y órdenes: diferencia no solicitado, vacío confirmado, parcial, antiguo y error. Una sección sin consultar o con paginación incompleta no se anuncia como CSV vacío; las conversiones no disponibles dejan celdas vacías y aparecen en el detalle.
 - Resumen transversal: nueva banda accesible al inicio del dashboard, que agrega estados ya presentes en los paneles P0/P1. No añade llamadas de API ni nuevas cuotas y distingue lecturas válidas, vacíos confirmados, cargas, incidencias y fuentes aún no consultadas/configuradas.
 - No se añaden proveedores de pago, escrituras a Trading 212 ni migraciones de Neon. Se reutilizan las colecciones y respuestas de los paneles ya existentes.
-- GitHub Actions #1976, HEAD 1d4b40a9a35c6725cb54d000d91c9981b6bccde3: **496/496 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. Los CSV de Trading 212 aplican protección contra fórmulas a campos de texto, preservan números y separan los errores de historial por sección.
+- GitHub Actions #1981, HEAD dadc16483b1a044e638b5ea83d1ba57e07af2c8f: **504/504 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. Los CSV de Trading 212 aplican protección contra fórmulas a campos de texto, preservan números y separan los errores de historial por sección.
 - PR #6 sigue abierta como borrador; main sin cambios. No se ha creado release ni se han desplegado Preview o Production.
 
 **Cierre de F3:** cotizaciones, alertas, noticias/globo, copias/exportaciones y resumen transversal de cobertura están integrados y cubiertos por pruebas.
@@ -287,3 +287,15 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La validación visual real sigue pendiente porque requiere Vercel Preview. No se ha solicitado ni realizado ese despliegue.
 
 **Siguiente fase:** completar la validación CI del ajuste de divisa y la auditoría estática; después, revisar visualmente en Preview solo cuando se autorice. Los horarios de mercado permanecen en P2 hasta auditar sus fuentes.
+
+## 17. P2 — horarios bursátiles sensibles a zona horaria (24-12-2026)
+
+- Sustituida la conversión fija a hora de Madrid por sesiones expresadas en la zona horaria IANA de cada mercado: BME (Europe/Madrid, 09:00–17:30), Xetra (Europe/Berlin, 09:00–17:30), LSE (Europe/London, 08:00–16:30) y NYSE/NASDAQ (America/New_York, 09:30–16:00).
+- La capa Intl calcula la hora local del mercado y gestiona automáticamente los cambios de horario de verano. En las semanas en que EE. UU. y Europa cambian de hora en fechas distintas, Nueva York deja de aparecer con el horario fijo incorrecto de Madrid.
+- La interfaz etiqueta el estado como «En horario habitual» o «Fuera de horario habitual»; no presenta una estimación como confirmación de que la bolsa está abierta. Se advierte que no se verifican festivos, cierres anticipados, subastas ni interrupciones.
+- Fuentes oficiales contrastadas: BME SIBE (https://www.bolsasymercados.es/es/bme-exchange/horario-del-mercado.html), Deutsche Börse Xetra (https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Xetra/), London Stock Exchange Main Market (https://www.londonstockexchange.com/en/press-releases/2026/london-stock-exchange-launch-lse-24) y NYSE (https://www.nyse.com/trade/trading-information).
+- Añadidos lib/market-hours.js, market-hours-browser.js y market-hours.test.js. Las pruebas cubren ventanas de desfase de marzo/octubre, límites de apertura/cierre, fin de semana y zonas horarias locales.
+- GitHub Actions #1981, HEAD dadc16483b1a044e638b5ea83d1ba57e07af2c8f: **504/504 pruebas**, 0 fallos; Tailwind reproducible, sintaxis y auditoría de dependencias completadas.
+- No se añaden llamadas de red, APIs de calendario ni proveedores de pago. No se ha tocado Neon ni se ha desplegado Preview/Production.
+
+**Pendiente de P2:** integrar calendarios oficiales de festivos y cierres anticipados si se decide que la aplicación deba afirmar el estado real de apertura y no solo el horario regular. Hasta entonces, el indicador es orientativo y lo comunica explícitamente.
