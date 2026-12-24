@@ -347,10 +347,21 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(partial.label, /historial parcial/i);
   });
 
+  it("dibuja el desglose del resultado solo cuando todos los componentes son comparables", () => {
+    assert.match(htmlSource, /id="perf-known-breakdown-chart" role="img"/);
+    assert.match(htmlSource, /id="perf-metric-definitions"/);
+    assert.match(appSource, /known\.complete === true/);
+    assert.match(appSource, /contributionRows\.every\(\(row\) => row\.numeric !== null && Number\.isFinite\(row\.numeric\)\)/);
+    assert.match(appSource, /Los componentes ausentes no se dibujan como cero/);
+    assert.match(appSource, /performance-contribution-fill/);
+    assert.match(appSource, /bar-width-' \+ width/);
+    assert.match(appSource, /Escala relativa/);
+  });
+
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev2"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev3"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-data-status-dev2/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev3/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
