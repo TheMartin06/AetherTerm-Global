@@ -621,10 +621,11 @@
         </button>
       </div>
 
-      <div id="portfolio-intelligence-status" role="status" aria-live="polite"
+      <div id="portfolio-intelligence-status" role="status" aria-live="polite" data-coverage-status="not_loaded"
         class="rounded-xl border border-term-border bg-term-bg px-3 py-3 text-xs text-slate-300">
         Consulta la cartera cuando lo necesites. Esta vista no envía órdenes ni modifica tu cuenta.
       </div>
+      <p id="portfolio-intelligence-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_loaded">Trading 212 · Consulta manual · Sin consultar</p>
 
       <div id="portfolio-intelligence-content" class="hidden space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5">
@@ -715,10 +716,11 @@
               Cargar histórico diario
             </button>
           </div>
-          <div id="position-snapshot-history-status" role="status" aria-live="polite"
+          <div id="position-snapshot-history-status" role="status" aria-live="polite" data-coverage-status="not_loaded"
             class="rounded-lg border border-term-border bg-term-bg px-3 py-2.5 text-xs text-slate-300">
             El histórico detallado se consulta solo cuando pulses el botón.
           </div>
+          <p id="position-snapshot-history-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_loaded">Neon · Consulta manual · Sin consultar</p>
           <div id="position-snapshot-history-content" class="hidden space-y-3">
             <section class="rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2" aria-labelledby="position-snapshot-history-trend-title">
               <div class="flex flex-wrap items-center justify-between gap-2">
