@@ -216,4 +216,17 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - No se ha desplegado Preview ni Production. No hay cambios en `main`, la release v1.13.0, Neon ni la cuenta Trading 212.
 - El módulo nuevo aún no se importa desde `app.js` ni desde la UI. Esto es deliberado: primero se cierra el contrato puro y después se migran los renderers por grupos P0, con regresiones pequeñas y fáciles de localizar.
 
-**Próximo foco:** conectar el contrato a los estados de cabecera/Trading 212, posiciones abiertas e inteligencia de cartera, conservando el banner de integridad financiera de v1.13 y sin duplicar consultas.
+**Próximo foco:** integrar el contrato en el panel de rendimiento e historial (capital, rentabilidad, dividendos, reparto y diario de órdenes) y después en snapshots/evolución, manteniendo las reglas de integridad de v1.13 y sin duplicar consultas.
+
+
+## 12. F1 — primera integración del contrato en cartera (24-12-2026)
+
+- Adaptador dashboard-data-status-browser.js: expone el módulo puro al navegador; ambos archivos quedan incluidos en sw.js bajo una nueva versión de caché. El service worker continúa excluyendo navegación, documentos HTML, API y peticiones externas.
+- Cabecera/Trading 212: el botón diferencia configuración, carga, cartera disponible, lectura parcial y error; el tooltip y la etiqueta accesible explican el último estado.
+- Posiciones abiertas: nuevo estado accesible aria-live; muestra fuente, posiciones, divisa y fecha. Un resultado vacío solo se etiqueta como tal después de recibir una lista válida; respuestas incompletas y errores no sustituyen la última cartera válida.
+- Inteligencia de cartera: el badge y el panel emplean el contrato compartido. Se separan empty, ready, partial, not_comparable y needs_reconciliation; los errores durante una actualización conservan los datos previos y señalan que la lectura anterior se mantiene.
+- El banner global de integridad financiera y los cálculos de rendimiento de v1.13 no se sustituyen. No se han añadido consultas de Trading 212: se reutilizan las rutas y la reserva compartida ya existentes.
+- Pruebas UI nuevas para el adaptador, la caché estática, el vacío confirmado, la cobertura parcial y la conservación de datos anteriores. GitHub Actions #1913, HEAD 7873e33dfed3146328e46c8c7e3ddd4bf711bfd2: **473/473 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis correcta y auditoría de dependencias completada.
+- PR #6 sigue abierta como borrador. Sin merge, sin cambios en main, sin release, sin migraciones Neon y sin despliegues de Preview o Production.
+
+**Siguiente fase:** F2 — rendimiento e historial T212. Migrar los estados del banner global y los paneles de capital, rentabilidad, dividendos, reparto y órdenes, sin recalcular la contabilidad ni convertir datos ausentes en cero.
