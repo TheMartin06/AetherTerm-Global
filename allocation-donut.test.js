@@ -92,7 +92,7 @@ describe("UI — exposición por divisa y mercado con gráficos de anillo", () =
     assert.match(app, /window\.AetherTermAllocationDonut\?\.buildAllocationDonutSegments/);
     assert.match(app, /buildSegments\(Array\.from\(entriesMap\.entries\(\)\), totalValAll\)/);
     assert.match(app, /allocationState === 'partial' \|\| allocationState === 'not_comparable'/);
-    assert.match(app, /aria-label="' \+ escapeHtml\(groupLabel \+ ': ' \+ ariaSummary\)/);
+    assert.match(app, /aria-label="' \+\s*escapeHtml\(groupLabel \+ ': ' \+ ariaSummary\)/);
     assert.match(styles, /\.allocation-donut-svg/);
     assert.match(styles, /\.allocation-donut-legend-row/);
     assert.match(styles, /\.allocation-color-7/);
