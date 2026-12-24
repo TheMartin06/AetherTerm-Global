@@ -61,6 +61,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       truncated: false,
       transactionsTruncated: true,
       truncatedSections: { transactions: true, dividends: true, orders: true },
+      sectionErrors: { transactions: null, dividends: null, orders: null },
       updatedAt: 0
     };
     let historyFetchInFlight = null;
@@ -344,6 +345,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cursors: { ...(state.cursors || {}) },
         doneSections: { ...(state.doneSections || {}) },
         oldestRecordAt: state.oldestRecordAt || null,
+        sectionErrors: { ...(state.sectionErrors || {}) },
         updatedAt: Number(state.updatedAt || 0)
       };
       for (const section of Object.keys(caps)) {
@@ -552,6 +554,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
           t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
           t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+          t212ActivityState.sectionErrors = raw.sectionErrors && typeof raw.sectionErrors === 'object'
+            ? {
+                transactions: typeof raw.sectionErrors.transactions === 'string' ? raw.sectionErrors.transactions : null,
+                dividends: typeof raw.sectionErrors.dividends === 'string' ? raw.sectionErrors.dividends : null,
+                orders: typeof raw.sectionErrors.orders === 'string' ? raw.sectionErrors.orders : null
+              }
+            : { transactions: null, dividends: null, orders: null };
           if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
           t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
@@ -685,6 +694,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
         lastError: hasSectionStatus ? null : (t212ActivityState.lastError || null),
+        sectionErrors: t212ActivityState.sectionErrors || { transactions: null, dividends: null, orders: null },
         updatedAt: hasSectionStatus ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
@@ -892,8 +902,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.lastError = null;
         renderPerformanceDashboard();
 
-        const sectionErrors = {};
+        const sectionErrors = { ...(t212ActivityState.sectionErrors || {}) };
         const publishSectionErrors = () => {
+          t212ActivityState.sectionErrors = {
+            transactions: sectionErrors.transactions || null,
+            dividends: sectionErrors.dividends || null,
+            orders: sectionErrors.orders || null
+          };
           t212ActivityState.lastError = HISTORY_SECTION_ORDER
             .map((section) => sectionErrors[section])
             .find(Boolean) || null;
@@ -905,6 +920,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           // siguiendo los encabezados oficiales de límite y reset.
           await Promise.all(HISTORY_SECTION_ORDER.map(async (secName) => {
             if (t212ActivityState.doneSections?.[secName]) return;
+            delete sectionErrors[secName];
+            publishSectionErrors();
             try {
               await fetchTrading212HistorySection(
                 secName,
@@ -4727,9 +4744,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const complete = t212ActivityState.doneSections?.[section] === true;
       const updatedAtMs = Number(t212ActivityState.updatedAt || 0);
       const hasUpdatedAt = Number.isFinite(updatedAtMs) && updatedAtMs > 0;
-      const errorMessage = String(
-        t212ActivityState.lastError || t212ActivityState.errors?.[0] || ''
-      ).trim();
+      const errorMessage = String(t212ActivityState.sectionErrors?.[section] || '').trim();
       const hasError = Boolean(errorMessage);
       const hasAttempt = hasUpdatedAt || t212ActivityState.loadingInProgress === true ||
         rows.length > 0 || hasError;
