@@ -414,3 +414,116 @@ input[type="number"],
 .simulation-legend-reinvest {
   background: #4ade80;
 }
+
+
+/* v1.14 allocation composition: validated SVG donuts and compact legends. */
+.allocation-chart-tag {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 0.2rem 0.45rem;
+  color: var(--muted);
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+}
+
+.allocation-donut-layout {
+  display: grid;
+  grid-template-columns: minmax(6rem, 7.5rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.allocation-donut-svg {
+  display: block;
+  width: 100%;
+  max-width: 7.5rem;
+  height: auto;
+  overflow: visible;
+}
+
+.allocation-donut-count {
+  fill: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.allocation-donut-center-label {
+  fill: var(--muted);
+  font-size: 0.42rem;
+}
+
+.allocation-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 12.5rem;
+  overflow-y: auto;
+  min-width: 0;
+  padding-right: 0.15rem;
+}
+
+.allocation-donut-legend-row {
+  display: grid;
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.45rem;
+  min-width: 0;
+}
+
+.allocation-donut-swatch {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 9999px;
+  grid-row: span 2;
+}
+
+.allocation-donut-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 0.68rem;
+}
+
+.allocation-donut-percent {
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.allocation-donut-value {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.allocation-donut-total {
+  border-top: 1px solid var(--border);
+  padding-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.allocation-color-0 { background: #d49b42; }
+.allocation-color-1 { background: #38bdf8; }
+.allocation-color-2 { background: #4ade80; }
+.allocation-color-3 { background: #a78bfa; }
+.allocation-color-4 { background: #fb7185; }
+.allocation-color-5 { background: #facc15; }
+.allocation-color-6 { background: #2dd4bf; }
+.allocation-color-7 { background: #c084fc; }
+
+@media (max-width: 420px) {
+  .allocation-donut-layout {
+    grid-template-columns: minmax(4.5rem, 5.25rem) minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+
+  .allocation-donut-name,
+  .allocation-donut-percent {
+    font-size: 0.62rem;
+  }
+}
