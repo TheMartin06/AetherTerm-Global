@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev4 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev5 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev4</span>
+          <span>v1.14.0-dev5</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1238,8 +1238,8 @@
               <label class="block text-[10px] text-slate-400 mb-0.5">Retención (%)</label>
               <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
             </div>
-          </div
-          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>>
+          </div>
+          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
@@ -1261,6 +1261,21 @@
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
               <span class="text-[10px] text-slate-400 block">Efectivo sin reinvertir</span>
               <span id="dcalc-out-cash" class="font-bold text-slate-200">—</span>
+            </div>
+          </div>
+          <div class="rounded-lg border border-term-border/70 bg-term-card/50 p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-slate-300">Evolución simulada por año</span>
+              <span class="text-[10px] text-slate-500">Capital aportado vs. capital final</span>
+            </div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-400">
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-contributed"></i>Aportado</span>
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-no-reinvest"></i>Sin reinversión</span>
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-reinvest"></i>Con reinversión</span>
+            </div>
+            <div id="dcalc-projection-chart" role="img"
+              aria-label="Gráfico de simulación del capital aportado, capital sin reinversión y capital con reinversión">
+              <p class="text-[11px] text-slate-500">El gráfico se actualizará al modificar los parámetros.</p>
             </div>
           </div>
           <div id="dcalc-yearly-table" class="max-h-36 overflow-y-auto space-y-1 text-[11px]"></div>
@@ -1565,7 +1580,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev4 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev5 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1613,7 +1628,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev4"></script>
+    <script src="app.js?v=1.14.0-dev5"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
