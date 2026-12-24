@@ -3958,8 +3958,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const timestamp = getSnapshotMs(snapshot);
         return Number.isFinite(timestamp) &&
           periodStartMs !== null &&
-          timestamp >= periodStartMs &&
-          normalizeCurrencyCode(snapshot?.currency || '') === evolutionCurrency;
+          timestamp >= periodStartMs;
       };
       const excludedErrorCount = serverSnapshotsRawList.filter((snapshot) =>
         snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
