@@ -519,3 +519,17 @@ it("distinguishes confirmed empty portfolios and unconfigured price alerts from 
   assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
   assert.match(htmlSource, /id="vigilance-alerts-list" data-coverage-status="not_configured"/);
 });
+
+
+it("reports local price alert setup and selected-period snapshot coverage independently", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /status: 'not_configured',[\s\S]{0,260}No hay alertas de precio configuradas/);
+  assert.match(appSource, /missingQuotes > 0 \? 'partial' : 'ready'/);
+  assert.match(appSource, /source: 'Neon \+ almacenamiento local'/);
+  assert.match(appSource, /status: periodRows\.length === 0[\s\S]{0,120}\? 'no_data'/);
+  assert.match(appSource, /applyDashboardCoverageState\(metaEl, evolutionCoverage\)/);
+  assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-snapshots-meta" role="status"/);
+});
