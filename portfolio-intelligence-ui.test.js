@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev17/);
-    assert.match(html, /<span>v1\.14\.0-dev17<\/span>/);
-    assert.match(html, /v1\.14\.0-dev17 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev18/);
+    assert.match(html, /<span>v1\.14\.0-dev18<\/span>/);
+    assert.match(html, /v1\.14\.0-dev18 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -118,6 +118,26 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /Se necesitan dos capturas completas para calcular un cambio/);
   });
 
+  it("compara la concentración Top 1 y Top 5 entre capturas completas con eje cero en puntos porcentuales", () => {
+    assert.ok(html.includes('id="position-snapshot-history-concentration-shift"'));
+    assert.ok(app.includes("function renderPositionSnapshotConcentrationShift(comparison)"));
+    assert.ok(app.includes("comparison.completeComparison !== true"));
+    assert.ok(app.includes("previousWeightPct"));
+    assert.ok(app.includes("currentWeightPct"));
+    assert.ok(app.includes("Top 1 y Top 5 se recalculan por separado en cada fecha"));
+    assert.ok(app.includes("no es rentabilidad"));
+    assert.ok(styles.includes(".position-history-concentration-zero"));
+    assert.ok(styles.includes(".position-history-concentration-increase"));
+    assert.ok(styles.includes(".position-history-concentration-decrease"));
+    assert.ok(styles.includes(".position-history-concentration-width-50"));
+    const start = app.indexOf("function renderPositionSnapshotConcentrationShift(comparison)");
+    const end = app.indexOf("function renderPositionSnapshotComparison(comparison)", start);
+    const renderer = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.doesNotMatch(renderer, /fetch\\(/);
+    assert.doesNotMatch(renderer, /style\\s*=/);
+  });
+
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
     assert.match(app, /fetch\(endpoint/);
     assert.match(app, /'\/api\/portfolio-intelligence\?refresh=1'/);
@@ -208,14 +228,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev17/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev17/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev17/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev18/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev18/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev18/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev17/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev18/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -589,7 +609,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev17/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev18/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
