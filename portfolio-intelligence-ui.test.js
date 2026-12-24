@@ -534,3 +534,26 @@ it("reports local price alert setup and selected-period snapshot coverage indepe
   assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
   assert.match(htmlSource, /id="vigilance-snapshots-meta" role="status"/);
 });
+
+
+it("reports independent coverage for the four performance subviews", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-summary-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-dividends-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-allocation-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-orders-coverage-meta'/);
+  assert.match(appSource, /dividendCoverageStatus/);
+  assert.match(appSource, /allocationCoverageStatus/);
+  assert.match(appSource, /orderCoverageStatus/);
+  for (const id of [
+    "perf-summary-coverage-meta",
+    "perf-dividends-coverage-meta",
+    "perf-allocation-coverage-meta",
+    "perf-orders-coverage-meta"
+  ]) {
+    assert.match(htmlSource, new RegExp('id="' + id + '" role="status" aria-live="polite"'));
+  }
+  assert.doesNotMatch(appSource, /recordCount: allDistributions\.length/);
+});
