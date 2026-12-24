@@ -5673,9 +5673,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : coverage.tone === 'success'
             ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
             : 'border-term-border bg-term-bg text-slate-300';
-      element.className = (compact
-        ? 'rounded-lg border px-3 py-2 text-[10px] font-mono '
-        : 'rounded-xl border px-3 py-3 text-xs ') + toneClass;
+      if (elementId === 'dashboard-coverage-summary') {
+        const summaryToneClass = coverage.tone === 'danger'
+          ? 'border-rose-500/30 text-rose-200'
+          : coverage.tone === 'warning'
+            ? 'border-amber-500/30 text-amber-200'
+            : coverage.tone === 'success'
+              ? 'border-emerald-500/30 text-emerald-200'
+              : 'border-term-border/70 text-slate-400';
+        element.className = 'border-b bg-transparent px-1 py-1.5 text-[10px] leading-relaxed font-mono ' + summaryToneClass;
+      } else {
+        element.className = (compact
+          ? 'rounded-lg border px-3 py-2 text-[10px] font-mono '
+          : 'rounded-xl border px-3 py-3 text-xs ') + toneClass;
+      }
       if (elementId !== 'dashboard-coverage-summary') renderDashboardCoverageSummary();
       return coverage;
     }
