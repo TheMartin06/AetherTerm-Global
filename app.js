@@ -165,6 +165,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const isStale = Boolean(updatedAtIso) &&
         !t212ActivityState.loadingInProgress &&
         historyAgeMs > T212_HISTORY_CACHE_TTL_MS;
+      if (isStale && !isPartial && hasSyncedHistory) {
+        summaryText += ' La última lectura válida supera los 30 minutos; se conserva como referencia y no se presenta como actual.';
+      }
       let coverageState = 'not_requested';
       if (t212ActivityState.loadingInProgress) {
         coverageState = 'loading';
@@ -1839,7 +1842,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const coverage = normalizeDashboardDataStatusForUi({
           state: fallbackState,
           source: 'Trading 212',
-          updatedAt: Number(t212ActivityState.updatedAt || 0) > 0
+          updatedAt: Number(t212ActivityState.updatedAt || 0) > 0 &&
+            Number.isFinite(new Date(Number(t212ActivityState.updatedAt)).getTime())
             ? new Date(Number(t212ActivityState.updatedAt)).toISOString()
             : null,
           recordCount: Number(t212ActivityState.updatedAt || 0) > 0
