@@ -538,3 +538,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El resultado se expresa en puntos porcentuales (pp). Un aumento significa mayor peso relativo de los principales instrumentos; una bajada, menor peso relativo. No se atribuye el movimiento a rentabilidad.
 - Reutiliza el resultado de la comparación histórica que el usuario solicita; no incorpora llamadas nuevas a Neon o Trading 212 ni modifica el cálculo base.
 - Build de desarrollo actualizado a v1.14.0-dev18.
+
+## 47. Verificación de concentración histórica Top 1 / Top 5 (24-12-2026)
+
+- GitHub Actions #2124, HEAD 6d9e8fde03afc75c2639965e0240d411bf25346a: **537/537 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- Los tests cubren comparación completa, suma de pesos por captura cercana al 100%, eje cero, cambios expresados en puntos porcentuales y exclusión de datos parciales/no comparables.
+- Build de desarrollo v1.14.0-dev18. PR #6 sigue abierta como Draft; release estable v1.13.0.
+- La revisión visual en Vercel Preview y la validación final de flujos reales siguen pendientes de autorización; no se ha desplegado Preview ni Production y no hay cambios en Neon.
