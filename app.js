@@ -5404,6 +5404,88 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return parts.join(' · ');
     }
 
+    const DASHBOARD_COVERAGE_STATUS_IDS = Object.freeze([
+      'portfolio-data-status',
+      'portfolio-intelligence-status',
+      'dividend-coverage-status',
+      'orders-coverage-status',
+      'allocation-coverage-status',
+      'perf-integrity-badge',
+      'perf-attribution-status',
+      'perf-attribution-xirr-status',
+      'perf-attribution-dietz-status',
+      'snapshot-evolution-coverage-status',
+      'position-snapshot-history-status',
+      'position-snapshot-history-comparison-status',
+      'quote-sync-status',
+      'news-feed-coverage-status',
+      'globe-news-coverage-status',
+      'price-alerts-coverage-status',
+      'backup-status-summary'
+    ]);
+    const DASHBOARD_COVERAGE_STATE_SET = new Set([
+      'not_configured', 'not_requested', 'loading', 'ready', 'empty',
+      'partial', 'needs_reconciliation', 'not_comparable', 'stale', 'error'
+    ]);
+
+    function renderDashboardCoverageSummary() {
+      const rows = DASHBOARD_COVERAGE_STATUS_IDS
+        .map((id) => document.getElementById(id))
+        .filter((element) => element && DASHBOARD_COVERAGE_STATE_SET.has(element.dataset.coverageStatus))
+        .map((element) => ({ state: element.dataset.coverageStatus }));
+      const summaryEl = document.getElementById('dashboard-coverage-summary');
+      if (!summaryEl) return null;
+
+      if (!rows.length) {
+        return renderDashboardDataStatus('dashboard-coverage-summary', {
+          state: 'not_requested',
+          source: 'Paneles del dashboard',
+          requestedPeriod: 'Vista actual',
+          recordCount: null,
+          summary: 'La cobertura aparecerá aquí conforme se consulten las fuentes. Este resumen reutiliza estados visibles y no realiza peticiones adicionales.'
+        }, true);
+      }
+
+      const counts = Object.fromEntries([...DASHBOARD_COVERAGE_STATE_SET].map((state) => [state, 0]));
+      rows.forEach((row) => { counts[row.state] += 1; });
+      const confirmed = counts.ready + counts.empty;
+      const attention = counts.partial + counts.needs_reconciliation +
+        counts.not_comparable + counts.stale + counts.error;
+      let state = 'ready';
+      if (counts.error > 0) state = 'error';
+      else if (attention > 0) state = 'partial';
+      else if (counts.loading > 0) state = 'loading';
+      else if (confirmed === 0) state = 'not_requested';
+
+      const parts = [
+        rows.length + ' bloques observados',
+        confirmed + ' con lectura válida o vacío confirmado'
+      ];
+      if (counts.loading) parts.push(counts.loading + ' cargando');
+      if (attention) {
+        const details = [];
+        if (counts.partial) details.push(counts.partial + ' parciales');
+        if (counts.needs_reconciliation) details.push(counts.needs_reconciliation + ' por conciliar');
+        if (counts.not_comparable) details.push(counts.not_comparable + ' no comparables');
+        if (counts.stale) details.push(counts.stale + ' antiguos');
+        if (counts.error) details.push(counts.error + ' con error');
+        parts.push(attention + ' requieren atención (' + details.join(', ') + ')');
+      }
+      const pending = counts.not_configured + counts.not_requested;
+      if (pending) parts.push(pending + ' sin configurar o aún no consultados');
+
+      return renderDashboardDataStatus('dashboard-coverage-summary', {
+        state,
+        source: 'Estados ya visibles · sin consultas adicionales',
+        requestedPeriod: 'Vista actual',
+        recordCount: rows.length,
+        recordNoun: 'bloque',
+        recordNounPlural: 'bloques',
+        hasPreviousData: confirmed > 0,
+        summary: parts.join(' · ') + '.'
+      }, true);
+    }
+
     function renderDashboardDataStatus(elementId, input = {}, compact = false) {
       const coverage = normalizeDashboardDataStatusForUi(input);
       const element = document.getElementById(elementId);
@@ -5426,6 +5508,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       element.className = (compact
         ? 'rounded-lg border px-3 py-2 text-[10px] font-mono '
         : 'rounded-xl border px-3 py-3 text-xs ') + toneClass;
+      if (elementId !== 'dashboard-coverage-summary') renderDashboardCoverageSummary();
       return coverage;
     }
 
@@ -7432,6 +7515,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         dot.className = 'w-2 h-2 rounded-full ' + dotTone +
           (coverage.state === 'loading' ? ' animate-pulse' : '');
       }
+      renderDashboardCoverageSummary();
       return coverage;
     }
 
