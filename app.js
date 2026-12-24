@@ -75,7 +75,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!badgeEl || !sumEl || !metaEl) return;
 
       const hasSyncedHistory = Number(t212ActivityState.updatedAt || 0) > 0;
-      const hasError = Boolean(t212ActivityState.lastError) || (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
+      const hasError = Boolean(t212ActivityState.lastError) ||
+        (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
       const isPartial = hasError ||
         Boolean(t212ActivityState.truncated) ||
         Boolean(t212ActivityState.transactionsTruncated) ||
@@ -97,81 +98,137 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         !Boolean(t212ActivityState.doneSections?.dividends) ||
         !Boolean(t212ActivityState.doneSections?.orders);
 
-      let statusLabel = 'Pendiente de sincronización';
-      let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
-      let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
+      const allHistorySectionsDownloaded = Boolean(
+        t212ActivityState.doneSections?.transactions &&
+        t212ActivityState.doneSections?.dividends &&
+        t212ActivityState.doneSections?.orders
+      );
+      const countTotal = (t212ActivityState.orders?.length || 0) +
+        (t212ActivityState.dividends?.length || 0) +
+        (t212ActivityState.transactions?.length || 0);
 
+      let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
       if (hasError && !hasSyncedHistory) {
-        statusLabel = 'Error de sincronización';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40';
-        summaryText = `Fallo al obtener historial: ${escapeHtml(t212ActivityState.lastError || t212ActivityState.errors[0] || 'error de red')}.`;
+        const errorMessage = String(
+          t212ActivityState.lastError || t212ActivityState.errors?.[0] || 'error de red'
+        ).slice(0, 220);
+        summaryText = 'Fallo al obtener historial: ' + errorMessage + '.';
       } else if (t212ActivityState.loadingInProgress) {
-        const loadedCount = (t212ActivityState.orders?.length || 0) +
-          (t212ActivityState.dividends?.length || 0) +
-          (t212ActivityState.transactions?.length || 0);
-        statusLabel = 'Cargando';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
-        summaryText = `Cargando historial: ${loadedCount} movimientos`;
+        summaryText = 'Cargando historial: ' + countTotal + ' movimientos. ' +
+          (hasSyncedHistory ? 'Se conservan los datos válidos ya descargados.' : 'Todavía no hay una lectura completa.');
       } else if (!hasSyncedHistory) {
-        statusLabel = 'Pendiente de sincronización';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
-        summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
+        summaryText = serverIntegrationStatus.trading212?.configured
+          ? 'Historial aún no consultado. Abre una pestaña del rendimiento para iniciar la carga.'
+          : 'Trading 212 no está configurado en el servidor; el historial no se ha consultado.';
       } else if (isPartial) {
-        const allHistorySectionsDownloaded = Boolean(
-          t212ActivityState.doneSections?.transactions &&
-          t212ActivityState.doneSections?.dividends &&
-          t212ActivityState.doneSections?.orders
-        );
-        statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
-        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable`);
-        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID`);
-        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
-        if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
-        if (totalsMeta.duplicateTransferCount > 0) reasons.push(`${totalsMeta.duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
-        if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
-        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
-        if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
-        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
-
-        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es)/coste(s) FX pendiente(s) de conciliar por separado`);
-        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
-        if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
-        if (hasError) reasons.push('aviso en última petición');
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(totalsMeta.unconvertedTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ' + acc);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(totalsMeta.undatedExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin fecha válida');
+        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(totalsMeta.unreliableExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable');
+        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(totalsMeta.duplicateExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID');
+        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(totalsMeta.unconvertedTransferCount + ' transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ' + acc);
+        if (totalsMeta.undatedTransferCount > 0) reasons.push(totalsMeta.undatedTransferCount + ' transferencia(s) interna(s) sin fecha válida');
+        if (totalsMeta.unreliableTransferCount > 0) reasons.push(totalsMeta.unreliableTransferCount + ' transferencia(s) interna(s) sin ID original fiable');
+        if (totalsMeta.duplicateTransferCount > 0) reasons.push(totalsMeta.duplicateTransferCount + ' transferencia(s) interna(s) duplicada(s) por ID');
+        if (totalsMeta.unconvertedDivCount > 0) reasons.push(totalsMeta.unconvertedDivCount + ' dividendo(s) en divisa extranjera sin convertir');
+        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(totalsMeta.returnOfCapitalCount + ' devolución(es) de capital pendientes de conciliar');
+        if (totalsMeta.duplicateDividendCount > 0) reasons.push(totalsMeta.duplicateDividendCount + ' distribución(es) duplicada(s) por ID de origen');
+        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(totalsMeta.unclassifiedDistributionCount + ' distribución(es) fiscal(es) o sin tipo reconocido');
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(totalsMeta.unreconciledFeeCount + ' comisión(es)/coste(s) FX pendiente(s) de conciliar por separado');
+        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(totalsMeta.unclassifiedTransactionCount + ' movimiento(s) con tipo no reconocido');
+        if (totalsMeta.transferMatchedCount > 0) reasons.push(totalsMeta.transferMatchedCount + ' transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios');
+        if (hasError) {
+          const errorMessage = String(t212ActivityState.lastError || t212ActivityState.errors?.[0] || 'error de red').slice(0, 180);
+          reasons.push('última petición: ' + errorMessage);
+        }
         const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
         summaryText = allHistorySectionsDownloaded
-          ? `Las tres secciones del historial están descargadas. Conciliación pendiente: ${reasons.join(' · ')}. ${transactionStatus}`
-          : `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
+          ? 'Las tres secciones del historial están descargadas. Conciliación pendiente: ' + reasons.join(' · ') + '. ' + transactionStatus
+          : 'Historial parcial (' + (reasons.join(' · ') || 'faltan secciones por confirmar') + '). ' + transactionStatus;
+      } else if (countTotal === 0) {
+        summaryText = 'Trading 212 ha confirmado las tres secciones del historial y no ha devuelto órdenes, dividendos ni transacciones para el ámbito disponible.';
       } else {
-        statusLabel = 'Completo';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
-        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
+        summaryText = 'Historial recuperado sin truncado ni incidencias de integridad pendientes. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
       }
 
-      badgeEl.textContent = statusLabel;
-      badgeEl.className = badgeCls;
-      sumEl.textContent = summaryText;
+      const updatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const updatedAtDate = new Date(updatedAtMs);
+      const updatedAtIso = hasSyncedHistory && Number.isFinite(updatedAtDate.getTime())
+        ? updatedAtDate.toISOString()
+        : null;
+      const historyAgeMs = updatedAtIso ? Math.max(0, Date.now() - updatedAtMs) : 0;
+      const isStale = Boolean(updatedAtIso) &&
+        !t212ActivityState.loadingInProgress &&
+        historyAgeMs > T212_HISTORY_CACHE_TTL_MS;
+      let coverageState = 'not_requested';
+      if (t212ActivityState.loadingInProgress) {
+        coverageState = 'loading';
+      } else if (hasError) {
+        coverageState = 'error';
+      } else if (!hasSyncedHistory) {
+        coverageState = serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured';
+      } else if (isPartial) {
+        coverageState = allHistorySectionsDownloaded ? 'needs_reconciliation' : 'partial';
+      } else if (countTotal === 0) {
+        coverageState = 'empty';
+      } else if (isStale) {
+        coverageState = 'stale';
+      } else {
+        coverageState = 'ready';
+      }
 
-      const countTotal = (t212ActivityState.orders?.length || 0) +
-        (t212ActivityState.dividends?.length || 0) +
-        (t212ActivityState.transactions?.length || 0);
-      const syncTime = hasSyncedHistory
-        ? new Date(t212ActivityState.updatedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      const coverage = normalizeDashboardDataStatusForUi({
+        state: coverageState,
+        source: 'Trading 212',
+        updatedAt: updatedAtIso,
+        recordCount: updatedAtIso ? countTotal : null,
+        currency: /^[A-Z]{3}$/.test(String(acc || '')) ? acc : null,
+        requestedPeriod: 'Historial disponible',
+        hasPreviousData: Boolean(updatedAtIso),
+        isStale: isStale,
+        retryable: hasError ? true : null,
+        reasonCodes: [
+          ...(hasError ? ['history_fetch_error'] : []),
+          ...(!allHistorySectionsDownloaded && hasSyncedHistory ? ['incomplete_history_sections'] : []),
+          ...(allHistorySectionsDownloaded && isPartial ? ['history_needs_reconciliation'] : [])
+        ],
+        summary: summaryText
+      });
+
+      const badgeToneClass = coverage.tone === 'danger'
+        ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40'
+        : coverage.tone === 'warning' || coverage.tone === 'info'
+          ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40'
+          : coverage.tone === 'success'
+            ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+            : 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
+
+      badgeEl.textContent = coverage.label;
+      badgeEl.className = badgeToneClass;
+      badgeEl.dataset.coverageStatus = coverage.state;
+      badgeEl.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+      badgeEl.title = coverage.label + ': ' + coverage.summary;
+      badgeEl.setAttribute('aria-label', 'Integridad del historial: ' + coverage.label + '. ' + coverage.summary);
+      sumEl.textContent = summaryText;
+      sumEl.dataset.coverageStatus = coverage.state;
+      sumEl.title = coverage.summary;
+
+      const syncTime = updatedAtIso
+        ? new Date(updatedAtMs).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
         : '—';
       const oldestStr = t212ActivityState.oldestRecordAt
         ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
         : '—';
       const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
-      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos (carga): ${dupes} · Sync: ${syncTime}`;
+      metaEl.textContent = 'Movimientos: ' + countTotal + ' · Más antiguo: ' + oldestStr +
+        ' · Duplicados omitidos (carga): ' + dupes + ' · Sync: ' + syncTime;
+      metaEl.dataset.coverageStatus = coverage.state;
+      metaEl.title = formatDashboardDataStatusMetadata(coverage);
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
@@ -1776,9 +1833,30 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
       const detailEl = document.getElementById("perf-attribution-detail");
       const setText = (element, value) => { if (element) element.textContent = value; };
-      const setStatus = (element, label, tone) => {
+      const setStatus = (element, label, tone, state = null, summary = '') => {
         if (!element) return;
+        const fallbackState = state || (tone === 'success' ? 'ready' : tone === 'warning' ? 'partial' : 'not_requested');
+        const coverage = normalizeDashboardDataStatusForUi({
+          state: fallbackState,
+          source: 'Trading 212',
+          updatedAt: Number(t212ActivityState.updatedAt || 0) > 0
+            ? new Date(Number(t212ActivityState.updatedAt)).toISOString()
+            : null,
+          recordCount: Number(t212ActivityState.updatedAt || 0) > 0
+            ? (transactions.length + dividends.length + orders.length)
+            : null,
+          currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
+          requestedPeriod: 'Historial y snapshots de ' + activeEvolutionPeriod,
+          hasPreviousData: Number(t212ActivityState.updatedAt || 0) > 0,
+          isStale: Number(t212ActivityState.updatedAt || 0) > 0 &&
+            Date.now() - Number(t212ActivityState.updatedAt) > T212_HISTORY_CACHE_TTL_MS,
+          summary: summary || label
+        });
         element.textContent = label;
+        element.dataset.coverageStatus = coverage.state;
+        element.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+        element.title = coverage.label + ': ' + coverage.summary;
+        element.setAttribute('aria-label', label + '. ' + coverage.summary);
         const classes = {
           success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/30",
           warning: "px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-200 border border-amber-500/30",
@@ -1790,11 +1868,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const sequence = ++performanceAttributionRenderSequence;
       const currency = normalizeCurrencyCode(accountCurrency || "");
       if (!currency || !t212AccountState) {
-        setStatus(statusEl, "Pendiente de sincronización", "neutral");
-        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setStatus(statusEl, "Pendiente de sincronización", "neutral", serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured', "La atribución necesita una cuenta conectada y una divisa base válida.");
+        setStatus(xirrStatusEl, "Pendiente", "neutral", serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured', "Todavía no hay un historial de flujos consultado.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'not_requested', "Modified Dietz necesita capturas históricas en una misma divisa.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
         setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
@@ -1802,11 +1880,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (t212ActivityState.loadingInProgress) {
-        setStatus(statusEl, "Cargando historial", "warning");
-        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setStatus(statusEl, "Cargando historial", "warning", 'loading', "Se está recuperando el historial paginado de Trading 212.");
+        setStatus(xirrStatusEl, "Cargando", "neutral", 'loading', "Esperando a que termine la recuperación progresiva de transacciones.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'loading', "Esperando a que termine la recuperación de snapshots e historial.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
         setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
@@ -1862,11 +1940,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const fullStatus = result.status === "complete" &&
           result.componentAttributionStatus === "complete";
-        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning", fullStatus ? 'ready' : 'partial', fullStatus ? "Atribución completa con los componentes disponibles." : "Hay componentes o secciones del historial pendientes de conciliación.");
 
         if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
           const sign = result.xirr >= 0 ? "+" : "";
-          setStatus(xirrStatusEl, "Calculada", "success");
+          setStatus(xirrStatusEl, "Calculada", "success", 'ready', "XIRR calculada con flujos y valoración terminal comparables.");
           setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
@@ -1878,7 +1956,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
             terminalSource + " " + terminalLabel + ".");
         } else {
-          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning", result.xirrStatus === "not_comparable" ? 'not_comparable' : 'partial', performanceAttributionIssueMessage(result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied"));
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const flowDetails = performanceAttributionFlowIssueDetails(result);
@@ -1888,7 +1966,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dietz = result.modifiedDietz || {};
         if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
           const sign = dietz.overallReturnPct >= 0 ? "+" : "";
-          setStatus(dietzStatusEl, "Completa", "success");
+          setStatus(dietzStatusEl, "Completa", "success", 'ready', "Modified Dietz calculado con intervalos y snapshots válidos.");
           setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
           setText(
             dietzDetailEl,
@@ -1896,7 +1974,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
           );
         } else {
-          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning", dietz.ok ? 'partial' : 'not_comparable', "Modified Dietz no dispone de cobertura comparable suficiente para todo el periodo.");
           setText(dietzEl, "—");
           const failedInterval = Array.isArray(dietz.intervals)
             ? dietz.intervals.find((interval) => !interval.ok)
@@ -1974,11 +2052,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (error) {
         if (sequence !== performanceAttributionRenderSequence) return;
         performanceAttributionModulePromise = null;
-        setStatus(statusEl, "No disponible", "warning");
-        setStatus(xirrStatusEl, "No disponible", "neutral");
+        setStatus(statusEl, "No disponible", "warning", 'error', "No se pudo cargar el módulo de atribución financiera.");
+        setStatus(xirrStatusEl, "No disponible", "neutral", 'error', "No se pudo cargar el módulo de atribución financiera.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "No se pudo cargar el módulo de atribución financiera.");
-        setStatus(dietzStatusEl, "No disponible", "neutral");
+        setStatus(dietzStatusEl, "No disponible", "neutral", 'error', "No se pudo calcular Modified Dietz con esta carga.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "No se pudo calcular Modified Dietz con esta carga.");
         setText(detailEl, "Se conservan los indicadores anteriores; no se han modificado snapshots ni datos de cuenta.");
