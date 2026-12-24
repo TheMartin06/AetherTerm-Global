@@ -518,4 +518,21 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(app, /hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
     assert.match(app, /state: 'error'[\s\S]{0,180}hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
   });
+
+  it("aplica el contrato común al historial de rendimiento y a XIRR / Modified Dietz", () => {
+    assert.match(app, /function renderIntegrityIndicator\(acc, totalsMeta\)/);
+    assert.match(app, /coverageState = allHistorySectionsDownloaded \? 'needs_reconciliation' : 'partial'/);
+    assert.match(app, /coverageState = 'empty'/);
+    assert.match(app, /coverageState = 'stale'/);
+    assert.match(app, /coverageState = 'error'/);
+    assert.match(app, /historyAgeMs > T212_HISTORY_CACHE_TTL_MS/);
+    assert.match(app, /hasPreviousData: Boolean\(updatedAtIso\)/);
+    assert.match(app, /badgeEl\.dataset\.coverageStatus = coverage\.state/);
+    assert.match(app, /metaEl\.title = formatDashboardDataStatusMetadata\(coverage\)/);
+    assert.match(app, /const setStatus = \(element, label, tone, state = null, summary = ''\)/);
+    assert.match(app, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
+    assert.match(app, /dietz\.ok \? 'partial' : 'not_comparable'/);
+    assert.match(app, /setStatus\(statusEl, "No disponible", "warning", 'error'/);
+  });
+
 });
