@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev6` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev7` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -81,9 +81,9 @@ F3 cubre también los paneles P1. Cotizaciones y alertas distinguen lectura vál
 
 Las copias JSON indican expresamente que son locales del navegador: no incluyen credenciales, actividad de Trading 212 ni snapshots persistidos en Neon. Los CSV de cartera, distribuciones y órdenes muestran cobertura parcial cuando faltan valoraciones, conversiones o páginas; un historial no consultado no aparece como vacío confirmado. El resumen transversal situado al inicio del dashboard agrega los estados ya renderizados y no genera peticiones adicionales.
 
-GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La ejecución cubre el build v1.14.0-dev6, los gráficos de concentración, rendimiento, dividendos y reinversión, y el tratamiento de históricos antiguos o con reclasificación pendiente. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama de trabajo.
+GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La ejecución cubre el build v1.14.0-dev7, los gráficos de concentración, rendimiento, dividendos y reinversión, y el tratamiento de históricos antiguos o con reclasificación pendiente. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama de trabajo.
 
-La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev6 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
+La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev7 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
 
 No se ha fusionado PR #6 ni se han realizado despliegues a Vercel Preview o Production. La revisión visual en Preview sigue pendiente de autorización expresa. Los horarios regulares de mercado ya son sensibles a la zona horaria y al horario de verano. La validación de festivos, medias sesiones y cierres extraordinarios sigue pendiente; por eso la UI lo presenta como horario habitual orientativo y no como confirmación de mercado abierto. La versión publicada continúa siendo v1.13.0.
 
@@ -93,20 +93,24 @@ La interfaz de v1.14 sí recibe cambios deliberados: resumen global de cobertura
 
 ### Refinamiento visual v1.14 — cartera y concentración
 
-La vista de inteligencia de cartera prioriza ahora tres métricas principales (capital invertido, efectivo disponible y número de posiciones), separa visualmente la concentración del capital y representa el peso de la mayor posición y del Top 5 mediante barras comparables. Los avisos metodológicos quedan plegados para reducir texto permanente. Los gráficos solo muestran proporciones cuando la valoración está completa; cuando no es comparable, la barra no simula un cero. Se mantiene la versión de desarrollo v1.14.0-dev6 y no se cambia la versión del esquema de backup.
+La vista de inteligencia de cartera prioriza ahora tres métricas principales (capital invertido, efectivo disponible y número de posiciones), separa visualmente la concentración del capital y representa el peso de la mayor posición y del Top 5 mediante barras comparables. Los avisos metodológicos quedan plegados para reducir texto permanente. Los gráficos solo muestran proporciones cuando la valoración está completa; cuando no es comparable, la barra no simula un cero. Se mantiene la versión de desarrollo v1.14.0-dev7 y no se cambia la versión del esquema de backup.
 
 ### Refinamiento visual v1.14 — desglose del rendimiento
 
-Se incorpora un gráfico horizontal de P&L realizado, P&L no realizado, distribuciones e intereses. Solo se dibuja cuando el resumen confirma que todos los componentes son completos y comparables; los datos ausentes no se sustituyen por cero y la escala se explica como comparación de magnitudes, no como porcentaje del resultado total. Las definiciones de los indicadores quedan plegadas en una sección desplegable. La compilación de desarrollo pasa a v1.14.0-dev6; la versión del esquema de backup continúa en v1.13.0.
+Se incorpora un gráfico horizontal de P&L realizado, P&L no realizado, distribuciones e intereses. Solo se dibuja cuando el resumen confirma que todos los componentes son completos y comparables; los datos ausentes no se sustituyen por cero y la escala se explica como comparación de magnitudes, no como porcentaje del resultado total. Las definiciones de los indicadores quedan plegadas en una sección desplegable. La compilación de desarrollo pasa a v1.14.0-dev7; la versión del esquema de backup continúa en v1.13.0.
 
 ### Refinamiento visual v1.14 — histórico mensual de ingresos
 
-Se añade un gráfico de cobros mensuales reales (hasta 12 meses) filtrable por activo, divisa y modo bruto/neto. Solo agrupa registros con fecha y conversión a la divisa de cuenta; el gráfico se marca como subtotal cuando el historial o sus conversiones no están completos. Solo se dibujan meses con cobros registrados: un mes sin barra no se presenta como cero confirmado. Las previsiones futuras siguen separadas y nunca se mezclan con cobros históricos. Build de desarrollo: v1.14.0-dev6.
+Se añade un gráfico de cobros mensuales reales (hasta 12 meses) filtrable por activo, divisa y modo bruto/neto. Solo agrupa registros con fecha y conversión a la divisa de cuenta; el gráfico se marca como subtotal cuando el historial o sus conversiones no están completos. Solo se dibujan meses con cobros registrados: un mes sin barra no se presenta como cero confirmado. Las previsiones futuras siguen separadas y nunca se mezclan con cobros históricos. Build de desarrollo: v1.14.0-dev7.
 
 ### Refinamiento visual v1.14 — simulador de reinversión
 
-La calculadora de reinversión incluye una curva anual para comparar el capital aportado, el capital final sin reinversión y el capital final con reinversión. La gráfica usa las mismas filas que la tabla y los mismos cálculos de simulación; no incorpora cotizaciones ni predice resultados reales. Build de desarrollo: v1.14.0-dev6.
+La calculadora de reinversión incluye una curva anual para comparar el capital aportado, el capital final sin reinversión y el capital final con reinversión. La gráfica usa las mismas filas que la tabla y los mismos cálculos de simulación; no incorpora cotizaciones ni predice resultados reales. Build de desarrollo: v1.14.0-dev7.
 
 ### Fiabilidad del gráfico mensual
 
-El gráfico de ingresos mensuales marca como parcial un histórico cuya última lectura ya ha caducado o cuya reclasificación de distribuciones aún está pendiente. Para ordenar los cobros se utiliza paidOn o, cuando el mapeador del proveedor solo ofrece ese campo, dateTime. Así se evita presentar como completo un gráfico basado en una caché antigua o una clasificación aún no actualizada. Build de desarrollo: v1.14.0-dev6.
+El gráfico de ingresos mensuales marca como parcial un histórico cuya última lectura ya ha caducado o cuya reclasificación de distribuciones aún está pendiente. Para ordenar los cobros se utiliza paidOn o, cuando el mapeador del proveedor solo ofrece ese campo, dateTime. Así se evita presentar como completo un gráfico basado en una caché antigua o una clasificación aún no actualizada. Build de desarrollo: v1.14.0-dev7.
+
+### Refinamiento visual v1.14 — distribución por anillos
+
+Los paneles de divisa de cotización y mercado/bolsa pasan de barras repetidas a dos gráficos de anillo con leyenda compacta, porcentajes y valores. Los segmentos usan una paleta estable y una geometría SVG comprobable. El gráfico no se representa si los grupos no cuadran con el valor total de cartera; los estados parciales y no comparables mantienen su aviso sin inventar porcentajes. Build de desarrollo: v1.14.0-dev7.
