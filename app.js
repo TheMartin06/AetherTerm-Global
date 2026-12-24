@@ -40,6 +40,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
     let lastT212SummaryAt = null;
+    let lastValidLiveQuote = null;
+    let liveQuoteRequestSequence = 0;
+    const LIVE_QUOTE_MAX_AGE_MS = 4 * 60 * 60 * 1000;
+    const T212_POSITION_PRICE_MAX_AGE_MS = 60 * 60 * 1000;
     let performanceAttributionModulePromise = null;
     let performanceAttributionRenderSequence = 0;
     const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
@@ -7118,17 +7122,73 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
+    function setQuoteCoverageStatus(statusInput = {}) {
+      const coverage = normalizeDashboardDataStatusForUi(statusInput);
+      const status = document.getElementById('quote-sync-status');
+      const dot = document.getElementById('quote-sync-dot');
+      if (status) {
+        status.textContent = coverage.label + ': ' + coverage.summary;
+        status.dataset.coverageStatus = coverage.state;
+        status.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+        status.title = coverage.label + ': ' + coverage.summary;
+        status.setAttribute('aria-label', coverage.label + '. ' + coverage.summary);
+        const statusTone = coverage.tone === 'danger'
+          ? 'text-rose-300'
+          : coverage.tone === 'warning'
+            ? 'text-amber-200'
+            : coverage.tone === 'success'
+              ? 'text-emerald-300'
+              : 'text-slate-300';
+        status.className = 'font-mono ' + statusTone;
+      }
+      if (dot) {
+        const dotTone = coverage.tone === 'danger'
+          ? 'bg-rose-400'
+          : coverage.tone === 'success'
+            ? 'bg-emerald-400'
+            : coverage.tone === 'warning'
+              ? 'bg-amber-400'
+              : 'bg-slate-400';
+        dot.className = 'w-2 h-2 rounded-full ' + dotTone +
+          (coverage.state === 'loading' ? ' animate-pulse' : '');
+      }
+      return coverage;
+    }
+
     async function refreshLiveQuoteForActiveAsset(forceResetEdits = false) {
       if (forceResetEdits) {
         userEditedEntry = false;
         userEditedSL = false;
       }
 
-      const statusEl = document.getElementById('quote-sync-status');
-      const pillEl = document.getElementById('live-price-pill');
+      const requestId = ++liveQuoteRequestSequence;
+      const requestSymbol = String(appState.activeSymbol || '').trim().toUpperCase();
+      const requestTicker = String(appState.activeYahooTicker || '').trim().toUpperCase();
+      const tfCfg = getQuoteParamsForTimeframe(appState.timeframe);
+      const previousForSymbol = lastValidLiveQuote?.symbol === requestSymbol
+        ? lastValidLiveQuote
+        : null;
+      const previousSourceMs = Date.parse(String(previousForSymbol?.sourceUpdatedAt || ''));
+      const previousIsStale = Number.isFinite(previousSourceMs) &&
+        Date.now() - previousSourceMs > LIVE_QUOTE_MAX_AGE_MS;
+
+      setQuoteCoverageStatus({
+        state: 'loading',
+        source: 'Yahoo Finance',
+        updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+        recordCount: previousForSymbol?.historyCount ?? null,
+        recordNoun: 'punto',
+        recordNounPlural: 'puntos',
+        currency: previousForSymbol?.currency || null,
+        requestedPeriod: tfCfg.label,
+        hasPreviousData: Boolean(previousForSymbol),
+        isStale: previousIsStale,
+        summary: previousForSymbol
+          ? 'Actualizando ' + requestSymbol + '; se mantiene la última cotización válida mientras responde la fuente.'
+          : 'Consultando el precio de ' + requestSymbol + ' en Yahoo Finance.'
+      });
 
       try {
-        const tfCfg = getQuoteParamsForTimeframe(appState.timeframe);
         const params = new URLSearchParams({
           symbol: appState.activeSymbol,
           range: tfCfg.range,
@@ -7136,65 +7196,185 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         });
         if (appState.activeYahooTicker) params.set('ticker', appState.activeYahooTicker);
 
-        const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
+        const res = await fetch('/api/quote?' + params.toString(), { cache: 'no-store' });
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+
+        let q = null;
+        try { q = await res.json(); }
+        catch (error) {
+          throw new Error('El proveedor devolvió una respuesta de cotización no válida.');
+        }
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+
         if (!res.ok) {
-          statusEl.textContent = 'Precio manual (usa Símbolo si falta)';
+          const message = String(q?.error || 'No se pudo obtener una cotización del proveedor.').slice(0, 220);
+          setQuoteCoverageStatus({
+            state: res.status === 404 || res.status === 400 ? 'not_comparable' : 'error',
+            source: 'Yahoo Finance',
+            updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+            recordCount: previousForSymbol?.historyCount ?? null,
+            recordNoun: 'punto',
+            recordNounPlural: 'puntos',
+            currency: previousForSymbol?.currency || null,
+            requestedPeriod: tfCfg.label,
+            hasPreviousData: Boolean(previousForSymbol),
+            isStale: previousIsStale,
+            retryable: res.status >= 500 || res.status === 429,
+            summary: message + (previousForSymbol ? ' Se conserva la última cotización válida.' : '')
+          });
           return;
         }
 
-        const q = await res.json();
-        const activeYh = getPositionYahooTickerForToday({ tvSymbol: appState.activeSymbol, yahooTicker: appState.activeYahooTicker });
-        if (activeYh && q.prevClose != null && Number.isFinite(Number(q.prevClose)) && Number(q.prevClose) > 0) {
-          prevCloseByTickerMap.set(activeYh, Number(q.prevClose));
-          if (lastDedupedPositions.length) {
-            recomputeAndRenderTodayPortfolioPnl(lastDedupedPositions, lastAccountCurrency);
+        const quotePrice = Number(q?.price);
+        const quoteCurrency = String(q?.currency || '').trim().toUpperCase();
+        if (!Number.isFinite(quotePrice) || quotePrice <= 0 ||
+            !/^[A-Z]{3}$/.test(quoteCurrency)) {
+          setQuoteCoverageStatus({
+            state: 'not_comparable',
+            source: 'Yahoo Finance',
+            updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+            recordCount: previousForSymbol?.historyCount ?? null,
+            recordNoun: 'punto',
+            recordNounPlural: 'puntos',
+            currency: previousForSymbol?.currency || null,
+            requestedPeriod: tfCfg.label,
+            hasPreviousData: Boolean(previousForSymbol),
+            isStale: previousIsStale,
+            summary: 'La respuesta no contiene un precio positivo y una divisa ISO válidos. No se sustituye la lectura anterior.'
+          });
+          return;
+        }
+
+        const history = Array.isArray(q.history) ? q.history : [];
+        const sourceUpdatedAtMs = Date.parse(String(q.sourceUpdatedAt || ''));
+        const sourceUpdatedAt = Number.isFinite(sourceUpdatedAtMs) && sourceUpdatedAtMs > 0
+          ? new Date(sourceUpdatedAtMs).toISOString()
+          : null;
+        const quoteAgeMs = sourceUpdatedAt ? Math.max(0, Date.now() - sourceUpdatedAtMs) : null;
+        const quoteIsStale = quoteAgeMs !== null && quoteAgeMs > LIVE_QUOTE_MAX_AGE_MS;
+        const fxUnavailable = q.fxFallback === true || q.fxToEur == null ||
+          !Number.isFinite(Number(q.fxToEur)) || Number(q.fxToEur) <= 0;
+
+        lastValidLiveQuote = {
+          symbol: requestSymbol,
+          ticker: requestTicker || String(q.yahooTicker || '').toUpperCase(),
+          price: quotePrice,
+          currency: quoteCurrency,
+          sourceUpdatedAt,
+          fetchedAt: Date.now(),
+          historyCount: history.length
+        };
+
+        if (activeNewsQueryMatchesSymbol(appState.activeSymbol)) {
+          // The quote cache is shared with the alert evaluator below; no extra fetch is needed.
+        }
+        if (q.prevClose != null && Number.isFinite(Number(q.prevClose)) && Number(q.prevClose) > 0) {
+          const activeYh = getPositionYahooTickerForToday({
+            tvSymbol: appState.activeSymbol,
+            yahooTicker: appState.activeYahooTicker
+          });
+          if (activeYh) {
+            prevCloseByTickerMap.set(activeYh, Number(q.prevClose));
+            if (lastDedupedPositions.length) {
+              recomputeAndRenderTodayPortfolioPnl(lastDedupedPositions, lastAccountCurrency);
+            }
           }
         }
-        if (Array.isArray(q.history) && q.history.length) {
-          lastQuoteHistory = q.history;
+        if (history.length) {
+          lastQuoteHistory = history;
           drawFallbackCanvasChart(lastQuoteHistory);
         }
-        const decimals = q.price < 5 ? 4 : 2;
+        const decimals = quotePrice < 5 ? 4 : 2;
         appState.activeDecimals = decimals;
 
-        const hasPct = q.changePct !== null && q.changePct !== undefined && Number.isFinite(Number(q.changePct));
+        const hasPct = q.changePct !== null && q.changePct !== undefined &&
+          Number.isFinite(Number(q.changePct));
         const pctNum = hasPct ? Number(q.changePct) : 0;
         const sign = pctNum >= 0 ? '+' : '';
-        pillEl.textContent = hasPct
-          ? `${q.price.toFixed(decimals)} ${q.currency} (${sign}${pctNum.toFixed(2)}%)`
-          : `${q.price.toFixed(decimals)} ${q.currency}`;
-        pillEl.className = !hasPct
-          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border'
-          : (pctNum >= 0
-            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
-            : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40');
+        const pillEl = document.getElementById('live-price-pill');
+        if (pillEl) {
+          pillEl.textContent = hasPct
+            ? quotePrice.toFixed(decimals) + ' ' + quoteCurrency + ' (' + sign + pctNum.toFixed(2) + '%)'
+            : quotePrice.toFixed(decimals) + ' ' + quoteCurrency;
+          pillEl.className = !hasPct
+            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border'
+            : (pctNum >= 0
+              ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
+              : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40');
+        }
 
-        document.getElementById('t212-ccy-label').textContent = q.currency;
-        if (q.fxFallback || q.fxToEur == null || Number(q.fxToEur) <= 0) {
+        const currencyLabel = document.getElementById('t212-ccy-label');
+        if (currencyLabel) currencyLabel.textContent = quoteCurrency;
+        const fxInput = document.getElementById('t212-fx');
+        if (fxUnavailable) {
           fxRateInvalid = true;
-          document.getElementById('t212-fx').value = '';
+          if (fxInput) fxInput.value = '';
         } else {
           fxRateInvalid = false;
-          document.getElementById('t212-fx').value = q.fxToEur;
-          if (lastDedupedPositions.length) {
-            rerenderPortfolioFromState();
-          }
+          if (fxInput) fxInput.value = q.fxToEur;
+          if (lastDedupedPositions.length) rerenderPortfolioFromState();
         }
         updateFxWarningBanner();
 
         if (!userEditedEntry) {
-          document.getElementById('t212-entry').value = q.price.toFixed(decimals);
+          const entryEl = document.getElementById('t212-entry');
+          if (entryEl) entryEl.value = quotePrice.toFixed(decimals);
         }
-        if (!userEditedSL) {
-          applyAutoStopLossFromEntry(false);
-        }
+        if (!userEditedSL) applyAutoStopLossFromEntry(false);
 
         calculateT212Risk();
-        updateActiveAssetDossier(q.price);
-        const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        statusEl.textContent = `Precio real sincronizado (${timeStr})`;
-      } catch (e) {
-        statusEl.textContent = 'Sin conexión de precio en vivo';
+        updateActiveAssetDossier(quotePrice);
+
+        let coverageState = quoteIsStale ? 'stale' : 'ready';
+        let coverageSummary = quoteIsStale
+          ? 'El último precio comunicado por Yahoo Finance supera las cuatro horas. Se conserva visible, pero no se usa para disparar alertas.'
+          : 'Cotización positiva y divisa válida recibidas de Yahoo Finance.';
+        if (!sourceUpdatedAt && !quoteIsStale) {
+          coverageState = 'partial';
+          coverageSummary += ' La fuente no ha facilitado la hora real de mercado, por lo que la cotización no se usa para alertas automáticas.';
+        }
+        if (fxUnavailable && coverageState === 'ready') {
+          coverageState = 'partial';
+          coverageSummary += ' La conversión a EUR no está disponible; el precio original se mantiene, pero el cálculo de riesgo dependiente de FX queda limitado.';
+        }
+        setQuoteCoverageStatus({
+          state: coverageState,
+          source: 'Yahoo Finance',
+          updatedAt: sourceUpdatedAt,
+          recordCount: history.length,
+          recordNoun: 'punto',
+          recordNounPlural: 'puntos',
+          currency: quoteCurrency,
+          requestedPeriod: tfCfg.label,
+          hasPreviousData: true,
+          isStale: quoteIsStale,
+          retryable: quoteIsStale || fxUnavailable || !sourceUpdatedAt,
+          summary: coverageSummary
+        });
+      } catch (error) {
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+        const message = String(error?.message || 'Error de red al consultar la cotización.').slice(0, 220);
+        const preserved = lastValidLiveQuote?.symbol === requestSymbol ? lastValidLiveQuote : null;
+        const preservedTimeMs = Date.parse(String(preserved?.sourceUpdatedAt || ''));
+        const preservedStale = Number.isFinite(preservedTimeMs) &&
+          Date.now() - preservedTimeMs > LIVE_QUOTE_MAX_AGE_MS;
+        setQuoteCoverageStatus({
+          state: 'error',
+          source: 'Yahoo Finance',
+          updatedAt: preserved?.sourceUpdatedAt || null,
+          recordCount: preserved?.historyCount ?? null,
+          recordNoun: 'punto',
+          recordNounPlural: 'puntos',
+          currency: preserved?.currency || null,
+          requestedPeriod: tfCfg.label,
+          hasPreviousData: Boolean(preserved),
+          isStale: preservedStale,
+          retryable: true,
+          summary: message + (preserved ? ' Se conserva el último precio válido.' : '')
+        });
       }
     }
 
