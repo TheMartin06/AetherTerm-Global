@@ -87,22 +87,23 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     ]) {
       assert.ok(html.includes('id="' + id + '"'));
     }
-    assert.match(html, /Peso sobre las posiciones invertidas · efectivo excluido/);
-    assert.match(app, /function renderPortfolioIntelligenceConcentrationMix\\(concentration, valuationComplete\\)/);
-    assert.match(app, /top1 >= 0 && top1 <= top5 && top5 <= 100/);
-    assert.match(app, /const nextWeight = Math\\.max\\(0, top5 - top1\\)/);
-    assert.match(app, /const restWeight = Math\\.max\\(0, 100 - top5\\)/);
-    assert.match(app, /const restWidth = Math\\.max\\(0, 100 - top1Width - nextWidth\\)/);
-    assert.match(app, /Los porcentajes suman el 100%; el efectivo disponible queda excluido/);
-    assert.match(app, /renderPortfolioIntelligenceConcentrationMix\\(concentration, valuationComplete\\)/);
-    assert.match(styles, /\\.portfolio-intel-stacked-track/);
-    assert.match(styles, /\\.portfolio-intel-segment-top1/);
-    assert.match(styles, /\\.portfolio-intel-segment-next/);
-    assert.match(styles, /\\.portfolio-intel-segment-rest/);
-    assert.doesNotMatch(app.slice(
-      app.indexOf("function renderPortfolioIntelligenceConcentrationMix"),
-      app.indexOf("function renderPortfolioIntelligence(data)")
-    ), /style\\s*=/i);
+    assert.ok(html.includes("Peso sobre las posiciones invertidas · efectivo excluido"));
+    assert.ok(app.includes("function renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete)"));
+    assert.ok(app.includes("top1 >= 0 && top1 <= top5 && top5 <= 100"));
+    assert.ok(app.includes("const nextWeight = Math.max(0, top5 - top1)"));
+    assert.ok(app.includes("const restWeight = Math.max(0, 100 - top5)"));
+    assert.ok(app.includes("const restWidth = Math.max(0, 100 - top1Width - nextWidth)"));
+    assert.ok(app.includes("Los porcentajes suman el 100%; el efectivo disponible queda excluido"));
+    assert.ok(app.includes("renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete)"));
+    assert.ok(styles.includes(".portfolio-intel-stacked-track"));
+    assert.ok(styles.includes(".portfolio-intel-segment-top1"));
+    assert.ok(styles.includes(".portfolio-intel-segment-next"));
+    assert.ok(styles.includes(".portfolio-intel-segment-rest"));
+    const rendererStart = app.indexOf("function renderPortfolioIntelligenceConcentrationMix");
+    const rendererEnd = app.indexOf("function renderPortfolioIntelligence(data)", rendererStart);
+    const renderer = app.slice(rendererStart, rendererEnd);
+    assert.ok(rendererStart >= 0 && rendererEnd > rendererStart);
+    assert.doesNotMatch(renderer, /style\\s*=/);
   });
 
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
