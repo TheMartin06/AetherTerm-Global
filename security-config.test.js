@@ -138,7 +138,7 @@ test("Los renderizadores dinámicos no generan atributos style inline", () => {
 
   assert.doesNotMatch(appSource, /\bstyle\s*=\s*["']/i, "app.js no debe generar atributos style inline");
   assert.doesNotMatch(appSource, /\.style\.cssText\s*=|setAttribute\(\s*["']style["']/i, "No debe reconstruir estilos inline mediante CSSOM de texto");
-  assert.match(appSource, /bar-width-\$\{widthClass\}/);
+  assert.match(appSource, /stroke-dasharray/);
   assert.match(appSource, /bar-width-\$\{barWidthClass\}/);
   assert.match(styles, /\.bar-width-0\s*\{\s*width:\s*0%/);
   assert.match(styles, /\.bar-width-100\s*\{\s*width:\s*100%/);
