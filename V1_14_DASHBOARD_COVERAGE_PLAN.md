@@ -404,7 +404,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 30. Verificación del rediseño de distribución e histórico (24-12-2026)
 
-- GitHub Actions #2050, HEAD b58aed14d9032be21899ac5dba7e290d22b3c0e0: **523/523 pruebas**, 0 fallos.
+- GitHub Actions #2061, HEAD 7856a9849bd47caabd93ec1b2c36c0ca25e54f2b: **525/525 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre la geometría de anillos SVG, la protección frente a subtotales incompletos, las leyendas accesibles, la caché estática, los chips de procedencia/cadencia y el relleno de la curva únicamente entre muestras observadas.
 - Build de desarrollo v1.14.0-dev10; release oficial v1.13.0. PR #6 sigue abierta como Draft.
@@ -425,3 +425,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Gemini distingue clave configurada de clave ausente. El texto mantiene explícito que la disponibilidad real solo se valida al solicitar un análisis.
 - No se incluyen campos de entrada de secretos, no se muestran valores de credenciales y no se modifica ningún endpoint ni configuración del servidor.
 - Build de desarrollo actualizado a v1.14.0-dev10.
+
+## 33. Verificación del panel de vigilancia e integraciones (24-12-2026)
+
+- GitHub Actions #2061, HEAD 7856a9849bd47caabd93ec1b2c36c0ca25e54f2b: **525/525 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- Las pruebas cubren la barra de cobertura de alertas, el posicionamiento de precios actuales respecto al objetivo, la exclusión de cotizaciones antiguas y los estados visuales de Gemini/Trading 212.
+- Build de desarrollo v1.14.0-dev10; release publicada v1.13.0; PR #6 abierta como Draft.
+- No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
