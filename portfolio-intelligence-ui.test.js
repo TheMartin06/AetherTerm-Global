@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev11/);
-    assert.match(html, /<span>v1\.14\.0-dev11<\/span>/);
-    assert.match(html, /v1\.14\.0-dev11 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev12/);
+    assert.match(html, /<span>v1\.14\.0-dev12<\/span>/);
+    assert.match(html, /v1\.14\.0-dev12 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -167,14 +167,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev11/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev11/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev11/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev12/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev12/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev12/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev11/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev12/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -548,7 +548,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev11/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev12/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
@@ -692,6 +692,18 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(renderer, /summaryCoverage\) summaryCoverage\.textContent = '0 \/ 0'/);
     assert.match(renderer, /summaryValue\) summaryValue\.textContent = '—'/);
     assert.match(renderer, /No hay posiciones abiertas en tu cuenta Invest actualmente/);
+  });
+
+  it("distingue visualmente la rentabilidad individual del peso global de cartera", () => {
+    assert.match(app, /const returnMarkerPosition = m\.pct === null/);
+    assert.match(app, /position-return-track" role="img"/);
+    assert.match(app, /position-return-marker-' \+ returnMarkerPosition/);
+    assert.match(app, /position-weight-fill bar-width-/);
+    assert.match(app, /valuationComplete \? 'Peso en cartera' : 'Peso suspendido'/);
+    assert.match(styles, /\.position-return-track/);
+    assert.match(styles, /\.position-return-marker-50/);
+    assert.match(styles, /\.position-weight-fill/);
+    assert.doesNotMatch(app.slice(app.indexOf("function renderPortfolioSectionCards"), app.indexOf("async function prefetchPortfolioLiveFxRates")), /style\s*=/i);
   });
 
   it("no presenta como total de cartera un subtotal con posiciones sin valoración", () => {
