@@ -273,7 +273,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - CSV de distribuciones y órdenes: diferencia no solicitado, vacío confirmado, parcial, antiguo y error. Una sección sin consultar o con paginación incompleta no se anuncia como CSV vacío; las conversiones no disponibles dejan celdas vacías y aparecen en el detalle.
 - Resumen transversal: nueva banda accesible al inicio del dashboard, que agrega estados ya presentes en los paneles P0/P1. No añade llamadas de API ni nuevas cuotas y distingue lecturas válidas, vacíos confirmados, cargas, incidencias y fuentes aún no consultadas/configuradas.
 - No se añaden proveedores de pago, escrituras a Trading 212 ni migraciones de Neon. Se reutilizan las colecciones y respuestas de los paneles ya existentes.
-- GitHub Actions #1960, HEAD b36e2f0cfb97914af92b7a23c59d971705ca1ebb: **492/492 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente.
+- GitHub Actions #1972, HEAD 00303b05c589d1406b032272d46f7f9f6b86ef3e: **493/493 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. Los CSV de Trading 212 aplican protección contra fórmulas a campos de texto, preservan números y separan los errores de historial por sección.
 - PR #6 sigue abierta como borrador; main sin cambios. No se ha creado release ni se han desplegado Preview o Production.
 
 **Cierre de F3:** cotizaciones, alertas, noticias/globo, copias/exportaciones y resumen transversal de cobertura están integrados y cubiertos por pruebas.
