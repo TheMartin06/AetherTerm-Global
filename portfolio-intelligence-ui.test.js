@@ -308,7 +308,9 @@ it("does not display capital returns or tax adjustments as dividend income", () 
   assert.match(appSource, /Ajuste fiscal/);
   assert.match(appSource, /Sin clasificar/);
   assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
-  assert.ok(appSource.includes("divTotEl.textContent = incomeDividendCount > 0"));
+  assert.ok(appSource.includes("if (convertedIncomeDividendCount > 0)"));
+  assert.ok(appSource.includes("dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0"));
+  assert.ok(appSource.includes("divTotEl.textContent = '0.00 ' + safeAcc"));
   assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
   assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
 });
@@ -534,5 +536,25 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(app, /dietz\.ok \? 'partial' : 'not_comparable'/);
     assert.match(app, /setStatus\(statusEl, "No disponible", "warning", 'error'/);
   });
+
+
+it("exposes dividend and order section coverage and does not invent a zero before the history is complete", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(htmlSource, /id="dividend-coverage-status" role="status" aria-live="polite"/);
+  assert.match(htmlSource, /id="orders-coverage-status" role="status" aria-live="polite"/);
+  assert.match(appSource, /renderHistorySectionCoverage\('dividend-coverage-status',\s*'dividends'/);
+  assert.match(appSource, /renderHistorySectionCoverage\('orders-coverage-status', 'orders', orders\)/);
+  assert.match(appSource, /convertedIncomeDividendCount \+= 1/);
+  assert.match(appSource, /const dividendsHistoryComplete = t212ActivityState\.doneSections\?\.dividends === true/);
+  assert.match(appSource, /knownTotalIsPartial = !dividendsHistoryComplete \|\|\s*unconvertedDivCount > 0 \|\|\s*unclassifiedDistributionCount > 0/);
+  assert.match(appSource, /Historial de distribuciones pendiente de completar; todavía no se confirma un cero/);
+  assert.match(appSource, /Historial de dividendos pendiente de completar/);
+  assert.match(appSource, /historial de transacciones parcial; el importe es un subtotal/);
+  const interestCoveragePosition = appSource.indexOf("const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true");
+  const interestValuePosition = appSource.indexOf("cashInterestTotalEl.textContent = transactionsHistoryComplete");
+  assert.ok(interestCoveragePosition >= 0 && interestValuePosition > interestCoveragePosition);
+});
 
 });
