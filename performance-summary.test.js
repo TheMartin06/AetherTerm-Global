@@ -355,7 +355,8 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /Los componentes ausentes no se dibujan como cero/);
     assert.match(appSource, /performance-contribution-fill/);
     assert.match(appSource, /bar-width-' \+ width/);
-    assert.match(htmlSource, /Escala relativa/);
+    assert.match(htmlSource, /La longitud de cada barra se compara con el componente de mayor magnitud/);
+    assert.match(appSource, /escala relativa/i);
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
