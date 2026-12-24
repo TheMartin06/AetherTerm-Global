@@ -4403,60 +4403,76 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderMarketHoursGrid();
     }
 
-    const MARKET_SESSIONS_MADRID = [
-      { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', startHr: 9.0, endHr: 17.5 },
-      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', startHr: 9.0, endHr: 17.5 },
-      { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', startHr: 9.0, endHr: 17.3 },
-      { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', startHr: 15.5, endHr: 22.0 }
+    const MARKET_SESSIONS_FALLBACK = [
+      { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', timeZone: 'Europe/Madrid', startMinutes: 540, endMinutes: 1050 },
+      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', timeZone: 'Europe/Berlin', startMinutes: 540, endMinutes: 1050 },
+      { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', timeZone: 'Europe/London', startMinutes: 480, endMinutes: 990 },
+      { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', timeZone: 'America/New_York', startMinutes: 570, endMinutes: 960 }
     ];
 
+    function getMarketSessions() {
+      const sessions = window.AetherTermMarketHours?.marketSessions;
+      return Array.isArray(sessions) && sessions.length
+        ? sessions
+        : MARKET_SESSIONS_FALLBACK;
+    }
+
     function getMarketSessionStatusNow(session, now = new Date()) {
-      const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
-      const day = madridNow.getDay();
-      const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
-      if (day === 0 || day === 6) {
-        return { open: false, label: 'Cerrado (Fin de semana)' };
-      }
-      if (hr >= session.startHr && hr < session.endHr) {
-        return { open: true, label: 'Abierto' };
-      }
-      return { open: false, label: `Cerrado (${String(Math.floor(session.startHr)).padStart(2, '0')}:${String(Math.round((session.startHr % 1) * 60)).padStart(2, '0')}–${String(Math.floor(session.endHr)).padStart(2, '0')}:${String(Math.round((session.endHr % 1) * 60)).padStart(2, '0')} MAD)` };
+      const evaluator = window.AetherTermMarketHours?.getMarketSessionStatusNow;
+      if (typeof evaluator === 'function') return evaluator(session, now);
+      return {
+        open: false,
+        state: 'loading',
+        label: 'Horario local no disponible'
+      };
     }
 
     function getPositionMarketBadgeHtml(tvSymbol) {
-      const s = String(tvSymbol || '').toUpperCase();
-      const matched = MARKET_SESSIONS_MADRID.find(m =>
-        s.startsWith(m.tvPrefix) || (m.tvPrefix === 'NYSE:' && s.startsWith('NASDAQ:'))
+      const symbol = String(tvSymbol || '').toUpperCase();
+      const sessions = getMarketSessions();
+      const matched = sessions.find((session) =>
+        symbol.startsWith(session.tvPrefix) ||
+        (session.tvPrefix === 'NYSE:' && symbol.startsWith('NASDAQ:'))
       );
       if (!matched) return '';
-      const st = getMarketSessionStatusNow(matched);
-      const cls = st.open
+      const status = getMarketSessionStatusNow(matched);
+      const classes = status.open
         ? 'text-emerald-400 border-emerald-500/30 bg-emerald-950/30'
         : 'text-slate-400 border-term-border bg-term-bg';
-      return `<span class="px-1 py-0.2 rounded text-[10px] font-mono border ${cls}">${escapeHtml(matched.key)}: ${escapeHtml(st.open ? 'Abierto' : 'Cerrado')}</span>`;
+      const label = status.open ? 'Horario habitual' :
+        status.state === 'weekend' ? 'Fin de semana' : 'Fuera de horario';
+      const title = matched.name + ' · ' + (status.scheduleLabel || matched.timeZone) +
+        '. No se verifican festivos ni cierres especiales.';
+      return '<span title="' + escapeHtml(title) +
+        '" class="px-1 py-0.2 rounded text-[10px] font-mono border ' + classes + '">' +
+        escapeHtml(matched.key) + ': ' + escapeHtml(label) + '</span>';
     }
 
     function renderMarketHoursGrid() {
       const grid = document.getElementById('market-hours-grid');
-      const upd = document.getElementById('markets-schedule-updated');
+      const updated = document.getElementById('markets-schedule-updated');
       if (!grid) return;
       const now = new Date();
-      if (upd) {
-        upd.textContent = `MAD ${now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false })}`;
+      if (updated) {
+        updated.textContent = 'MAD ' +
+          now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
       }
-      grid.innerHTML = MARKET_SESSIONS_MADRID.map((m) => {
-        const st = getMarketSessionStatusNow(m, now);
-        const dotCls = st.open ? 'bg-emerald-400' : 'bg-slate-500';
-        const txtCls = st.open ? 'text-emerald-300 font-bold' : 'text-slate-400';
-        return `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">
-          <span class="flex items-center gap-1.5 text-slate-200 truncate">
-            <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
-            <span>${escapeHtml(m.name)}</span>
-          </span>
-          <span class="${txtCls} whitespace-nowrap">${escapeHtml(st.label)}</span>
-        </div>`;
+      grid.innerHTML = getMarketSessions().map((session) => {
+        const status = getMarketSessionStatusNow(session, now);
+        const dotClass = status.open ? 'bg-emerald-400' : 'bg-slate-500';
+        const textClass = status.open ? 'text-emerald-300 font-bold' : 'text-slate-400';
+        const tooltip = session.name + ' · ' + (status.scheduleLabel || session.timeZone) +
+          '. Horario regular; no verifica festivos, cierres anticipados ni subastas.';
+        return '<div title="' + escapeHtml(tooltip) +
+          '" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">' +
+          '<span class="flex items-center gap-1.5 text-slate-200 truncate">' +
+          '<span class="w-1.5 h-1.5 rounded-full ' + dotClass + '"></span>' +
+          '<span>' + escapeHtml(session.name) + '</span></span>' +
+          '<span class="' + textClass + ' whitespace-nowrap">' + escapeHtml(status.label) + '</span>' +
+          '</div>';
       }).join('');
     }
+
 
     function triggerFileDownload(filename, content, mimeType) {
       const blob = new Blob([content], { type: mimeType });
