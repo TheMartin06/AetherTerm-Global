@@ -584,6 +584,7 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(app, /selectedHistoryState = 'not_comparable'/);
     assert.match(app, /selectedHistoryState = 'partial'/);
     assert.match(app, /selectedHistoryState = 'empty'/);
+    assert.match(app, /payload\?\.configured === true[\s\S]{0,180}payload\?\.stableIdentityConfigured === true[\s\S]{0,140}pageSnapshots\.length === 0[\s\S]{0,100}payload\.hasMore === false/);
     assert.match(app, /selectedHistoryState = 'stale'/);
     assert.match(app, /state: 'loading'/);
     assert.match(app, /state: 'not_configured'/);
