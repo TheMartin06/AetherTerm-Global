@@ -7,6 +7,7 @@ const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+const quoteApi = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
 const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
 const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-status-browser.js", import.meta.url), "utf8");
 
