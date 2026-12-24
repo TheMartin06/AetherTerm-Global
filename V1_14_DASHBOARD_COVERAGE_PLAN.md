@@ -229,4 +229,19 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Pruebas UI nuevas para el adaptador, la caché estática, el vacío confirmado, la cobertura parcial y la conservación de datos anteriores. GitHub Actions #1913, HEAD 7873e33dfed3146328e46c8c7e3ddd4bf711bfd2: **473/473 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis correcta y auditoría de dependencias completada.
 - PR #6 sigue abierta como borrador. Sin merge, sin cambios en main, sin release, sin migraciones Neon y sin despliegues de Preview o Production.
 
-**Siguiente fase:** F2 — rendimiento e historial T212. Migrar los estados del banner global y los paneles de capital, rentabilidad, dividendos, reparto y órdenes, sin recalcular la contabilidad ni convertir datos ausentes en cero.
+**Siguiente foco:** cerrar F2 con los estados de snapshots y evolución histórica: distinguir consulta pendiente, cobertura parcial del periodo, histórico completo, datos antiguos y errores, manteniendo separadas las capturas locales de las persistidas en Neon. Después, revisar P0/P1 restantes del dashboard y hacer la validación visual en Preview solo cuando esté autorizado.
+
+
+## 13. F2 — rendimiento, ingresos y reparto (24-12-2026)
+
+- Integridad del historial: el banner de rendimiento consume el contrato común y diferencia not_configured, not_requested, loading, ready, empty, partial, needs_reconciliation, stale y error. Expone cantidad de registros, divisa, última lectura, secciones pendientes, incidencias y conservación de la lectura anterior.
+- Atribución financiera: los badges de XIRR y Modified Dietz usan los mismos estados normalizados (ready, partial, not_comparable, loading y error) sin cambiar sus fórmulas, ventanas ni criterios de comparabilidad.
+- Dividendos y órdenes: estados aria-live por sección. El vacío solo se confirma cuando la sección termina; la descarga incompleta se etiqueta como parcial y la conciliación de importes/clasificaciones queda separada de la cobertura de paginación.
+- Dividendos: el total no muestra cero si falta historial, conversión o clasificación. Los subtotales conocidos llevan prefijo parcial. Dividendos de ingreso, devoluciones de capital, ajustes fiscales y distribuciones no clasificadas se presentan por separado.
+- Intereses: los importes de un historial incompleto se marcan como subtotales; el detalle indica cuándo no se ha confirmado el final de transacciones.
+- Reparto por divisa/mercado: nueva cobertura de valoración y frescura de la cuenta. Si hay posiciones sin valoración comparable, se ocultan los porcentajes para evitar que el subtotal valorado aparente ser la cartera completa.
+- No se añaden llamadas de API; se reutilizan las colecciones ya descargadas y lastT212SummaryAt. No se altera la contabilidad, no se escribe en Trading 212 y no se introducen migraciones.
+- GitHub Actions #1929, HEAD f3f6a1a63aac8b48e4aae309515f36bbb8058635: **476/476 pruebas**, 0 fallos, CSS reproducible, sintaxis correcta y auditoría de dependencias completada.
+- PR #6 sigue abierta como borrador; main sin cambios. Sin release y sin despliegues de Preview o Production.
+
+**Pendiente para cerrar F2:** estado de snapshots/evolución, con periodos realmente cubiertos, origen Local/Neon, frescura y confirmación de histórico completo. No mezclar capturas locales con la cobertura persistida ni permitir que una respuesta vacía/no confirmada se presente como periodo sin actividad.
