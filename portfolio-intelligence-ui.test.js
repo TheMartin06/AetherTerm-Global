@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev7/);
-    assert.match(html, /<span>v1\.14\.0-dev7<\/span>/);
-    assert.match(html, /v1\.14\.0-dev7 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev8/);
+    assert.match(html, /<span>v1\.14\.0-dev8<\/span>/);
+    assert.match(html, /v1\.14\.0-dev8 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -167,14 +167,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev7/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev7/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev7/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev8/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev8/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev8/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev7/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev8/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -496,12 +496,33 @@ it("discloses observed snapshot coverage, storage origin and measured cadence", 
   assert.ok(appSource.includes('_storageSource: "local"'));
   assert.ok(appSource.includes('_storageSource: "neon"'));
   assert.ok(appSource.includes("Neon ${coverage.neonCount} · Local ${coverage.localCount}"));
-  assert.ok(appSource.includes("Intervalo observado mediano: ~"));
+  assert.ok(appSource.includes("Mediana: ~"));
+  assert.ok(appSource.includes('evo-meta-chip'));
+  assert.ok(htmlSource.includes('id="evo-storage-mode" class="evo-meta-chip-list"'));
   assert.ok(appSource.includes('"Var. muestras"'));
   assert.ok(appSource.includes("snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString()"));
   assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
   assert.ok(htmlSource.includes('id="evo-min-max-label"'));
   assert.ok(htmlSource.includes("no como rendimiento del periodo completo"));
+});
+
+
+it("presenta la cobertura del histórico en chips y limita el relleno a intervalos observados", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const stylesSource = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+  assert.match(htmlSource, /<details class="evo-method-details">/);
+  assert.match(htmlSource, /id="portfolio-evolution-canvas" role="img"/);
+  assert.match(appSource, /modeEl\.innerHTML = \[/);
+  assert.match(appSource, /escapeHtml\(identityLabel\)/);
+  assert.match(appSource, /escapeHtml\(sourceSummary\)/);
+  assert.match(appSource, /ctx\.lineTo\(x0, top \+ ph\)/);
+  assert.match(appSource, /if \(dtGap > gapThresholdMs\)/);
+  assert.match(appSource, /rgba\(16, 185, 129, 0\.10\)/);
+  assert.match(stylesSource, /\.evo-meta-chip-list/);
+  assert.match(stylesSource, /\.evo-method-details/);
+  assert.match(stylesSource, /\.portfolio-evolution-chart-frame/);
 });
 
 
@@ -527,7 +548,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev7/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev8/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
