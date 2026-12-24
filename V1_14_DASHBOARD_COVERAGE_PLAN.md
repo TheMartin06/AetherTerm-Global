@@ -452,7 +452,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 36. Verificación del resumen de cartera y rentabilidad por posición (24-12-2026)
 
-- GitHub Actions #2076, HEAD 90ba6b6c090caabf8cb9dd8784449a1bd47c5e1b: **528/528 pruebas**, 0 fallos.
+- GitHub Actions #2081, HEAD 9f1f3392c679726c263e319be78aba370923deb8: **529/529 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - La suite cubre el reset del resumen en cartera vacía, el denominador completo para pesos, la distinción entre subtotal y total, y las escalas de rentabilidad individual centradas en cero.
 - Build de desarrollo v1.14.0-dev13; release publicada v1.13.0; PR #6 abierta como Draft.
@@ -465,3 +465,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los enlaces son accesibles por teclado, muestran foco visible, aplican scroll-margin para la cabecera sticky y respetan prefers-reduced-motion.
 - La barra de pestañas móvil existente permanece intacta para evitar duplicar navegación en pantallas pequeñas.
 - Build de desarrollo y service worker actualizados a v1.14.0-dev13.
+
+## 38. Verificación de navegación principal y accesibilidad (24-12-2026)
+
+- GitHub Actions #2081, HEAD 9f1f3392c679726c263e319be78aba370923deb8: **529/529 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
+- Se comprueban los ocho enlaces de navegación y que todos apuntan a IDs reales, sin duplicados. Se verifica el foco de teclado, el margen para la cabecera fija y la preferencia prefers-reduced-motion.
+- Build de desarrollo v1.14.0-dev13; release publicada v1.13.0; PR #6 abierta como Draft.
+- No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
