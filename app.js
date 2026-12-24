@@ -1300,6 +1300,56 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `).join('');
       }
+
+      const projectionChart = document.getElementById('dcalc-projection-chart');
+      if (projectionChart) {
+        const rows = Array.isArray(sim.yearlyRows) ? sim.yearlyRows : [];
+        if (!rows.length) {
+          projectionChart.innerHTML = '<p class="text-[11px] text-slate-500">No hay puntos suficientes para dibujar la simulación.</p>';
+          projectionChart.setAttribute('aria-label', 'No hay datos anuales para el gráfico de simulación.');
+        } else {
+          const values = rows.flatMap((row) => [
+            Number(row.contributedCapital),
+            Number(row.capitalNoReinv),
+            Number(row.capitalReinv)
+          ]).filter(Number.isFinite);
+          const maxValue = Math.max(1, ...values);
+          const pointX = (index) => rows.length === 1
+            ? 320
+            : 24 + (index / (rows.length - 1)) * 592;
+          const pointY = (value) => 178 - (Math.max(0, Number(value) || 0) / maxValue) * 146;
+          const pointsFor = (key) => rows.map((row, index) =>
+            pointX(index).toFixed(1) + ',' + pointY(row[key]).toFixed(1)
+          ).join(' ');
+          const last = rows[rows.length - 1];
+          const lastX = pointX(rows.length - 1).toFixed(1);
+          const contributedY = pointY(last.contributedCapital).toFixed(1);
+          const noReinvestY = pointY(last.capitalNoReinv).toFixed(1);
+          const reinvestY = pointY(last.capitalReinv).toFixed(1);
+          projectionChart.innerHTML = [
+            '<svg viewBox="0 0 640 216" role="presentation" aria-hidden="true" class="simulation-projection-svg">',
+            '<line x1="24" y1="32" x2="616" y2="32" class="simulation-chart-gridline"/>',
+            '<line x1="24" y1="105" x2="616" y2="105" class="simulation-chart-gridline"/>',
+            '<line x1="24" y1="178" x2="616" y2="178" class="simulation-chart-gridline"/>',
+            '<polyline points="' + pointsFor('contributedCapital') + '" class="simulation-chart-line-contributed"/>',
+            '<polyline points="' + pointsFor('capitalNoReinv') + '" class="simulation-chart-line-no-reinvest"/>',
+            '<polyline points="' + pointsFor('capitalReinv') + '" class="simulation-chart-line-reinvest"/>',
+            '<circle cx="' + lastX + '" cy="' + contributedY + '" r="3.5" class="simulation-chart-dot-contributed"/>',
+            '<circle cx="' + lastX + '" cy="' + noReinvestY + '" r="3.5" class="simulation-chart-dot-no-reinvest"/>',
+            '<circle cx="' + lastX + '" cy="' + reinvestY + '" r="3.5" class="simulation-chart-dot-reinvest"/>',
+            '<text x="24" y="205" class="simulation-chart-axis-label">Año 1</text>',
+            '<text x="616" y="205" text-anchor="end" class="simulation-chart-axis-label">Año ' + escapeHtml(last.year) + '</text>',
+            '</svg>'
+          ].join('');
+          projectionChart.setAttribute(
+            'aria-label',
+            'Simulación hasta el año ' + last.year + ': capital aportado ' +
+            last.contributedCapital.toFixed(2) + ' ' + acc +
+            ', capital sin reinversión ' + last.capitalNoReinv.toFixed(2) + ' ' + acc +
+            ', capital con reinversión ' + last.capitalReinv.toFixed(2) + ' ' + acc + '.'
+          );
+        }
+      }
     }
 
         function convertAmountToAccountCurrency(amount, origCurrency, accountCurrency, explicitConvertedBase = null) {
