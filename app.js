@@ -2729,6 +2729,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     };
 
     let globeNewsItems = [];
+    let globeRendererCoverage = 'loading';
+    let globeCartographyCoverage = 'loading';
     let userEditedCapital = false;
     let capitalSourceMode = 'FREE'; // 'FREE' | 'TOTAL' | 'MANUAL'
 
@@ -5283,6 +5285,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return coverage;
     }
 
+    window.renderDashboardDataStatus = renderDashboardDataStatus;
+
     function getPortfolioIntelligenceCoverageState(data) {
       if (!data || !data.composition || !data.account) return 'not_requested';
       if (data.reconciliationStatus === 'difference') return 'needs_reconciliation';
@@ -7752,32 +7756,106 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return tex;
     }
 
+    function renderGlobeNewsCoverage(items = globeNewsItems) {
+      const rows = Array.isArray(items) ? items : [];
+      const mappedCount = rows.filter((item) => {
+        if (!item || item.lat === null || item.lat === undefined ||
+            item.lng === null || item.lng === undefined) return false;
+        const lat = Number(item.lat);
+        const lng = Number(item.lng);
+        return Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      }).length;
+      let state = 'ready';
+      let summary = '';
+      if (globeRendererCoverage === 'error') {
+        state = 'error';
+        summary = 'El motor 3D no está disponible en este navegador. Las noticias siguen visibles en la lista.';
+      } else if (globeRendererCoverage === 'loading') {
+        state = 'loading';
+        summary = 'Preparando el globo 3D y sus capas geográficas.';
+      } else if (globeCartographyCoverage === 'loading') {
+        state = 'loading';
+        summary = 'El globo está listo; se están cargando los contornos geográficos.';
+      } else if (globeCartographyCoverage === 'error') {
+        state = rows.length ? 'partial' : 'error';
+        summary = 'Los contornos mundiales no se han podido cargar. Se conserva el globo base' +
+          (rows.length ? ' y ' + mappedCount + ' de ' + rows.length + ' noticias con coordenadas.' : '.');
+      } else if (!rows.length) {
+        state = 'empty';
+        summary = 'No hay noticias para representar en el mapa en este momento.';
+      } else if (!mappedCount) {
+        state = 'not_comparable';
+        summary = rows.length + ' noticias disponibles, pero ninguna incluye coordenadas geográficas válidas.';
+      } else if (mappedCount < rows.length) {
+        state = 'partial';
+        summary = mappedCount + ' de ' + rows.length + ' noticias tienen coordenadas válidas; el resto se mantiene en la lista.';
+      } else {
+        state = 'ready';
+        summary = mappedCount + ' de ' + rows.length + ' noticias están representadas con coordenadas válidas.';
+      }
+
+      return renderDashboardDataStatus('globe-news-coverage-status', {
+        state,
+        source: 'Noticias · Mapa 3D',
+        recordCount: mappedCount,
+        recordNoun: 'noticia geolocalizada',
+        recordNounPlural: 'noticias geolocalizadas',
+        requestedPeriod: 'Mapa mundial',
+        hasPreviousData: rows.length > 0,
+        retryable: ['error', 'partial', 'loading'].includes(state),
+        reasonCodes: [
+          ...(globeRendererCoverage === 'error' ? ['globe_renderer_unavailable'] : []),
+          ...(globeCartographyCoverage === 'error' ? ['world_cartography_unavailable'] : []),
+          ...(mappedCount < rows.length ? ['news_without_coordinates'] : [])
+        ],
+        summary
+      }, true);
+    }
+
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
+      globeCartographyCoverage = 'loading';
+      renderGlobeNewsCoverage();
       try {
         const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
-        if (!res.ok) throw new Error('Error atlas');
+        if (!res.ok) throw new Error('El proveedor cartográfico ha respondido HTTP ' + res.status + '.');
         const topology = await res.json();
-        if (typeof topojson !== 'undefined' && topology.objects?.countries) {
-          const geoData = topojson.feature(topology, topology.objects.countries);
-          if (earthMesh) {
-            earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
-            earthMesh.material.needsUpdate = true;
-          }
-          if (badge) {
-            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
-            setTimeout(() => badge.classList.add('opacity-70'), 2500);
-          }
-          return;
+        if (typeof topojson === 'undefined' || !topology.objects?.countries) {
+          throw new Error('La librería cartográfica o la capa de países no está disponible.');
         }
-      } catch (e) {}
-      if (badge) badge.classList.add('hidden');
+        const geoData = topojson.feature(topology, topology.objects.countries);
+        if (!Array.isArray(geoData?.features) || !geoData.features.length) {
+          throw new Error('La fuente cartográfica no contiene países para representar.');
+        }
+        if (earthMesh) {
+          earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
+          earthMesh.material.needsUpdate = true;
+        }
+        globeCartographyCoverage = 'ready';
+        if (badge) {
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>';
+          setTimeout(() => badge.classList.add('opacity-70'), 2500);
+        }
+      } catch (error) {
+        globeCartographyCoverage = 'error';
+        if (badge) {
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Cartografía no disponible</span>';
+          badge.classList.remove('animate-ping');
+        }
+      }
+      renderGlobeNewsCoverage();
     }
+
 
     function initGlobe3D() {
       const container = document.getElementById('globe-container');
       const canvas = document.getElementById('globe-canvas');
-      if (typeof THREE === 'undefined') return;
+      if (typeof THREE === 'undefined') {
+        globeRendererCoverage = 'error';
+        renderGlobeNewsCoverage();
+        return;
+      }
 
       const width = container.clientWidth || 420;
       const height = container.clientHeight || 550;
@@ -7787,6 +7865,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       camera.position.z = 5.3;
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      globeRendererCoverage = 'ready';
+      renderGlobeNewsCoverage();
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -8043,6 +8123,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     window.syncGlobeWithRealNews = function(items) {
       globeNewsItems = Array.isArray(items) ? items : [];
       rebuildGlobeMarkersAndArcs();
+      renderGlobeNewsCoverage(globeNewsItems);
 
       if (globeNewsItems.length > 0) {
         selectRealNewsItem(globeNewsItems[0].id, true, false);
