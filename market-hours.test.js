@@ -91,7 +91,7 @@ describe("UI — horario local de mercados y limitaciones explícitas", () => {
     const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 
     assert.match(html, /id="market-hours-limitations"/);
-    assert.match(html, /No verifica festivos, cierres anticipados, subastas ni interrupciones/);
+    assert.match(html, /no verifica festivos, cierres anticipados, subastas ni interrupciones/i);
     assert.match(html, /<script type="module" src="market-hours-browser\.js"><\/script>/);
     assert.match(app, /function getMarketSessions\(\)/);
     assert.match(app, /window\.AetherTermMarketHours\?\.getMarketSessionStatusNow/);
