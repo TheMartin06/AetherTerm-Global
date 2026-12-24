@@ -32,15 +32,33 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
     assert.doesNotMatch(app.slice(summaryStart, summaryEnd), /fetch\(/);
   });
 
+  it("distingue Gemini configurado de una disponibilidad de modelo aún no comprobada", () => {
+    assert.ok(app.includes("renderDashboardDataStatus('gemini-server-status'"));
+    assert.ok(app.includes("state: keyConfigured ? 'not_requested' : 'not_configured'"));
+    assert.ok(app.includes("disponibilidad de Gemini solo se valida al solicitar un análisis"));
+    assert.ok(html.includes('id="gemini-server-status" role="status" aria-live="polite"'));
+  });
+
+  it("normaliza el estado de analítica histórica en lugar de dejar mensajes sin estado", () => {
+    assert.ok(app.includes("const setAnalyticsCoverageStatus = (state, summary)"));
+    assert.ok(app.includes("setAnalyticsCoverageStatus(\n          'not_requested'"));
+    assert.ok(app.includes("selected.dataStatus === 'error' ? 'error' : 'partial'"));
+    assert.ok(app.includes("setAnalyticsCoverageStatus('error'"));
+    assert.ok(app.includes("setAnalyticsCoverageStatus(\n          'not_comparable'"));
+    assert.ok(html.includes('id="position-snapshot-history-analytics-status" role="status" aria-live="polite"'));
+  });
+
   it("incluye los paneles P0 y P1 relevantes sin crear otra fuente de datos", () => {
     for (const id of [
       "portfolio-data-status",
       "portfolio-intelligence-status",
+      "gemini-server-status",
       "dividend-coverage-status",
       "orders-coverage-status",
       "allocation-coverage-status",
       "snapshot-evolution-coverage-status",
       "position-snapshot-history-status",
+      "position-snapshot-history-analytics-status",
       "position-snapshot-history-comparison-status",
       "quote-sync-status",
       "news-feed-coverage-status",
