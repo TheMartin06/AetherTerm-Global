@@ -12,9 +12,12 @@ const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browse
 const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-status-browser.js", import.meta.url), "utf8");
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
-  it("identifica la release v1.13.0 en la cabecera, el título, el changelog y las copias", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.13\.0/);
-    assert.match(html, /<span>v1\.13\.0<\/span>/);
+  it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev1/);
+    assert.match(html, /<span>v1\.14\.0-dev1<\/span>/);
+    assert.match(html, /v1\.14\.0-dev1 · En desarrollo/);
+    assert.match(html, /PR #6 · No publicada/);
+    assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
     assert.match(app, /version: 'v1\.13\.0'/);
     assert.doesNotMatch(html, /<span>v1\.12\.0<\/span>/);
