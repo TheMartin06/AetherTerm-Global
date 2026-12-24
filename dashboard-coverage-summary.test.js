@@ -45,13 +45,16 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
     assert.match(app, /const confirmedWidth = Math\.floor\(\(confirmed \/ total\) \* 100\)/);
     assert.match(app, /const attentionWidth = Math\.floor\(\(attention \/ total\) \* 100\)/);
     assert.match(app, /const pendingWidth = Math\.max\(0, 100 - confirmedWidth - attentionWidth\)/);
-    assert.match(app, /confirmed \+ ' bloques correctos'/);
-    assert.match(app, /attention \+ ' requieren atención'/);
-    assert.match(app, /pending \+ ' pendientes'/);
-    assert.doesNotMatch(app.slice(
-      app.indexOf("function renderDashboardCoverageSummary()"),
-      app.indexOf("function renderDashboardDataStatus(")
-    ), /fetch\(/);
+    const visualStart = app.indexOf("function renderDashboardCoverageVisual(");
+    const visualEnd = app.indexOf("function renderDashboardCoverageEmpty(", visualStart);
+    const visualRenderer = app.slice(visualStart, visualEnd);
+    assert.ok(visualStart >= 0 && visualEnd > visualStart);
+    assert.match(visualRenderer, /confirmed \+\s*' bloques correctos'/);
+    assert.match(visualRenderer, /attention \+\s*' requieren atención'/);
+    assert.match(visualRenderer, /pending \+\s*' pendientes'/);
+    const summaryStart = app.indexOf("function renderDashboardCoverageSummary()");
+    const summaryEnd = app.indexOf("function renderDashboardDataStatus(", summaryStart);
+    assert.doesNotMatch(app.slice(summaryStart, summaryEnd), /fetch\(/);
   });
 
   it("mantiene un estado vacío explícito antes de que haya lecturas", () => {
