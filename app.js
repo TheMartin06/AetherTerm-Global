@@ -5695,9 +5695,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           let payload = {};
           try { payload = await response.json(); }
           catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
-          if (!response.ok) {
-            throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
-          }
           if (payload.configured === false) {
             setPositionSnapshotHistoryStatus(
               payload.error || 'Neon no está configurado para consultar el histórico detallado.',
@@ -5709,6 +5706,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               }
             );
             return payload;
+          }
+          if (!response.ok) {
+            throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
             positionSnapshotHistoryState.snapshots = [];
