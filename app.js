@@ -2354,6 +2354,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const cashInterestSummary = window.AetherTermPerformanceSummary?.summarizeInterestIncome(transactions, acc);
       const cashInterestTotalEl = document.getElementById('perf-cash-interest-total');
       const cashInterestDetailEl = document.getElementById('perf-cash-interest-detail');
+      const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true;
       if (cashInterestTotalEl && cashInterestDetailEl) {
         if (cashInterestSummary?.baseTotal !== null && cashInterestSummary?.baseTotal !== undefined) {
           const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
@@ -2373,7 +2374,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
         if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
         if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
-        const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true;
         if (!transactionsHistoryComplete && detailParts.length) {
           detailParts.push('historial de transacciones parcial; el importe es un subtotal');
         }
