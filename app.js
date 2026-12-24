@@ -2568,7 +2568,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : t212ActivityState.loadingInProgress && !dividendSectionsComplete
           ? 'loading'
           : !dividendSectionsComplete
-            ? (t212ActivityState.lastError ? 'error' : 'partial')
+            ? 'partial'
             : dividends.length === 0 && !returnOfCapitalCount && !unclassifiedDistributionCount
               ? 'no_data'
               : (unconvertedDivCount > 0 || returnOfCapitalCount > 0 ||
@@ -2598,7 +2598,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                     : 'Historial de distribuciones descargado y clasificado.',
         source: 'Trading 212 · Dividendos',
         period: t212ActivityState.oldestRecordAt ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES') : null,
-        recordCount: allDistributions.length,
+        recordCount: dividends.length + returnOfCapitalCount + unclassifiedDistributionCount,
         recordLabel: 'distribuciones',
         recordLabelSingular: 'distribución',
         hasUsableData: dividends.length + returnOfCapitalCount + unclassifiedDistributionCount > 0,
@@ -2645,7 +2645,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         : t212ActivityState.loadingInProgress && !ordersCompleteForCoverage
           ? 'loading'
           : !ordersCompleteForCoverage
-            ? (t212ActivityState.lastError ? 'error' : 'partial')
+            ? 'partial'
             : orders.length === 0
               ? 'no_data'
               : 'ready';
