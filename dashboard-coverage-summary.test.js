@@ -14,7 +14,7 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
   it("agrega solo estados ya renderizados y distingue atención, carga y pendientes", () => {
     assert.match(app, /const DASHBOARD_COVERAGE_STATUS_IDS = Object\.freeze\(\[/);
     assert.match(app, /function renderDashboardCoverageSummary\(\)/);
-    assert.match(app, /data-coverage-status/);
+    assert.match(app, /dataset\.coverageStatus/);
     assert.match(app, /counts\.ready \+ counts\.empty/);
     assert.match(app, /counts\.partial \+ counts\.needs_reconciliation/);
     assert.match(app, /counts\.not_configured \+ counts\.not_requested/);
