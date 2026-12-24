@@ -47,7 +47,11 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
       "portfolio-intel-cash",
       "portfolio-intel-count",
       "portfolio-intel-top1",
+      "portfolio-intel-top1-track",
+      "portfolio-intel-top1-bar",
       "portfolio-intel-top5",
+      "portfolio-intel-top5-track",
+      "portfolio-intel-top5-bar",
       "portfolio-intel-effective",
       "portfolio-intel-hhi",
       "portfolio-intel-currency-breakdown",
@@ -56,6 +60,21 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     ]) {
       assert.ok(html.includes(`id="${id}"`), `Falta el elemento ${id}`);
     }
+  });
+
+  it("presenta capital como métricas principales y concentración como barras visuales comparables", () => {
+    assert.match(html, /portfolio-hero-metric p-3/);
+    assert.match(html, /id="portfolio-intel-top1-track" role="img"/);
+    assert.match(html, /id="portfolio-intel-top5-track" role="img"/);
+    assert.match(html, /Cómo leer estas métricas/);
+    assert.match(app, /const setConcentrationBar = \(trackId, fillId, rawValue, label, palette\)/);
+    assert.match(app, /const percentage = valuationComplete \? toPortfolioIntelligenceNumber\(rawValue\) : null/);
+    assert.match(app, /portfolioIntelligenceBarClass\(percentage\)/);
+    assert.match(app, /percentage === null[\s\S]{0,100}dato no comparable/);
+    assert.match(styles, /\.portfolio-intel-concentration-fill-top1/);
+    assert.match(styles, /\.portfolio-intel-concentration-fill-top5/);
+    assert.match(styles, /\.portfolio-intel-method-details/);
+    assert.doesNotMatch(app, /portfolio-intel-concentration-fill[^\n]*style=/);
   });
 
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
@@ -148,14 +167,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev1/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev2/);
     assert.match(html, /app\.js\?v=1\.14\.0-dev1/);
     assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev1/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev1/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev2/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
