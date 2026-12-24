@@ -605,4 +605,21 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(app, /recordNounPlural: 'posiciones'/);
   });
 
+
+  it("reports quote availability, provider time and malformed responses through the common contract", () => {
+    assert.match(html, /id="quote-sync-status" role="status" aria-live="polite"/);
+    assert.match(app, /function setQuoteCoverageStatus\(statusInput = \{\}\)/);
+    assert.match(app, /let liveQuoteRequestSequence = 0/);
+    assert.match(app, /const LIVE_QUOTE_MAX_AGE_MS = 4 \* 60 \* 60 \* 1000/);
+    assert.match(app, /requestId !== liveQuoteRequestSequence/);
+    assert.match(app, /res\.status === 404 \|\| res\.status === 400 \? 'not_comparable' : 'error'/);
+    assert.match(app, /quotePrice <= 0[\s\S]{0,80}!\/\^\[A-Z\]\{3\}\$\/\.test\(quoteCurrency\)/);
+    assert.match(app, /quoteIsStale \? 'stale' : 'ready'/);
+    assert.match(app, /fxUnavailable[\s\S]{0,100}coverageState = 'partial'/);
+    assert.match(app, /q\.sourceUpdatedAt/);
+    assert.match(quoteApi, /sourceUpdatedAt,/);
+    assert.match(quoteApi, /meta\.regularMarketTime/);
+    assert.match(app, /Se conserva el último precio válido/);
+  });
+
 });
