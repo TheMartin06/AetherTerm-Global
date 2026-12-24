@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev6 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev7 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev6</span>
+          <span>v1.14.0-dev7</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1292,21 +1292,33 @@
       <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
       <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
-          <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
-          <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
+          <span class="font-semibold">Composición de la cartera valorada</span>
+          <span class="text-[10px] text-slate-400">Divisa de cotización ≠ exposición económica del negocio.</span>
         </div>
         <p id="allocation-coverage-status" role="status" aria-live="polite"
           class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
           Reparto de cartera pendiente de una valoración comparable.
         </p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Divisa de Cotización</div>
-            <div id="perf-alloc-currency" class="space-y-2"></div>
+          <div class="allocation-chart-card bg-term-bg p-3 rounded-xl border border-term-border space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-amber-300">Divisa de cotización</div>
+                <p class="text-[10px] text-slate-500 mt-0.5">Moneda en la que cotiza cada instrumento.</p>
+              </div>
+              <span class="allocation-chart-tag">DIVISA</span>
+            </div>
+            <div id="perf-alloc-currency" class="allocation-donut-host"></div>
           </div>
-          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Mercado / Bolsa</div>
-            <div id="perf-alloc-market" class="space-y-2"></div>
+          <div class="allocation-chart-card bg-term-bg p-3 rounded-xl border border-term-border space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-amber-300">Mercado / bolsa</div>
+                <p class="text-[10px] text-slate-500 mt-0.5">Mercado identificado en el símbolo del proveedor.</p>
+              </div>
+              <span class="allocation-chart-tag">MERCADO</span>
+            </div>
+            <div id="perf-alloc-market" class="allocation-donut-host"></div>
           </div>
         </div>
       </div>
@@ -1580,7 +1592,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev6 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev7 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1625,10 +1637,11 @@
     <script type="module" src="dashboard-data-status-browser.js"></script>
     <script type="module" src="market-hours-browser.js"></script>
     <script type="module" src="dividend-history-browser.js"></script>
+    <script type="module" src="allocation-donut-browser.js"></script>
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev6"></script>
+    <script src="app.js?v=1.14.0-dev7"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
