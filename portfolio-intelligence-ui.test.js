@@ -103,7 +103,7 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     const rendererEnd = app.indexOf("function renderPortfolioIntelligence(data)", rendererStart);
     const renderer = app.slice(rendererStart, rendererEnd);
     assert.ok(rendererStart >= 0 && rendererEnd > rendererStart);
-    assert.doesNotMatch(renderer, /style\\s*=/);
+    assert.ok(!renderer.includes("style="));
   });
 
   it("resume el histórico con lecturas completas y llama al cambio una variación observada, no rentabilidad", () => {
@@ -134,7 +134,7 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     const end = app.indexOf("function renderPositionSnapshotComparison(comparison)", start);
     const renderer = app.slice(start, end);
     assert.ok(start >= 0 && end > start);
-    assert.doesNotMatch(renderer, /fetch\\(/);
+    assert.ok(!renderer.includes("fetch("));
     assert.doesNotMatch(renderer, /style\\s*=/);
   });
 
