@@ -5991,6 +5991,86 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       'partial', 'needs_reconciliation', 'not_comparable', 'stale', 'error'
     ]);
 
+    function renderDashboardCoverageVisual(summaryEl, coverage, metrics) {
+      const total = Math.max(0, Number(metrics.total) || 0);
+      if (!total) return renderDashboardCoverageEmpty(summaryEl, coverage);
+
+      const confirmed = Math.max(0, Number(metrics.confirmed) || 0);
+      const attention = Math.max(0, Number(metrics.attention) || 0);
+      const pending = Math.max(0, total - confirmed - attention);
+      const confirmedWidth = Math.floor((confirmed / total) * 100);
+      const attentionWidth = Math.floor((attention / total) * 100);
+      const pendingWidth = Math.max(0, 100 - confirmedWidth - attentionWidth);
+      const tone = coverage.tone === 'danger'
+        ? 'danger'
+        : coverage.tone === 'warning'
+          ? 'warning'
+          : coverage.tone === 'success'
+            ? 'success'
+            : 'neutral';
+      const accessibleSummary = 'Cobertura del dashboard: ' + confirmed +
+        ' bloques correctos, ' + attention + ' requieren atención y ' +
+        pending + ' pendientes, de ' + total + ' observados.';
+
+      summaryEl.className = 'dashboard-coverage-summary dashboard-coverage-tone-' + tone;
+      summaryEl.setAttribute('aria-label', accessibleSummary);
+      summaryEl.title = metrics.summary || accessibleSummary;
+      summaryEl.innerHTML =
+        '<div class="dashboard-coverage-header">' +
+          '<div class="dashboard-coverage-heading">' +
+            '<span class="dashboard-coverage-eyebrow">Cobertura del dashboard</span>' +
+            '<strong>Estado de las fuentes</strong>' +
+          '</div>' +
+          '<span class="dashboard-coverage-state-chip dashboard-coverage-chip-' + tone + '">' +
+            escapeHtml(coverage.label || 'Estado pendiente') +
+          '</span>' +
+        '</div>' +
+        '<div class="dashboard-coverage-metrics">' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-confirmed">' +
+            '<strong>' + confirmed + '</strong><span>Correctos</span>' +
+          '</div>' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-attention">' +
+            '<strong>' + attention + '</strong><span>Atención</span>' +
+          '</div>' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-pending">' +
+            '<strong>' + pending + '</strong><span>Pendientes</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dashboard-coverage-track" role="img" aria-label="' +
+          accessibleSummary + '">' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-confirmed bar-width-' +
+            confirmedWidth + '"></span>' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-attention bar-width-' +
+            attentionWidth + '"></span>' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-pending bar-width-' +
+            pendingWidth + '"></span>' +
+        '</div>' +
+        '<p class="dashboard-coverage-footnote">' + total +
+          ' bloques observados · reutiliza estados visibles, sin consultas adicionales.</p>';
+    }
+
+    function renderDashboardCoverageEmpty(summaryEl, coverage) {
+      const tone = coverage.tone === 'danger'
+        ? 'danger'
+        : coverage.tone === 'warning'
+          ? 'warning'
+          : coverage.tone === 'success'
+            ? 'success'
+            : 'neutral';
+      summaryEl.className = 'dashboard-coverage-summary dashboard-coverage-tone-' + tone;
+      summaryEl.setAttribute('aria-label', 'La cobertura del dashboard todavía no tiene lecturas.');
+      summaryEl.title = coverage.summary || 'Sin lecturas todavía.';
+      summaryEl.innerHTML =
+        '<div class="dashboard-coverage-header">' +
+          '<div class="dashboard-coverage-heading">' +
+            '<span class="dashboard-coverage-eyebrow">Cobertura del dashboard</span>' +
+            '<strong>Esperando primeras lecturas</strong>' +
+          '</div>' +
+          '<span class="dashboard-coverage-state-chip dashboard-coverage-chip-neutral">Pendiente</span>' +
+        '</div>' +
+        '<p class="dashboard-coverage-footnote">Los indicadores aparecerán conforme consultes las fuentes. No se realizan consultas adicionales.</p>';
+    }
+
     function renderDashboardCoverageSummary() {
       const rows = DASHBOARD_COVERAGE_STATUS_IDS
         .map((id) => document.getElementById(id))
@@ -6000,13 +6080,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!summaryEl) return null;
 
       if (!rows.length) {
-        return renderDashboardDataStatus('dashboard-coverage-summary', {
+        const coverage = renderDashboardDataStatus('dashboard-coverage-summary', {
           state: 'not_requested',
           source: 'Paneles del dashboard',
           requestedPeriod: 'Vista actual',
           recordCount: null,
           summary: 'La cobertura aparecerá aquí conforme se consulten las fuentes. Este resumen reutiliza estados visibles y no realiza peticiones adicionales.'
         }, true);
+        renderDashboardCoverageEmpty(summaryEl, coverage);
+        return coverage;
       }
 
       const counts = Object.fromEntries([...DASHBOARD_COVERAGE_STATE_SET].map((state) => [state, 0]));
@@ -6037,7 +6119,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const pending = counts.not_configured + counts.not_requested;
       if (pending) parts.push(pending + ' sin configurar o aún no consultados');
 
-      return renderDashboardDataStatus('dashboard-coverage-summary', {
+      const coverage = renderDashboardDataStatus('dashboard-coverage-summary', {
         state,
         source: 'Estados ya visibles · sin consultas adicionales',
         requestedPeriod: 'Vista actual',
@@ -6047,6 +6129,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         hasPreviousData: confirmed > 0,
         summary: parts.join(' · ') + '.'
       }, true);
+      renderDashboardCoverageVisual(summaryEl, coverage, {
+        total: rows.length,
+        confirmed,
+        attention,
+        summary: parts.join(' · ') + '.'
+      });
+      return coverage;
     }
 
     function renderDashboardDataStatus(elementId, input = {}, compact = false) {
