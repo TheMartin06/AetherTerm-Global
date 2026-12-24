@@ -114,6 +114,14 @@ describe("Dashboard coverage — metadatos y frescura", () => {
     assert.equal(unknown.freshness, "unknown");
   });
 
+  it("deja la frescura como desconocida si no se ha definido un umbral", () => {
+    const result = resolveDashboardCoverage({
+      status: "ready",
+      updatedAt: now - 60_000
+    }, now);
+    assert.equal(result.freshness, "unknown");
+  });
+
   it("no considera fresca una marca temporal futura", () => {
     const result = resolveDashboardCoverage({
       status: "ready",
@@ -131,6 +139,7 @@ describe("Dashboard coverage — metadatos y frescura", () => {
       period: "3M",
       recordCount: 2,
       recordLabel: "capturas",
+      recordLabelSingular: "captura",
       currency: "EUR",
       updatedAt: now - 120_000,
       maxAgeMs: 60_000
@@ -148,6 +157,13 @@ describe("Dashboard coverage — metadatos y frescura", () => {
   it("formatea correctamente el singular de los recuentos", () => {
     const result = resolveDashboardCoverage({ status: "ready", recordCount: 1 });
     assert.match(formatDashboardCoverageMetadata(result), /1 registro/);
+    const snapshot = resolveDashboardCoverage({
+      status: "ready",
+      recordCount: 1,
+      recordLabel: "capturas",
+      recordLabelSingular: "captura"
+    });
+    assert.match(formatDashboardCoverageMetadata(snapshot), /1 captura/);
   });
 
   it("limita y normaliza los textos de explicación y siguiente paso", () => {
