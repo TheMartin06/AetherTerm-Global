@@ -1512,3 +1512,190 @@ html {
     grid-column: 1 / -1;
   }
 }
+
+
+/* v1.14 history comparison: Top 1 / Top 5 concentration change in percentage points. */
+.position-history-concentration-summary {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background:
+    linear-gradient(110deg, rgba(56, 189, 248, 0.045), transparent 60%),
+    var(--card);
+}
+
+.position-history-concentration-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+}
+
+.position-history-concentration-heading > strong {
+  color: var(--text);
+  font-size: 0.68rem;
+}
+
+.position-history-concentration-heading > span {
+  color: var(--muted);
+  font-size: 0.55rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.position-history-concentration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.position-history-concentration-card {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  padding: 0.6rem;
+  background: var(--bg);
+}
+
+.position-history-concentration-card-head,
+.position-history-concentration-values {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.position-history-concentration-card-head > span {
+  color: var(--muted);
+  font-size: 0.57rem;
+}
+
+.position-history-concentration-card-head > strong {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.position-history-concentration-values {
+  color: var(--muted);
+  font-size: 0.54rem;
+}
+
+.position-history-concentration-values b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.position-history-concentration-increase { color: #fbbf24; }
+.position-history-concentration-decrease { color: #4ade80; }
+.position-history-concentration-neutral { color: var(--muted); }
+
+.position-history-concentration-track {
+  position: relative;
+  height: 0.48rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(74,222,128,.1), transparent 50%, rgba(251,191,36,.1));
+}
+
+.position-history-concentration-zero {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: -0.08rem;
+  height: 0.62rem;
+  border-left: 1px solid var(--muted);
+}
+
+.position-history-concentration-fill {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  transition: width 160ms ease-out;
+}
+
+.position-history-concentration-increase.position-history-concentration-fill {
+  left: 50%;
+  background: #d97706;
+  border-radius: 0 9999px 9999px 0;
+}
+
+.position-history-concentration-decrease.position-history-concentration-fill {
+  right: 50%;
+  background: #16a34a;
+  border-radius: 9999px 0 0 9999px;
+}
+
+.position-history-concentration-neutral.position-history-concentration-fill {
+  left: 50%;
+  background: #64748b;
+  border-radius: 9999px;
+}
+
+.position-history-concentration-note,
+.position-history-concentration-empty {
+  color: var(--muted);
+  font-size: 0.55rem;
+  line-height: 1.45;
+}
+
+.position-history-concentration-width-0 { width: 0%; }
+.position-history-concentration-width-1 { width: 1%; }
+.position-history-concentration-width-2 { width: 2%; }
+.position-history-concentration-width-3 { width: 3%; }
+.position-history-concentration-width-4 { width: 4%; }
+.position-history-concentration-width-5 { width: 5%; }
+.position-history-concentration-width-6 { width: 6%; }
+.position-history-concentration-width-7 { width: 7%; }
+.position-history-concentration-width-8 { width: 8%; }
+.position-history-concentration-width-9 { width: 9%; }
+.position-history-concentration-width-10 { width: 10%; }
+.position-history-concentration-width-11 { width: 11%; }
+.position-history-concentration-width-12 { width: 12%; }
+.position-history-concentration-width-13 { width: 13%; }
+.position-history-concentration-width-14 { width: 14%; }
+.position-history-concentration-width-15 { width: 15%; }
+.position-history-concentration-width-16 { width: 16%; }
+.position-history-concentration-width-17 { width: 17%; }
+.position-history-concentration-width-18 { width: 18%; }
+.position-history-concentration-width-19 { width: 19%; }
+.position-history-concentration-width-20 { width: 20%; }
+.position-history-concentration-width-21 { width: 21%; }
+.position-history-concentration-width-22 { width: 22%; }
+.position-history-concentration-width-23 { width: 23%; }
+.position-history-concentration-width-24 { width: 24%; }
+.position-history-concentration-width-25 { width: 25%; }
+.position-history-concentration-width-26 { width: 26%; }
+.position-history-concentration-width-27 { width: 27%; }
+.position-history-concentration-width-28 { width: 28%; }
+.position-history-concentration-width-29 { width: 29%; }
+.position-history-concentration-width-30 { width: 30%; }
+.position-history-concentration-width-31 { width: 31%; }
+.position-history-concentration-width-32 { width: 32%; }
+.position-history-concentration-width-33 { width: 33%; }
+.position-history-concentration-width-34 { width: 34%; }
+.position-history-concentration-width-35 { width: 35%; }
+.position-history-concentration-width-36 { width: 36%; }
+.position-history-concentration-width-37 { width: 37%; }
+.position-history-concentration-width-38 { width: 38%; }
+.position-history-concentration-width-39 { width: 39%; }
+.position-history-concentration-width-40 { width: 40%; }
+.position-history-concentration-width-41 { width: 41%; }
+.position-history-concentration-width-42 { width: 42%; }
+.position-history-concentration-width-43 { width: 43%; }
+.position-history-concentration-width-44 { width: 44%; }
+.position-history-concentration-width-45 { width: 45%; }
+.position-history-concentration-width-46 { width: 46%; }
+.position-history-concentration-width-47 { width: 47%; }
+.position-history-concentration-width-48 { width: 48%; }
+.position-history-concentration-width-49 { width: 49%; }
+.position-history-concentration-width-50 { width: 50%; }
+
+@media (max-width: 640px) {
+  .position-history-concentration-grid { grid-template-columns: 1fr; }
+}
