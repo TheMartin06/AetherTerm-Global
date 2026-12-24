@@ -1003,6 +1003,10 @@
 
       <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
       <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
+        <p id="dividend-coverage-status" role="status" aria-live="polite"
+          class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Historial de dividendos todavía no consultado.
+        </p>
         <p id="div-classification-note" class="hidden text-[10px] text-amber-300 px-2 py-1 rounded bg-amber-950/40 border border-amber-500/30" aria-live="polite"></p>
         <!-- F11.4 Comparativa histórica -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -1219,6 +1223,10 @@
 
       <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
       <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
+        <p id="orders-coverage-status" role="status" aria-live="polite"
+          class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Historial de órdenes todavía no consultado.
+        </p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
           <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
