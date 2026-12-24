@@ -3072,7 +3072,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             ? 'T212 cargando'
             : coverage.state === 'error'
               ? 'T212 error'
-              : configured ? 'T212 listo' : 'T212 sin configurar';
+              : coverage.state === 'partial'
+                ? 'T212 parcial'
+                : coverage.state === 'needs_reconciliation'
+                  ? 'T212 conciliar'
+                  : coverage.state === 'not_comparable'
+                    ? 'T212 no comparable'
+                    : configured ? 'T212 listo' : 'T212 sin configurar';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
