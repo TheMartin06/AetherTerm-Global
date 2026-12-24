@@ -46,7 +46,7 @@ export function normalizeYahooQuoteCurrency(meta = {}, ticker = "") {
     : "";
   if (!/^[A-Z]{3}$/.test(rawCurrency)) return null;
 
-  const regularPrice = Number(meta?.regularMarketPrice);
+  const regularPrice = Number(meta?.regularMarketPrice ?? meta?.previousClose);
   if (rawCurrency === "GBP" &&
       String(ticker || "").trim().toUpperCase().endsWith(".L") &&
       Number.isFinite(regularPrice) &&
