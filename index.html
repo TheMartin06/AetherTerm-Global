@@ -895,6 +895,7 @@
 
       <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
       <div id="perf-pane-summary" class="space-y-3 text-xs font-mono">
+        <p id="perf-summary-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Historial financiero · Sin consultar</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -1003,6 +1004,7 @@
 
       <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
       <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
+        <p id="perf-dividends-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Distribuciones · Sin consultar</p>
         <p id="div-classification-note" class="hidden text-[10px] text-amber-300 px-2 py-1 rounded bg-amber-950/40 border border-amber-500/30" aria-live="polite"></p>
         <!-- F11.4 Comparativa histórica -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -1201,6 +1203,7 @@
 
       <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
       <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
+        <p id="perf-allocation-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Posiciones valoradas · Sin consultar</p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
           <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
           <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
@@ -1219,6 +1222,7 @@
 
       <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
       <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
+        <p id="perf-orders-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Órdenes y fills · Sin consultar</p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
           <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
