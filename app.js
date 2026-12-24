@@ -1597,6 +1597,86 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return true;
       });
 
+      const monthlyChart = document.getElementById('dividend-monthly-history-chart');
+      const monthlyChartStatus = document.getElementById('dividend-history-chart-status');
+      if (monthlyChart && monthlyChartStatus) {
+        const buildMonthlySeries = window.AetherTermDividendHistory?.buildMonthlyDividendSeries;
+        if (typeof buildMonthlySeries !== 'function') {
+          monthlyChartStatus.textContent = 'Motor del gráfico no disponible';
+          monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">No se ha podido cargar el módulo de análisis mensual.</p>';
+          monthlyChart.setAttribute('aria-label', 'Gráfico de cobros mensuales no disponible.');
+        } else {
+          const monthlyRecords = filteredDivs.map((dividend) => ({
+            paidOn: dividend.paidOn || null,
+            amount: convertDividendAmountToAccountCurrency(
+              dividend,
+              acc,
+              taxMode === 'GROSS' ? 'GROSS' : 'NET'
+            )
+          }));
+          const monthlySeries = buildMonthlySeries(monthlyRecords, {
+            now: now.getTime(),
+            months: 12
+          });
+          const historyComplete = t212ActivityState.doneSections?.dividends === true;
+          const conversionIssues = monthlySeries.invalidDateCount + monthlySeries.invalidAmountCount;
+          const monthlyComplete = monthlySeries.ok &&
+            historyComplete &&
+            conversionIssues === 0;
+          const partialParts = [];
+          if (!historyComplete) partialParts.push('historial todavía parcial');
+          if (monthlySeries.invalidDateCount) partialParts.push(monthlySeries.invalidDateCount + ' sin fecha');
+          if (monthlySeries.invalidAmountCount) partialParts.push(monthlySeries.invalidAmountCount + ' sin conversión comparable');
+
+          if (!monthlySeries.ok) {
+            monthlyChartStatus.textContent = 'No disponible';
+            monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">No se puede determinar el período de referencia.</p>';
+            monthlyChart.setAttribute('aria-label', 'Gráfico mensual no disponible por fecha de referencia inválida.');
+          } else if (!monthlySeries.buckets.length) {
+            monthlyChartStatus.textContent = monthlyComplete
+              ? 'Sin cobros registrados en el período consultado'
+              : 'Parcial · no hay barras comparables';
+            monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">' +
+              (monthlyComplete
+                ? 'No hay cobros con fecha y conversión comparable en los últimos 12 meses del historial recibido.'
+                : 'No hay cobros convertibles con fecha para dibujar. ' + partialParts.join(' · ') + '.') +
+              ' Los meses sin barra no se interpretan como cero.</p>';
+            monthlyChart.setAttribute(
+              'aria-label',
+              'No hay barras mensuales comparables; los meses sin barra no se interpretan como cero.'
+            );
+          } else {
+            const taxModeLabel = taxMode === 'GROSS' ? 'bruto' : 'neto';
+            monthlyChartStatus.textContent = (monthlyComplete ? 'Historial completo' : 'Subtotal parcial') +
+              ' · ' + monthlySeries.recordCount + ' cobro(s) · ' + acc + ' · ' + taxModeLabel +
+              (partialParts.length ? ' · ' + partialParts.join(', ') : '');
+            monthlyChart.setAttribute(
+              'aria-label',
+              'Cobros mensuales reales convertidos a ' + acc +
+              '. Solo se muestran meses con registros; no es una previsión.'
+            );
+            monthlyChart.innerHTML = monthlySeries.buckets.map((bucket) => {
+              const amount = bucket.amount;
+              const sign = amount >= 0 ? '+' : '';
+              const width = monthlySeries.maxMagnitude > 0
+                ? Math.min(100, Math.round((Math.abs(amount) / monthlySeries.maxMagnitude) * 100))
+                : 0;
+              const tone = amount >= 0 ? 'dividend-history-positive' : 'dividend-history-negative';
+              return [
+                '<div class="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)_auto] items-center gap-2">',
+                '<span class="text-[10px] text-slate-400 capitalize">' + escapeHtml(bucket.label) + '</span>',
+                '<div class="dividend-history-track"><div class="dividend-history-fill ' +
+                  tone + ' bar-width-' + width + '"></div></div>',
+                '<span class="text-[10px] font-mono font-semibold ' +
+                  (amount >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' +
+                  sign + amount.toFixed(2) + ' ' + safeAcc + '</span>',
+                '</div>'
+              ].join('');
+            }).join('');
+          }
+        }
+      }
+
       const cutoff12m = Date.now() - 365 * 24 * 3600 * 1000;
       let trailing12mBase = 0;
       for (const d of filteredDivs) {
