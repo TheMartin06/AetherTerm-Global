@@ -7267,9 +7267,6 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           historyCount: history.length
         };
 
-        if (activeNewsQueryMatchesSymbol(appState.activeSymbol)) {
-          // The quote cache is shared with the alert evaluator below; no extra fetch is needed.
-        }
         if (q.prevClose != null && Number.isFinite(Number(q.prevClose)) && Number(q.prevClose) > 0) {
           const activeYh = getPositionYahooTickerForToday({
             tvSymbol: appState.activeSymbol,
@@ -7318,11 +7315,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         updateFxWarningBanner();
 
-        if (!userEditedEntry) {
+        const priceCanDriveRisk = Boolean(sourceUpdatedAt) && !quoteIsStale;
+        if (!userEditedEntry && priceCanDriveRisk) {
           const entryEl = document.getElementById('t212-entry');
           if (entryEl) entryEl.value = quotePrice.toFixed(decimals);
         }
-        if (!userEditedSL) applyAutoStopLossFromEntry(false);
+        if (!userEditedSL && priceCanDriveRisk) applyAutoStopLossFromEntry(false);
 
         calculateT212Risk();
         updateActiveAssetDossier(quotePrice);
