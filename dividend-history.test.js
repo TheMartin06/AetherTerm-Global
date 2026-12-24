@@ -90,6 +90,12 @@ describe("UI — gráfico mensual de cobros de dividendos", () => {
     assert.match(app, /filteredDivs\.map\(\(dividend\) =>/);
     assert.match(app, /convertDividendAmountToAccountCurrency\(/);
     assert.match(app, /t212ActivityState\.doneSections\?\.dividends === true/);
+    assert.match(app, /const historyFresh = isHistoryCacheFresh\(t212ActivityState\)/);
+    assert.match(app, /const mappingCurrent = t212ActivityState\.dividendMappingRefreshPending !== true/);
+    assert.match(app, /historyComplete &&\s+historyFresh &&\s+mappingCurrent/);
+    assert.match(app, /última lectura antigua/);
+    assert.match(app, /reclasificación de distribuciones pendiente/);
+    assert.match(app, /paidOn: dividend\.paidOn \|\| dividend\.dateTime \|\| null/);
     assert.match(app, /monthlySeries\.invalidDateCount \+ monthlySeries\.invalidAmountCount/);
     assert.match(app, /monthlySeries\.buckets\.map\(\(bucket\) =>/);
     assert.match(worker, /\.\/dividend-history-browser\.js/);
