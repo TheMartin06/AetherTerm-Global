@@ -151,7 +151,7 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
   assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
   assert.match(serviceWorker, /request\.destination\s*===\s*"document"/);
   assert.match(serviceWorker, /function isCacheableStaticAsset\(request, url\)/);
-  assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev8/);
+  assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev9/);
   assert.match(serviceWorker, /"\.\/position-snapshot-trend-browser\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-trend\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-comparison\.js"/);
