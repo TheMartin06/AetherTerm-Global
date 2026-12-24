@@ -358,7 +358,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 24. Verificación de la iteración visual v1.14 (24-12-2026)
 
-- GitHub Actions #2024, HEAD 30c54348a796eba6f21476be76e79da426e0c02d: **515/515 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
+- GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
 - Tailwind reproducible, auditoría de dependencias, sintaxis JavaScript y suite de pruebas completadas correctamente.
 - Se mantiene el build v1.14.0-dev6; la release oficial continúa siendo v1.13.0. PR #6 sigue abierta como Draft.
 - No se ha realizado merge, release, despliegue a Vercel Preview/Production ni cambios en Neon.
@@ -378,3 +378,10 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los registros usan paidOn o dateTime como fecha de cobro, alineándose con el normalizador de histórico existente.
 - Si los datos están antiguos, la clasificación necesita refrescarse o hay importes/fechas no comparables, las barras conocidas se conservan como subtotal y el gráfico comunica la limitación.
 - Build de desarrollo y service worker actualizados a v1.14.0-dev6.
+
+## 27. Verificación tras el gráfico del simulador y control de frescura (24-12-2026)
+
+- GitHub Actions #2035, HEAD b3b70e90f1f897d7e562e1425e8fffbb76df5f71: **516/516 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- La suite cubre la curva anual del simulador y la condición de datos frescos/reclasificación actual para etiquetar el gráfico mensual de dividendos como completo.
+- El build v1.14.0-dev6 sigue sin desplegarse; la release oficial permanece en v1.13.0. PR #6 sigue abierta como Draft.
