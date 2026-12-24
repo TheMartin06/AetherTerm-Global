@@ -544,7 +544,7 @@ it("exposes dividend and order section coverage and does not invent a zero befor
 
   assert.match(htmlSource, /id="dividend-coverage-status" role="status" aria-live="polite"/);
   assert.match(htmlSource, /id="orders-coverage-status" role="status" aria-live="polite"/);
-  assert.match(appSource, /renderHistorySectionCoverage\('dividend-coverage-status',\s*'dividends'/);
+  assert.match(appSource, /renderHistorySectionCoverage\(\s*'dividend-coverage-status',\s*'dividends'/);
   assert.match(appSource, /renderHistorySectionCoverage\('orders-coverage-status', 'orders', orders\)/);
   assert.match(appSource, /convertedIncomeDividendCount \+= 1/);
   assert.match(appSource, /const dividendsHistoryComplete = t212ActivityState\.doneSections\?\.dividends === true/);
