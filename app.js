@@ -147,9 +147,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
+        const statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
         summaryText = allHistorySectionsDownloaded
-          ? 'Las tres secciones del historial están descargadas. Conciliación pendiente: ' + reasons.join(' · ') + '. ' + transactionStatus
-          : 'Historial parcial (' + (reasons.join(' · ') || 'faltan secciones por confirmar') + '). ' + transactionStatus;
+          ? statusLabel + ': las tres secciones del historial están descargadas; ' + reasons.join(' · ') + '. ' + transactionStatus
+          : statusLabel + ': historial incompleto (' + (reasons.join(' · ') || 'faltan secciones por confirmar') + '). ' + transactionStatus;
       } else if (countTotal === 0) {
         summaryText = 'Trading 212 ha confirmado las tres secciones del historial y no ha devuelto órdenes, dividendos ni transacciones para el ámbito disponible.';
       } else {
