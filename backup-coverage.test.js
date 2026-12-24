@@ -26,13 +26,18 @@ describe("UI — cobertura real de copias locales y exportaciones", () => {
     assert.match(app, /showToast\('Copia de seguridad restaurada\.', 'success'\)/);
   });
 
-  it("no presenta un historial de dividendos u órdenes incompleto como exportación vacía", () => {
-    assert.match(app, /const confirmedEmpty = t212ActivityState\.doneSections\?\.dividends === true/);
-    assert.match(app, /El historial de dividendos no está completo; no se confirma un CSV vacío/);
-    assert.match(app, /const confirmedEmpty = t212ActivityState\.doneSections\?\.orders === true/);
-    assert.match(app, /El historial de órdenes no está completo; no se confirma un CSV vacío/);
-    assert.match(app, /const partial = !sectionComplete \|\| unconvertedCount > 0/);
-    assert.match(app, /CSV de órdenes descargado como subtotal/);
+  it("distingue historial no consultado, vacío confirmado, parcial, antiguo y error en CSV de dividendos/órdenes", () => {
+    assert.match(app, /function getT212HistorySectionExportCoverage\(section\)/);
+    assert.match(app, /if \(hasError\) state = 'error'/);
+    assert.match(app, /else if \(complete\) state = isStale \? 'stale' : \(rows\.length \? 'ready' : 'empty'\)/);
+    assert.match(app, /else if \(hasAttempt\) state = 'partial'/);
+    assert.match(app, /sectionCoverage\.state === 'not_requested'/);
+    assert.match(app, /sectionCoverage\.state === 'empty'/);
+    assert.match(app, /sectionCoverage\.state === 'error'/);
+    assert.match(app, /sectionCoverage\.state === 'stale'/);
+    assert.match(app, /const partial = !sectionCoverage\.complete \|\| unconvertedCount > 0/);
+    assert.match(app, /CSV de órdenes descargado con/);
+    assert.match(app, /Trading 212 todavía no ha confirmado el final de la sección/);
   });
 
   it("explica celdas vacías por valoraciones o conversiones no comparables", () => {
