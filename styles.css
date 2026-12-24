@@ -250,3 +250,32 @@ input[type="number"],
 .position-snapshot-trend-swatch-positions {
   background-color: #38bdf8;
 }
+
+
+/* v1.14 portfolio concentration indicators: visually distinct, CSP-safe. */
+.portfolio-intel-concentration-fill-top1 {
+  background: linear-gradient(90deg, #b7791f, #fbbf24);
+}
+
+.portfolio-intel-concentration-fill-top5 {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+}
+
+.portfolio-intel-method-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.portfolio-intel-method-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.portfolio-intel-method-details > summary::after {
+  content: "＋";
+  margin-left: 0.4rem;
+  color: var(--muted);
+}
+
+.portfolio-intel-method-details[open] > summary::after {
+  content: "−";
+}
