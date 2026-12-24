@@ -6319,6 +6319,68 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
     }
 
+    function renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete) {
+      const track = document.getElementById('portfolio-intel-concentration-stacked');
+      const totalLabel = document.getElementById('portfolio-intel-concentration-total');
+      const top1Label = document.getElementById('portfolio-intel-concentration-top1');
+      const nextLabel = document.getElementById('portfolio-intel-concentration-next');
+      const restLabel = document.getElementById('portfolio-intel-concentration-rest');
+      if (!track) return;
+
+      const top1 = toPortfolioIntelligenceNumber(concentration?.top1WeightPct);
+      const top5 = toPortfolioIntelligenceNumber(concentration?.top5WeightPct);
+      const comparable = valuationComplete &&
+        top1 !== null && top5 !== null &&
+        top1 >= 0 && top1 <= top5 && top5 <= 100;
+
+      if (!comparable) {
+        track.innerHTML =
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-top1 bar-width-0"></span>' +
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-next bar-width-0"></span>' +
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-rest bar-width-0"></span>';
+        track.setAttribute(
+          'aria-label',
+          'Distribución de concentración no comparable: se necesita una valoración completa y porcentajes válidos.'
+        );
+        if (totalLabel) totalLabel.textContent = 'No comparable';
+        if (top1Label) top1Label.textContent = '—';
+        if (nextLabel) nextLabel.textContent = '—';
+        if (restLabel) restLabel.textContent = '—';
+        return;
+      }
+
+      // Top 5 is cumulative: split it into the largest position and ranks 2–5.
+      // The final segment absorbs rounding so the displayed bar always totals 100%.
+      const top1Width = Math.round(top1);
+      const top5Width = Math.round(top5);
+      const nextWidth = Math.max(0, top5Width - top1Width);
+      const restWidth = Math.max(0, 100 - top1Width - nextWidth);
+      const nextWeight = Math.max(0, top5 - top1);
+      const restWeight = Math.max(0, 100 - top5);
+      const exactSummary = [
+        'Mayor posición ' + formatPortfolioIntelligencePercent(top1),
+        'posiciones 2 a 5 ' + formatPortfolioIntelligencePercent(nextWeight),
+        'resto ' + formatPortfolioIntelligencePercent(restWeight)
+      ].join('; ');
+
+      track.innerHTML =
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-top1 ' +
+          portfolioIntelligenceBarClass(top1Width) + '"></span>' +
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-next ' +
+          portfolioIntelligenceBarClass(nextWidth) + '"></span>' +
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-rest ' +
+          portfolioIntelligenceBarClass(restWidth) + '"></span>';
+      track.setAttribute(
+        'aria-label',
+        'Concentración de las posiciones invertidas: ' + exactSummary +
+        '. Los porcentajes suman el 100%; el efectivo disponible queda excluido.'
+      );
+      if (totalLabel) totalLabel.textContent = '100 % de posiciones invertidas';
+      if (top1Label) top1Label.textContent = formatPortfolioIntelligencePercent(top1);
+      if (nextLabel) nextLabel.textContent = formatPortfolioIntelligencePercent(nextWeight);
+      if (restLabel) restLabel.textContent = formatPortfolioIntelligencePercent(restWeight);
+    }
+
     function renderPortfolioIntelligence(data) {
       if (!data || !data.composition || !data.account) return;
       const content = document.getElementById('portfolio-intelligence-content');
@@ -6378,6 +6440,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         'top5'
       );
 
+      renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete);
       renderPortfolioIntelligenceBreakdown(
         'portfolio-intel-currency-breakdown',
         composition.exposures?.byQuoteCurrency,
