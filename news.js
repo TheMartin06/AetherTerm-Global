@@ -567,7 +567,7 @@ async function queryLocalApiNews(q, ticker = "", mode = "single") {
     try {
       const params = new URLSearchParams({ q, mode, when: whenWindow, _t: Date.now().toString() });
       if (ticker) params.set("ticker", ticker);
-      const res = await fetch(\`/api/news?\${params.toString()}\`, { cache: "no-store" });
+      const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
       let data = {};
       try { data = await res.json(); }
       catch (error) {
@@ -678,7 +678,7 @@ async function fetchFreshNews() {
   });
 
   if (!retainedCount && !currentGeminiCard) {
-    feedEl.innerHTML = \`<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (\${escapeHtml(topicForAnalysis)})...</div>\`;
+    feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
   }
 
   try {
@@ -687,7 +687,7 @@ async function fetchFreshNews() {
       const symUpper = String(sym || "").toUpperCase();
       const cleanedTopic = cleanTopicForSearch(activeTopicLabel) || activeTopicLabel.trim();
       const labelLower = cleanedTopic.toLowerCase();
-      const formattedTopic = /\s/.test(cleanedTopic) ? \`"\${cleanedTopic}"\` : cleanedTopic;
+      const formattedTopic = /\s/.test(cleanedTopic) ? `"${cleanedTopic}"` : cleanedTopic;
       let queryWithFinance = formattedTopic;
       if (symUpper.includes("XAU") || labelLower === "oro" || labelLower.includes("precio del oro")) {
         queryWithFinance = "precio del oro";
@@ -790,7 +790,7 @@ async function fetchFreshNews() {
     }
 
     const geminiArticles = picked.slice(0, 8);
-    const cacheScope = \`\${newsMode}|\${topicForAnalysis}|\${sym}\`;
+    const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
 
     let bundle = readGeminiSessionCache(cacheKey);
@@ -820,15 +820,15 @@ async function fetchFreshNews() {
       if (!summaryEs || summaryEs.toLowerCase() === titleEs.toLowerCase() || summaryEs.toLowerCase() === art.title.toLowerCase()) {
         summaryEs = art.rawDesc && art.rawDesc.toLowerCase() !== art.title.toLowerCase()
           ? art.rawDesc
-          : \`Fuente: \${art.publisher} (\${art.date}). Abre el enlace para leer el artículo completo.\`;
+          : `Fuente: ${art.publisher} (${art.date}). Abre el enlace para leer el artículo completo.`;
       }
 
       const fullText = decodeHtmlEntities(
-        \`Medio: \${art.publisher} · Fecha: \${art.date}\\n\\n\${summaryEs}\`
+        `Medio: ${art.publisher} · Fecha: ${art.date}\\n\\n${summaryEs}`
       );
 
       return {
-        id: \`real_\${Date.now()}_\${i}\`,
+        id: `real_${Date.now()}_${i}`,
         title: titleEs,
         summary: summaryEs,
         fullText,
@@ -871,20 +871,20 @@ async function fetchFreshNews() {
       const cleanDrivers = (Array.isArray(sit.keyDrivers) && sit.keyDrivers.length ? sit.keyDrivers.slice(0, 3) : [dateStr, sym])
         .map(d => stripPictographics(decodeHtmlEntities(d)))
         .filter(Boolean);
-      const sourceMetaLine = \`Basado en \${picked.length} titulares · el más reciente: \${newestDateLabel}\`;
+      const sourceMetaLine = `Basado en ${picked.length} titulares · el más reciente: ${newestDateLabel}`;
       currentGeminiCard = {
-        id: \`gemini_\${Date.now()}\`,
+        id: `gemini_${Date.now()}`,
         isGeminiAnalysis: true,
-        region: stripPictographics(decodeHtmlEntities(sit.region || \`[GLB] \${sym} · \${dateStr}\`)),
+        region: stripPictographics(decodeHtmlEntities(sit.region || `[GLB] ${sym} · ${dateStr}`)),
         lat: Number.isFinite(Number(sit.lat)) ? Number(sit.lat) : 40.41,
         lng: Number.isFinite(Number(sit.lng)) ? Number(sit.lng) : -3.70,
         hubKey: sit.hubKey || "FRANKFURT",
         impactLevel: ["critical", "high", "medium"].includes(sit.impactLevel) ? sit.impactLevel : "high",
-        title: stripPictographics(decodeHtmlEntities(sit.situationTitle || \`Lectura IA: \${topicForAnalysis} (\${dateStr})\`)),
+        title: stripPictographics(decodeHtmlEntities(sit.situationTitle || `Lectura IA: ${topicForAnalysis} (${dateStr})`)),
         summary: sumText,
         sourceMetaLine,
-        contextOnly: \`Contexto: \${biasText}\`,
-        driversOnly: \`Claves (\${dateStr}): \${cleanDrivers.join(" · ")}\`,
+        contextOnly: `Contexto: ${biasText}`,
+        driversOnly: `Claves (${dateStr}): ${cleanDrivers.join(" · ")}`,
         bias: biasText,
         keyDrivers: cleanDrivers.slice(0, 3),
         impacts: [{
