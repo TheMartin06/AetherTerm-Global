@@ -98,6 +98,35 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       element.dataset.coverageFreshness = coverage.freshness || 'unknown';
     }
 
+    function setPerformanceQuadrantCoverage(elementId, input = {}) {
+      const coverage = resolveDashboardCoverage({
+        source: 'Trading 212',
+        ...input
+      });
+      setDashboardCoverageMetadata(elementId, coverage);
+      const element = document.getElementById(elementId);
+      if (element) {
+        const toneClass = coverage.tone === 'danger'
+          ? 'text-rose-300'
+          : coverage.tone === 'warning'
+            ? 'text-amber-300'
+            : coverage.tone === 'success'
+              ? 'text-emerald-300'
+              : coverage.tone === 'info'
+                ? 'text-cyan-300'
+                : 'text-slate-500';
+        element.className = 'text-[10px] ' + toneClass;
+        element.textContent = coverage.message + (
+          typeof window.AetherTermDashboardCoverage?.formatDashboardCoverageMetadata === 'function'
+            ? ' · ' + window.AetherTermDashboardCoverage.formatDashboardCoverageMetadata(coverage)
+            : ''
+        );
+        element.dataset.coverageStatus = coverage.status;
+        element.dataset.coverageFreshness = coverage.freshness || 'unknown';
+      }
+      return coverage;
+    }
+
     function computeMoneyWeightedXirr(cashFlows, terminalValue, terminalDate = new Date()) {
       const calculator = window.AetherTermXirr?.computeMoneyWeightedXirr;
       return typeof calculator === 'function'
@@ -2489,6 +2518,162 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderBars(ccyMap, 'perf-alloc-currency');
       renderBars(mktMap, 'perf-alloc-market');
       renderDividendsAdvancedModule();
+
+      const historyTimestamp = t212ActivityState.updatedAt || lastT212SummaryAt || null;
+      const historyRecordCount = transactions.length + dividends.length + orders.length;
+      const summaryReasonParts = [];
+      if (unconvertedTxCount > 0) summaryReasonParts.push(`${unconvertedTxCount} movimientos externos sin conversión EUR`);
+      if (unconvertedTransferCount > 0) summaryReasonParts.push(`${unconvertedTransferCount} transferencias internas sin FX histórico`);
+      if (undatedExternalTxCount > 0 || undatedTransferCount > 0) summaryReasonParts.push('flujos sin fecha válida');
+      if (unconvertedDivCount > 0) summaryReasonParts.push(`${unconvertedDivCount} distribuciones sin conversión`);
+      if (unclassifiedTransactionCount > 0 || unclassifiedDistributionCount > 0) summaryReasonParts.push('eventos sin clasificar');
+      if (unreconciledFeeCount > 0) summaryReasonParts.push(`${unreconciledFeeCount} costes pendientes de conciliación`);
+      if (!allHistorySectionsDownloaded) summaryReasonParts.push('hay secciones históricas pendientes');
+      const summaryCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress
+          ? 'loading'
+          : !allHistorySectionsDownloaded
+            ? 'partial'
+            : summaryReasonParts.length > 0
+              ? 'reconciliation_pending'
+              : 'ready';
+      setPerformanceQuadrantCoverage('perf-summary-coverage-meta', {
+        status: summaryCoverageStatus,
+        message: !t212AccountState
+          ? (serverIntegrationStatus.trading212?.configured === false
+            ? 'Trading 212 no está configurado; no hay una lectura de rendimiento.'
+            : 'Abre o sincroniza la cuenta para consultar el rendimiento.')
+          : (t212ActivityState.loadingInProgress
+            ? 'Consultando el historial financiero; no se publican estados finales durante la carga.'
+            : summaryReasonParts.length
+              ? 'Cobertura financiera con limitaciones: ' + summaryReasonParts.slice(0, 4).join(' · ') + '.'
+              : 'Resumen financiero disponible con las secciones históricas completas.'),
+        source: 'Trading 212 · Resumen + historial',
+        period: t212ActivityState.oldestRecordAt
+          ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES')
+          : 'Historial disponible',
+        recordCount: historyRecordCount,
+        recordLabel: 'movimientos',
+        recordLabelSingular: 'movimiento',
+        hasUsableData: Boolean(t212AccountState),
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: summaryReasonParts.join(' · ') || null
+      });
+
+      const dividendSectionsComplete = t212ActivityState.doneSections?.dividends === true;
+      const dividendCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress && !dividendSectionsComplete
+          ? 'loading'
+          : !dividendSectionsComplete
+            ? (t212ActivityState.lastError ? 'error' : 'partial')
+            : dividends.length === 0 && !returnOfCapitalCount && !unclassifiedDistributionCount
+              ? 'no_data'
+              : (unconvertedDivCount > 0 || returnOfCapitalCount > 0 ||
+                  unclassifiedDistributionCount > 0 || duplicateDividendCount > 0)
+                ? 'reconciliation_pending'
+                : 'ready';
+      const dividendReason = [
+        unconvertedDivCount > 0 ? `${unconvertedDivCount} sin convertir` : '',
+        returnOfCapitalCount > 0 ? `${returnOfCapitalCount} devoluciones de capital` : '',
+        unclassifiedDistributionCount > 0 ? `${unclassifiedDistributionCount} sin clasificar` : '',
+        duplicateDividendCount > 0 ? `${duplicateDividendCount} duplicadas omitidas` : ''
+      ].filter(Boolean).join(' · ');
+      setPerformanceQuadrantCoverage('perf-dividends-coverage-meta', {
+        status: dividendCoverageStatus,
+        message: dividendCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar distribuciones.'
+          : dividendCoverageStatus === 'not_loaded'
+            ? 'El historial de dividendos todavía no se ha consultado.'
+            : dividendCoverageStatus === 'loading'
+              ? 'Consultando dividendos y distribuciones de Trading 212…'
+              : dividendCoverageStatus === 'no_data'
+                ? 'El historial se ha descargado por completo y confirma que no hay distribuciones en el rango disponible.'
+                : dividendReason
+                  ? 'Distribuciones cargadas con incidencias: ' + dividendReason + '.'
+                  : dividendCoverageStatus === 'partial'
+                    ? 'El historial de dividendos todavía no está completo.'
+                    : 'Historial de distribuciones descargado y clasificado.',
+        source: 'Trading 212 · Dividendos',
+        period: t212ActivityState.oldestRecordAt ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES') : null,
+        recordCount: allDistributions.length,
+        recordLabel: 'distribuciones',
+        recordLabelSingular: 'distribución',
+        hasUsableData: dividends.length + returnOfCapitalCount + unclassifiedDistributionCount > 0,
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: dividendReason || null
+      });
+
+      const allocationUnvaluedCount = lastDedupedPositions.filter((position) =>
+        !computePositionMetrics(position, 0, acc).hasValidValuation
+      ).length;
+      const allocationCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : lastDedupedPositions.length === 0
+          ? 'no_data'
+          : allocationUnvaluedCount > 0
+            ? 'partial'
+            : 'ready';
+      setPerformanceQuadrantCoverage('perf-allocation-coverage-meta', {
+        status: allocationCoverageStatus,
+        message: allocationCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar posiciones.'
+          : allocationCoverageStatus === 'not_loaded'
+            ? 'El reparto de cartera todavía no se ha consultado.'
+            : allocationCoverageStatus === 'no_data'
+              ? 'La cuenta está sincronizada y confirma que no hay posiciones abiertas que repartir.'
+              : allocationUnvaluedCount > 0
+                ? `${allocationUnvaluedCount} posición(es) no tienen una valoración comparable; el reparto puede estar incompleto.`
+                : 'Todas las posiciones abiertas tienen una valoración utilizable para el reparto.',
+        source: 'Trading 212 · Posiciones',
+        period: 'Posiciones abiertas actuales',
+        recordCount: lastDedupedPositions.length,
+        recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
+        hasUsableData: lastDedupedPositions.length > 0,
+        updatedAt: lastT212SummaryAt,
+        currency: acc,
+        reason: allocationUnvaluedCount > 0 ? 'Faltan campos de valoración en algunas posiciones.' : null
+      });
+
+      const ordersCompleteForCoverage = t212ActivityState.doneSections?.orders === true;
+      const orderCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress && !ordersCompleteForCoverage
+          ? 'loading'
+          : !ordersCompleteForCoverage
+            ? (t212ActivityState.lastError ? 'error' : 'partial')
+            : orders.length === 0
+              ? 'no_data'
+              : 'ready';
+      setPerformanceQuadrantCoverage('perf-orders-coverage-meta', {
+        status: orderCoverageStatus,
+        message: orderCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar órdenes.'
+          : orderCoverageStatus === 'not_loaded'
+            ? 'El diario de órdenes todavía no se ha consultado.'
+            : orderCoverageStatus === 'loading'
+              ? 'Recuperando órdenes y ejecuciones de Trading 212…'
+              : orderCoverageStatus === 'partial'
+                ? 'El historial de órdenes todavía no está completo; los registros actuales son provisionales.'
+                : orderCoverageStatus === 'error'
+                  ? 'No se pudo completar la última consulta de órdenes; se conservan los registros descargados.'
+                  : orderCoverageStatus === 'no_data'
+                    ? 'La consulta ha terminado y confirma que no hay órdenes en el historial disponible.'
+                    : 'Historial de órdenes descargado.',
+        source: 'Trading 212 · Órdenes',
+        period: t212ActivityState.oldestRecordAt ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES') : null,
+        recordCount: orders.length,
+        recordLabel: 'órdenes',
+        recordLabelSingular: 'orden',
+        hasUsableData: orders.length > 0,
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: orderCoverageStatus === 'error' ? t212ActivityState.lastError : null
+      });
     }
 
 
