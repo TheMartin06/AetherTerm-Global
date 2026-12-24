@@ -191,6 +191,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         source: 'Trading 212',
         updatedAt: updatedAtIso,
         recordCount: updatedAtIso ? countTotal : null,
+        recordNoun: 'movimiento',
+        recordNounPlural: 'movimientos',
         currency: /^[A-Z]{3}$/.test(String(acc || '')) ? acc : null,
         requestedPeriod: 'Historial disponible',
         hasPreviousData: Boolean(updatedAtIso),
@@ -2233,6 +2235,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           source: 'Trading 212',
           updatedAt: historyUpdatedAtIso,
           recordCount: hasPreviousData ? rows.length : null,
+          recordNoun: sectionName === 'dividends' ? 'dividendo' : 'orden',
+          recordNounPlural: sectionName === 'dividends' ? 'dividendos' : 'órdenes',
           currency: /^[A-Z]{3}$/.test(acc) ? acc : null,
           requestedPeriod: 'Historial disponible',
           hasPreviousData,
@@ -4886,6 +4890,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         source: typeof value.source === 'string' && value.source.trim() ? value.source.trim() : null,
         updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null,
         recordCount: count,
+        recordNoun: typeof value.recordNoun === 'string' ? value.recordNoun.trim().slice(0, 32) : null,
+        recordNounPlural: typeof value.recordNounPlural === 'string' ? value.recordNounPlural.trim().slice(0, 32) : null,
         currency: typeof value.currency === 'string' ? value.currency : null,
         requestedPeriod: typeof value.requestedPeriod === 'string' ? value.requestedPeriod : null,
         hasPreviousData: value.hasPreviousData === true,
@@ -4897,9 +4903,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const parts = [];
       if (coverage.source) parts.push(coverage.source);
       if (coverage.recordCount !== null && coverage.recordCount !== undefined) {
+        const singularNoun = coverage.recordNoun || 'posición';
+        const pluralNoun = coverage.recordNounPlural || 'posiciones';
         parts.push(
-          coverage.recordCount.toLocaleString('es-ES') +
-          (coverage.recordCount === 1 ? ' posición' : ' posiciones')
+          coverage.recordCount.toLocaleString('es-ES') + ' ' +
+          (coverage.recordCount === 1 ? singularNoun : pluralNoun)
         );
       }
       if (coverage.currency) parts.push('Divisa ' + coverage.currency);
