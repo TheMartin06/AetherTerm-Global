@@ -308,6 +308,8 @@ it("does not display capital returns or tax adjustments as dividend income", () 
   assert.match(appSource, /Ajuste fiscal/);
   assert.match(appSource, /Sin clasificar/);
   assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
+  assert.ok(appSource.includes("if (distributionClass === 'tax_adjustment')"));
+  assert.ok(appSource.includes("taxAdjustmentDistributionCount > 0"));
   assert.ok(appSource.includes("if (convertedIncomeDividendCount > 0)"));
   assert.ok(appSource.includes("dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0"));
   assert.ok(appSource.includes("divTotEl.textContent = '0.00 ' + safeAcc"));
