@@ -348,3 +348,69 @@ input[type="number"],
 .dividend-history-negative {
   background: linear-gradient(90deg, #be123c, #fb7185);
 }
+
+
+/* v1.14 dividend reinvestment scenario chart. */
+.simulation-projection-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 9rem;
+}
+
+.simulation-chart-gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+}
+
+.simulation-chart-axis-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.simulation-chart-line-contributed,
+.simulation-chart-line-no-reinvest,
+.simulation-chart-line-reinvest {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.simulation-chart-line-contributed,
+.simulation-chart-dot-contributed {
+  stroke: #94a3b8;
+  fill: #94a3b8;
+}
+
+.simulation-chart-line-no-reinvest,
+.simulation-chart-dot-no-reinvest {
+  stroke: #38bdf8;
+  fill: #38bdf8;
+}
+
+.simulation-chart-line-reinvest,
+.simulation-chart-dot-reinvest {
+  stroke: #4ade80;
+  fill: #4ade80;
+}
+
+.simulation-legend-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+}
+
+.simulation-legend-contributed {
+  background: #94a3b8;
+}
+
+.simulation-legend-no-reinvest {
+  background: #38bdf8;
+}
+
+.simulation-legend-reinvest {
+  background: #4ade80;
+}
