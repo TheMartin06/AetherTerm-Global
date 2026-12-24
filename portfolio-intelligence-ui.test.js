@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev8/);
-    assert.match(html, /<span>v1\.14\.0-dev8<\/span>/);
-    assert.match(html, /v1\.14\.0-dev8 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev9/);
+    assert.match(html, /<span>v1\.14\.0-dev9<\/span>/);
+    assert.match(html, /v1\.14\.0-dev9 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -167,14 +167,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev8/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev8/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev8/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev9/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev9/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev9/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev8/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev9/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -548,7 +548,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev8/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev9/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
@@ -681,6 +681,24 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(serviceWorker, /\.\/dividend-history-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dividend-history\.js/);
   });
+
+it("presenta la vigilancia como tarjetas visuales sin dibujar objetivos con cotizaciones antiguas", () => {
+  assert.match(html, /id="vigilance-alerts-summary-grid"/);
+  assert.match(html, /id="vigilance-alerts-state-bar" role="img"/);
+  assert.match(html, /id="vigilance-alerts-state-legend"/);
+  assert.match(app, /const clampedDiff = Math\.max\(-5, Math\.min\(5, diffPct\)\)/);
+  assert.match(app, /alert-gap-marker-' \+ markerPosition/);
+  assert.match(app, /evidence\.state === 'stale'/);
+  assert.match(app, /statusLabel = 'Cotización antigua'/);
+  assert.match(app, /Dato no actual/);
+  assert.match(app, /notifyPriceAlertTriggered\(sym, target, evidence\.price\)/);
+  assert.match(styles, /\.alert-visual-card/);
+  assert.match(styles, /\.alert-coverage-track/);
+  assert.match(styles, /\.alert-gap-marker-0/);
+  assert.match(styles, /\.alert-gap-marker-100/);
+  assert.doesNotMatch(app.slice(app.indexOf("function evaluateAndRenderPriceAlerts"), app.indexOf("function evaluateAndRenderPriceAlerts") + 12000), /style\s*=/i);
+});
+
 
   it("only evaluates price alerts using fresh provider prices, never manual or preset entry values", () => {
     assert.match(html, /id="price-alerts-coverage-status" role="status" aria-live="polite"/);
