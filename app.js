@@ -2884,7 +2884,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         summary: allocationSummary
       });
 
-      const renderBars = (entriesMap, targetId) => {
+      const renderAllocationDonut = (entriesMap, targetId, groupLabel) => {
         const el = document.getElementById(targetId);
         if (!el) return;
         if (allocationState === 'partial' || allocationState === 'not_comparable') {
@@ -2899,28 +2899,67 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           el.textContent = allocationSummary;
           return;
         }
-        if (!entriesMap.size || totalValAll <= 0) {
+
+        const buildSegments = window.AetherTermAllocationDonut?.buildAllocationDonutSegments;
+        if (typeof buildSegments !== 'function') {
+          el.textContent = 'No se ha podido cargar el gráfico de composición.';
+          return;
+        }
+        const model = buildSegments(Array.from(entriesMap.entries()), totalValAll);
+        if (!model.ok) {
+          el.textContent = 'El reparto no se puede representar porque los subtotales no cuadran con el valor total.';
+          return;
+        }
+        if (!model.segments.length) {
           el.textContent = allocationSummary || 'No hay posiciones valoradas para calcular el reparto.';
           return;
         }
-        const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
-        el.innerHTML = sorted.map(([name, val]) => {
-          const pct = (val / totalValAll) * 100;
-          const widthClass = Math.round(Math.max(0, Math.min(100, pct)));
-          return `<div class="space-y-1">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-200">${escapeHtml(name)}</span>
-              <span class="text-amber-300 font-bold">${pct.toFixed(1)}% (~${val.toFixed(1)} ${safeAcc})</span>
-            </div>
-            <div class="w-full h-1.5 bg-term-card rounded-full overflow-hidden">
-              <div class="h-full bg-amber-400 rounded-full bar-width-${widthClass}"></div>
-            </div>
-          </div>`;
+
+        const circumference = model.circumference;
+        const segmentMarkup = model.segments.map((segment) => {
+          const remainingLength = Math.max(0, circumference - segment.dashLength);
+          return '<circle cx="60" cy="60" r="44" fill="none" stroke="' +
+            segment.color + '" stroke-width="14" stroke-linecap="butt" ' +
+            'stroke-dasharray="' + segment.dashLength.toFixed(3) + ' ' +
+            remainingLength.toFixed(3) + '" stroke-dashoffset="' +
+            segment.dashOffset.toFixed(3) + '" transform="rotate(-90 60 60)"></circle>';
         }).join('');
+        const legendMarkup = model.segments.map((segment) => {
+          return '<div class="allocation-donut-legend-row">' +
+            '<span class="allocation-donut-swatch allocation-color-' +
+              segment.paletteIndex + '" aria-hidden="true"></span>' +
+            '<span class="allocation-donut-name">' + escapeHtml(segment.name) + '</span>' +
+            '<strong class="allocation-donut-percent">' +
+              segment.percentage.toFixed(1) + '%</strong>' +
+            '<span class="allocation-donut-value">~' +
+              segment.value.toFixed(1) + ' ' + safeAcc + '</span>' +
+          '</div>';
+        }).join('');
+        const ariaSummary = model.segments.map((segment) =>
+          segment.name + ' ' + segment.percentage.toFixed(1) + '%'
+        ).join(', ');
+
+        el.innerHTML =
+          '<div class="allocation-donut-layout">' +
+            '<svg class="allocation-donut-svg" viewBox="0 0 120 120" role="img" aria-label="' +
+              escapeHtml(groupLabel + ': ' + ariaSummary) + '">' +
+              '<circle cx="60" cy="60" r="44" fill="none" stroke="#2f2d28" stroke-width="14"></circle>' +
+              segmentMarkup +
+              '<text x="60" y="57" text-anchor="middle" class="allocation-donut-count">' +
+                model.segments.length + '</text>' +
+              '<text x="60" y="70" text-anchor="middle" class="allocation-donut-center-label">' +
+                (model.segments.length === 1 ? 'grupo' : 'grupos') + '</text>' +
+            '</svg>' +
+            '<div class="allocation-donut-legend" aria-label="Detalle de ' +
+              escapeHtml(groupLabel.toLowerCase()) + '">' + legendMarkup + '</div>' +
+          '</div>' +
+          '<div class="allocation-donut-total">Valor valorado · ' +
+            totalValAll.toLocaleString("es-ES", { maximumFractionDigits: 0 }) +
+            ' ' + safeAcc + '</div>';
       };
 
-      renderBars(ccyMap, 'perf-alloc-currency');
-      renderBars(mktMap, 'perf-alloc-market');
+      renderAllocationDonut(ccyMap, 'perf-alloc-currency', 'Distribución por divisa');
+      renderAllocationDonut(mktMap, 'perf-alloc-market', 'Distribución por mercado');
       renderDividendsAdvancedModule();
     }
 
