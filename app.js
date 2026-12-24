@@ -3963,9 +3963,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const excludedErrorCount = serverSnapshotsRawList.filter((snapshot) =>
         snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
       ).length;
-      const partialSnapshotCount = periodRows.filter((snapshot) =>
-        snapshot.dataStatus === 'partial'
-      ).length;
+      const partialSnapshotCount = serverSnapshotsRawList.filter((snapshot) => {
+        if (snapshot?.dataStatus !== 'partial' || !isWithinActivePeriod(snapshot)) return false;
+        const snapshotCurrency = normalizeCurrencyCode(snapshot?.currency || '');
+        return !snapshotCurrency || snapshotCurrency === evolutionCurrency;
+      }).length;
       let maxGapMs = 0;
       for (let index = 1; index < periodRows.length; index += 1) {
         maxGapMs = Math.max(maxGapMs, periodRows[index]._ms - periodRows[index - 1]._ms);
