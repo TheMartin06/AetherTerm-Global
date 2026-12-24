@@ -165,7 +165,7 @@ describe("API privada de cotizaciones — contrato de frescura y divisa", () => 
       let fxRequested = false;
       const response = await invokeWithFetch(async (url) => {
         const parsed = new URL(String(url));
-        if (parsed.pathname.endsWith("/USDEUR=X")) {
+        if (decodeURIComponent(parsed.pathname).endsWith("/USDEUR=X")) {
           fxRequested = true;
           return { ok: false, status: 503, async json() { return {}; } };
         }
