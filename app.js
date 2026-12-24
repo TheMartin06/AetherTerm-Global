@@ -7510,6 +7510,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
+        const summaryValueLabel = document.getElementById('portfolio-summary-value-label');
+        const summaryValue = document.getElementById('portfolio-summary-value');
+        const summaryCount = document.getElementById('portfolio-summary-count');
+        const summaryCoverage = document.getElementById('portfolio-summary-coverage');
+        const summaryCoverageCard = document.getElementById('portfolio-summary-coverage-card');
+        if (summaryValueLabel) summaryValueLabel.textContent = 'Valor de cartera';
+        if (summaryValue) summaryValue.textContent = '—';
+        if (summaryCount) summaryCount.textContent = '0';
+        if (summaryCoverage) summaryCoverage.textContent = '0 / 0';
+        if (summaryCoverageCard) {
+          summaryCoverageCard.classList.remove('portfolio-summary-card-warning');
+          summaryCoverageCard.setAttribute('aria-label', 'No hay posiciones abiertas para valorar.');
+        }
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
         return;
       }
