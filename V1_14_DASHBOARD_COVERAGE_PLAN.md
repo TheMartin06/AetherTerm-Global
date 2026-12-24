@@ -428,7 +428,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 33. Verificación del panel de vigilancia e integraciones (24-12-2026)
 
-- GitHub Actions #2061, HEAD 7856a9849bd47caabd93ec1b2c36c0ca25e54f2b: **525/525 pruebas**, 0 fallos.
+- GitHub Actions #2076, HEAD 90ba6b6c090caabf8cb9dd8784449a1bd47c5e1b: **528/528 pruebas**, 0 fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas.
 - Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
 - Las pruebas cubren la barra de cobertura de alertas, el posicionamiento de precios actuales respecto al objetivo, la exclusión de cotizaciones antiguas y los estados visuales de Gemini/Trading 212.
 - Build de desarrollo v1.14.0-dev12; release publicada v1.13.0; PR #6 abierta como Draft.
@@ -449,3 +449,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La barra de peso de cartera pasa a una paleta neutral independiente de la rentabilidad. El peso continúa suspendido cuando la valoración global no está completa.
 - No se añaden datos, fórmulas, peticiones ni dependencias: el gráfico utiliza las métricas actuales por posición.
 - Build de desarrollo actualizado a v1.14.0-dev12.
+
+## 36. Verificación del resumen de cartera y rentabilidad por posición (24-12-2026)
+
+- GitHub Actions #2076, HEAD 90ba6b6c090caabf8cb9dd8784449a1bd47c5e1b: **528/528 pruebas**, 0 fallos.
+- Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript completadas correctamente.
+- La suite cubre el reset del resumen en cartera vacía, el denominador completo para pesos, la distinción entre subtotal y total, y las escalas de rentabilidad individual centradas en cero.
+- Build de desarrollo v1.14.0-dev12; release publicada v1.13.0; PR #6 abierta como Draft.
+- No se ha realizado merge, release, despliegue Vercel Preview/Production ni cambios en Neon.
