@@ -41,6 +41,8 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
 
   it("normaliza el estado de analítica histórica en lugar de dejar mensajes sin estado", () => {
     assert.ok(app.includes("const setAnalyticsCoverageStatus = (state, summary)"));
+    assert.ok(app.includes("selected.positionCount !== null"));
+    assert.ok(app.includes("selected.positionCount !== undefined"));
     assert.ok(app.includes("setAnalyticsCoverageStatus(\n          'not_requested'"));
     assert.ok(app.includes("selected.dataStatus === 'error' ? 'error' : 'partial'"));
     assert.ok(app.includes("setAnalyticsCoverageStatus('error'"));
