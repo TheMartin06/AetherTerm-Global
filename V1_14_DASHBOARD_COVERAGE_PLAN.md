@@ -51,16 +51,17 @@ La inspección de `index.html`, `app.js`, `news.js` y los endpoints de snapshots
 **PR #5:** [feat(v1.14): cobertura de datos y estados coherentes en los cuadrantes](https://github.com/TheMartin06/AetherTerm-Global/pull/5) · Draft, abierta, sin merge.
 
 - **F0 — contrato común:** implementado en `lib/dashboard-coverage.js`. Los nueve estados canónicos están cubiertos por pruebas, junto con prioridad de estados, etiquetas en español, recuentos, divisas, fuentes, periodos y frescura separada.
-- **F1 — Cartera e Inteligencia:** primera integración terminada. La cuadrícula de posiciones distingue sin consultar, cargando, cero posiciones confirmado, parcial por valoración incompleta, divisa no comparable y error. Los fallos conservan la última cartera válida.
-- **Inteligencia de cartera:** distingue diferencia de conciliación, cero posiciones, resultado completo, análisis parcial/no comparable, carga, límite temporal y fallo de refresco conservando la lectura previa.
+- **F1 — Cartera e Inteligencia:** la cuadrícula de posiciones distingue sin consultar, cargando, cero posiciones confirmado, parcial por valoración incompleta, divisa no comparable y error. Los fallos conservan la última cartera válida. Inteligencia distingue diferencias de conciliación, cero posiciones, resultado completo, análisis parcial/no comparable, carga, límites temporales y errores de refresco conservando la lectura previa.
 - **Histórico de posiciones:** diferencia sin capturas, Neon no configurado, esquema/migración manual pendiente, carga, captura completa/parcial/errónea y error de lectura. No se ejecutan migraciones.
-- **Vigilancia:** cero alertas queda etiquetado como «Sin configurar» y no como fallo; alertas sin cotización actual generan un estado parcial. Evolución identifica cobertura por periodo, origen Neon/Local y recuento.
+- **Vigilancia y Evolución:** cero alertas queda etiquetado como «Sin configurar» y no como fallo; alertas sin cotización actual generan un estado parcial. Evolución identifica cobertura por periodo, origen Neon/Local y recuento.
+- **F2 — Rendimiento, primera integración:** estados independientes para Capital & Realizado, Dividendos, Divisa & Mercado y Diario de Órdenes. XIRR y Modified Dietz exponen además su estado canónico en las etiquetas existentes. Las incidencias de una sección no se etiquetan como error de otra sección; la integridad global continúa disponible como resumen.
+- **Contrato de frescura:** si una fuente no define un umbral de antigüedad, su frescura queda como desconocida, no se declara fresca por defecto.
 - **Activos modificados:** módulo común, adaptador de navegador, service worker, app, HTML y pruebas UI/contrato; sin cambios en fórmulas financieras ni contratos de Trading 212.
-- **GitHub Actions #1897**, HEAD `b67f5f2c10579af8d36577363653d3adfe980622`: **479/479 pruebas**, 0 fallos y 0 omitidas. `npm audit`: 0 vulnerabilidades; CSS reproducible y sintaxis JavaScript correctos.
+- **GitHub Actions #1903**, HEAD `13d52023922bad54e773e2148b79d3382aa190ad`: **481/481 pruebas**, 0 fallos y 0 omitidas. `npm audit`: 0 vulnerabilidades; CSS reproducible y sintaxis JavaScript correctos.
 - El CSS reproducible se conserva reutilizando utilidades Tailwind ya existentes; la fase no introduce un rebuild visual ni una dependencia nueva.
 - Production sigue en v1.13.0. No se ha desplegado Preview/Production, no hay cambios de Neon y no se han realizado operaciones de escritura en Trading 212.
 
-**Siguiente foco:** ampliar el estado por cuadrante a Rendimiento (cada métrica por separado), Dividendos y Diario de Órdenes; después Noticias, Gemini, cartografía y horarios. Mantener el PR en Draft hasta que la integración y revisión de escritorio estén completas.
+**Siguiente foco:** revisar métricas individuales dentro de Capital & Realizado (capital neto, P&L, dividendos, intereses y FX); después Noticias, Gemini, cartografía, horarios y revisión de escritorio. Mantener el PR en Draft hasta que la integración y revisión de escritorio estén completas.
 
 ## 3. Contrato común de cobertura
 
