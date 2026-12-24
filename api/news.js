@@ -47,7 +47,17 @@ function parseRssXml(xml) {
     .filter((it) => it.title && !it.title.toLowerCase().includes("google news"));
 }
 
-async function fetchRssUrl(rssUrl) {
+function recordNewsProviderAttempt(diagnostics, provider, state, itemCount = 0, statusCode = null) {
+  if (!Array.isArray(diagnostics)) return;
+  diagnostics.push({
+    provider,
+    state,
+    itemCount: Number.isSafeInteger(itemCount) && itemCount >= 0 ? itemCount : 0,
+    statusCode: Number.isInteger(statusCode) ? statusCode : null
+  });
+}
+
+async function fetchRssUrl(rssUrl, diagnostics = null) {
   try {
     const response = await fetch(rssUrl, {
       headers: {
@@ -56,34 +66,46 @@ async function fetchRssUrl(rssUrl) {
       },
       cache: "no-store"
     });
-    if (!response.ok) return [];
+    if (!response.ok) {
+      recordNewsProviderAttempt(diagnostics, "Google News RSS", "error", 0, response.status);
+      return [];
+    }
     const xml = await response.text();
-    return parseRssXml(xml);
+    const items = parseRssXml(xml);
+    recordNewsProviderAttempt(diagnostics, "Google News RSS", items.length ? "ready" : "empty", items.length);
+    return items;
   } catch (e) {
+    recordNewsProviderAttempt(diagnostics, "Google News RSS", "error");
     return [];
   }
 }
 
-async function fetchYahooFinanceNews(queryOrTicker, limit = 8) {
+async function fetchYahooFinanceNews(queryOrTicker, limit = 8, diagnostics = null) {
   const q = decodeEntities(queryOrTicker).trim();
   if (!q) return [];
   try {
-    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=${limit}`;
+    const searchUrl = \`https://query1.finance.yahoo.com/v1/finance/search?q=\${encodeURIComponent(q)}&quotesCount=2&newsCount=\${limit}\`;
     const res = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
       cache: "no-store"
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      recordNewsProviderAttempt(diagnostics, "Yahoo Finance", "error", 0, res.status);
+      return [];
+    }
     const data = await res.json();
     const newsArr = Array.isArray(data?.news) ? data.news : [];
-    return newsArr.map((n) => ({
+    const items = newsArr.map((n) => ({
       title: decodeEntities(n.title || ""),
       publisher: decodeEntities(n.publisher || "Yahoo Finance"),
       link: n.link || "#",
       pubDate: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : "",
       description: ""
     })).filter((it) => it.title);
+    recordNewsProviderAttempt(diagnostics, "Yahoo Finance", items.length ? "ready" : "empty", items.length);
+    return items;
   } catch (e) {
+    recordNewsProviderAttempt(diagnostics, "Yahoo Finance", "error");
     return [];
   }
 }
@@ -132,32 +154,37 @@ export default async function handler(req, res) {
 
   try {
     let merged = [];
+    const diagnostics = [];
 
     if (mode === "mix") {
       const mixQueries = ["IBEX 35 bolsa", "S&P 500 stock market", "Gold price market", "Eurozone ECB stocks", "Nasdaq tech stocks"];
       const [gMix, yMix] = await Promise.all([
-        Promise.all(mixQueries.slice(0, 3).map(mq => fetchRssUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(`${mq} when:${when}`)}&hl=es&gl=ES&ceid=ES:es`))),
-        Promise.all(mixQueries.map(mq => fetchYahooFinanceNews(mq, 3)))
+        Promise.all(mixQueries.slice(0, 3).map((mq) =>
+          fetchRssUrl(\`https://news.google.com/rss/search?q=\${encodeURIComponent(\`\${mq} when:\${when}\`)}&hl=es&gl=ES&ceid=ES:es\`, diagnostics)
+        )),
+        Promise.all(mixQueries.map((mq) => fetchYahooFinanceNews(mq, 3, diagnostics)))
       ]);
       const maxLen = 4;
       for (let i = 0; i < maxLen; i++) {
-        for (const b of [...gMix, ...yMix]) {
-          if (b[i]) merged.push(b[i]);
+        for (const batch of [...gMix, ...yMix]) {
+          if (batch[i]) merged.push(batch[i]);
         }
       }
     } else {
-      const googleQuery = rawQ ? `${rawQ} when:${when}` : "";
+      const googleQuery = rawQ ? \`\${rawQ} when:\${when}\` : "";
       const queriesToTry = googleQuery
         ? [
-            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es`,
-            `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en`
+            \`https://news.google.com/rss/search?q=\${encodeURIComponent(googleQuery)}&hl=es&gl=ES&ceid=ES:es\`,
+            \`https://news.google.com/rss/search?q=\${encodeURIComponent(googleQuery)}&hl=en-US&gl=US&ceid=US:en\`
           ]
         : [];
 
       const [googleBatches, yahooByQuery, yahooByTicker] = await Promise.all([
-        Promise.all(queriesToTry.map(fetchRssUrl)),
-        fetchYahooFinanceNews(rawQ, 6),
-        ticker && ticker.toLowerCase() !== rawQ.toLowerCase() ? fetchYahooFinanceNews(ticker, 6) : Promise.resolve([])
+        Promise.all(queriesToTry.map((url) => fetchRssUrl(url, diagnostics))),
+        fetchYahooFinanceNews(rawQ, 6, diagnostics),
+        ticker && ticker.toLowerCase() !== rawQ.toLowerCase()
+          ? fetchYahooFinanceNews(ticker, 6, diagnostics)
+          : Promise.resolve([])
       ]);
 
       const sources = [
@@ -166,10 +193,10 @@ export default async function handler(req, res) {
         yahooByQuery,
         googleBatches[1] || []
       ];
-      const maxLen = Math.max(0, ...sources.map((s) => s.length));
+      const maxLen = Math.max(0, ...sources.map((items) => items.length));
       for (let i = 0; i < maxLen; i++) {
-        for (const src of sources) {
-          if (src[i]) merged.push(src[i]);
+        for (const items of sources) {
+          if (items[i]) merged.push(items[i]);
         }
       }
     }
@@ -203,8 +230,62 @@ export default async function handler(req, res) {
 
     items = items.slice(0, 20);
 
-    return res.status(200).json({ items });
+    const requestedCount = diagnostics.length;
+    const failedCount = diagnostics.filter((entry) => entry.state === "error").length;
+    const successfulCount = diagnostics.filter((entry) => entry.state !== "error").length;
+    const uniqueProviders = [...new Set(diagnostics.map((entry) => entry.provider))];
+    const coverageState = requestedCount === 0
+      ? "not_requested"
+      : failedCount === 0
+        ? (items.length ? "ready" : "empty")
+        : (successfulCount === 0 ? "error" : "partial");
+    const coverageSummary = coverageState === "ready"
+      ? "Se han recibido titulares desde las fuentes consultadas."
+      : coverageState === "empty"
+        ? "Las fuentes consultadas han respondido, pero no hay titulares para esta búsqueda y ventana temporal."
+        : coverageState === "partial"
+          ? "Solo algunas consultas de noticias han respondido. Los titulares disponibles se conservan; la cobertura puede estar incompleta."
+          : coverageState === "error"
+            ? "Ninguna de las consultas de noticias ha respondido correctamente."
+            : "No se ha solicitado ninguna fuente de noticias.";
+    const latestPublishedAtMs = items.reduce((latest, item) => {
+      const timestamp = Date.parse(String(item.pubDate || ""));
+      return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+    }, 0);
+
+    return res.status(200).json({
+      items,
+      coverage: {
+        state: coverageState,
+        source: uniqueProviders.join(" · ") || "Fuentes de noticias",
+        updatedAt: new Date().toISOString(),
+        coveredTo: latestPublishedAtMs > 0 ? new Date(latestPublishedAtMs).toISOString() : null,
+        recordCount: items.length,
+        recordNoun: "noticia",
+        recordNounPlural: "noticias",
+        requestedPeriod: when,
+        reasonCodes: failedCount ? ["news_provider_request_failed"] : [],
+        retryable: failedCount > 0,
+        summary: coverageSummary
+      },
+      diagnostics: {
+        requestedCount,
+        successfulCount,
+        failedCount
+      }
+    });
   } catch (err) {
-    return res.status(500).json({ error: err.message || "Error obteniendo noticias", items: [] });
+    return res.status(500).json({
+      error: err.message || "Error obteniendo noticias",
+      items: [],
+      coverage: {
+        state: "error",
+        source: "Fuentes de noticias",
+        recordCount: null,
+        requestedPeriod: when,
+        retryable: true,
+        summary: "No se pudo completar la consulta de noticias."
+      }
+    });
   }
 }
