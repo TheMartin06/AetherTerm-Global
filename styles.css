@@ -527,3 +527,67 @@ input[type="number"],
     font-size: 0.62rem;
   }
 }
+
+
+/* v1.14 snapshot evolution: concise source/cadence chips and observed-range area fill. */
+.evo-meta-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.evo-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 0.2rem 0.45rem;
+  color: var(--text);
+  background: var(--card);
+  font-size: 0.58rem;
+  line-height: 1.25;
+}
+
+.evo-meta-chip-muted {
+  color: var(--muted);
+}
+
+.evo-method-details {
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.65rem;
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.evo-method-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.evo-method-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.evo-method-details > summary::after {
+  content: "＋";
+  margin-left: 0.4rem;
+  color: var(--muted);
+}
+
+.evo-method-details[open] > summary::after {
+  content: "−";
+}
+
+.evo-method-details > p {
+  margin-top: 0.5rem;
+  line-height: 1.55;
+}
+
+.portfolio-evolution-chart-frame {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(212, 155, 66, 0.035), transparent 70%),
+    #121210;
+}
