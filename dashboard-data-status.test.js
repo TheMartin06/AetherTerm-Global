@@ -63,7 +63,7 @@ describe("Dashboard — contrato común de estado y cobertura de datos", () => {
     assert.notEqual(notConfigured.label, empty.label);
   });
 
-  it("marca un estado desconocido como error en vez de dejar un estado invisible", () => {
+  it("marca un estado desconocido como error en vez de dejar un estado sin representar", () => {
     const result = normalizeDashboardDataStatus({ state: "unknown_state" });
 
     assert.equal(result.state, "error");
