@@ -557,3 +557,15 @@ it("reports independent coverage for the four performance subviews", () => {
   }
   assert.doesNotMatch(appSource, /recordCount: allDistributions\.length/);
 });
+
+
+it("maps XIRR and Modified Dietz badges to canonical coverage states", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const setStatus = \(element, label, tone, coverageStatus = null\)/);
+  assert.match(appSource, /setStatus\(statusEl, "Pendiente de sincronización", "neutral", 'not_loaded'\)/);
+  assert.match(appSource, /setStatus\(statusEl, "Cargando historial", "warning", 'loading'\)/);
+  assert.match(appSource, /setStatus\(xirrStatusEl, "Calculada", "success", 'ready'\)/);
+  assert.match(appSource, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
+  assert.match(appSource, /dietz\.ok \? 'partial' : 'not_comparable'/);
+});
