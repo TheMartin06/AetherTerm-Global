@@ -175,7 +175,7 @@ describe("UI — cobertura de noticias y mapa mundial", () => {
     assert.match(news, /function combineNewsQueryResults\(results = \[\]\)/);
     assert.match(news, /if \(!rawItems\.length && sourceCoverage\.state === "error"\)/);
     assert.match(news, /Se conserva la última lectura válida/);
-    assert.match(news, /No hay titulares relevantes para este activo y periodo/);
+    assert.match(news, /no hay titulares relevantes para este activo y periodo/i);
     assert.match(news, /window\.syncGlobeWithRealNews/);
     assert.match(api, /recordNewsProviderAttempt/);
     assert.match(api, /const coverageState = requestedCount === 0/);
