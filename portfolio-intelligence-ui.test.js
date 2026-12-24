@@ -146,6 +146,8 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
     assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev1/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev1/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev1/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
