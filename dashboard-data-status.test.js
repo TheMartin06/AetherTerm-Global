@@ -39,7 +39,18 @@ describe("Dashboard — contrato común de estado y cobertura de datos", () => {
     assert.equal(result.label, "Actualizado");
     assert.equal(result.source, "Trading 212");
     assert.equal(result.recordCount, 12);
+    assert.equal(result.recordNoun, null);
+    assert.equal(result.recordNounPlural, null);
     assert.equal(result.currency, "EUR");
+
+    const dividendCount = normalizeDashboardDataStatus({
+      state: "ready",
+      recordCount: 1,
+      recordNoun: "dividendo",
+      recordNounPlural: "dividendos"
+    });
+    assert.equal(dividendCount.recordNoun, "dividendo");
+    assert.equal(dividendCount.recordNounPlural, "dividendos");
     assert.equal(result.requestedPeriod, "1M");
     assert.equal(result.coveredFrom, "2026-11-24T00:00:00.000Z");
     assert.equal(result.coveredTo, "2026-12-24T00:00:00.000Z");
