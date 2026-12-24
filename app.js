@@ -3838,7 +3838,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
-        version: 'v1.12.0',
+        version: 'v1.13.0',
         exportedAt: new Date().toISOString(),
         favorites: Array.from(favoriteSymbolsSet),
         assetNotes: assetNotesMap,

@@ -4,10 +4,10 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 
 ## Estado
 
-- **Versión publicada:** [v1.12.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.12.0)
+- **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
-- **v1.13:** candidata a cierre técnico en [PR #3](https://github.com/TheMartin06/AetherTerm-Global/pull/3). Incorpora XIRR y Modified Dietz defensivos, transferencias firmadas de Invest, estados de integridad y carga histórica por lotes con respeto de los límites de Trading 212. CI pasa **460/460 pruebas** y Preview v1.13.20 ha sido revisada visualmente. La conciliación contable de la cuenta sigue pendiente: 106 movimientos externos no tienen aún importe/conversión histórica verificable en EUR y el periodo mostrado solo tiene tres muestras locales, sin snapshots de Neon; por ello XIRR y Modified Dietz se mantienen correctamente como no comparables. No está fusionada ni publicada en producción.
+- **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
 
 ## Qué incluye v1.12.0
 

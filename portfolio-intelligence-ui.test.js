@@ -9,10 +9,14 @@ const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8")
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
 const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
 
-describe("UI v1.12 — inteligencia de cartera", () => {
-  it("exporta las copias nuevas con el metadato de versión v1.12.0", () => {
-    assert.match(app, /version: 'v1\.12\.0'/);
-    assert.doesNotMatch(app, /version: 'v1\.10\.0'/);
+describe("UI — identidad de versión y regresiones de cartera", () => {
+  it("identifica la release v1.13.0 en la cabecera, el título, el changelog y las copias", () => {
+    assert.match(html, /<title>AetherTerm Global v1\.13\.0/);
+    assert.match(html, /<span>v1\.13\.0<\/span>/);
+    assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
+    assert.match(app, /version: 'v1\.13\.0'/);
+    assert.doesNotMatch(html, /<span>v1\.12\.0<\/span>/);
+    assert.doesNotMatch(app, /version: 'v1\.12\.0'/);
   });
 
   it("usa el normalizador puro compartido para restaurar backups legacy", () => {
@@ -137,12 +141,12 @@ describe("UI v1.12 — inteligencia de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.20-history-bursts/);
+    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.20-history-bursts/);
+    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.12.0 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.13.0 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.12.0</span>
+          <span>v1.13.0</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1461,10 +1461,16 @@
   <div id="changelog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
     <div class="bg-term-panel border border-term-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-term-border bg-term-card flex items-center justify-between">
-        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones — v1.12.0</h3>
+        <h3 class="text-base sm:text-lg font-bold text-white">Historial de Versiones</h3>
         <button data-csp-action="93" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
+        <section class="rounded-xl border border-amber-500/30 bg-amber-500/15 p-3 space-y-1.5">
+          <div class="font-bold text-amber-300">v1.13.0 · Atribución de rendimiento</div>
+          <p>Primera entrega de XIRR y Modified Dietz, ledger financiero de solo lectura, transferencias firmadas de Invest, controles de integridad, carga histórica optimizada y cobertura temporal explícita.</p>
+          <p class="text-slate-400">Los cálculos permanecen como no comparables cuando faltan conversiones históricas o snapshots suficientes; no se inventan importes ni rentabilidades.</p>
+        </section>
+        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Versión anterior · v1.12.0</div>
         <ul class="space-y-1.5 leading-relaxed list-disc pl-4">
           <li><strong>Fase A (Arreglos de base):</strong> selector de capital <code>Libre / Total / Manual</code>, cálculo diario de <code>Hoy</code> con cierre previo, exclusión de ruido en noticias e iconos PWA.</li>
           <li><strong>Fase B (Datos nuevos de T212):</strong> historial paginado de órdenes, dividendos y transacciones vía <code>/api/t212</code> y mapeo de símbolos a TradingView/Yahoo Finance.</li>
@@ -1498,7 +1504,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.13.20"></script>
+    <script src="app.js?v=1.13.21"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
