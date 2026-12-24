@@ -354,15 +354,20 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /contributionRows\.every\(\(row\) => row\.numeric !== null && Number\.isFinite\(row\.numeric\)\)/);
     assert.match(appSource, /Los componentes ausentes no se dibujan como cero/);
     assert.match(appSource, /performance-contribution-fill/);
-    assert.match(appSource, /bar-width-' \+ width/);
-    assert.match(htmlSource, /La longitud de cada barra se compara con el componente de mayor magnitud/);
-    assert.match(appSource, /escala relativa/i);
+    assert.match(appSource, /performance-contribution-zero/);
+    assert.match(appSource, /performance-contribution-to-right/);
+    assert.match(appSource, /performance-contribution-to-left/);
+    assert.match(appSource, /Math\\.min\\(50, Math\\.round\\(\\(magnitude \/ maxMagnitude\\) \\* 50\\)\\)/);
+    assert.match(appSource, /bar-width-' \\+ width/);
+    assert.match(htmlSource, /Las pérdidas se extienden a la izquierda de cero y las ganancias a la derecha/);
+    assert.match(appSource, /eje de equilibrio/i);
+    assert.match(appSource, /accessibleRows/);
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev14"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev15"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-data-status-dev14/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev15/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
