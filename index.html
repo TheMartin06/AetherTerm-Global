@@ -747,7 +747,7 @@
                 <h4 class="text-xs font-semibold text-white">Concentración y distribución de esa captura</h4>
                 <span id="position-snapshot-history-analytics-currency" class="text-[10px] text-slate-500">Divisa de cuenta</span>
               </div>
-              <p id="position-snapshot-history-analytics-status" class="text-[10px] text-slate-500">Los indicadores históricos se calcularán al seleccionar una captura.</p>
+              <p id="position-snapshot-history-analytics-status" role="status" aria-live="polite" class="text-[10px] text-slate-500">Los indicadores históricos se calcularán al seleccionar una captura.</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Posiciones</div>
@@ -1486,7 +1486,7 @@
       </p>
       <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
         <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="t212-server-status">Comprobando configuración del servidor…</p>
+        <p id="t212-server-status" role="status" aria-live="polite">Comprobando configuración del servidor…</p>
         <p class="mt-2 text-slate-400">Cuando terminemos la revisión, te indicaré cómo añadir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquí esos valores.</p>
       </div>
       <div class="flex justify-end gap-2">
@@ -1539,7 +1539,7 @@
       </div>
       <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
         <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="gemini-server-status">Comprobando configuración del servidor…</p>
+        <p id="gemini-server-status" role="status" aria-live="polite">Comprobando configuración del servidor…</p>
         <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicación ni en el chat.</p>
       </div>
       <div class="flex justify-end">
