@@ -569,3 +569,19 @@ it("maps XIRR and Modified Dietz badges to canonical coverage states", () => {
   assert.match(appSource, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
   assert.match(appSource, /dietz\.ok \? 'partial' : 'not_comparable'/);
 });
+
+
+it("distinguishes news source failures, empty results and Gemini configuration/runtime errors", () => {
+  const newsSource = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(newsSource, /lastNewsQueryState = \{/);
+  assert.match(newsSource, /status: failures\.length > 0[\s\S]{0,100}\? \(items\.length > 0 \? "partial" : "error"\)/);
+  assert.match(newsSource, /status: "no_data"/);
+  assert.match(newsSource, /setNewsCoverageStatus\("news-coverage-status"/);
+  assert.match(newsSource, /setNewsCoverageStatus\("gemini-coverage-status"/);
+  assert.match(newsSource, /bundle\?\.configured === false \? "not_configured" : "error"/);
+  assert.match(newsSource, /currentNewsScope === requestScope/);
+  assert.match(htmlSource, /id="news-coverage-status" role="status" aria-live="polite"/);
+  assert.match(htmlSource, /id="gemini-coverage-status" role="status" aria-live="polite"/);
+});
