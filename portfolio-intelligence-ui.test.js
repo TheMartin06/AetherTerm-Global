@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev12/);
-    assert.match(html, /<span>v1\.14\.0-dev12<\/span>/);
-    assert.match(html, /v1\.14\.0-dev12 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev13/);
+    assert.match(html, /<span>v1\.14\.0-dev13<\/span>/);
+    assert.match(html, /v1\.14\.0-dev13 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -167,14 +167,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev12/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev12/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev12/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev13/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev13/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev13/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev12/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev13/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -548,7 +548,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev12/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev13/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });
@@ -767,4 +767,32 @@ it("presenta la vigilancia como tarjetas visuales sin dibujar objetivos con coti
     assert.match(app, /state: 'empty'[\s\S]{0,80}recordCount: 0/);
   });
 
+});
+
+
+describe("Navegación rápida de la terminal", () => {
+  it("enlaza las áreas principales con secciones reales y conserva acceso por teclado", () => {
+    const navStart = html.indexOf('<nav id="dashboard-section-nav"');
+    const navEnd = html.indexOf("</nav>", navStart);
+    assert.ok(navStart >= 0 && navEnd > navStart);
+    const nav = html.slice(navStart, navEnd + 6);
+    assert.match(nav, /aria-label="Navegación rápida de la terminal"/);
+    const destinations = [
+      "pane-center-col",
+      "pane-globe-col",
+      "pane-news-col",
+      "portfolio-intelligence-section",
+      "portfolio-section",
+      "performance-section",
+      "vigilance-section",
+      "closing-section"
+    ];
+    for (const id of destinations) {
+      assert.match(nav, new RegExp('href="#' + id + '"'));
+      assert.match(html, new RegExp('id="' + id + '"'));
+    }
+    assert.match(styles, /\.dashboard-section-link:focus-visible/);
+    assert.match(styles, /prefers-reduced-motion: reduce/);
+    assert.match(styles, /scroll-margin-top: 7\.5rem/);
+  });
 });
