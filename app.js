@@ -5858,6 +5858,35 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? `HHI: ${Math.round(concentration.hhi).toLocaleString('es-ES')}`
         : 'HHI: no disponible');
 
+      const setConcentrationBar = (trackId, fillId, rawValue, label, palette) => {
+        const track = el(trackId);
+        const fill = el(fillId);
+        if (!track || !fill) return;
+        const percentage = valuationComplete ? toPortfolioIntelligenceNumber(rawValue) : null;
+        fill.className = 'portfolio-intel-bar-fill portfolio-intel-concentration-fill-' +
+          palette + ' ' + portfolioIntelligenceBarClass(percentage);
+        track.setAttribute(
+          'aria-label',
+          percentage === null
+            ? label + ': dato no comparable'
+            : label + ': ' + formatPortfolioIntelligencePercent(percentage)
+        );
+      };
+      setConcentrationBar(
+        'portfolio-intel-top1-track',
+        'portfolio-intel-top1-bar',
+        concentration?.top1WeightPct,
+        'Peso de la mayor posición',
+        'top1'
+      );
+      setConcentrationBar(
+        'portfolio-intel-top5-track',
+        'portfolio-intel-top5-bar',
+        concentration?.top5WeightPct,
+        'Peso conjunto de las cinco mayores posiciones',
+        'top5'
+      );
+
       renderPortfolioIntelligenceBreakdown(
         'portfolio-intel-currency-breakdown',
         composition.exposures?.byQuoteCurrency,
