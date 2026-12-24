@@ -6137,9 +6137,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (!selected) {
         content.classList.add('hidden');
-        const confirmedEmpty = payload?.ready === true &&
+        const confirmedEmpty = payload?.configured === true &&
+          payload?.ready === true &&
+          payload?.stableIdentityConfigured === true &&
           pageSnapshots.length === 0 &&
-          payload.hasMore !== true;
+          payload.hasMore === false;
         const message = confirmedEmpty
           ? 'Neon ha confirmado que todavía no hay capturas diarias guardadas.'
           : 'No hay capturas diarias disponibles para mostrar; la consulta no ha confirmado un histórico vacío.';
