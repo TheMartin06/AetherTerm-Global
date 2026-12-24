@@ -7,7 +7,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
-- **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
+- **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `37f5f59349b79373490f399e3f028aa1b5613215`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
 
 ## Qué incluye v1.12.0
 
@@ -54,11 +54,13 @@ Las pruebas usan el runner integrado de Node.js. Para validar integraciones real
 
 La release se publicó desde el merge commit `3dd4ded617622546baa9adb3e87b6ea07d43c4e4`. CI pasó para el código publicado, Gemini generó correctamente el bloque «Análisis IA» en Preview y producción quedó desplegada desde ese commit. La disponibilidad de servicios externos puede variar después del cierre.
 
-## Cierre técnico de v1.13 y dirección de v1.14
+## v1.14 en desarrollo — Cobertura de datos y cuadrantes
 
-La primera entrega de la infraestructura de atribución se considera candidata a cierre: explica las fuentes, separa movimientos internos y externos y evita presentar cifras no comparables como rentabilidad real. Para conciliar los movimientos antiguos y validar el P&L de esta cuenta se necesita un CSV original de Trading 212, anonimizado y con referencias de origen; no se debe inferir FX histórico ni corregir diferencias por aproximación.
+La primera línea de trabajo de v1.14 es una capa común de estados para toda la interfaz. Cada panel deberá distinguir entre sin consultar, sin configurar, cargando, sin datos, parcial, pendiente de conciliación, no comparable, error y actualizado. También identificará fuente, periodo, recuento y última lectura válida, preservando los datos anteriores si falla una actualización.
 
-La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todos los cuadrantes para que ningún panel parezca «ciego» sin explicar qué falta y cómo recuperarlo. DEGIRO y Trade Republic siguen en evaluación; no se anuncian como integraciones disponibles.
+La implementación comienza por Cartera, Inteligencia y Vigilancia; después se extenderá a Rendimiento, XIRR/Modified Dietz, Dividendos, Diario de Órdenes, Histórico y Noticias/Gemini. No se eliminan gráficos ni funciones existentes, no se añaden proveedores de pago y no se requieren migraciones Neon para esta primera fase.
 
-El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
+La conciliación de ciertos movimientos históricos de la cuenta sigue pendiente de un CSV anonimizado de Trading 212. Es una tarea de validación de datos de v1.13 y no se debe resolver inventando importes FX.
+
+El alcance, la auditoría inicial y los criterios de aceptación están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El trabajo se desarrolla en una rama separada y no está publicado ni desplegado.
 
