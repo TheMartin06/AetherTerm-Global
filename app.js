@@ -2105,6 +2105,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
       let incomeDividendCount = 0;
+      let convertedIncomeDividendCount = 0;
       let unconvertedDivCount = 0;
       let returnOfCapitalCount = 0;
       let unclassifiedDistributionCount = 0;
@@ -2144,6 +2145,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const k = d.short || d.ticker || 'OTRO';
         if (amtBase !== null && Number.isFinite(amtBase)) {
+          convertedIncomeDividendCount += 1;
           totalDivBase += amtBase;
           byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtBase);
         } else if (!Number.isFinite(netAmt) || netAmt !== 0) {
@@ -2355,7 +2357,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (cashInterestTotalEl && cashInterestDetailEl) {
         if (cashInterestSummary?.baseTotal !== null && cashInterestSummary?.baseTotal !== undefined) {
           const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
-          cashInterestTotalEl.textContent = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
+          const interestValueLabel = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
+          cashInterestTotalEl.textContent = transactionsHistoryComplete ? interestValueLabel : 'Parcial · ' + interestValueLabel;
         } else {
           cashInterestTotalEl.textContent = '—';
         }
@@ -2370,6 +2373,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
         if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
         if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
+        const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true;
+        if (!transactionsHistoryComplete && detailParts.length) {
+          detailParts.push('historial de transacciones parcial; el importe es un subtotal');
+        }
         cashInterestDetailEl.textContent = detailParts.join(' · ') || (
           t212ActivityState.doneSections?.transactions === true
             ? 'No hay abonos de interés sobre efectivo en el historial completo de transacciones.'
@@ -2381,8 +2388,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const divCntEl = document.getElementById('perf-dividends-count');
       const dividendsHistoryComplete = t212ActivityState.doneSections?.dividends === true;
       if (divTotEl) {
-        if (incomeDividendCount > 0) {
-          divTotEl.textContent = `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`;
+        if (convertedIncomeDividendCount > 0) {
+          const knownDividendTotal = `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`;
+          const knownTotalIsPartial = !dividendsHistoryComplete ||
+            unconvertedDivCount > 0 ||
+            unclassifiedDistributionCount > 0;
+          divTotEl.textContent = knownTotalIsPartial ? 'Parcial · ' + knownDividendTotal : knownDividendTotal;
         } else if (dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0) {
           divTotEl.textContent = '0.00 ' + safeAcc;
         } else {
