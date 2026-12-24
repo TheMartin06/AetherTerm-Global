@@ -682,6 +682,18 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(serviceWorker, /\.\/lib\/dividend-history\.js/);
   });
 
+  it("limpia los indicadores de cartera cuando Trading 212 confirma una cartera vacía", () => {
+    const start = app.indexOf("function renderPortfolioSectionCards(");
+    const end = app.indexOf("async function prefetchPortfolioLiveFxRates(", start);
+    const renderer = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.match(renderer, /if \(!lastDedupedPositions\.length\)/);
+    assert.match(renderer, /summaryCount\) summaryCount\.textContent = '0'/);
+    assert.match(renderer, /summaryCoverage\) summaryCoverage\.textContent = '0 \/ 0'/);
+    assert.match(renderer, /summaryValue\) summaryValue\.textContent = '—'/);
+    assert.match(renderer, /No hay posiciones abiertas en tu cuenta Invest actualmente/);
+  });
+
   it("no presenta como total de cartera un subtotal con posiciones sin valoración", () => {
     assert.match(html, /id="portfolio-summary-value-label"/);
     assert.match(html, /id="portfolio-summary-coverage"/);
