@@ -281,7 +281,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 **Avance F4 — auditoría estática de regresiones (24-12-2026):**
 - 294 identificadores del HTML revisados; no hay IDs duplicados.
 - Los 18 destinos de cobertura del resumen transversal existen en el HTML y/o están conectados a los renderizadores correspondientes.
-- Los scripts locales de la página coinciden con la lista de recursos estáticos del service worker, incluida la URL versionada app.js?v=1.14.0-dev3.
+- Los scripts locales de la página coinciden con la lista de recursos estáticos del service worker, incluida la URL versionada app.js?v=1.14.0-dev4.
 - Confirmado que el service worker no cachea navegación/documentos HTML, rutas /api/ ni recursos de otros orígenes.
 - Corregida una suposición de divisa en el endpoint de cotizaciones: la ausencia de meta.currency ya no se transforma en USD y un código de divisa ausente no produce una conversión EUR por defecto. Añadidas pruebas para divisas ISO válidas, ausencia/valores inválidos y la regla GBX de LSE. La corrección y sus pruebas están cubiertas por GitHub Actions #1981 (504/504).
 - La validación visual real sigue pendiente porque requiere Vercel Preview. No se ha solicitado ni realizado ese despliegue.
@@ -302,13 +302,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 18. Identificación del build de desarrollo y revalidación final (24-12-2026)
 
-- El título de navegador y la etiqueta visible muestran v1.14.0-dev3; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
+- El título de navegador y la etiqueta visible muestran v1.14.0-dev4; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
 - GitHub Actions #1999, HEAD 68122c2f911441469ec44dac3b032b4b5179e3b0: **506/506 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluyen estados normalizados de Gemini y analítica histórica, además del resumen global de cobertura en formato de franja discreta.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
-**Pendiente:** revisión visual de la versión v1.14.0-dev3 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
+**Pendiente:** revisión visual de la versión v1.14.0-dev4 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
 
 ## 19. UI — jerarquía visual del resumen de cobertura (24-12-2026)
 
@@ -337,7 +337,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Las barras solo reciben anchura cuando valuationStatus equivale a complete y el porcentaje es numérico. Para datos ausentes o no comparables, el estado accesible lo indica expresamente; no se representa una barra de cero como si fuera un resultado confirmado.
 - El detalle metodológico queda plegado bajo «Cómo leer estas métricas», manteniendo la explicación disponible sin ocupar espacio permanente.
 - Se conserva el breakdown por divisa/tipo, el ranking de posiciones, el histórico, el globo 3D, TradingView y los demás módulos.
-- La caché del navegador se invalida con v1.14.0-dev3; la versión v1.13.0 del esquema de backup no cambia.
+- La caché del navegador se invalida con v1.14.0-dev4; la versión v1.13.0 del esquema de backup no cambia.
 - Esta iteración reutiliza los datos y utilidades existentes. No añade endpoints, dependencias, peticiones, tablas ni servicios de pago.
 
 ## 22. UI — resumen de rendimiento con desglose gráfico (24-12-2026)
@@ -346,4 +346,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El gráfico solo se representa cuando el motor de rendimiento confirma known.complete y cada componente es numérico. Si el historial es parcial, faltan valoraciones o alguna conversión no es comparable, se muestra un aviso y no se dibuja un valor cero inventado.
 - Las barras representan magnitudes relativas al componente de mayor valor absoluto, no porcentajes del resultado total; la interfaz lo explica explícitamente. Positivos y negativos se distinguen visualmente.
 - Los textos explicativos de ocho indicadores pasan a un desplegable «Qué mide cada indicador», reduciendo la densidad de texto permanente sin perder definiciones.
-- El build y el service worker se actualizan a v1.14.0-dev3. Se mantiene la compatibilidad del esquema de backup v1.13.0.
+- El build y el service worker se actualizan a v1.14.0-dev4. Se mantiene la compatibilidad del esquema de backup v1.13.0.
+
+## 23. UI — gráfico mensual de cobros reales (24-12-2026)
+
+- Se incorpora un gráfico de cobros por mes para los últimos 12 meses, que reutiliza los dividendos clasificados como ingreso y los filtros existentes de activo, divisa y bruto/neto.
+- Los importes se convierten a la divisa de la cuenta mediante la ruta ya existente. Si hay registros sin fecha o sin conversión comparable, el gráfico se etiqueta como subtotal/parcial.
+- Solo se muestran meses con registros recibidos; los meses sin barra no se interpretan como cero ni como prueba de ausencia de pagos. La previsión futura permanece en su bloque separado.
+- Se añade lib/dividend-history.js con pruebas puras para ventanas temporales, agrupación mensual, importes negativos, fechas/importes ausentes y rangos inválidos. El adaptador de navegador y ambos módulos se incluyen en el service worker.
+- Build de desarrollo y caché actualizados a v1.14.0-dev4. No se añaden proveedores, peticiones, tablas ni servicios de pago.
