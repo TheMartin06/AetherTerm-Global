@@ -62,6 +62,71 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let historyFetchInFlight = null;
     let historySyncSeenIds = null;
 
+    function resolveDashboardCoverage(input = {}) {
+      const resolver = window.AetherTermDashboardCoverage?.resolveDashboardCoverage;
+      if (typeof resolver === 'function') return resolver(input);
+      const status = input.status || (input.error ? 'error' : input.loading ? 'loading' : 'not_loaded');
+      return {
+        ...input,
+        status,
+        label: status === 'ready' ? 'Actualizado' : status === 'error' ? 'Error' : 'Pendiente',
+        tone: status === 'ready' ? 'success' : status === 'error' ? 'danger' : 'neutral',
+        freshness: 'unknown'
+      };
+    }
+
+    function applyDashboardCoverageState(element, coverageInput) {
+      if (!element) return null;
+      const coverage = resolveDashboardCoverage(coverageInput);
+      element.dataset.coverageStatus = coverage.status;
+      element.dataset.coverageFreshness = coverage.freshness || 'unknown';
+      if (coverage.source) element.dataset.coverageSource = coverage.source;
+      else delete element.dataset.coverageSource;
+      return coverage;
+    }
+
+    function setDashboardCoverageMetadata(elementId, coverage) {
+      const element = document.getElementById(elementId);
+      if (!element) return;
+      const formatter = window.AetherTermDashboardCoverage?.formatDashboardCoverageMetadata;
+      element.textContent = typeof formatter === 'function'
+        ? formatter(coverage)
+        : [coverage.source, coverage.period, coverage.recordCount, coverage.currency]
+            .filter((value) => value !== null && value !== undefined && value !== '')
+            .join(' · ');
+      element.dataset.coverageStatus = coverage.status;
+      element.dataset.coverageFreshness = coverage.freshness || 'unknown';
+    }
+
+    function setPerformanceQuadrantCoverage(elementId, input = {}) {
+      const coverage = resolveDashboardCoverage({
+        source: 'Trading 212',
+        ...input
+      });
+      setDashboardCoverageMetadata(elementId, coverage);
+      const element = document.getElementById(elementId);
+      if (element) {
+        const toneClass = coverage.tone === 'danger'
+          ? 'text-rose-300'
+          : coverage.tone === 'warning'
+            ? 'text-amber-300'
+            : coverage.tone === 'success'
+              ? 'text-emerald-300'
+              : coverage.tone === 'info'
+                ? 'text-cyan-300'
+                : 'text-slate-500';
+        element.className = 'text-[10px] ' + toneClass;
+        element.textContent = coverage.message + (
+          typeof window.AetherTermDashboardCoverage?.formatDashboardCoverageMetadata === 'function'
+            ? ' · ' + window.AetherTermDashboardCoverage.formatDashboardCoverageMetadata(coverage)
+            : ''
+        );
+        element.dataset.coverageStatus = coverage.status;
+        element.dataset.coverageFreshness = coverage.freshness || 'unknown';
+      }
+      return coverage;
+    }
+
     function computeMoneyWeightedXirr(cashFlows, terminalValue, terminalDate = new Date()) {
       const calculator = window.AetherTermXirr?.computeMoneyWeightedXirr;
       return typeof calculator === 'function'
@@ -1776,7 +1841,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
       const detailEl = document.getElementById("perf-attribution-detail");
       const setText = (element, value) => { if (element) element.textContent = value; };
-      const setStatus = (element, label, tone) => {
+      const setStatus = (element, label, tone, coverageStatus = null) => {
         if (!element) return;
         element.textContent = label;
         const classes = {
@@ -1785,16 +1850,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           neutral: "px-2 py-0.5 rounded text-[10px] font-bold bg-term-bg text-slate-400 border border-term-border"
         };
         element.className = classes[tone] || classes.neutral;
+        element.dataset.coverageStatus = coverageStatus || (
+          tone === 'success' ? 'ready' : tone === 'warning' ? 'partial' : 'not_loaded'
+        );
+        element.dataset.coverageFreshness = 'unknown';
       };
 
       const sequence = ++performanceAttributionRenderSequence;
       const currency = normalizeCurrencyCode(accountCurrency || "");
       if (!currency || !t212AccountState) {
-        setStatus(statusEl, "Pendiente de sincronización", "neutral");
-        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setStatus(statusEl, "Pendiente de sincronización", "neutral", 'not_loaded');
+        setStatus(xirrStatusEl, "Pendiente", "neutral", 'not_loaded');
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'not_loaded');
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
         setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
@@ -1802,11 +1871,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (t212ActivityState.loadingInProgress) {
-        setStatus(statusEl, "Cargando historial", "warning");
-        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setStatus(statusEl, "Cargando historial", "warning", 'loading');
+        setStatus(xirrStatusEl, "Cargando", "neutral", 'loading');
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Cargando", "neutral", 'loading');
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
         setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
@@ -1862,11 +1931,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const fullStatus = result.status === "complete" &&
           result.componentAttributionStatus === "complete";
-        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+        const attributionCoverageStatus = fullStatus
+          ? 'ready'
+          : result.componentAttributionStatus === 'partial'
+            ? 'reconciliation_pending'
+            : (result.status === 'partial' ? 'partial' : 'not_comparable');
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning", attributionCoverageStatus);
 
         if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
           const sign = result.xirr >= 0 ? "+" : "";
-          setStatus(xirrStatusEl, "Calculada", "success");
+          setStatus(xirrStatusEl, "Calculada", "success", 'ready');
           setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
@@ -1878,7 +1952,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
             terminalSource + " " + terminalLabel + ".");
         } else {
-          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setStatus(
+            xirrStatusEl,
+            result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente",
+            "warning",
+            result.xirrStatus === "not_comparable" ? 'not_comparable' : 'partial'
+          );
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const flowDetails = performanceAttributionFlowIssueDetails(result);
@@ -1888,7 +1967,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dietz = result.modifiedDietz || {};
         if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
           const sign = dietz.overallReturnPct >= 0 ? "+" : "";
-          setStatus(dietzStatusEl, "Completa", "success");
+          setStatus(dietzStatusEl, "Completa", "success", 'ready');
           setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
           setText(
             dietzDetailEl,
@@ -1896,7 +1975,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
           );
         } else {
-          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setStatus(
+            dietzStatusEl,
+            dietz.ok ? "Parcial" : "No comparable",
+            "warning",
+            dietz.ok ? 'partial' : 'not_comparable'
+          );
           setText(dietzEl, "—");
           const failedInterval = Array.isArray(dietz.intervals)
             ? dietz.intervals.find((interval) => !interval.ok)
@@ -2453,6 +2537,162 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderBars(ccyMap, 'perf-alloc-currency');
       renderBars(mktMap, 'perf-alloc-market');
       renderDividendsAdvancedModule();
+
+      const historyTimestamp = t212ActivityState.updatedAt || lastT212SummaryAt || null;
+      const historyRecordCount = transactions.length + dividends.length + orders.length;
+      const summaryReasonParts = [];
+      if (unconvertedTxCount > 0) summaryReasonParts.push(`${unconvertedTxCount} movimientos externos sin conversión EUR`);
+      if (unconvertedTransferCount > 0) summaryReasonParts.push(`${unconvertedTransferCount} transferencias internas sin FX histórico`);
+      if (undatedExternalTxCount > 0 || undatedTransferCount > 0) summaryReasonParts.push('flujos sin fecha válida');
+      if (unconvertedDivCount > 0) summaryReasonParts.push(`${unconvertedDivCount} distribuciones sin conversión`);
+      if (unclassifiedTransactionCount > 0 || unclassifiedDistributionCount > 0) summaryReasonParts.push('eventos sin clasificar');
+      if (unreconciledFeeCount > 0) summaryReasonParts.push(`${unreconciledFeeCount} costes pendientes de conciliación`);
+      if (!allHistorySectionsDownloaded) summaryReasonParts.push('hay secciones históricas pendientes');
+      const summaryCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress
+          ? 'loading'
+          : !allHistorySectionsDownloaded
+            ? 'partial'
+            : summaryReasonParts.length > 0
+              ? 'reconciliation_pending'
+              : 'ready';
+      setPerformanceQuadrantCoverage('perf-summary-coverage-meta', {
+        status: summaryCoverageStatus,
+        message: !t212AccountState
+          ? (serverIntegrationStatus.trading212?.configured === false
+            ? 'Trading 212 no está configurado; no hay una lectura de rendimiento.'
+            : 'Abre o sincroniza la cuenta para consultar el rendimiento.')
+          : (t212ActivityState.loadingInProgress
+            ? 'Consultando el historial financiero; no se publican estados finales durante la carga.'
+            : summaryReasonParts.length
+              ? 'Cobertura financiera con limitaciones: ' + summaryReasonParts.slice(0, 4).join(' · ') + '.'
+              : 'Resumen financiero disponible con las secciones históricas completas.'),
+        source: 'Trading 212 · Resumen + historial',
+        period: t212ActivityState.oldestRecordAt
+          ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES')
+          : 'Historial disponible',
+        recordCount: historyRecordCount,
+        recordLabel: 'movimientos',
+        recordLabelSingular: 'movimiento',
+        hasUsableData: Boolean(t212AccountState),
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: summaryReasonParts.join(' · ') || null
+      });
+
+      const dividendSectionsComplete = t212ActivityState.doneSections?.dividends === true;
+      const dividendCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress && !dividendSectionsComplete
+          ? 'loading'
+          : !dividendSectionsComplete
+            ? 'partial'
+            : dividends.length === 0 && !returnOfCapitalCount && !unclassifiedDistributionCount
+              ? 'no_data'
+              : (unconvertedDivCount > 0 || returnOfCapitalCount > 0 ||
+                  unclassifiedDistributionCount > 0 || duplicateDividendCount > 0)
+                ? 'reconciliation_pending'
+                : 'ready';
+      const dividendReason = [
+        unconvertedDivCount > 0 ? `${unconvertedDivCount} sin convertir` : '',
+        returnOfCapitalCount > 0 ? `${returnOfCapitalCount} devoluciones de capital` : '',
+        unclassifiedDistributionCount > 0 ? `${unclassifiedDistributionCount} sin clasificar` : '',
+        duplicateDividendCount > 0 ? `${duplicateDividendCount} duplicadas omitidas` : ''
+      ].filter(Boolean).join(' · ');
+      setPerformanceQuadrantCoverage('perf-dividends-coverage-meta', {
+        status: dividendCoverageStatus,
+        message: dividendCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar distribuciones.'
+          : dividendCoverageStatus === 'not_loaded'
+            ? 'El historial de dividendos todavía no se ha consultado.'
+            : dividendCoverageStatus === 'loading'
+              ? 'Consultando dividendos y distribuciones de Trading 212…'
+              : dividendCoverageStatus === 'no_data'
+                ? 'El historial se ha descargado por completo y confirma que no hay distribuciones en el rango disponible.'
+                : dividendReason
+                  ? 'Distribuciones cargadas con incidencias: ' + dividendReason + '.'
+                  : dividendCoverageStatus === 'partial'
+                    ? 'El historial de dividendos todavía no está completo.'
+                    : 'Historial de distribuciones descargado y clasificado.',
+        source: 'Trading 212 · Dividendos',
+        period: t212ActivityState.oldestRecordAt ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES') : null,
+        recordCount: dividends.length + returnOfCapitalCount + unclassifiedDistributionCount,
+        recordLabel: 'distribuciones',
+        recordLabelSingular: 'distribución',
+        hasUsableData: dividends.length + returnOfCapitalCount + unclassifiedDistributionCount > 0,
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: dividendReason || null
+      });
+
+      const allocationUnvaluedCount = lastDedupedPositions.filter((position) =>
+        !computePositionMetrics(position, 0, acc).hasValidValuation
+      ).length;
+      const allocationCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : lastDedupedPositions.length === 0
+          ? 'no_data'
+          : allocationUnvaluedCount > 0
+            ? 'partial'
+            : 'ready';
+      setPerformanceQuadrantCoverage('perf-allocation-coverage-meta', {
+        status: allocationCoverageStatus,
+        message: allocationCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar posiciones.'
+          : allocationCoverageStatus === 'not_loaded'
+            ? 'El reparto de cartera todavía no se ha consultado.'
+            : allocationCoverageStatus === 'no_data'
+              ? 'La cuenta está sincronizada y confirma que no hay posiciones abiertas que repartir.'
+              : allocationUnvaluedCount > 0
+                ? `${allocationUnvaluedCount} posición(es) no tienen una valoración comparable; el reparto puede estar incompleto.`
+                : 'Todas las posiciones abiertas tienen una valoración utilizable para el reparto.',
+        source: 'Trading 212 · Posiciones',
+        period: 'Posiciones abiertas actuales',
+        recordCount: lastDedupedPositions.length,
+        recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
+        hasUsableData: lastDedupedPositions.length > 0,
+        updatedAt: lastT212SummaryAt,
+        currency: acc,
+        reason: allocationUnvaluedCount > 0 ? 'Faltan campos de valoración en algunas posiciones.' : null
+      });
+
+      const ordersCompleteForCoverage = t212ActivityState.doneSections?.orders === true;
+      const orderCoverageStatus = !t212AccountState
+        ? (serverIntegrationStatus.trading212?.configured === false ? 'not_configured' : 'not_loaded')
+        : t212ActivityState.loadingInProgress && !ordersCompleteForCoverage
+          ? 'loading'
+          : !ordersCompleteForCoverage
+            ? 'partial'
+            : orders.length === 0
+              ? 'no_data'
+              : 'ready';
+      setPerformanceQuadrantCoverage('perf-orders-coverage-meta', {
+        status: orderCoverageStatus,
+        message: orderCoverageStatus === 'not_configured'
+          ? 'Trading 212 no está configurado para consultar órdenes.'
+          : orderCoverageStatus === 'not_loaded'
+            ? 'El diario de órdenes todavía no se ha consultado.'
+            : orderCoverageStatus === 'loading'
+              ? 'Recuperando órdenes y ejecuciones de Trading 212…'
+              : orderCoverageStatus === 'partial'
+                ? 'El historial de órdenes todavía no está completo; los registros actuales son provisionales.'
+                : orderCoverageStatus === 'error'
+                  ? 'No se pudo completar la última consulta de órdenes; se conservan los registros descargados.'
+                  : orderCoverageStatus === 'no_data'
+                    ? 'La consulta ha terminado y confirma que no hay órdenes en el historial disponible.'
+                    : 'Historial de órdenes descargado.',
+        source: 'Trading 212 · Órdenes',
+        period: t212ActivityState.oldestRecordAt ? 'Desde ' + new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES') : null,
+        recordCount: orders.length,
+        recordLabel: 'órdenes',
+        recordLabelSingular: 'orden',
+        hasUsableData: orders.length > 0,
+        updatedAt: historyTimestamp,
+        currency: acc,
+        reason: orderCoverageStatus === 'error' ? t212ActivityState.lastError : null
+      });
     }
 
 
@@ -3165,10 +3405,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (countEl) countEl.textContent = `${entries.length} configuradas`;
 
       if (!entries.length) {
-        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
+        const coverage = resolveDashboardCoverage({
+          status: 'not_configured',
+          source: 'Notas & Vigilancia · almacenamiento local',
+          recordCount: 0,
+          recordLabel: 'alertas',
+          recordLabelSingular: 'alerta',
+          hasUsableData: false,
+          message: 'No hay alertas de precio configuradas. No es un fallo de datos.',
+          nextStep: 'Define un nivel de vigilancia desde la pestaña «Notas & Vigilancia» de la ficha de un activo.'
+        });
+        applyDashboardCoverageState(listEl, coverage);
+        if (countEl) countEl.dataset.coverageStatus = coverage.status;
+        setDashboardCoverageMetadata('vigilance-alerts-coverage-meta', coverage);
+        listEl.innerHTML = `<div class="text-slate-400">No hay alertas configuradas. Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha de un activo.</div>`;
         return;
       }
 
+      let missingQuotes = 0;
       listEl.innerHTML = entries.map(([sym, cfg]) => {
         const target = Number(cfg.watchPrice);
         const cur = getCurrentPriceForSymbol(sym);
@@ -3189,6 +3443,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           }
         }
 
+        if (cur === null || !(cur > 0)) missingQuotes += 1;
         const safeSym = escapeHtml(sym);
         const noteSnippet = cfg.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cfg.note)}</div>` : '';
 
@@ -3203,6 +3458,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
         </div>`;
       }).join('');
+      const coverage = resolveDashboardCoverage({
+        status: missingQuotes > 0 ? 'partial' : 'ready',
+        source: 'Notas & Vigilancia · almacenamiento local',
+        recordCount: entries.length,
+        recordLabel: 'alertas',
+        recordLabelSingular: 'alerta',
+        hasUsableData: true,
+        message: missingQuotes > 0
+          ? `${entries.length} alertas configuradas; ${missingQuotes} no tienen una cotización actual disponible.`
+          : `${entries.length} alertas configuradas y con cotización disponible.`,
+        reason: missingQuotes > 0 ? 'Faltan cotizaciones actuales para algunas alertas.' : null,
+        nextStep: missingQuotes > 0 ? 'Comprueba que el activo tenga una fuente de cotización disponible.' : null
+      });
+      applyDashboardCoverageState(listEl, coverage);
+      if (countEl) countEl.dataset.coverageStatus = coverage.status;
+      setDashboardCoverageMetadata('vigilance-alerts-coverage-meta', coverage);
       listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
         button.addEventListener('click', () => {
           const symbol = button.getAttribute('data-vigilance-symbol') || '';
@@ -3576,6 +3847,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const observedCadence = coverage.medianIntervalMs === null
         ? "Intervalo real: sin muestras suficientes"
         : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
+      const hasPartialRows = periodRows.some((row) => row.dataStatus === 'partial' || row.dataStatus === 'error');
+      const evolutionCoverage = resolveDashboardCoverage({
+        status: periodRows.length === 0
+          ? 'no_data'
+          : (!coverage.openingCoverageComplete || hasPartialRows ? 'partial' : 'ready'),
+        source: 'Neon + almacenamiento local',
+        period: activeEvolutionPeriod,
+        recordCount: periodRows.length,
+        recordLabel: 'muestras',
+        recordLabelSingular: 'muestra',
+        hasUsableData: periodRows.length > 0,
+        currency: evolutionCurrency,
+        updatedAt: periodRows.length ? periodRows[periodRows.length - 1]._ms : null,
+        message: periodRows.length === 0
+          ? `No hay muestras para ${activeEvolutionPeriod}. Neon: ${coverage.neonCount} · Local: ${coverage.localCount}.`
+          : (hasPartialRows || !coverage.openingCoverageComplete
+            ? `Cobertura parcial de ${activeEvolutionPeriod}: ${periodRows.length} muestras. No se presenta como rendimiento del rango completo.`
+            : `Cobertura completa de ${activeEvolutionPeriod}: ${periodRows.length} muestras.`),
+        reason: hasPartialRows ? 'Hay capturas parciales o erróneas en el rango.' : null
+      });
+      applyDashboardCoverageState(metaEl, evolutionCoverage);
 
       if (modeEl) {
         const identityLabel = neonServerConfigured
@@ -4548,30 +4840,53 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return `bar-width-${Math.max(0, Math.min(100, Math.round(number)))}`;
     }
 
-    function setPortfolioIntelligenceStatus(message, tone = 'neutral') {
+    function setPortfolioIntelligenceStatus(message, tone = 'neutral', coverageInput = {}) {
       const status = document.getElementById('portfolio-intelligence-status');
       const badge = document.getElementById('portfolio-intelligence-badge');
+      const data = portfolioIntelligenceState.data;
+      const fallbackStatus = tone === 'error'
+        ? 'error'
+        : tone === 'success'
+          ? 'ready'
+          : tone === 'warning'
+            ? (data ? 'partial' : 'not_loaded')
+            : 'not_loaded';
+      const coverage = resolveDashboardCoverage({
+        status: coverageInput.status || fallbackStatus,
+        message,
+        source: 'Trading 212',
+        updatedAt: coverageInput.updatedAt || data?.fetchedAt || null,
+        period: coverageInput.period || 'Consulta actual',
+        recordCount: coverageInput.recordCount ?? data?.composition?.positionCount ?? null,
+        recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
+        currency: coverageInput.currency || data?.account?.currency || data?.composition?.baseCurrency || null,
+        hasUsableData: coverageInput.hasUsableData ?? Boolean(data),
+        maxAgeMs: coverageInput.maxAgeMs ?? 60 * 1000,
+        reason: coverageInput.reason,
+        nextStep: coverageInput.nextStep
+      });
       if (status) {
-        status.textContent = message;
+        status.textContent = coverage.message;
         status.className = 'rounded-xl border px-3 py-3 text-xs ' + (
-          tone === 'error'
+          coverage.tone === 'danger'
             ? 'border-rose-500/30 bg-term-bg text-rose-200'
-            : tone === 'warning'
+            : coverage.tone === 'warning'
               ? 'border-amber-500/30 bg-term-bg text-amber-200'
-              : tone === 'success'
+              : coverage.tone === 'success'
                 ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
-                : 'border-term-border bg-term-bg text-slate-300'
+                : coverage.tone === 'info'
+                  ? 'border-cyan-500/30 bg-term-bg text-cyan-300'
+                  : 'border-term-border bg-term-bg text-slate-300'
         );
+        applyDashboardCoverageState(status, coverage);
       }
       if (badge) {
-        badge.textContent = tone === 'error'
-          ? 'Error'
-          : tone === 'warning'
-            ? 'Parcial'
-            : tone === 'success'
-              ? 'Actualizado'
-              : 'Pendiente';
+        badge.textContent = coverage.label;
+        badge.dataset.coverageStatus = coverage.status;
       }
+      setDashboardCoverageMetadata('portfolio-intelligence-coverage-meta', coverage);
+      return coverage;
     }
 
     function renderPortfolioIntelligenceBreakdown(containerId, groups, currency) {
@@ -4706,20 +5021,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         );
         setPortfolioIntelligenceStatus(
           `Datos recibidos, pero la suma de posiciones difiere del valor invertido de Trading 212 en ${differenceLabel}. Conviene revisar esa diferencia antes de interpretar el reparto.`,
-          'warning'
+          'warning',
+          { status: 'reconciliation_pending', reason: 'La suma de posiciones difiere del valor invertido de Trading 212.' }
+        );
+      } else if (data.dataStatus === 'complete' && valuationComplete && Number(composition.positionCount) === 0) {
+        setPortfolioIntelligenceStatus(
+          'La consulta de Trading 212 ha terminado correctamente y confirma que no hay posiciones abiertas. El efectivo de la cuenta se sigue mostrando por separado.',
+          'neutral',
+          { status: 'no_data', recordCount: 0, hasUsableData: true }
         );
       } else if (data.dataStatus === 'complete' && valuationComplete) {
         setPortfolioIntelligenceStatus(
           'Análisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
-          'success'
+          'success',
+          { status: 'ready' }
         );
       } else {
         const summary = reasons.length
           ? reasons.slice(0, 4).join(' · ')
           : 'Faltan datos para calcular todas las métricas.';
+        const coverageStatus = data.dataStatus === 'partial'
+          ? 'partial'
+          : (composition.valuationStatus === 'complete' ? 'partial' : 'not_comparable');
         setPortfolioIntelligenceStatus(
           `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
-          'warning'
+          'warning',
+          { status: coverageStatus, reason: summary }
         );
       }
 
@@ -4758,7 +5085,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (portfolioIntelligenceState.lastRequestedAt > 0 && elapsedSinceRequest < 5500) {
         const retryInSeconds = Math.ceil((5500 - elapsedSinceRequest) / 1000);
         const message = `Para respetar el límite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
-        setPortfolioIntelligenceStatus(message, 'warning');
+        setPortfolioIntelligenceStatus(message, 'warning', {
+          status: portfolioIntelligenceState.data ? 'ready' : 'not_loaded',
+          hasUsableData: Boolean(portfolioIntelligenceState.data),
+          nextStep: 'Espera a que venza el intervalo mínimo antes de actualizar.'
+        });
         return portfolioIntelligenceState.data;
       }
 
@@ -4770,7 +5101,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const retryInSeconds = Math.max(1, Math.ceil((5500 - elapsedShared) / 1000));
         setPortfolioIntelligenceStatus(
           `Otra pestaña ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
-          'warning'
+          'warning',
+          {
+            status: portfolioIntelligenceState.data ? 'ready' : 'not_loaded',
+            hasUsableData: Boolean(portfolioIntelligenceState.data)
+          }
         );
         return portfolioIntelligenceState.data;
       }
@@ -4780,7 +5115,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         button.disabled = true;
         button.textContent = 'Consultando…';
       }
-      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
+      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…', 'neutral', {
+        status: 'loading',
+        hasUsableData: Boolean(portfolioIntelligenceState.data),
+        nextStep: 'La última lectura disponible se conserva mientras termina la consulta.'
+      });
 
       portfolioIntelligenceState.inFlight = (async () => {
         try {
@@ -4812,14 +5151,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (payload.refreshDeferred) {
             setPortfolioIntelligenceStatus(
               'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.',
-              'warning'
+              'warning',
+              { status: 'ready', hasUsableData: true }
             );
           }
           return payload;
         } catch (error) {
           setPortfolioIntelligenceStatus(
-            error?.message || 'No se pudo actualizar la inteligencia de cartera.',
-            'error'
+            portfolioIntelligenceState.data
+              ? 'Falló la actualización: ' + (error?.message || 'error desconocido') + '. Se conserva la última lectura disponible.'
+              : (error?.message || 'No se pudo actualizar la inteligencia de cartera.'),
+            'error',
+            {
+              status: 'error',
+              hasUsableData: Boolean(portfolioIntelligenceState.data),
+              updatedAt: portfolioIntelligenceState.data?.fetchedAt || null
+            }
           );
           return null;
         } finally {
@@ -4833,19 +5180,48 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return portfolioIntelligenceState.inFlight;
     }
 
-    function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
+    function setPositionSnapshotHistoryStatus(message, tone = 'neutral', coverageInput = {}) {
       const status = document.getElementById('position-snapshot-history-status');
-      if (!status) return;
-      status.textContent = message;
-      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
-        tone === 'error'
-          ? 'border-rose-500/30 bg-term-bg text-rose-200'
+      if (!status) return null;
+      const recordCount = coverageInput.recordCount ??
+        (Array.isArray(positionSnapshotHistoryState.snapshots) ? positionSnapshotHistoryState.snapshots.length : null);
+      const fallbackStatus = tone === 'error'
+        ? 'error'
+        : tone === 'success'
+          ? 'ready'
           : tone === 'warning'
+            ? 'partial'
+            : (String(message).startsWith('Consultando') ? 'loading' : 'not_loaded');
+      const coverage = resolveDashboardCoverage({
+        status: coverageInput.status || fallbackStatus,
+        message,
+        source: 'Neon',
+        updatedAt: coverageInput.updatedAt || null,
+        period: coverageInput.period || null,
+        recordCount,
+        recordLabel: 'capturas',
+        recordLabelSingular: 'captura',
+        hasUsableData: coverageInput.hasUsableData ??
+          (Array.isArray(positionSnapshotHistoryState.snapshots) && positionSnapshotHistoryState.snapshots.length > 0),
+        maxAgeMs: coverageInput.maxAgeMs ?? 26 * 60 * 60 * 1000,
+        reason: coverageInput.reason,
+        nextStep: coverageInput.nextStep
+      });
+      status.textContent = coverage.message;
+      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
+        coverage.tone === 'danger'
+          ? 'border-rose-500/30 bg-term-bg text-rose-200'
+          : coverage.tone === 'warning'
             ? 'border-amber-500/30 bg-term-bg text-amber-200'
-            : tone === 'success'
+            : coverage.tone === 'success'
               ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
-              : 'border-term-border bg-term-bg text-slate-300'
+              : coverage.tone === 'info'
+                ? 'border-cyan-500/30 bg-term-bg text-cyan-300'
+                : 'border-term-border bg-term-bg text-slate-300'
       );
+      applyDashboardCoverageState(status, coverage);
+      setDashboardCoverageMetadata('position-snapshot-history-coverage-meta', coverage);
+      return coverage;
     }
 
     function formatPositionSnapshotQuantity(value) {
@@ -5434,8 +5810,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!selected) {
         content.classList.add('hidden');
         setPositionSnapshotHistoryStatus(
-          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
-          'warning'
+          'La consulta de Neon ha terminado correctamente, pero todavía no hay capturas diarias guardadas. Cuando el cron registre la primera captura aparecerá aquí.',
+          'warning',
+          { status: 'no_data', recordCount: 0, hasUsableData: false, nextStep: 'Comprueba que la captura programada esté configurada y espera al siguiente registro.' }
         );
         return;
       }
@@ -5537,7 +5914,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           : selected.dataStatus === 'partial'
             ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
             : 'Captura completa del ' + selected.snapshotDate + '.',
-        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success'
+        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success',
+        {
+          status: selected.dataStatus === 'error'
+            ? 'error'
+            : selected.dataStatus === 'partial'
+              ? 'partial'
+              : 'ready',
+          recordCount: snapshots.length,
+          hasUsableData: snapshots.length > 0,
+          updatedAt: selected.capturedAt || null,
+          period: selected.snapshotDate || null,
+          reason: selected.errorMessage || null
+        }
       );
     }
 
@@ -5549,7 +5938,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
       if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
       if (select) select.disabled = true;
-      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
+      setPositionSnapshotHistoryStatus(
+        'Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…',
+        'neutral',
+        { status: 'loading', hasUsableData: positionSnapshotHistoryState.snapshots.length > 0 }
+      );
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
@@ -5560,7 +5953,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           let payload = {};
           try { payload = await response.json(); }
           catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
-          if (!response.ok || payload.configured === false) {
+          if (payload.configured === false) {
+            setPositionSnapshotHistoryStatus(
+              payload.error || 'Neon no está configurado para consultar el histórico detallado.',
+              'neutral',
+              {
+                status: 'not_configured',
+                hasUsableData: positionSnapshotHistoryState.snapshots.length > 0,
+                nextStep: 'Configura la persistencia de snapshots antes de solicitar el histórico.'
+              }
+            );
+            return payload;
+          }
+          if (!response.ok) {
             throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
@@ -5570,7 +5975,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             positionSnapshotHistoryState.hasMore = false;
             positionSnapshotHistoryState.pageOffset = 0;
             document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
-            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
+            setPositionSnapshotHistoryStatus(
+              'El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.',
+              'warning',
+              {
+                status: 'not_configured',
+                hasUsableData: positionSnapshotHistoryState.snapshots.length > 0,
+                nextStep: 'Revisar y autorizar manualmente la migración de snapshots; la aplicación no la ejecuta.'
+              }
+            );
             return payload;
           }
           const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
@@ -5592,7 +6005,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           renderPositionSnapshotHistory(payload);
           return payload;
         } catch (error) {
-          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
+          setPositionSnapshotHistoryStatus(
+            error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.',
+            'error',
+            { status: 'error', hasUsableData: positionSnapshotHistoryState.snapshots.length > 0 }
+          );
           return null;
         } finally {
           if (button) {
@@ -5616,6 +6033,37 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
 
+    function setPortfolioPositionsCoverage(input = {}) {
+      const status = document.getElementById('portfolio-positions-coverage-status');
+      const grid = document.getElementById('portfolio-positions-grid');
+      const coverage = resolveDashboardCoverage({
+        source: 'Trading 212',
+        recordLabel: 'posiciones',
+        recordLabelSingular: 'posición',
+        ...input
+      });
+      if (status) {
+        status.textContent = coverage.message;
+        status.dataset.coverageStatus = coverage.status;
+        status.dataset.coverageFreshness = coverage.freshness;
+        status.className = 'text-[11px] ' + (
+          coverage.tone === 'danger'
+            ? 'text-rose-300'
+            : coverage.tone === 'warning'
+              ? 'text-amber-300'
+              : coverage.tone === 'success'
+                ? 'text-emerald-300'
+                : 'text-slate-400'
+        );
+      }
+      if (grid) {
+        grid.dataset.coverageStatus = coverage.status;
+        grid.dataset.coverageFreshness = coverage.freshness;
+      }
+      setDashboardCoverageMetadata('portfolio-positions-coverage-meta', coverage);
+      return coverage;
+    }
+
     function renderPortfolioSectionCards(positions, currency) {
       const grid = document.getElementById('portfolio-positions-grid');
       if (!grid) return;
@@ -5624,7 +6072,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
-        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
+        setPortfolioPositionsCoverage({
+          status: 'no_data',
+          message: 'Trading 212 ha confirmado que no hay posiciones abiertas en la cuenta Invest.',
+          recordCount: 0,
+          hasUsableData: true,
+          currency: lastAccountCurrency,
+          updatedAt: lastT212SummaryAt,
+          period: 'Posiciones abiertas'
+        });
+        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">La consulta se ha completado y confirma que no hay posiciones abiertas en tu cuenta Invest.</div>`;
         return;
       }
 
@@ -5653,6 +6110,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
 
       const safeCcy = escapeHtml(lastAccountCurrency || '—');
+      const unvaluedPositions = enriched.filter(({ metrics }) => !metrics.hasValidValuation).length;
+      setPortfolioPositionsCoverage({
+        status: unvaluedPositions > 0 ? 'partial' : 'ready',
+        message: unvaluedPositions > 0
+          ? `${lastDedupedPositions.length} posiciones recibidas; ${unvaluedPositions} sin valoración completa en ${lastAccountCurrency}. Se conservan sin inventar sus importes.`
+          : `${lastDedupedPositions.length} posiciones recibidas y valoradas desde Trading 212.`,
+        recordCount: lastDedupedPositions.length,
+        hasUsableData: true,
+        currency: lastAccountCurrency,
+        updatedAt: lastT212SummaryAt,
+        period: 'Posiciones abiertas',
+        reason: unvaluedPositions > 0 ? 'Faltan campos de valoración en algunas posiciones.' : null,
+        nextStep: unvaluedPositions > 0 ? 'Revisar la moneda y los campos de valoración devueltos por Trading 212.' : null
+      });
       grid.innerHTML = enriched.map(({ raw: p, metrics: m }) => {
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
@@ -5770,16 +6241,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         // evita que ambas rutas consulten simultáneamente la misma cuenta.
         const sharedSlot = await reserveT212AccountSummarySlot();
         if (!sharedSlot.allowed) {
+          if (t212AccountState) {
+            setPortfolioPositionsCoverage({
+              status: 'ready',
+              message: 'Se conserva la última cartera recibida; otra pestaña ha consultado Trading 212 hace poco.',
+              recordCount: Array.isArray(t212AccountState.positions) ? t212AccountState.positions.length : null,
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              currency: t212AccountState.currency
+            });
+          }
           if (notify) showToast('Otra consulta de Trading 212 se ha realizado hace poco; se conservan los datos actuales.', 'info');
           return false;
         }
 
+        setPortfolioPositionsCoverage({
+          status: 'loading',
+          message: 'Consultando las posiciones abiertas de Trading 212…',
+          hasUsableData: Boolean(t212AccountState),
+          updatedAt: lastT212SummaryAt,
+          currency: t212AccountState?.currency || null
+        });
         const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
           if (!t212AccountState) {
             updateT212StatusUI(false);
+            setPortfolioPositionsCoverage({
+              status: serverIntegrationStatus.trading212?.configured ? 'error' : 'not_configured',
+              message: data.error || (serverIntegrationStatus.trading212?.configured
+                ? 'No se pudo consultar la cartera de Trading 212.'
+                : 'Trading 212 no está configurado en el servidor.'),
+              hasUsableData: false,
+              nextStep: serverIntegrationStatus.trading212?.configured
+                ? 'Comprueba la conexión e inténtalo de nuevo.'
+                : 'Configura la integración desde el panel de Trading 212.'
+            });
+          } else {
+            setPortfolioPositionsCoverage({
+              status: 'error',
+              message: 'Falló la actualización de Trading 212: ' + (data.error || 'servicio no disponible') + '. Se conserva la última cartera válida.',
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              recordCount: Array.isArray(t212AccountState.positions) ? t212AccountState.positions.length : null,
+              currency: t212AccountState.currency
+            });
           }
           if (notify) showToast(data.error || 'Trading 212 ocupado; manteniendo datos actuales', 'info');
           return false;
@@ -5787,7 +6294,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const accountCurrency = normalizeCurrencyCode(data.currency);
         if (!/^[A-Z]{3}$/.test(accountCurrency)) {
-          if (!t212AccountState) updateT212StatusUI(false);
+          if (!t212AccountState) {
+            updateT212StatusUI(false);
+            setPortfolioPositionsCoverage({
+              status: 'not_comparable',
+              message: 'Trading 212 no ha devuelto una divisa base válida. No se refresca la valoración.',
+              hasUsableData: false,
+              nextStep: 'Revisar la divisa de cuenta devuelta por Trading 212.'
+            });
+          } else {
+            setPortfolioPositionsCoverage({
+              status: 'not_comparable',
+              message: 'La última actualización no contiene una divisa base válida; se conserva la cartera anterior.',
+              hasUsableData: true,
+              updatedAt: lastT212SummaryAt,
+              currency: t212AccountState.currency
+            });
+          }
           if (notify) showToast(
             'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
             'info'
@@ -5895,6 +6418,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         return true;
       } catch (e) {
+        setPortfolioPositionsCoverage({
+          status: 'error',
+          message: t212AccountState
+            ? 'Error de red al actualizar Trading 212. Se conserva la última cartera válida.'
+            : 'No se ha podido establecer la primera conexión con Trading 212.',
+          hasUsableData: Boolean(t212AccountState),
+          updatedAt: lastT212SummaryAt,
+          recordCount: Array.isArray(t212AccountState?.positions) ? t212AccountState.positions.length : null,
+          currency: t212AccountState?.currency || null,
+          nextStep: 'Comprueba la conexión y vuelve a sincronizar.'
+        });
         if (notify) showToast('Error de red al conectar con Trading 212', 'info');
         return false;
       }

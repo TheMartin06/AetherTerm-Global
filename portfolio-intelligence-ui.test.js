@@ -141,12 +141,13 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+  assert.match(browserModules, /from "\.\/lib\/dashboard-coverage\.js"/);
+    assert.match(serviceWorker, /aetherterm-v1.14.0-dashboard-coverage/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+    assert.match(serviceWorker, /aetherterm-v1.14.0-dashboard-coverage/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -485,4 +486,102 @@ it("loads the three Trading 212 history sections concurrently and preserves per-
   assert.match(apiSource, /x-ratelimit-remaining/);
   assert.match(apiSource, /x-ratelimit-reset/);
   assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
+});
+
+
+it("uses the v1.14 coverage contract for portfolio intelligence and persisted snapshot history", () => {
+  assert.match(app, /function resolveDashboardCoverage\(/);
+  assert.match(app, /function applyDashboardCoverageState\(/);
+  assert.match(app, /setDashboardCoverageMetadata\('portfolio-intelligence-coverage-meta'/);
+  assert.match(app, /status: 'reconciliation_pending'/);
+  assert.match(app, /status: 'not_comparable'/);
+  assert.match(app, /status: 'no_data'/);
+  assert.match(app, /status: 'not_configured'/);
+  assert.match(app, /status: 'loading'/);
+  assert.match(app, /hasUsableData: Boolean\(portfolioIntelligenceState\.data\)/);
+  assert.match(html, /id="portfolio-intelligence-coverage-meta"/);
+  assert.match(html, /id="position-snapshot-history-coverage-meta"/);
+  assert.match(app, /payload\.configured === false/);
+  assert.match(app, /positionSnapshotHistoryState\.snapshots\.length > 0/);
+});
+
+
+it("distinguishes confirmed empty portfolios and unconfigured price alerts from unqueried data", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /function setPortfolioPositionsCoverage\(/);
+  assert.match(appSource, /status: 'no_data',[\s\S]{0,180}Trading 212 ha confirmado que no hay posiciones abiertas/);
+  assert.match(appSource, /status: unvaluedPositions > 0 \? 'partial' : 'ready'/);
+  assert.match(appSource, /status: 'not_comparable',[\s\S]{0,180}divisa base válida/);
+  assert.match(appSource, /function evaluateAndRenderPriceAlerts\(/);
+  assert.match(htmlSource, /id="portfolio-positions-coverage-status"/);
+  assert.match(htmlSource, /id="portfolio-positions-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-alerts-list" data-coverage-status="not_configured"/);
+});
+
+
+it("reports local price alert setup and selected-period snapshot coverage independently", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /status: 'not_configured',[\s\S]{0,260}No hay alertas de precio configuradas/);
+  assert.match(appSource, /missingQuotes > 0 \? 'partial' : 'ready'/);
+  assert.match(appSource, /source: 'Neon \+ almacenamiento local'/);
+  assert.match(appSource, /status: periodRows\.length === 0[\s\S]{0,120}\? 'no_data'/);
+  assert.match(appSource, /applyDashboardCoverageState\(metaEl, evolutionCoverage\)/);
+  assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-snapshots-meta" role="status"/);
+});
+
+
+it("reports independent coverage for the four performance subviews", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-summary-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-dividends-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-allocation-coverage-meta'/);
+  assert.match(appSource, /setPerformanceQuadrantCoverage\('perf-orders-coverage-meta'/);
+  assert.match(appSource, /dividendCoverageStatus/);
+  assert.match(appSource, /allocationCoverageStatus/);
+  assert.match(appSource, /orderCoverageStatus/);
+  for (const id of [
+    "perf-summary-coverage-meta",
+    "perf-dividends-coverage-meta",
+    "perf-allocation-coverage-meta",
+    "perf-orders-coverage-meta"
+  ]) {
+    assert.match(htmlSource, new RegExp('id="' + id + '" role="status" aria-live="polite"'));
+  }
+  assert.doesNotMatch(appSource, /recordCount: allDistributions\.length/);
+});
+
+
+it("maps XIRR and Modified Dietz badges to canonical coverage states", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+  assert.match(appSource, /const setStatus = \(element, label, tone, coverageStatus = null\)/);
+  assert.match(appSource, /setStatus\(statusEl, "Pendiente de sincronización", "neutral", 'not_loaded'\)/);
+  assert.match(appSource, /setStatus\(statusEl, "Cargando historial", "warning", 'loading'\)/);
+  assert.match(appSource, /setStatus\(xirrStatusEl, "Calculada", "success", 'ready'\)/);
+  assert.match(appSource, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
+  assert.match(appSource, /dietz\.ok \? 'partial' : 'not_comparable'/);
+});
+
+
+it("distinguishes news source failures, empty results and Gemini configuration/runtime errors", () => {
+  const newsSource = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(newsSource, /lastNewsQueryState = \{/);
+  assert.match(newsSource, /status: failures\.length > 0[\s\S]{0,100}\? \(items\.length > 0 \? "partial" : "error"\)/);
+  assert.match(newsSource, /status: "no_data"/);
+  assert.match(newsSource, /setNewsCoverageStatus\("news-coverage-status"/);
+  assert.match(newsSource, /setNewsCoverageStatus\("gemini-coverage-status"/);
+  assert.match(newsSource, /bundle\?\.configured === false \? "not_configured" : "error"/);
+  assert.match(newsSource, /currentNewsScope === requestScope/);
+  assert.match(htmlSource, /id="news-coverage-status" role="status" aria-live="polite"/);
+  assert.match(htmlSource, /id="gemini-coverage-status" role="status" aria-live="polite"/);
 });

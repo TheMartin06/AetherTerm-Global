@@ -7,3 +7,15 @@ window.buildPositionSnapshotTrend = buildPositionSnapshotTrend;
 window.comparePositionSnapshots = comparePositionSnapshots;
 window.calculatePortfolioComposition = calculatePortfolioComposition;
 window.normalizeBackupImportPayload = normalizeBackupImportPayload;
+
+import {
+  dashboardCoverageStatePresentation,
+  formatDashboardCoverageMetadata,
+  resolveDashboardCoverage
+} from "./lib/dashboard-coverage.js";
+
+window.AetherTermDashboardCoverage = Object.freeze({
+  dashboardCoverageStatePresentation,
+  formatDashboardCoverageMetadata,
+  resolveDashboardCoverage
+});

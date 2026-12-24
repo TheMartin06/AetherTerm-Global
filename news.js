@@ -5,6 +5,7 @@ const GEMINI_SESSION_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
 let activeTopics = [];
 let currentNewsList = [];
 let currentGeminiCard = null;
+let currentGeminiUpdatedAt = null;
 let noGeminiKeyNotice = false;
 let geminiErrorNotice = "";
 let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
@@ -12,6 +13,9 @@ let selectedCardId = null;
 let expandedIds = new Set();
 let newsReqSeq = 0;
 let fewActiveNewsNotice = false;
+let lastNewsQueryState = { status: "not_loaded", error: null, updatedAt: null };
+let currentNewsScope = "";
+let currentNewsUpdatedAt = null;
 const NOISE_EXCLUSION_TERMS = [
   "Seasonal Returns Chart",
   "faustino oro",
@@ -56,6 +60,37 @@ function parseHeadlineTimestamp(rawDate) {
   if (!rawDate) return null;
   const ms = Date.parse(String(rawDate));
   return Number.isFinite(ms) ? ms : null;
+}
+
+function setNewsCoverageStatus(elementId, input = {}) {
+  const element = document.getElementById(elementId);
+  if (!element) return null;
+  const resolver = window.AetherTermDashboardCoverage?.resolveDashboardCoverage;
+  const coverage = typeof resolver === "function"
+    ? resolver(input)
+    : {
+        status: input.status || "not_loaded",
+        label: "Estado de cobertura",
+        tone: "neutral",
+        message: input.message || "Estado de datos no disponible.",
+        freshness: "unknown"
+      };
+  const formatter = window.AetherTermDashboardCoverage?.formatDashboardCoverageMetadata;
+  const metadata = typeof formatter === "function" ? formatter(coverage) : "";
+  element.textContent = coverage.message + (metadata ? " · " + metadata : "");
+  element.dataset.coverageStatus = coverage.status;
+  element.dataset.coverageFreshness = coverage.freshness || "unknown";
+  const toneClass = coverage.tone === "danger"
+    ? "text-rose-300"
+    : coverage.tone === "warning"
+      ? "text-amber-300"
+      : coverage.tone === "success"
+        ? "text-emerald-300"
+        : coverage.tone === "info"
+          ? "text-cyan-300"
+          : "text-slate-400";
+  element.className = "px-3 py-1.5 text-[10px] font-mono border-b border-term-border " + toneClass;
+  return coverage;
 }
 
 
@@ -139,7 +174,7 @@ function readGeminiSessionCache(cacheKey) {
       sessionStorage.removeItem(cacheKey);
       return null;
     }
-    return entry.data || null;
+    return { data: entry.data || null, ts: entry.ts };
   } catch (e) {
     return null;
   }
@@ -466,45 +501,70 @@ async function fetchSingleGeminiBundle({ topicLabel, sym, priceText, dateStr, ar
       const errorText = typeof data?.error === "string" && data.error.trim()
         ? data.error.trim()
         : `Gemini no respondió correctamente (HTTP ${serverRes.status}).`;
-      return { authorized: false, items: [], situation: null, error: errorText.slice(0, 480) };
+      return {
+        authorized: false,
+        configured: serverRes.status !== 503,
+        statusCode: serverRes.status,
+        items: [],
+        situation: null,
+        error: errorText.slice(0, 480)
+      };
     }
 
     return {
       authorized: true,
+      configured: true,
+      statusCode: serverRes.status,
       items: Array.isArray(data.items) ? data.items : [],
       situation: data.situation || null,
       error: null
     };
   } catch (e) {
     const errorText = String(e?.message || "No se pudo contactar con el servidor de análisis.");
-    return { authorized: false, items: [], situation: null, error: errorText.slice(0, 240) };
+    return { authorized: false, configured: true, statusCode: 0, items: [], situation: null, error: errorText.slice(0, 240) };
   }
 }
 
 async function queryLocalApiNews(q, ticker = "", mode = "single") {
+  const failures = [];
   const fetchWithWindow = async (whenWindow) => {
     const params = new URLSearchParams({ q, mode, when: whenWindow, _t: Date.now().toString() });
     if (ticker) params.set("ticker", ticker);
-    const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data.items) ? data.items : [];
+    try {
+      const res = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
+      if (!res.ok) {
+        failures.push(`HTTP ${res.status} (${whenWindow})`);
+        return [];
+      }
+      const data = await res.json();
+      return Array.isArray(data.items) ? data.items : [];
+    } catch (error) {
+      failures.push(String(error?.message || "Error de red"));
+      return [];
+    }
   };
 
-  try {
-    if (mode === "mix") {
-      const items2d = await fetchWithWindow("2d");
-      if (items2d.length >= 5) return items2d;
+  let items = [];
+  if (mode === "mix") {
+    const items2d = await fetchWithWindow("2d");
+    if (items2d.length >= 5) {
+      items = items2d;
+    } else {
       const items7d = await fetchWithWindow("7d");
-      return items7d.length > items2d.length ? items7d : items2d;
+      items = items7d.length > items2d.length ? items7d : items2d;
     }
-
-    const items7d = await fetchWithWindow("7d");
-    if (items7d.length < 3) return items7d;
-    return items7d;
-  } catch (e) {
-    return [];
+  } else {
+    items = await fetchWithWindow("7d");
   }
+
+  lastNewsQueryState = {
+    status: failures.length > 0
+      ? (items.length > 0 ? "partial" : "error")
+      : (items.length > 0 ? "ready" : "no_data"),
+    error: failures.length ? failures.join(" · ").slice(0, 360) : null,
+    updatedAt: failures.length > 0 && items.length === 0 ? null : Date.now()
+  };
+  return items;
 }
 
 async function fetchFreshNews() {
@@ -524,7 +584,32 @@ async function fetchFreshNews() {
   const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+  const requestScope = `${newsMode}|${topicForAnalysis}|${sym}`;
+  const sameNewsScope = currentNewsScope === requestScope;
+  const previousGeminiCard = sameNewsScope ? currentGeminiCard : null;
+  if (!sameNewsScope) {
+    currentNewsList = [];
+    currentGeminiCard = null;
+    currentGeminiUpdatedAt = null;
+    selectedCardId = null;
+    currentNewsScope = requestScope;
+    currentNewsUpdatedAt = null;
+  }
 
+  setNewsCoverageStatus("news-coverage-status", {
+    status: "loading",
+    source: "/api/news",
+    period: "Últimos 7 días",
+    hasUsableData: currentNewsList.length > 0,
+    updatedAt: currentNewsUpdatedAt,
+    message: `Consultando titulares de ${topicForAnalysis}…`
+  });
+  setNewsCoverageStatus("gemini-coverage-status", {
+    status: "not_loaded",
+    source: "Gemini",
+    hasUsableData: Boolean(currentGeminiCard),
+    message: "El análisis IA se solicitará después de recuperar los titulares."
+  });
   feedEl.innerHTML = `<div class="p-3.5 text-xs font-mono text-amber-300 animate-pulse">Cargando titulares y contexto IA (${escapeHtml(topicForAnalysis)})...</div>`;
 
   try {
@@ -548,6 +633,47 @@ async function fetchFreshNews() {
     } else {
       rawItems = await queryLocalApiNews("mercados globales", "", "mix");
       if (myReq !== newsReqSeq) return;
+    }
+
+    if (lastNewsQueryState.status === "error" && rawItems.length === 0) {
+      const message = "No se pudo consultar la fuente de noticias: " + (lastNewsQueryState.error || "error de red") + ".";
+      if (currentNewsList.length > 0 && currentNewsScope === requestScope) {
+        setNewsCoverageStatus("news-coverage-status", {
+          status: "error",
+          source: "/api/news",
+          period: "Últimos 7 días",
+          recordCount: currentNewsList.length,
+          recordLabel: "titulares",
+          recordLabelSingular: "titular",
+          hasUsableData: true,
+          updatedAt: currentNewsUpdatedAt,
+          reason: lastNewsQueryState.error,
+          message: message + " Se conserva la última lectura para este activo."
+        });
+        renderFilteredNews();
+      } else {
+        currentNewsList = [];
+        currentGeminiCard = null;
+        setNewsCoverageStatus("news-coverage-status", {
+          status: "error",
+          source: "/api/news",
+          period: "Últimos 7 días",
+          hasUsableData: false,
+          reason: lastNewsQueryState.error,
+          message
+        });
+        feedEl.innerHTML = `<div class="p-3.5 text-xs text-rose-300">${escapeHtml(message)}</div>`;
+      }
+      setNewsCoverageStatus("gemini-coverage-status", {
+        status: previousGeminiCard ? "error" : "not_loaded",
+        source: "Gemini",
+        hasUsableData: Boolean(previousGeminiCard),
+        updatedAt: currentGeminiUpdatedAt,
+        message: previousGeminiCard
+          ? "No se pudo actualizar Gemini; se conserva el último análisis de este mismo activo."
+          : "No se ha solicitado análisis IA porque la consulta de noticias ha fallado."
+      });
+      return;
     }
 
     const candidates = [];
@@ -594,10 +720,51 @@ async function fetchFreshNews() {
     const geminiArticles = picked.slice(0, 8);
     const cacheScope = `${newsMode}|${topicForAnalysis}|${sym}`;
     const cacheKey = computeHeadlinesHash(cacheScope, geminiArticles);
+    const newsCoverageStatus = picked.length === 0
+      ? "no_data"
+      : (lastNewsQueryState.status === "partial" || (newsMode === "ACTIVE" && picked.length < 3)
+        ? "partial"
+        : "ready");
+    currentNewsUpdatedAt = lastNewsQueryState.updatedAt || currentNewsUpdatedAt;
+    setNewsCoverageStatus("news-coverage-status", {
+      status: newsCoverageStatus,
+      source: "/api/news",
+      period: "Últimos 7 días",
+      recordCount: picked.length,
+      recordLabel: "titulares",
+      recordLabelSingular: "titular",
+      hasUsableData: picked.length > 0,
+      updatedAt: currentNewsUpdatedAt,
+      reason: lastNewsQueryState.error,
+      message: picked.length === 0
+        ? "La consulta ha terminado, pero no hay titulares que superen los filtros de ruido para este activo."
+        : newsCoverageStatus === "partial"
+          ? `${picked.length} titulares válidos; la cobertura de noticias es limitada o una de las ventanas de consulta falló.`
+          : `${picked.length} titulares recuperados para ${topicForAnalysis}.`
+    });
 
-
-    let bundle = readGeminiSessionCache(cacheKey);
-    if (!bundle) {
+    const cacheEntry = geminiArticles.length > 0 ? readGeminiSessionCache(cacheKey) : null;
+    let bundle = cacheEntry?.data || null;
+    const geminiCacheHit = Boolean(bundle);
+    let geminiUpdatedAt = cacheEntry?.ts || null;
+    if (geminiArticles.length === 0) {
+      bundle = {
+        authorized: true,
+        configured: true,
+        items: [],
+        situation: null,
+        error: null,
+        skipped: true
+      };
+    } else if (!bundle) {
+      setNewsCoverageStatus("gemini-coverage-status", {
+        status: "loading",
+        source: "Gemini",
+        period: "Análisis de titulares actuales",
+        hasUsableData: Boolean(previousGeminiCard),
+        updatedAt: currentGeminiUpdatedAt,
+        message: "Solicitando el análisis IA de los titulares recuperados…"
+      });
       bundle = await fetchSingleGeminiBundle({
         topicLabel: topicForAnalysis,
         sym,
@@ -607,6 +774,7 @@ async function fetchFreshNews() {
       });
       if (myReq !== newsReqSeq) return;
       if (bundle && bundle.authorized && (bundle.items?.length || bundle.situation?.situationSummary)) {
+        geminiUpdatedAt = Date.now();
         writeGeminiSessionCache(cacheKey, bundle);
       }
     }
@@ -698,14 +866,48 @@ async function fetchFreshNews() {
         }]
       };
     } else if (!bundle?.authorized) {
-      currentGeminiCard = null;
-      noGeminiKeyNotice = true;
+      currentGeminiCard = previousGeminiCard;
+      noGeminiKeyNotice = bundle?.configured === false && !previousGeminiCard;
       geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 480);
     } else {
       currentGeminiCard = null;
+      currentGeminiUpdatedAt = null;
       noGeminiKeyNotice = false;
     }
 
+    if (currentGeminiCard && bundle?.authorized) {
+      currentGeminiUpdatedAt = geminiUpdatedAt || Date.now();
+    }
+
+    const geminiCoverageStatus = bundle?.skipped
+      ? "no_data"
+      : !bundle?.authorized
+        ? (bundle?.configured === false ? "not_configured" : "error")
+        : currentGeminiCard
+          ? "ready"
+          : "partial";
+    setNewsCoverageStatus("gemini-coverage-status", {
+      status: geminiCoverageStatus,
+      source: geminiCacheHit ? "Gemini · caché de sesión" : "Gemini",
+      period: "Análisis de titulares actuales",
+      hasUsableData: Boolean(currentGeminiCard),
+      updatedAt: currentGeminiUpdatedAt,
+      maxAgeMs: 10 * 60 * 1000,
+      message: geminiCoverageStatus === "no_data"
+        ? "No hay titulares aptos para analizar; no se ha consumido una llamada a Gemini."
+        : geminiCoverageStatus === "not_configured"
+        ? "Gemini no está configurado en el servidor; las noticias siguen disponibles sin análisis IA."
+        : geminiCoverageStatus === "error"
+          ? "Gemini no ha podido generar el análisis: " + (bundle?.error || "servicio no disponible") + "."
+          : geminiCoverageStatus === "partial"
+            ? "Gemini respondió, pero no hay contexto suficiente para publicar un resumen fiable."
+            : (geminiCacheHit
+              ? "Análisis IA disponible desde la caché temporal de sesión."
+              : "Análisis IA generado para los titulares actuales.")
+    });
+
+    currentNewsScope = requestScope;
+    currentNewsUpdatedAt = lastNewsQueryState.updatedAt || Date.now();
     const combinedForGlobe = currentGeminiCard
       ? [currentGeminiCard, ...currentNewsList]
       : currentNewsList;
@@ -717,7 +919,28 @@ async function fetchFreshNews() {
       window.syncGlobeWithRealNews(combinedForGlobe);
     }
   } catch (e) {
-    feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">Error al consultar noticias: ${escapeHtml(e.message || e)}</div>`;
+    const message = "Error al preparar el feed: " + String(e?.message || e);
+    if (currentNewsList.length > 0 && currentNewsScope === requestScope) {
+      setNewsCoverageStatus("news-coverage-status", {
+        status: "error",
+        source: "/api/news",
+        recordCount: currentNewsList.length,
+        recordLabel: "titulares",
+        recordLabelSingular: "titular",
+        hasUsableData: true,
+        updatedAt: currentNewsUpdatedAt,
+        message: message + " Se conserva la última lectura."
+      });
+      renderFilteredNews();
+    } else {
+      setNewsCoverageStatus("news-coverage-status", {
+        status: "error",
+        source: "/api/news",
+        hasUsableData: false,
+        message
+      });
+      feedEl.innerHTML = `<div class="p-3 text-xs text-rose-400">${escapeHtml(message)}</div>`;
+    }
   } finally {
     if (btnIcon) btnIcon.classList.remove("animate-spin");
   }
@@ -751,7 +974,7 @@ function renderGeminiCardHtml() {
       const detail = geminiErrorNotice
         ? `<span class="text-amber-300">${escapeHtml(geminiErrorNotice)}</span>`
         : "El servicio de análisis no ha respondido.";
-      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">IA no disponible: ${detail}</div>`;
+      return `<div class="px-3 py-2 rounded-xl bg-term-card border border-term-border text-[11px] font-mono text-slate-400">Gemini sin configurar: ${detail}</div>`;
     }
     return "";
   }

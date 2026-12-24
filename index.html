@@ -597,6 +597,8 @@
         </div>
 
         <div id="custom-topics-bar" class="px-3 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
+        <p id="news-coverage-status" role="status" aria-live="polite" data-coverage-status="not_loaded" class="px-3 py-1.5 text-[10px] font-mono text-slate-400 border-b border-term-border">Noticias · Sin consultar</p>
+        <p id="gemini-coverage-status" role="status" aria-live="polite" data-coverage-status="not_loaded" class="px-3 py-1.5 text-[10px] font-mono text-slate-400 border-b border-term-border">Gemini · Sin consultar</p>
         <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3"></div>
 
         </section>
@@ -621,10 +623,11 @@
         </button>
       </div>
 
-      <div id="portfolio-intelligence-status" role="status" aria-live="polite"
+      <div id="portfolio-intelligence-status" role="status" aria-live="polite" data-coverage-status="not_loaded"
         class="rounded-xl border border-term-border bg-term-bg px-3 py-3 text-xs text-slate-300">
         Consulta la cartera cuando lo necesites. Esta vista no envía órdenes ni modifica tu cuenta.
       </div>
+      <p id="portfolio-intelligence-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_loaded">Trading 212 · Consulta manual · Sin consultar</p>
 
       <div id="portfolio-intelligence-content" class="hidden space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5">
@@ -715,10 +718,11 @@
               Cargar histórico diario
             </button>
           </div>
-          <div id="position-snapshot-history-status" role="status" aria-live="polite"
+          <div id="position-snapshot-history-status" role="status" aria-live="polite" data-coverage-status="not_loaded"
             class="rounded-lg border border-term-border bg-term-bg px-3 py-2.5 text-xs text-slate-300">
             El histórico detallado se consulta solo cuando pulses el botón.
           </div>
+          <p id="position-snapshot-history-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_loaded">Neon · Consulta manual · Sin consultar</p>
           <div id="position-snapshot-history-content" class="hidden space-y-3">
             <section class="rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2" aria-labelledby="position-snapshot-history-trend-title">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -853,7 +857,9 @@
         </div>
       </div>
 
-      <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
+      <p id="portfolio-positions-coverage-status" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[11px] text-slate-400">Conecta Trading 212 o espera a la primera consulta automática.</p>
+      <p id="portfolio-positions-coverage-meta" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Sin consultar</p>
+      <div id="portfolio-positions-grid" data-coverage-status="not_loaded" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
           Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
         </div>
@@ -891,6 +897,7 @@
 
       <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
       <div id="perf-pane-summary" class="space-y-3 text-xs font-mono">
+        <p id="perf-summary-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Historial financiero · Sin consultar</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -999,6 +1006,7 @@
 
       <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
       <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
+        <p id="perf-dividends-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Distribuciones · Sin consultar</p>
         <p id="div-classification-note" class="hidden text-[10px] text-amber-300 px-2 py-1 rounded bg-amber-950/40 border border-amber-500/30" aria-live="polite"></p>
         <!-- F11.4 Comparativa histórica -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -1197,6 +1205,7 @@
 
       <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
       <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
+        <p id="perf-allocation-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Posiciones valoradas · Sin consultar</p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
           <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
           <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
@@ -1215,6 +1224,7 @@
 
       <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
       <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
+        <p id="perf-orders-coverage-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-[10px] text-slate-500">Trading 212 · Órdenes y fills · Sin consultar</p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
           <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -1263,11 +1273,12 @@
         <div class="lg:col-span-5 bg-term-bg p-3.5 rounded-xl border border-term-border space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-amber-300">Alertas de Precio (localStorage)</span>
-            <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
+            <span id="vigilance-alerts-count" data-coverage-status="not_configured" class="text-[11px] text-slate-400">0 configuradas</span>
           </div>
-          <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
+          <div id="vigilance-alerts-list" data-coverage-status="not_configured" class="space-y-1.5 max-h-56 overflow-y-auto">
             <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
           </div>
+          <p id="vigilance-alerts-coverage-meta" class="text-[10px] text-slate-500" data-coverage-status="not_configured">Origen: Notas & Vigilancia · Almacenamiento local</p>
         </div>
 
         <!-- Columna 2 (7 cols): Gráfico de evolución de cartera (F06-F07) -->
@@ -1302,7 +1313,7 @@
             </div>
           </div>
           <div class="flex items-center justify-between gap-2 text-[11px]">
-            <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
+            <span id="vigilance-snapshots-meta" role="status" aria-live="polite" data-coverage-status="not_loaded" class="text-slate-400">Sin fotografías guardadas</span>
             <span id="evo-storage-mode" class="text-slate-400">Objetivo: 15m laborables / 2h fin de semana · intervalo observado pendiente</span>
           </div>
           <p class="text-[10px] leading-relaxed text-slate-500">La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista identifica el origen Neon/local y muestra solo las 10 capturas más recientes.</p>
@@ -1504,7 +1515,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.13.21"></script>
+    <script src="app.js?v=1.14.0-dev.1"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
