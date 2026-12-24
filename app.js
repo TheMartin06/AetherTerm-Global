@@ -3201,10 +3201,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (countEl) countEl.textContent = `${entries.length} configuradas`;
 
       if (!entries.length) {
-        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
+        const coverage = resolveDashboardCoverage({
+          status: 'not_configured',
+          source: 'Notas & Vigilancia · almacenamiento local',
+          recordCount: 0,
+          recordLabel: 'alertas',
+          recordLabelSingular: 'alerta',
+          hasUsableData: false,
+          message: 'No hay alertas de precio configuradas. No es un fallo de datos.',
+          nextStep: 'Define un nivel de vigilancia desde la pestaña «Notas & Vigilancia» de la ficha de un activo.'
+        });
+        applyDashboardCoverageState(listEl, coverage);
+        if (countEl) countEl.dataset.coverageStatus = coverage.status;
+        setDashboardCoverageMetadata('vigilance-alerts-coverage-meta', coverage);
+        listEl.innerHTML = `<div class="text-slate-400">No hay alertas configuradas. Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha de un activo.</div>`;
         return;
       }
 
+      let missingQuotes = 0;
       listEl.innerHTML = entries.map(([sym, cfg]) => {
         const target = Number(cfg.watchPrice);
         const cur = getCurrentPriceForSymbol(sym);
@@ -3225,6 +3239,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           }
         }
 
+        if (cur === null || !(cur > 0)) missingQuotes += 1;
         const safeSym = escapeHtml(sym);
         const noteSnippet = cfg.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cfg.note)}</div>` : '';
 
@@ -3239,6 +3254,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
         </div>`;
       }).join('');
+      const coverage = resolveDashboardCoverage({
+        status: missingQuotes > 0 ? 'partial' : 'ready',
+        source: 'Notas & Vigilancia · almacenamiento local',
+        recordCount: entries.length,
+        recordLabel: 'alertas',
+        recordLabelSingular: 'alerta',
+        hasUsableData: true,
+        message: missingQuotes > 0
+          ? `${entries.length} alertas configuradas; ${missingQuotes} no tienen una cotización actual disponible.`
+          : `${entries.length} alertas configuradas y con cotización disponible.`,
+        reason: missingQuotes > 0 ? 'Faltan cotizaciones actuales para algunas alertas.' : null,
+        nextStep: missingQuotes > 0 ? 'Comprueba que el activo tenga una fuente de cotización disponible.' : null
+      });
+      applyDashboardCoverageState(listEl, coverage);
+      if (countEl) countEl.dataset.coverageStatus = coverage.status;
+      setDashboardCoverageMetadata('vigilance-alerts-coverage-meta', coverage);
       listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
         button.addEventListener('click', () => {
           const symbol = button.getAttribute('data-vigilance-symbol') || '';
@@ -3612,6 +3643,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const observedCadence = coverage.medianIntervalMs === null
         ? "Intervalo real: sin muestras suficientes"
         : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
+      const hasPartialRows = periodRows.some((row) => row.dataStatus === 'partial' || row.dataStatus === 'error');
+      const evolutionCoverage = resolveDashboardCoverage({
+        status: periodRows.length === 0
+          ? 'no_data'
+          : (!coverage.openingCoverageComplete || hasPartialRows ? 'partial' : 'ready'),
+        source: 'Neon + almacenamiento local',
+        period: activeEvolutionPeriod,
+        recordCount: periodRows.length,
+        recordLabel: 'muestras',
+        recordLabelSingular: 'muestra',
+        hasUsableData: periodRows.length > 0,
+        currency: evolutionCurrency,
+        updatedAt: periodRows.length ? periodRows[periodRows.length - 1]._ms : null,
+        message: periodRows.length === 0
+          ? `No hay muestras para ${activeEvolutionPeriod}. Neon: ${coverage.neonCount} · Local: ${coverage.localCount}.`
+          : (hasPartialRows || !coverage.openingCoverageComplete
+            ? `Cobertura parcial de ${activeEvolutionPeriod}: ${periodRows.length} muestras. No se presenta como rendimiento del rango completo.`
+            : `Cobertura completa de ${activeEvolutionPeriod}: ${periodRows.length} muestras.`),
+        reason: hasPartialRows ? 'Hay capturas parciales o erróneas en el rango.' : null
+      });
+      applyDashboardCoverageState(metaEl, evolutionCoverage);
 
       if (modeEl) {
         const identityLabel = neonServerConfigured
