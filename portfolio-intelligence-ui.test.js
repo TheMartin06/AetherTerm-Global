@@ -503,3 +503,19 @@ it("uses the v1.14 coverage contract for portfolio intelligence and persisted sn
   assert.match(app, /payload\.configured === false/);
   assert.match(app, /positionSnapshotHistoryState\.snapshots\.length > 0/);
 });
+
+
+it("distinguishes confirmed empty portfolios and unconfigured price alerts from unqueried data", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(appSource, /function setPortfolioPositionsCoverage\(/);
+  assert.match(appSource, /status: 'no_data',[\s\S]{0,180}Trading 212 ha confirmado que no hay posiciones abiertas/);
+  assert.match(appSource, /status: unvaluedPositions > 0 \? 'partial' : 'ready'/);
+  assert.match(appSource, /status: 'not_comparable',[\s\S]{0,180}divisa base válida/);
+  assert.match(appSource, /function evaluateAndRenderPriceAlerts\(/);
+  assert.match(htmlSource, /id="portfolio-positions-coverage-status"/);
+  assert.match(htmlSource, /id="portfolio-positions-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-alerts-coverage-meta"/);
+  assert.match(htmlSource, /id="vigilance-alerts-list" data-coverage-status="not_configured"/);
+});
