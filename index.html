@@ -1381,8 +1381,8 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs font-mono">
         <div class="lg:col-span-5 bg-term-bg p-3 rounded-xl border border-term-border space-y-1">
           <div class="text-amber-300 font-bold">Copia de Seguridad Local</div>
-          <p id="backup-status-summary" class="text-slate-300 text-[11px] leading-relaxed">
-            Guarda o restaura tus favoritos, notas, alertas de precio, fotos diarias y configuración de tira/símbolos en JSON (no incluye claves API).
+          <p id="backup-status-summary" role="status" aria-live="polite" class="text-slate-300 text-[11px] leading-relaxed">
+            La copia JSON guarda únicamente datos locales del navegador. No incluye credenciales, historial del servidor, actividad de Trading 212 ni snapshots persistidos en Neon.
           </p>
         </div>
         <div class="lg:col-span-7 bg-term-bg p-3 rounded-xl border border-term-border space-y-1.5">
