@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev2 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev3 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev2</span>
+          <span>v1.14.0-dev3</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -929,7 +929,7 @@
             </div>
             <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
             <div id="perf-deposits-detail" class="text-[11px] text-slate-400 mt-0.5">Sin historial de transacciones</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: movimientos DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest; no incluye compras/ventas ni dividendos.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -938,7 +938,7 @@
             </div>
             <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-real-return-pct" class="text-[11px] text-slate-400 mt-0.5">Valor actual vs aportado</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: diferencia entre valor actual de cuenta y capital neto aportado; % vía XIRR si hay flujos fechados.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -947,7 +947,7 @@
             </div>
             <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
             <div id="perf-dividends-count" class="text-[11px] text-slate-400 mt-0.5">0 cobros registrados</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: distribuciones clasificadas como ingreso y ya liquidadas; no se suman por duplicado al rendimiento total.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -956,7 +956,7 @@
             </div>
             <div id="perf-cash-interest-total" class="text-base font-extrabold text-cyan-300 mt-1">—</div>
             <div id="perf-cash-interest-detail" class="text-[11px] text-slate-400 mt-0.5">Pendiente de cargar el historial de intereses.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: intereses de efectivo y préstamo de acciones; las divisas sin conversión histórica fiable se muestran aparte.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -966,7 +966,7 @@
             <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">Conteo pendiente · historial de órdenes parcial</div>
             <div id="perf-realized-detail" class="text-[11px] text-slate-400 mt-1">Conciliación con los fills ejecutados pendiente de cargar.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: resultado de operaciones ya cerradas; separado del resultado latente de posiciones abiertas.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -975,7 +975,7 @@
             </div>
             <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ganancia o pérdida latente de las posiciones que mantienes abiertas hoy.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -984,7 +984,7 @@
             </div>
             <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: impacto del tipo de cambio reportado por la API sobre las posiciones en otra divisa.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -993,9 +993,38 @@
             </div>
             <div id="perf-known-total-result" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
             <div id="perf-known-total-detail" class="text-[11px] text-slate-400 mt-0.5">No depende del historial de depósitos</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: suma de P&L realizado + P&L no realizado + dividendos cobrados en una sola moneda.</div>
+
           </div>
         </div>
+
+        <section id="perf-known-breakdown" class="editorial-metric-cell p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[11px] font-bold text-white">Componentes del resultado conocido</h3>
+              <p class="text-[10px] text-slate-400 mt-0.5">Compara la magnitud de cada componente, sin convertirla en un porcentaje del total.</p>
+            </div>
+            <span id="perf-known-breakdown-status" class="text-[10px] font-mono text-slate-500">Pendiente</span>
+          </div>
+          <div id="perf-known-breakdown-chart" role="img" aria-label="Desglose visual de P&L realizado, P&L no realizado, dividendos e intereses"
+            class="space-y-2.5">
+            <p class="text-[11px] text-slate-500">El desglose aparecerá cuando todos los componentes y conversiones sean comparables.</p>
+          </div>
+          <p class="text-[10px] text-slate-500">La longitud de cada barra se compara con el componente de mayor magnitud. Verde indica resultado positivo y rojo, negativo. No es una distribución porcentual.</p>
+        </section>
+
+        <details id="perf-metric-definitions" class="performance-metric-definitions rounded-lg border border-term-border/70 bg-term-bg px-3 py-2">
+          <summary class="text-[10px] font-semibold text-slate-400 hover:text-slate-200">Qué mide cada indicador</summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 mt-3 text-[10px] leading-relaxed text-slate-500">
+            <p><strong class="text-slate-300">Capital neto:</strong> depósitos, retiradas y transferencias internas hacia/desde Invest; no incluye compras, ventas ni dividendos.</p>
+            <p><strong class="text-slate-300">Rentabilidad real:</strong> valor actual de la cuenta frente al capital neto aportado; la XIRR necesita flujos fechados.</p>
+            <p><strong class="text-slate-300">Distribuciones:</strong> ingresos cobrados y clasificados; no se suman dos veces al resultado total.</p>
+            <p><strong class="text-slate-300">Intereses:</strong> intereses de efectivo y préstamo de acciones; las divisas no convertibles se muestran aparte.</p>
+            <p><strong class="text-slate-300">P&L realizado:</strong> resultado de operaciones cerradas, separado de las posiciones abiertas.</p>
+            <p><strong class="text-slate-300">P&L no realizado:</strong> ganancia o pérdida latente de las posiciones que siguen abiertas.</p>
+            <p><strong class="text-slate-300">Efecto FX:</strong> impacto del tipo de cambio reportado por la API sobre posiciones en otra divisa.</p>
+            <p><strong class="text-slate-300">Resultado conocido:</strong> P&L realizado + no realizado + distribuciones + intereses en una divisa comparable.</p>
+          </div>
+        </details>
 
         <section id="perf-attribution-panel" class="editorial-metric-cell p-3 space-y-3" aria-live="polite">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1520,7 +1549,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev2 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev3 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1567,7 +1596,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev2"></script>
+    <script src="app.js?v=1.14.0-dev3"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
