@@ -1,0 +1,205 @@
+# AetherTerm GLOBAL v1.14 — Observabilidad y cobertura de datos
+
+**Estado:** planificación inicial y auditoría de la base v1.13.0  
+**Base de trabajo:** `main` · `37f5f59349b79373490f399e3f028aa1b5613215`  
+**Release estable:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)  
+**Objetivo de la versión:** que ningún cuadrante o tarjeta del dashboard parezca vacío, bloqueado o «ciego» sin explicar qué ocurre, de dónde deberían llegar sus datos y qué puede hacer el usuario.
+
+---
+
+## 1. Por qué existe v1.14
+
+La v1.13 ha reforzado la integridad financiera: ahora es preferible mostrar «No comparable» antes que publicar una rentabilidad incorrecta. La revisión de Preview confirmó, sin embargo, que los estados siguen distribuidos por la aplicación:
+
+- Algunas secciones distinguen «Pendiente», «Parcial», «Error» o «Actualizado».
+- Otras solo muestran «—», «Sin datos todavía», una lista vacía o un texto inicial.
+- La falta de configuración, la ausencia legítima de registros, la carga aún no solicitada y un fallo de fuente pueden producir una apariencia muy similar.
+- El banner de integridad del historial es útil, pero no sustituye al estado de cada bloque ni explica por sí solo todos los datos de las otras secciones.
+- La cobertura de snapshots ya separa Neon y localStorage, pero esa información no está presentada bajo un contrato de estado común con el resto del dashboard.
+
+La v1.14 no debe añadir más indicadores financieros por añadirlos. Debe hacer visibles y coherentes los datos, las limitaciones y las acciones disponibles para recuperar la información.
+
+## 2. Principios y restricciones
+
+1. **No inventar datos.** Un dato ausente, desconocido o no convertible nunca se convierte en cero, porcentaje o valor estimado sin identificarlo explícitamente.
+2. **No ocultar datos anteriores útiles.** Si una actualización falla, conservar la última muestra válida cuando sea seguro y marcarla como antigua; no sustituirla silenciosamente por un vacío.
+3. **Separar estados distintos.** «Sin configurar» no equivale a «sin datos»; «parcial» no equivale a «error»; «no comparable» no equivale a «no solicitado».
+4. **Trazabilidad breve.** Mostrar fuente, última actualización, periodo/cobertura y divisa cuando apliquen.
+5. **Acción clara.** Cada estado bloqueado debe explicar la acción realmente disponible: conectar, configurar, cargar, reintentar, esperar al cron, cambiar periodo o aportar una exportación. No ofrecer botones que no hagan nada.
+6. **Interfaz ligera.** Utilizar indicadores compactos por sección y detalles desplegables. No añadir otra pantalla enorme ni llenar el dashboard de banners amarillos.
+7. **Mantener el producto actual.** Conservar mapa/globo 3D, gráficos de velas, TradingView, cartera, noticias, dividendos, órdenes, vigilancia y exportaciones.
+8. **Coste cero por defecto.** Reutilizar infraestructura, fuentes y librerías actuales. No añadir servicios de pago, proveedores externos nuevos ni cuotas adicionales para resolver estados de interfaz.
+9. **Sin persistencia prematura.** No añadir migraciones Neon ni tablas nuevas mientras el estado pueda derivarse de los datos y metadatos existentes.
+10. **Solo lectura.** No emitir órdenes ni modificar la cuenta de Trading 212.
+
+La aplicación sigue priorizando el uso en escritorio. La adaptación móvil debe mantenerse funcional, pero no será el motivo para rediseñar todos los paneles.
+
+## 3. Modelo de estados propuesto
+
+La v1.14 debe definir un contrato común de estado, independiente del cálculo o de la fuente:
+
+| Estado | Significado | Mensaje/acción esperada |
+|---|---|---|
+| `not_configured` | Falta una configuración o conexión necesaria | Explicar qué configuración falta y dónde se activa |
+| `not_requested` | El bloque es bajo demanda y aún no se ha consultado | Indicar cómo cargarlo |
+| `loading` | Hay una petición activa | Mostrar qué se está consultando y progreso si existe |
+| `ready` | Datos disponibles y válidos para el uso del bloque | Mostrar datos y actualización |
+| `empty` | Fuente consultada correctamente, sin registros para el ámbito actual | Confirmar que no hay datos y qué ámbito se consultó |
+| `partial` | Hay información, pero falta parte de la fuente, paginación, campos, divisa o cobertura | Indicar exactamente qué falta |
+| `needs_reconciliation` | Registros descargados pero aún no conciliados con otra fuente o con el P&L | Indicar el origen y la evidencia pendiente |
+| `not_comparable` | Los datos existen, pero no permiten publicar una cifra comparable | Explicar la condición matemática/contable que lo impide |
+| `stale` | Existe una última muestra válida, pero está fuera de su ventana de frescura | Mostrar la antigüedad y permitir actualizar cuando proceda |
+| `error` | La última petición o transformación ha fallado | Mostrar fuente afectada, error útil y si se conservaron datos anteriores |
+
+Los estados no se deben asignar por heurísticas visuales. Cada fuente debe aportar los hechos necesarios y el componente de interfaz los presenta de forma común.
+
+### Metadatos de cobertura
+
+Cada bloque utilizará solo los campos que realmente pueda justificar:
+
+- `source`: Trading 212, Neon, localStorage, proveedor de cotización, Gemini, cálculo local, manual, etc.
+- `updatedAt`: instante de la última respuesta válida o de la última muestra.
+- `requestedPeriod` y `coveredFrom` / `coveredTo`: rango solicitado y rango realmente cubierto.
+- `recordCount`: número de registros recibidos, cuando tenga sentido.
+- `currency`: divisa de los valores monetarios.
+- `reasonCodes`: causas estables y traducibles de parcialidad, ausencia o no comparabilidad.
+- `retryable` / `retryAfter`: si se puede reintentar y cuándo.
+- `hasPreviousData` / `isStale`: si se conserva un resultado anterior y si ha caducado.
+- `action`: acción contextual que el usuario puede ejecutar.
+
+No todos los bloques necesitan todos los campos. Un dato que no existe no se debe rellenar con una aproximación.
+
+## 4. Auditoría inicial del dashboard actual
+
+Primera lectura estática de `index.html`, `app.js`, APIs y pruebas de `main`. Es un inventario inicial, no una certificación exhaustiva de cada ruta de error.
+
+| Zona / cuadrante | Lo que ya existe | Hueco que investigará v1.14 | Prioridad |
+|---|---|---|---|
+| Cabecera e integraciones | Estados de configuración de Trading 212 y Gemini; estado conectado y número de posiciones | Separar configurado, conectado, última lectura válida, antiguo y error. El estado de Gemini configurado no garantiza que el siguiente análisis esté disponible | P0 |
+| Gráfico principal y cotización | Gráfico de TradingView, activo seleccionado y controles de refresco | Distinguir cotización cargando, válida, antigua, no disponible y símbolo no resuelto; identificar proveedor y hora cuando se disponga de ella | P1 |
+| Noticias y globo 3D | Mensajes vacíos y sincronización de titulares; noticias conectadas con impactos/geografía | Distinguir sin titulares, filtrado sin resultados, carga, error y noticia sin coordenadas. No mostrar un globo «vacío» sin explicación | P1 |
+| Posiciones abiertas | Mensaje inicial para conectar y mensaje de cuenta sin posiciones; sincronización de Trading 212 | Estandarizar carga, cero posiciones real, error y dato anterior conservado; evitar que una respuesta vacía por error se confunda con una cartera vacía | P0 |
+| Inteligencia de cartera | Estado propio con tonos pendiente/parcial/error/actualizado; breakdowns y mayores posiciones | No distingue siempre no solicitado, sin datos, sin posiciones valorables, metadatos incompletos y respuesta antigua | P0 |
+| Histórico diario por instrumento | Carga bajo demanda, paginación, estado, comparación y exportación | Unificar la explicación de cron sin datos, Neon no configurado, identidad estable ausente, periodo sin cobertura, carga y error | P0 |
+| Rendimiento / historial T212 | Banner global con carga, parcial, conciliación pendiente y error; contadores y motivos | Mantener el banner, pero derivar estados coherentes por pestaña y tarjeta: capital, P&L, dividendos, reparto y diario de órdenes | P0 |
+| XIRR / Modified Dietz | Diagnósticos específicos de flujos, snapshots y comparabilidad | Presentar el motivo principal y los motivos secundarios sin repetir el banner general; indicar qué evidencia desbloquea el cálculo | P0 |
+| Vigilancia / alertas | «0 configuradas» y explicación de cómo crear una alerta; alertas con precio no disponible | Distinguir sin configurar, nivel configurado sin precio, precio antiguo, alerta alcanzada y error; el cero de alertas debe seguir siendo un cero válido | P1 |
+| Evolución de cartera | Separación Neon/local, cadencia mediana, cobertura y diferencia entre periodo y muestras | Integrar el estado de Neon, cobertura temporal, identidad y datos locales en un resumen reutilizable; evitar duplicar mensajes | P0 |
+| Horarios de mercado | Estado derivado de calendario y hora de Madrid | Marcar claramente que es un cálculo local por calendario, no una conexión en vivo con cada bolsa; explicar cierres y festivos si la fuente no los cubre | P2 |
+| Copias y exportaciones | Estados tras exportar/importar y límites de datos exportables | Aclarar qué se guarda en el navegador, qué procede de T212 y qué no es backup de Neon/servidor | P1 |
+
+### Observaciones concretas ya verificadas
+
+- `renderIntegrityIndicator` centraliza una parte importante del historial de Trading 212, con estados de carga, parcialidad, conciliación y error.
+- `setPortfolioIntelligenceStatus` solo tiene cuatro tonos internos (neutral, warning, success y error); el texto visible varía, pero no existe todavía el modelo común propuesto.
+- `fetchServerSnapshots` ya mantiene flags para Neon configurado, identidad estable y paginación completa. Es una buena fuente para la cobertura de snapshots, no hay que duplicar esa lógica.
+- `evaluateAndRenderPriceAlerts` ya explica de forma correcta el caso de cero alertas configuradas. No se debe cambiar por un estado de error.
+- `renderPortfolioSectionCards` distingue cuenta sin posiciones, pero hay que verificar que el flujo de sincronización no confunda error con lista vacía y que los datos antiguos se gestionen explícitamente.
+- Las subpestañas del rendimiento comparten parte de la integridad del historial, pero el estado global no resuelve por sí solo el significado de todos los bloques internos.
+
+## 5. Diseño de la experiencia
+
+### Estado compacto por bloque
+
+Cada panel principal tendrá una línea de estado compacta, colocada cerca del título o de los datos, con:
+
+- etiqueta legible y consistente;
+- frase de una línea que explique la situación;
+- hora/fuente cuando ayude a interpretar la actualidad;
+- detalle desplegable para causas, cobertura y acción.
+
+El estado `ready` puede ser discreto y no debe ocupar el mismo espacio visual que un problema. Solo `partial`, `stale`, `needs_reconciliation`, `not_comparable` y `error` necesitan más explicación cuando afecten a una cifra.
+
+### Resumen transversal de cobertura
+
+Evaluar una señal discreta en la cabecera que abra un resumen de fuentes. No crear un nuevo panel gigante ni un centro de control duplicado.
+
+El resumen puede listar:
+- Trading 212: conexión, última lectura, secciones descargadas y errores.
+- Neon: configuración, identidad, última captura y cobertura del periodo.
+- Mercado/noticias: fuente y última actualización disponible.
+- Gemini: configuración de servidor, sin confundirla con disponibilidad garantizada del modelo.
+
+Este resumen debe enlazar a la sección correspondiente y no disparar consultas adicionales solo por abrir el dashboard.
+
+## 6. Plan por fases
+
+### F0 — Inventario y contrato
+- Completar la tabla de estados reales de cada render y cada API.
+- Identificar las respuestas válidas, vacías, parciales, antiguas y de error.
+- Definir códigos de motivo y reglas de precedencia.
+- Añadir pruebas unitarias al modelo antes de tocar los paneles.
+
+### F1 — Primitiva común
+- Implementar un módulo puro para normalizar/validar el estado y metadatos de cobertura.
+- Implementar un renderer pequeño y accesible compatible con el JavaScript actual.
+- Mantener la compatibilidad con el HTML actual y evitar un cambio general a framework.
+- Probar todos los estados, datos anteriores conservados, errores y combinaciones ambiguas.
+
+### F2 — Integración de los paneles P0
+- Cabecera/conexión Trading 212.
+- Posiciones abiertas.
+- Inteligencia de cartera.
+- Histórico por instrumento.
+- Rendimiento, XIRR y Modified Dietz.
+- Evolución y cobertura Neon/local.
+- Añadir estados específicos, no copiar el mismo mensaje en todas partes.
+
+### F3 — Paneles P1 y resumen transversal
+- Cotizaciones y gráfico.
+- Noticias/globo.
+- Alertas de vigilancia.
+- Copias y exportaciones.
+- Resumen compacto de cobertura transversal.
+- Horarios de mercado P2 solo cuando se haya cerrado la auditoría de fuentes.
+
+### F4 — Validación y cierre
+- Pruebas sintéticas para cada estado y transiciones.
+- Regresión de todas las funciones existentes.
+- Comprobación de que no se convierten null/undefined en cero.
+- Verificación de que un fallo no borra una muestra válida anterior.
+- Reproducibilidad CSS, sintaxis, `npm audit` y CI completa.
+- Despliegue exclusivamente a Preview cuando la fase esté lista; pedir revisión visual en Chrome antes de cualquier publicación.
+- No fusionar ni desplegar Production sin autorización expresa al finalizar la validación.
+
+## 7. Criterios de aceptación de v1.14
+
+1. Ninguna tarjeta importante queda visualmente vacía o con un guion sin una explicación contextual.
+2. «Sin configurar», «Sin datos», «No solicitado», «Parcial», «No comparable» y «Error» se distinguen en texto y pruebas.
+3. Cada cifra monetaria identifica su divisa; cada periodo explica el rango realmente cubierto.
+4. Si existe un dato anterior válido, un fallo de refresco lo conserva y marca su antigüedad.
+5. Un estado `ready` no oculta advertencias relevantes sobre campos o cobertura.
+6. Cada acción ofrecida funciona y no realiza escrituras en Trading 212.
+7. El resumen transversal no provoca peticiones extra ni nuevas cuotas.
+8. No se añaden costes, servicios externos ni migraciones de Neon sin demostrar su necesidad.
+9. Se mantienen mapa/globo, gráficos de velas, TradingView, noticias, cartera, rendimiento, dividendos, órdenes y backups.
+10. Todos los cambios pasan CI y se revisan primero en Preview.
+
+## 8. Fuera de alcance
+
+- Nuevas métricas de rendimiento o concentración que no resuelvan un problema de visibilidad.
+- Nuevos brokers o conectores.
+- Reescritura completa del frontend o migración a un framework.
+- Nuevo proveedor de datos de pago o servicio de observabilidad de pago.
+- Cambios de modelo de datos en Neon por anticipado.
+- Envío, modificación o cancelación de órdenes en Trading 212.
+- Rediseño móvil completo.
+
+## 9. Riesgos y reglas de seguridad financiera
+
+- La existencia de una respuesta HTTP 200 no garantiza que el contenido esté completo o sea comparable.
+- Un array vacío solo significa «sin registros» si la fuente confirmó que la consulta finalizó correctamente.
+- Los valores de caché local y Neon deben conservar su procedencia y no mezclarse para declarar cobertura persistida.
+- Un dato antiguo puede ser útil para contexto, pero no debe mostrarse como actual.
+- La configuración de un proveedor no equivale a que el proveedor esté disponible.
+- Los datos de mercado y las noticias pueden tener licencias, frescura y limitaciones distintas; el dashboard debe conservar esas diferencias.
+
+## 10. Primer entregable previsto
+
+Una vez cerrado F0, el primer cambio de código será el **contrato común de estado y cobertura**, con pruebas puras. Después se migrarán los paneles P0 uno a uno. No se hará un reemplazo masivo de todos los renderers en un único cambio.
+
+La primera revisión visual debe concentrarse en tres zonas: la cabecera de conexión, la sección de cartera/rendimiento y el bloque de evolución/snapshots. Son las que más influyen en saber si la cuenta está conectada, si los números son fiables y por qué falta una cifra.
+
+---
+
+**Definición de éxito:** al abrir AetherTerm, el usuario debe poder responder en pocos segundos: qué datos tengo, de qué fuente vienen, hasta cuándo llegan, si son fiables y qué falta para completar lo que no se puede mostrar.
