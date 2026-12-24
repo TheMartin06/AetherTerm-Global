@@ -3517,6 +3517,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         summary: configuredSummary
       }, true);
 
+      const modalStateLabel = document.getElementById('gemini-modal-state-label');
+      const modalStateDot = document.getElementById('gemini-modal-state-dot');
+      if (modalStateLabel) {
+        modalStateLabel.textContent = keyConfigured ? 'Clave configurada en servidor' : 'Falta configurar la clave';
+      }
+      if (modalStateDot) {
+        modalStateDot.className = 'integration-state-dot ' +
+          (keyConfigured ? 'integration-state-ready' : 'integration-state-missing');
+      }
+
       if (dot && label && btn) {
         dot.className = 'w-2 h-2 rounded-full ' +
           (keyConfigured ? 'bg-slate-400' : 'bg-amber-400');
@@ -3559,6 +3569,42 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 : 'Trading 212 ha devuelto las posiciones abiertas.'
         )
       }, true);
+
+      const modalStateLabel = document.getElementById('t212-modal-state-label');
+      const modalStateDot = document.getElementById('t212-modal-state-dot');
+      const modalEnvironment = document.getElementById('t212-modal-environment');
+      const modalStateLabels = {
+        ready: connected ? 'Cuenta consultada' : 'Datos disponibles',
+        empty: 'Cuenta consultada · sin posiciones',
+        loading: 'Consultando cuenta',
+        partial: 'Cobertura parcial',
+        needs_reconciliation: 'Datos pendientes de conciliar',
+        stale: 'Datos antiguos',
+        error: 'Error al consultar',
+        not_comparable: 'Datos no comparables',
+        not_configured: 'Sin configurar',
+        not_requested: configured ? 'Credenciales configuradas' : 'Sin configurar'
+      };
+      if (modalStateLabel) {
+        modalStateLabel.textContent = modalStateLabels[coverage.state] || 'Estado no disponible';
+      }
+      if (modalStateDot) {
+        const modalTone = coverage.tone === 'success'
+          ? 'ready'
+          : coverage.tone === 'danger'
+            ? 'missing'
+            : coverage.state === 'stale' || coverage.state === 'partial' || coverage.state === 'needs_reconciliation'
+              ? 'warning'
+              : 'pending';
+        modalStateDot.className = 'integration-state-dot integration-state-' + modalTone;
+      }
+      if (modalEnvironment) {
+        modalEnvironment.textContent = configured
+          ? (serverIntegrationStatus.trading212.environment === 'demo' ? 'DEMO' : 'LIVE')
+          : 'NO CONFIG.';
+        modalEnvironment.className = 'integration-environment-chip' +
+          (configured ? ' integration-environment-active' : ' integration-environment-muted');
+      }
 
       const dot = document.getElementById('t212-status-dot');
       const label = document.getElementById('t212-btn-label');
