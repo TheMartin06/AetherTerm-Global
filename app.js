@@ -8384,19 +8384,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       // Atajos conocidos y coherentes antes de depender de /api/resolve
       const knownMap = {
-        'IBEX': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
-        'IBEX 35': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
-        'ORO': { tvSymbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', name: 'Oro XAU/USD' },
-        'PLATA': { tvSymbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', name: 'Plata XAG/USD' },
-        'INDRA': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' },
-        'MAP': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
-        'MAPFRE': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
-        'SAN': { tvSymbol: 'BME:SAN', yahooTicker: 'SAN.MC', name: 'Banco Santander' },
-        'BBVA': { tvSymbol: 'BME:BBVA', yahooTicker: 'BBVA.MC', name: 'BBVA' },
-        'CABK': { tvSymbol: 'BME:CABK', yahooTicker: 'CABK.MC', name: 'CaixaBank' },
-        'BKT': { tvSymbol: 'BME:BKT', yahooTicker: 'BKT.MC', name: 'Bankinter' },
-        'SAB': { tvSymbol: 'BME:SAB', yahooTicker: 'SAB.MC', name: 'Banco Sabadell' },
-        'IDR': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' }
+        'IBEX': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35', currency: 'EUR' },
+        'IBEX 35': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35', currency: 'EUR' },
+        'ORO': { tvSymbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', name: 'Oro XAU/USD', currency: 'USD' },
+        'PLATA': { tvSymbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', name: 'Plata XAG/USD', currency: 'USD' },
+        'INDRA': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra', currency: 'EUR' },
+        'MAP': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre', currency: 'EUR' },
+        'MAPFRE': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre', currency: 'EUR' },
+        'SAN': { tvSymbol: 'BME:SAN', yahooTicker: 'SAN.MC', name: 'Banco Santander', currency: 'EUR' },
+        'BBVA': { tvSymbol: 'BME:BBVA', yahooTicker: 'BBVA.MC', name: 'BBVA', currency: 'EUR' },
+        'CABK': { tvSymbol: 'BME:CABK', yahooTicker: 'CABK.MC', name: 'CaixaBank', currency: 'EUR' },
+        'BKT': { tvSymbol: 'BME:BKT', yahooTicker: 'BKT.MC', name: 'Bankinter', currency: 'EUR' },
+        'SAB': { tvSymbol: 'BME:SAB', yahooTicker: 'SAB.MC', name: 'Banco Sabadell', currency: 'EUR' },
+        'IDR': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra', currency: 'EUR' }
       };
 
       if (knownMap[upper]) {
@@ -8429,6 +8429,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const resolved = await resolveAssetAuto(rawInput, rawInput);
       const tvSym = resolved.tvSymbol;
+      const rawResolvedCurrency = typeof resolved.currency === 'string'
+        ? resolved.currency.trim().toUpperCase()
+        : '';
+      const resolvedCurrency = /^[A-Z]{3}$/.test(rawResolvedCurrency)
+        ? rawResolvedCurrency
+        : null;
       const cleanQuery = rawInput.includes(':') ? rawInput.split(':')[1] : rawInput;
 
       if (!quickAssetsList.some(a => a.symbol === tvSym)) {
@@ -8439,8 +8445,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           yahooTicker: resolved.yahooTicker || '',
           newsQuery: cleanQuery,
           short: cleanQuery.toUpperCase().slice(0, 8),
-          quoteCcy: 'EUR',
-          fxToEur: 1.0,
+          // Never assume EUR or parity for a symbol whose quote currency is unknown.
+          // Only a confirmed EUR quote can safely start with a 1:1 conversion.
+          quoteCcy: resolvedCurrency || '—',
+          fxToEur: resolvedCurrency === 'EUR' ? 1.0 : null,
           defaultEntry: 10,
           decimals: 2,
           source: 'CUSTOM'
