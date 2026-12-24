@@ -4672,12 +4672,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const rows = lastDedupedPositions.map((p) => {
         const m = computePositionMetrics(p, totalVal, acc);
         return [
-          p.short || p.ticker,
-          p.tvSymbol,
+          escapeCsvSpreadsheetTextCell(p.short || p.ticker),
+          escapeCsvSpreadsheetTextCell(p.tvSymbol),
           m.qty,
           m.avg,
           m.cur,
-          m.unitCcy || acc,
+          escapeCsvSpreadsheetTextCell(m.unitCcy || acc),
           m.val !== null ? m.val.toFixed(2) : '',
           m.weight !== null ? m.weight.toFixed(2) : '',
           m.ppl.toFixed(2)
@@ -4787,13 +4787,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const rows = divs.map((d) => {
         const converted = convertDividendAmountToAccountCurrency(d, accountCcy, 'NET');
         return [
-          d.paidOn || '',
-          d.short || d.ticker || '',
+          escapeCsvSpreadsheetTextCell(d.paidOn || ''),
+          escapeCsvSpreadsheetTextCell(d.short || d.ticker || ''),
           d.quantity ?? '',
           d.amount ?? '',
-          d.currency || '',
+          escapeCsvSpreadsheetTextCell(d.currency || ''),
           converted !== null && Number.isFinite(converted) ? converted.toFixed(2) : '',
-          accountCcy
+          escapeCsvSpreadsheetTextCell(accountCcy)
         ].map(escapeCsvCell).join(';');
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
@@ -4858,14 +4858,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
       const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
       const rows = orders.map((o) => [
-        o.createdAt || '',
-        o.short || o.ticker || '',
-        o.type || '',
-        o.status || '',
+        escapeCsvSpreadsheetTextCell(o.createdAt || ''),
+        escapeCsvSpreadsheetTextCell(o.short || o.ticker || ''),
+        escapeCsvSpreadsheetTextCell(o.type || ''),
+        escapeCsvSpreadsheetTextCell(o.status || ''),
         o.quantity ?? '',
         o.fillPrice ?? '',
         o.fillCost ?? '',
-        o.currency || ''
+        escapeCsvSpreadsheetTextCell(o.currency || '')
       ].map(escapeCsvCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
