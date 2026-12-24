@@ -305,7 +305,17 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El título de navegador y la etiqueta visible muestran v1.14.0-dev1; el changelog identifica la compilación como «En desarrollo · PR #6 · No publicada». La interfaz conserva debajo la release oficial v1.13.0.
 - Se mantiene version: v1.13.0 en el JSON de backup como versión de su esquema/compatibilidad; no se confunde con la versión del build. Se han actualizado las pruebas para proteger ambas señales.
 - La hoja Tailwind compilada se ha sincronizado con las clases del nuevo indicador de desarrollo; la comparación con el CSS generado por CI confirma igualdad byte a byte.
-- GitHub Actions #1990, HEAD c5bb58506e73ef1107c92866be16920270c7080c: **504/504 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
+- GitHub Actions #1995, HEAD 979399b53f8ad8b7a742bf377aff504b6d77222c: **504/504 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas. Se incluye el resumen global de cobertura con estilo de franja discreta, validado en CI.
 - PR #6 continúa abierta como borrador. main sigue en v1.13.0; sin merge, release, Preview ni Production deployment.
 
 **Pendiente:** revisión visual de la versión v1.14.0-dev1 en Vercel Preview cuando se autorice expresamente. No se debe desplegar para completar esta fase sin esa autorización.
+
+## 19. UI — jerarquía visual del resumen de cobertura (24-12-2026)
+
+- El resumen global deja de parecer una tarjeta adicional: pasa a una franja tipográfica compacta, sin fondo ni contenedor redondeado, con color semántico solo para indicar incidencias y estados relevantes.
+- Se conserva el anuncio accesible `role=status` / `aria-live=polite`; el contenido y los contadores siguen alimentándose únicamente de los estados que ya renderizan los paneles.
+- No se añaden llamadas de red, dependencias, vistas duplicadas ni se elimina el globo 3D o los gráficos de velas.
+- GitHub Actions #1995, HEAD 979399b53f8ad8b7a742bf377aff504b6d77222c: **504/504 pruebas**, 0 fallos. Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas.
+- PR #6 sigue abierta como borrador; `main` sin cambios. No se ha desplegado Preview ni Production.
+
+**Siguiente trabajo de interfaz:** mantener la limpieza visual y consistencia entre los paneles nuevos, y revisar el conjunto en Preview cuando se autorice. El rediseño completo de navegación queda fuera del alcance de esta entrega para no poner en riesgo funciones existentes.
