@@ -859,3 +859,88 @@ input[type="number"],
 .alert-gap-marker-90 { left: 90%; }
 .alert-gap-marker-95 { left: 95%; }
 .alert-gap-marker-100 { left: 100%; }
+
+
+/* v1.14 secure integration status cards. */
+.integration-state-card {
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  padding: 0.85rem;
+  background:
+    linear-gradient(135deg, rgba(212, 155, 66, 0.055), transparent 55%),
+    var(--bg);
+}
+
+.integration-state-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.integration-state-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: 0 0 auto;
+  border-radius: 9999px;
+  background: #64748b;
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.12);
+}
+
+.integration-state-ready {
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.12);
+}
+
+.integration-state-missing {
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12);
+}
+
+.integration-state-warning {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.12);
+}
+
+.integration-state-pending {
+  background: #94a3b8;
+}
+
+.integration-environment-chip {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 0.18rem 0.45rem;
+  color: var(--muted);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.integration-environment-active {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.28);
+  background: rgba(22, 163, 74, 0.1);
+}
+
+.integration-environment-muted {
+  color: var(--muted);
+}
+
+.integration-state-description {
+  color: var(--text);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.integration-state-footnote {
+  margin-top: 0.55rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.6rem;
+  line-height: 1.5;
+}
