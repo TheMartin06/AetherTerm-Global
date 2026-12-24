@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev7 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev8 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev7</span>
+          <span>v1.14.0-dev8</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1419,17 +1419,22 @@
               <span id="evo-last-updated" class="font-bold text-slate-200">—</span>
             </div>
           </div>
-          <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
-            <span id="evo-storage-mode" class="text-slate-400">Objetivo: 15m laborables / 2h fin de semana · intervalo observado pendiente</span>
+            <span id="evo-storage-mode" class="evo-meta-chip-list" aria-label="Origen y cadencia de las capturas"></span>
           </div>
           <p id="snapshot-evolution-coverage-status" role="status" aria-live="polite"
             class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
             El histórico de evolución todavía no se ha consultado.
           </p>
-          <p class="text-[10px] leading-relaxed text-slate-500">La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista identifica el origen Neon/local y muestra solo las 10 capturas más recientes.</p>
-          <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
-            <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
+          <details class="evo-method-details">
+            <summary>Cómo interpretar esta evolución</summary>
+            <p>La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista conserva el origen Neon/local y muestra las 10 capturas más recientes.</p>
+          </details>
+          <div class="portfolio-evolution-chart-frame h-40 w-full rounded-lg border border-term-border/80 overflow-hidden">
+            <canvas id="portfolio-evolution-canvas" role="img"
+              aria-label="Evolución del valor total de cartera por capturas históricas en la divisa de cuenta"
+              class="w-full h-full"></canvas>
           </div>
           <div id="vigilance-snapshots-list" class="space-y-1 max-h-32 overflow-y-auto text-[11px]"></div>
         </div>
@@ -1592,7 +1597,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev7 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev8 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1641,7 +1646,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev7"></script>
+    <script src="app.js?v=1.14.0-dev8"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
