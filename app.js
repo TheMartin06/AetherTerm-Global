@@ -4686,15 +4686,57 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast('CSV de cartera descargado.', 'success');
     }
 
+    function getT212HistorySectionExportCoverage(section) {
+      const rows = Array.isArray(t212ActivityState[section]) ? t212ActivityState[section] : [];
+      const complete = t212ActivityState.doneSections?.[section] === true;
+      const updatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const hasUpdatedAt = Number.isFinite(updatedAtMs) && updatedAtMs > 0;
+      const errorMessage = String(
+        t212ActivityState.lastError || t212ActivityState.errors?.[0] || ''
+      ).trim();
+      const hasError = Boolean(errorMessage);
+      const hasAttempt = hasUpdatedAt || t212ActivityState.loadingInProgress === true ||
+        rows.length > 0 || hasError;
+      const isStale = hasUpdatedAt &&
+        Date.now() - updatedAtMs > T212_HISTORY_CACHE_TTL_MS;
+      let state = 'not_requested';
+      if (hasError) state = 'error';
+      else if (complete) state = isStale ? 'stale' : (rows.length ? 'ready' : 'empty');
+      else if (hasAttempt) state = 'partial';
+
+      return {
+        state,
+        complete,
+        hasAttempt,
+        hasError,
+        isStale,
+        errorMessage,
+        updatedAt: hasUpdatedAt ? new Date(updatedAtMs).toISOString() : null,
+        recordCount: rows.length
+      };
+    }
+
     function exportDividendsCsv() {
       const divs = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       if (!divs.length) {
-        const confirmedEmpty = t212ActivityState.doneSections?.dividends === true;
-        setBackupCoverageStatus(
-          confirmedEmpty ? 'empty' : 'partial',
-          confirmedEmpty ? 'Trading 212 ha confirmado que no hay distribuciones en el historial consultado.' : 'El historial de dividendos no está completo; no se confirma un CSV vacío.',
-          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'Historial de dividendos', hasPreviousData: false }
-        );
+        const sectionCoverage = getT212HistorySectionExportCoverage('dividends');
+        const emptySummary = sectionCoverage.state === 'empty'
+          ? 'Trading 212 ha confirmado que no hay distribuciones en el historial consultado.'
+          : sectionCoverage.state === 'not_requested'
+            ? 'El historial de dividendos todavía no se ha consultado; no se confirma un CSV vacío.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta del historial de dividendos falló: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'El último historial completo de dividendos es antiguo; se conserva como referencia, pero no se presenta como actual.'
+                : 'El historial de dividendos no está completo; no se confirma un CSV vacío.';
+        setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          recordCount: sectionCoverage.state === 'empty' ? 0 : null,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: false,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        });
         showToast('No hay dividendos confirmados para exportar.', 'info');
         return;
       }
@@ -4721,17 +4763,31 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const unconvertedCount = divs.filter((dividend) =>
         convertDividendAmountToAccountCurrency(dividend, accountCcy, 'NET') === null
       ).length;
-      const sectionComplete = t212ActivityState.doneSections?.dividends === true;
-      const partial = !sectionComplete || unconvertedCount > 0;
+      const sectionCoverage = getT212HistorySectionExportCoverage('dividends');
+      const partial = !sectionCoverage.complete || unconvertedCount > 0;
+      const coverageState = sectionCoverage.state === 'error'
+        ? 'error'
+        : partial ? 'partial' : sectionCoverage.state;
+      const reasons = [];
+      if (!sectionCoverage.complete) reasons.push('paginación sin confirmar');
+      if (unconvertedCount) reasons.push(unconvertedCount + ' importes no convertibles');
+      if (sectionCoverage.isStale) reasons.push('última lectura antigua');
+      if (sectionCoverage.errorMessage) reasons.push('fallo en la última consulta: ' + sectionCoverage.errorMessage);
       setBackupCoverageStatus(
-        partial ? 'partial' : 'ready',
-        partial
-          ? 'CSV de dividendos descargado con ' + divs.length + ' registros en ' + accountCcy + '; ' +
-            (!sectionComplete ? 'la paginación sigue incompleta' : '') +
-            (unconvertedCount ? (sectionComplete ? '' : ' y ') + unconvertedCount + ' importes no se han podido convertir' : '') +
-            '. Las celdas no convertibles quedan vacías.'
-          : 'CSV de dividendos descargado con ' + divs.length + ' registros y conversión disponible en ' + accountCcy + '.',
-        { recordCount: divs.length, recordNoun: 'distribución', recordNounPlural: 'distribuciones', currency: accountCcy, requestedPeriod: 'Historial de dividendos', hasPreviousData: true }
+        coverageState,
+        'CSV de dividendos descargado con ' + divs.length + ' registros en ' + accountCcy +
+          (reasons.length ? '; cobertura: ' + reasons.join(' · ') + '. Las celdas no convertibles quedan vacías.' : '. Historial completo y conversiones disponibles.'),
+        {
+          recordCount: divs.length,
+          recordNoun: 'distribución',
+          recordNounPlural: 'distribuciones',
+          currency: accountCcy,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: true,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(coverageState)
+        }
       );
       showToast('CSV de dividendos descargado.', 'success');
     }
@@ -4739,12 +4795,24 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function exportOrdersCsv() {
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       if (!orders.length) {
-        const confirmedEmpty = t212ActivityState.doneSections?.orders === true;
-        setBackupCoverageStatus(
-          confirmedEmpty ? 'empty' : 'partial',
-          confirmedEmpty ? 'Trading 212 ha confirmado que no hay órdenes en el historial consultado.' : 'El historial de órdenes no está completo; no se confirma un CSV vacío.',
-          { recordCount: confirmedEmpty ? 0 : null, requestedPeriod: 'Historial de órdenes', hasPreviousData: false }
-        );
+        const sectionCoverage = getT212HistorySectionExportCoverage('orders');
+        const emptySummary = sectionCoverage.state === 'empty'
+          ? 'Trading 212 ha confirmado que no hay órdenes en el historial consultado.'
+          : sectionCoverage.state === 'not_requested'
+            ? 'El historial de órdenes todavía no se ha consultado; no se confirma un CSV vacío.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta del historial de órdenes falló: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'El último historial completo de órdenes es antiguo; se conserva como referencia, pero no se presenta como actual.'
+                : 'El historial de órdenes no está completo; no se confirma un CSV vacío.';
+        setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          recordCount: sectionCoverage.state === 'empty' ? 0 : null,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de órdenes',
+          hasPreviousData: false,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        });
         showToast('No hay órdenes confirmadas para exportar.', 'info');
         return;
       }
@@ -4761,13 +4829,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ].map(escapeCsvCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
-      const sectionComplete = t212ActivityState.doneSections?.orders === true;
+      const sectionCoverage = getT212HistorySectionExportCoverage('orders');
       setBackupCoverageStatus(
-        sectionComplete ? 'ready' : 'partial',
-        sectionComplete
-          ? 'CSV de órdenes descargado con ' + orders.length + ' registros de la sección completa.'
-          : 'CSV de órdenes descargado como subtotal: ' + orders.length + ' registros; Trading 212 aún no ha confirmado el final de la sección.',
-        { recordCount: orders.length, recordNoun: 'orden', recordNounPlural: 'órdenes', requestedPeriod: 'Historial de órdenes', hasPreviousData: true }
+        sectionCoverage.state,
+        'CSV de órdenes descargado con ' + orders.length + ' registros. ' +
+          (sectionCoverage.state === 'ready'
+            ? 'La sección está completa.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta notificó un error: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'La última lectura completa es antigua.'
+                : sectionCoverage.state === 'not_requested'
+                  ? 'La fuente no ha confirmado la consulta.'
+                  : 'Trading 212 todavía no ha confirmado el final de la sección.'),
+        {
+          recordCount: orders.length,
+          recordNoun: 'orden',
+          recordNounPlural: 'órdenes',
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de órdenes',
+          hasPreviousData: true,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        }
       );
       showToast('CSV de órdenes descargado.', 'success');
     }
