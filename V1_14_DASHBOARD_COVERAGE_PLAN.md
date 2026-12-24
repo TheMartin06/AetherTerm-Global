@@ -203,3 +203,17 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 ---
 
 **Definición de éxito:** al abrir AetherTerm, el usuario debe poder responder en pocos segundos: qué datos tengo, de qué fuente vienen, hasta cuándo llegan, si son fiables y qué falta para completar lo que no se puede mostrar.
+
+## 11. Estado de la primera iteración (24-12-2026)
+
+- Rama: `feat/v1-14-data-observability`.
+- PR de planificación/código: [#6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), abierta como borrador para revisión por fases.
+- Base `main`: `37f5f59349b79373490f399e3f028aa1b5613215`, correspondiente a v1.13.0 con el arreglo de identificación visible.
+- F0: inventario inicial de los 11 grupos funcionales y sus estados actuales completado a nivel estático. La revisión de rutas de error y de datos conservados seguirá durante la integración.
+- F1: creado `lib/dashboard-data-status.js` como módulo puro y sin dependencias de red. Define diez estados, normaliza fuente, fecha, periodo, divisa, cantidad de registros, causas, reintento y acción simbólica. Distingue `recordCount: 0` de `null`.
+- Añadidas diez pruebas específicas del contrato de estado, validación de metadatos, cobertura inválida, conservación de datos anteriores y resumen transversal.
+- GitHub Actions #1909, HEAD `ff8553a273563f8aec892607eb389f6f2e0b5221`: **470/470 pruebas**, 0 fallos y 0 omitidas. `npm audit`: 0 vulnerabilidades; CSS reproducible y sintaxis JavaScript correcta.
+- No se ha desplegado Preview ni Production. No hay cambios en `main`, la release v1.13.0, Neon ni la cuenta Trading 212.
+- El módulo nuevo aún no se importa desde `app.js` ni desde la UI. Esto es deliberado: primero se cierra el contrato puro y después se migran los renderers por grupos P0, con regresiones pequeñas y fáciles de localizar.
+
+**Próximo foco:** conectar el contrato a los estados de cabecera/Trading 212, posiciones abiertas e inteligencia de cartera, conservando el banner de integridad financiera de v1.13 y sin duplicar consultas.
