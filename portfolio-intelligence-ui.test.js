@@ -622,4 +622,20 @@ it("exposes dividend and order section coverage and does not invent a zero befor
     assert.match(app, /Se conserva el último precio válido/);
   });
 
+
+  it("only evaluates price alerts using fresh provider prices, never manual or preset entry values", () => {
+    assert.match(html, /id="price-alerts-coverage-status" role="status" aria-live="polite"/);
+    assert.match(app, /function getCurrentPriceEvidenceForSymbol\(sym\)/);
+    assert.match(app, /lastValidLiveQuote\?\.symbol === upper/);
+    assert.match(app, /LIVE_QUOTE_MAX_AGE_MS/);
+    assert.match(app, /T212_POSITION_PRICE_MAX_AGE_MS/);
+    assert.match(app, /function getCurrentPriceForSymbol\(sym\)/);
+    assert.doesNotMatch(app.slice(app.indexOf("function getCurrentPriceForSymbol"), app.indexOf("function evaluateAndRenderPriceAlerts")), /t212-entry|defaultEntry/);
+    assert.match(app, /if \(evidence\.state === 'ready'/);
+    assert.match(app, /evidence\.state === 'stale'/);
+    assert.match(app, /notifyPriceAlertTriggered\(sym, target, evidence\.price\)/);
+    assert.match(app, /renderDashboardDataStatus\('price-alerts-coverage-status'/);
+    assert.match(app, /state: 'empty'[\s\S]{0,80}recordCount: 0/);
+  });
+
 });
