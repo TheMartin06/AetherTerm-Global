@@ -7596,7 +7596,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
         const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
+        const returnMarkerPosition = m.pct === null || !Number.isFinite(m.pct)
+          ? null
+          : Math.round((Math.max(-10, Math.min(10, m.pct)) + 10)) * 5;
+        const returnMarkerTone = m.pct !== null && m.pct >= 0
+          ? 'position-return-marker-positive'
+          : 'position-return-marker-negative';
         const onClickAttr = idx >= 0 ? `data-select-quick-asset-index="${idx}"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
@@ -7621,6 +7626,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? Math.min(100, Math.max(0, m.weight)).toFixed(1)
           : '0';
         const barWidthClass = Math.round(Number(barWidth));
+        const returnTrackHtml = returnMarkerPosition === null
+          ? '<div class="position-return-unavailable">Rentabilidad no disponible</div>'
+          : '<div class="position-return-track" role="img" aria-label="Variación frente al precio medio: ' +
+            escapeHtml(pctDisplay) + '. Escala limitada a menos diez y más diez por ciento.">' +
+            '<span class="position-return-zero" aria-hidden="true"></span>' +
+            '<span class="position-return-marker ' + returnMarkerTone +
+              ' position-return-marker-' + returnMarkerPosition + '" aria-hidden="true"></span>' +
+          '</div>';
 
         const qtyClean = formatCleanQty(m.qty);
         return `
@@ -7647,13 +7660,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span>${valDisplay}</span>
               </div>
             </div>
+            <div class="position-return-block">
+              ${returnTrackHtml}
+            </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-xs text-slate-400">
                 <span>${valuationComplete ? 'Peso en cartera' : 'Peso suspendido'}</span>
                 <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
-              <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
-                <div class="h-full ${barCls} rounded-full bar-width-${barWidthClass}"></div>
+              <div class="position-weight-track">
+                <div class="position-weight-fill bar-width-${barWidthClass}"></div>
               </div>
             </div>
           </div>
