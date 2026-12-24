@@ -2605,9 +2605,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const ccyMap = new Map();
       const mktMap = new Map();
       let totalValAll = 0;
+      let comparablePositionCount = 0;
       for (const pos of lastDedupedPositions) {
         const m = computePositionMetrics(pos, 0, acc);
-        if (!m.hasValidValuation || m.val == null || !(m.val > 0)) continue;
+        if (!m.hasValidValuation || m.val == null || !Number.isFinite(m.val) || !(m.val > 0)) continue;
+        comparablePositionCount += 1;
         totalValAll += m.val;
         const cKey = m.unitCcy || acc;
         const mKey = detectMarketLabelFromTvSymbol(pos.tvSymbol);
@@ -2615,11 +2617,73 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         mktMap.set(mKey, (mktMap.get(mKey) || 0) + m.val);
       }
 
+      const allocationPositionCount = lastDedupedPositions.length;
+      const uncomparablePositionCount = Math.max(0, allocationPositionCount - comparablePositionCount);
+      const allocationUpdatedAtMs = Date.parse(String(lastT212SummaryAt || ''));
+      const allocationUpdatedAtIso = Number.isFinite(allocationUpdatedAtMs) && allocationUpdatedAtMs > 0
+        ? new Date(allocationUpdatedAtMs).toISOString()
+        : null;
+      const allocationIsStale = Boolean(allocationUpdatedAtIso) &&
+        Date.now() - allocationUpdatedAtMs > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+      const allocationConfigured = serverIntegrationStatus.trading212?.configured === true;
+      let allocationState = 'not_requested';
+      let allocationSummary = '';
+      if (!t212AccountState) {
+        allocationState = allocationConfigured ? 'not_requested' : 'not_configured';
+        allocationSummary = allocationConfigured
+          ? 'Trading 212 está configurado, pero la cartera todavía no se ha consultado.'
+          : 'Trading 212 no está configurado; no se puede calcular el reparto.';
+      } else if (allocationPositionCount === 0) {
+        allocationState = 'empty';
+        allocationSummary = 'Trading 212 ha confirmado que no hay posiciones abiertas para repartir.';
+      } else if (comparablePositionCount === 0) {
+        allocationState = 'not_comparable';
+        allocationSummary = 'Hay ' + allocationPositionCount + ' posiciones, pero ninguna tiene una valoración positiva comparable en la divisa de cuenta.';
+      } else if (uncomparablePositionCount > 0) {
+        allocationState = 'partial';
+        allocationSummary = uncomparablePositionCount + ' de ' + allocationPositionCount + ' posiciones no tienen una valoración positiva comparable. Se omiten los porcentajes para no presentar el subtotal valorado como si fuera el 100% de la cartera.';
+      } else if (allocationIsStale) {
+        allocationState = 'stale';
+        allocationSummary = 'Se conserva el último reparto calculable, pero la valoración de cartera supera los cinco minutos.';
+      } else {
+        allocationState = 'ready';
+        allocationSummary = 'Las ' + allocationPositionCount + ' posiciones tienen una valoración positiva comparable en ' + (acc || 'la divisa de cuenta') + '.';
+      }
+
+      const allocationCoverage = renderDashboardDataStatus('allocation-coverage-status', {
+        state: allocationState,
+        source: 'Trading 212',
+        updatedAt: allocationUpdatedAtIso,
+        recordCount: t212AccountState ? allocationPositionCount : null,
+        currency: /^[A-Z]{3}$/.test(acc) ? acc : null,
+        requestedPeriod: 'Cartera actual',
+        hasPreviousData: Boolean(t212AccountState),
+        isStale: allocationState === 'stale',
+        retryable: ['partial', 'not_comparable', 'stale'].includes(allocationState),
+        reasonCodes: [
+          ...(uncomparablePositionCount > 0 ? ['unvalued_positions'] : []),
+          ...(allocationIsStale ? ['stale_account_valuation'] : [])
+        ],
+        summary: allocationSummary
+      });
+
       const renderBars = (entriesMap, targetId) => {
         const el = document.getElementById(targetId);
         if (!el) return;
+        if (allocationState === 'partial' || allocationState === 'not_comparable') {
+          el.textContent = allocationSummary;
+          return;
+        }
+        if (allocationState === 'empty') {
+          el.textContent = 'La cuenta no tiene posiciones abiertas.';
+          return;
+        }
+        if (allocationState === 'not_requested' || allocationState === 'not_configured') {
+          el.textContent = allocationSummary;
+          return;
+        }
         if (!entriesMap.size || totalValAll <= 0) {
-          el.innerHTML = `<div class="text-slate-400">Sin posiciones valoradas todavía.</div>`;
+          el.textContent = allocationSummary || 'No hay posiciones valoradas para calcular el reparto.';
           return;
         }
         const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
