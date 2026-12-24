@@ -4,17 +4,24 @@ import fs from "node:fs";
 
 const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 
 describe("UI — resumen transversal de cobertura del dashboard", () => {
   it("coloca un estado accesible en la parte superior de la vista", () => {
     assert.match(html, /id="dashboard-coverage-summary" role="status" aria-live="polite"/);
     assert.match(html, /Este indicador no realiza peticiones adicionales/);
     assert.ok(html.includes('id="dashboard-coverage-summary"'));
-    assert.ok(html.includes('border-b border-term-border/70 bg-transparent'));
-    assert.ok(app.includes("elementId === 'dashboard-coverage-summary'"));
-    assert.ok(app.includes("border-b bg-transparent px-1 py-1.5 text-[10px] leading-relaxed font-mono"));
-    assert.ok(app.includes("border-rose-500/30 text-rose-200"));
-    assert.ok(app.includes("border-amber-500/30 text-amber-200"));
+    assert.ok(html.includes('id="dashboard-coverage-summary"'));
+    assert.match(app, /function renderDashboardCoverageVisual\(summaryEl, coverage, metrics\)/);
+    assert.match(app, /function renderDashboardCoverageEmpty\(summaryEl, coverage\)/);
+    assert.match(app, /dashboard-coverage-summary dashboard-coverage-tone-/);
+    assert.match(app, /dashboard-coverage-state-chip dashboard-coverage-chip-/);
+    assert.match(app, /dashboard-coverage-segment-confirmed bar-width-/);
+    assert.match(app, /dashboard-coverage-segment-attention bar-width-/);
+    assert.match(app, /dashboard-coverage-segment-pending bar-width-/);
+    assert.match(app, /setAttribute\('aria-label', accessibleSummary\)/);
+    assert.match(styles, /\.dashboard-coverage-summary/);
+    assert.match(styles, /\.dashboard-coverage-track/);
   });
 
   it("agrega solo estados ya renderizados y distingue atención, carga y pendientes", () => {
@@ -30,6 +37,27 @@ describe("UI — resumen transversal de cobertura del dashboard", () => {
     const summaryEnd = app.indexOf("function renderDashboardDataStatus(", summaryStart);
     assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
     assert.doesNotMatch(app.slice(summaryStart, summaryEnd), /fetch\(/);
+  });
+
+
+  it("clasifica cada bloque una sola vez en el gráfico y reserva el resto para pendientes", () => {
+    assert.match(app, /const pending = Math\.max\(0, total - confirmed - attention\)/);
+    assert.match(app, /const confirmedWidth = Math\.floor\(\(confirmed \/ total\) \* 100\)/);
+    assert.match(app, /const attentionWidth = Math\.floor\(\(attention \/ total\) \* 100\)/);
+    assert.match(app, /const pendingWidth = Math\.max\(0, 100 - confirmedWidth - attentionWidth\)/);
+    assert.match(app, /confirmed \+ ' bloques correctos'/);
+    assert.match(app, /attention \+ ' requieren atención'/);
+    assert.match(app, /pending \+ ' pendientes'/);
+    assert.doesNotMatch(app.slice(
+      app.indexOf("function renderDashboardCoverageSummary()"),
+      app.indexOf("function renderDashboardDataStatus(")
+    ), /fetch\(/);
+  });
+
+  it("mantiene un estado vacío explícito antes de que haya lecturas", () => {
+    assert.match(app, /renderDashboardCoverageEmpty\(summaryEl, coverage\)/);
+    assert.match(app, /Esperando primeras lecturas/);
+    assert.match(app, /Los indicadores aparecerán conforme consultes las fuentes/);
   });
 
   it("distingue Gemini configurado de una disponibilidad de modelo aún no comprobada", () => {
