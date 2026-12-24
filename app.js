@@ -2108,6 +2108,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       let convertedIncomeDividendCount = 0;
       let unconvertedDivCount = 0;
       let returnOfCapitalCount = 0;
+      let taxAdjustmentDistributionCount = 0;
       let unclassifiedDistributionCount = 0;
       let duplicateDividendCount = 0;
       const foreignDivByCcy = new Map();
@@ -2128,6 +2129,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const distributionClass = window.AetherTermPerformanceSummary?.classifyDividendEvent(d.type) || 'unclassified';
         if (distributionClass === 'return_of_capital') {
           returnOfCapitalCount += 1;
+          continue;
+        }
+        if (distributionClass === 'tax_adjustment') {
+          taxAdjustmentDistributionCount += 1;
           continue;
         }
         if (distributionClass !== 'income') {
@@ -2407,7 +2412,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const distributionCounts = [];
         if (incomeDividendCount > 0) distributionCounts.push(`${incomeDividendCount} de ingreso`);
         if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
-        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
+        if (taxAdjustmentDistributionCount > 0) distributionCounts.push(`${taxAdjustmentDistributionCount} ajuste(s) fiscal(es)`);
+        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} sin clasificar`);
         divCntEl.textContent = dedupedDividends.length
           ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}` + (dividendsHistoryComplete ? '' : ' · historial parcial')
           : (dividendsHistoryComplete
