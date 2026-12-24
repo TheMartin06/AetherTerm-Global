@@ -1657,7 +1657,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           monthlyChart.setAttribute('aria-label', 'Gráfico de cobros mensuales no disponible.');
         } else {
           const monthlyRecords = filteredDivs.map((dividend) => ({
-            paidOn: dividend.paidOn || null,
+            paidOn: dividend.paidOn || dividend.dateTime || null,
             amount: convertDividendAmountToAccountCurrency(
               dividend,
               acc,
@@ -1669,12 +1669,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             months: 12
           });
           const historyComplete = t212ActivityState.doneSections?.dividends === true;
+          const historyFresh = isHistoryCacheFresh(t212ActivityState);
+          const mappingCurrent = t212ActivityState.dividendMappingRefreshPending !== true;
           const conversionIssues = monthlySeries.invalidDateCount + monthlySeries.invalidAmountCount;
           const monthlyComplete = monthlySeries.ok &&
             historyComplete &&
+            historyFresh &&
+            mappingCurrent &&
             conversionIssues === 0;
           const partialParts = [];
           if (!historyComplete) partialParts.push('historial todavía parcial');
+          if (!historyFresh) partialParts.push('última lectura antigua');
+          if (!mappingCurrent) partialParts.push('reclasificación de distribuciones pendiente');
           if (monthlySeries.invalidDateCount) partialParts.push(monthlySeries.invalidDateCount + ' sin fecha');
           if (monthlySeries.invalidAmountCount) partialParts.push(monthlySeries.invalidAmountCount + ' sin conversión comparable');
 
