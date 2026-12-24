@@ -7040,6 +7040,97 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       });
     }
 
+    function renderPositionSnapshotConcentrationShift(comparison) {
+      const container = document.getElementById('position-snapshot-history-concentration-shift');
+      if (!container) return;
+
+      if (!comparison || comparison.ok !== true || comparison.completeComparison !== true ||
+          !Array.isArray(comparison.positions) || !comparison.positions.length) {
+        container.innerHTML =
+          '<p class="position-history-concentration-empty">' +
+            'Concentración histórica no comparable. Se necesitan dos capturas completas, ' +
+            'con la misma divisa y todas las posiciones valoradas.' +
+          '</p>';
+        return;
+      }
+
+      const readTopWeight = (field, count) => {
+        const weights = comparison.positions.map((row) => row[field]);
+        if (!weights.length || weights.some((value) =>
+          typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100
+        )) return null;
+        const total = weights.reduce((sum, value) => sum + value, 0);
+        if (!Number.isFinite(total) || Math.abs(total - 100) > 0.2) return null;
+        return weights.sort((a, b) => b - a).slice(0, count)
+          .reduce((sum, value) => sum + value, 0);
+      };
+
+      // Each date gets its own ranking: Top 1/5 compare concentration levels,
+      // not the identity or return of the individual instruments.
+      const previousTop1 = readTopWeight('previousWeightPct', 1);
+      const currentTop1 = readTopWeight('currentWeightPct', 1);
+      const previousTop5 = readTopWeight('previousWeightPct', 5);
+      const currentTop5 = readTopWeight('currentWeightPct', 5);
+      if ([previousTop1, currentTop1, previousTop5, currentTop5].some((value) => value === null)) {
+        container.innerHTML =
+          '<p class="position-history-concentration-empty">' +
+            'Los pesos de ambas capturas no suman el 100% o no están disponibles; no se publica el cambio.' +
+          '</p>';
+        return;
+      }
+
+      const shifts = [
+        { label: 'Peso de la mayor posición (Top 1)', previous: previousTop1, current: currentTop1 },
+        { label: 'Peso acumulado de las cinco mayores (Top 5)', previous: previousTop5, current: currentTop5 }
+      ].map((item) => ({
+        ...item,
+        delta: Number((item.current - item.previous).toFixed(2))
+      }));
+      const maxMagnitude = Math.max(0, ...shifts.map((item) => Math.abs(item.delta)));
+      const formatter = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const formatPp = (value) => (value > 0 ? '+' : '') + formatter.format(value) + ' pp';
+      const tracks = shifts.map((item) => {
+        const width = maxMagnitude > 0
+          ? Math.min(50, Math.round((Math.abs(item.delta) / maxMagnitude) * 50))
+          : 0;
+        const direction = item.delta > 0
+          ? 'position-history-concentration-increase'
+          : item.delta < 0
+            ? 'position-history-concentration-decrease'
+            : 'position-history-concentration-neutral';
+        const previousLabel = formatPortfolioIntelligencePercent(item.previous);
+        const currentLabel = formatPortfolioIntelligencePercent(item.current);
+        const deltaLabel = formatPp(item.delta);
+        return [
+          '<article class="position-history-concentration-card">',
+          '<div class="position-history-concentration-card-head">',
+          '<span>' + escapeHtml(item.label) + '</span>',
+          '<strong class="' + direction + '">' + escapeHtml(deltaLabel) + '</strong>',
+          '</div>',
+          '<div class="position-history-concentration-values">',
+          '<span>Anterior <b>' + escapeHtml(previousLabel) + '</b></span>',
+          '<span>Actual <b>' + escapeHtml(currentLabel) + '</b></span>',
+          '</div>',
+          '<div class="position-history-concentration-track" role="img" aria-label="' +
+            escapeHtml(item.label + ': ' + previousLabel + ' a ' + currentLabel + ', cambio ' + deltaLabel) + '">',
+          '<span class="position-history-concentration-zero"></span>',
+          '<span class="position-history-concentration-fill ' + direction +
+            ' position-history-concentration-width-' + width + '"></span>',
+          '</div>',
+          '</article>'
+        ].join('');
+      }).join('');
+
+      container.innerHTML =
+        '<div class="position-history-concentration-heading">' +
+          '<strong>Concentración entre capturas</strong>' +
+          '<span>' + escapeHtml(comparison.previousDate || 'Anterior') + ' → ' +
+            escapeHtml(comparison.currentDate || 'Actual') + '</span>' +
+        '</div>' +
+        '<div class="position-history-concentration-grid">' + tracks + '</div>' +
+        '<p class="position-history-concentration-note">Top 1 y Top 5 se recalculan por separado en cada fecha. El cambio está expresado en puntos porcentuales (pp); no es rentabilidad ni identifica por sí solo el motivo del movimiento.</p>';
+    }
+
     function renderPositionSnapshotComparison(comparison) {
       const panel = document.getElementById('position-snapshot-history-comparison');
       const table = document.getElementById('position-snapshot-history-comparison-table');
@@ -7057,6 +7148,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
         };
         table.textContent = '';
+        renderPositionSnapshotConcentrationShift(null);
         const comparisonReason = comparison && comparison.reason;
         const comparisonState = comparisonReason === 'request_error' ? 'error' : 'not_comparable';
         setPositionSnapshotComparisonStatus(
@@ -7076,6 +7168,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return;
       }
 
+      renderPositionSnapshotConcentrationShift(comparison);
       const changeLabel = formatPortfolioIntelligenceMoney(comparison.positionsValueSumChange, comparison.currency);
       setPositionSnapshotComparisonStatus(
         (comparison.completeComparison ? 'Comparación completa' : 'Comparación parcial') +
