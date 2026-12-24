@@ -2622,6 +2622,62 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
           knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
         }
+
+        const contributionChart = document.getElementById('perf-known-breakdown-chart');
+        const contributionStatus = document.getElementById('perf-known-breakdown-status');
+        if (contributionChart && contributionStatus) {
+          const contributionRows = [
+            { label: 'P&L realizado', value: apiRealized },
+            { label: 'P&L no realizado', value: apiUnrealized },
+            { label: 'Dividendos', value: divVal },
+            { label: 'Intereses', value: interestVal }
+          ].map((row) => ({
+            ...row,
+            numeric: row.value === null || row.value === undefined || row.value === ''
+              ? null
+              : Number(row.value)
+          }));
+          const contributionComparable = known.complete === true &&
+            contributionRows.every((row) => row.numeric !== null && Number.isFinite(row.numeric));
+
+          if (!contributionComparable) {
+            contributionStatus.textContent = 'Parcial · desglose no comparable';
+            contributionChart.innerHTML =
+              '<p class="text-[11px] text-slate-500">El desglose aparecerá cuando el historial, las valoraciones y las conversiones estén completos. Los componentes ausentes no se dibujan como cero.</p>';
+            contributionChart.setAttribute(
+              'aria-label',
+              'Desglose pendiente: falta completar el historial, las valoraciones o las conversiones.'
+            );
+          } else {
+            const maxMagnitude = Math.max(0, ...contributionRows.map((row) => Math.abs(row.numeric)));
+            contributionStatus.textContent = 'Completo · escala relativa';
+            contributionChart.setAttribute(
+              'aria-label',
+              'Componentes completos del resultado conocido. Las barras comparan magnitudes absolutas, no porcentajes del total.'
+            );
+            contributionChart.innerHTML = contributionRows.map((row) => {
+              const magnitude = Math.abs(row.numeric);
+              const width = maxMagnitude > 0
+                ? Math.min(100, Math.round((magnitude / maxMagnitude) * 100))
+                : 0;
+              const amount = (row.numeric >= 0 ? '+' : '') +
+                row.numeric.toFixed(2) + ' ' + safeAcc;
+              const tone = row.numeric >= 0
+                ? 'performance-contribution-positive'
+                : 'performance-contribution-negative';
+              return [
+                '<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">',
+                '<span class="text-[11px] text-slate-300">' + row.label + '</span>',
+                '<span class="text-[11px] font-mono font-semibold ' +
+                  (row.numeric >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + amount + '</span>',
+                '<div class="performance-contribution-track col-span-2">',
+                '<div class="performance-contribution-fill ' + tone +
+                  ' bar-width-' + width + '"></div>',
+                '</div></div>'
+              ].join('');
+            }).join('');
+          }
+        }
       }
 
       renderOrdersDiaryPane();
