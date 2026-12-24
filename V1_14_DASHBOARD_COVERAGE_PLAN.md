@@ -279,14 +279,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 **Cierre de F3:** cotizaciones, alertas, noticias/globo, copias/exportaciones y resumen transversal de cobertura están integrados y cubiertos por pruebas.
 
 **Avance F4 — auditoría estática de regresiones (24-12-2026):**
-- 293 identificadores del HTML revisados; no hay IDs duplicados.
+- 294 identificadores del HTML revisados; no hay IDs duplicados.
 - Los 18 destinos de cobertura del resumen transversal existen en el HTML y/o están conectados a los renderizadores correspondientes.
 - Los scripts locales de la página coinciden con la lista de recursos estáticos del service worker, incluida la URL versionada app.js?v=1.14.0-dev1.
 - Confirmado que el service worker no cachea navegación/documentos HTML, rutas /api/ ni recursos de otros orígenes.
-- Corregida una suposición de divisa en el endpoint de cotizaciones: la ausencia de meta.currency ya no se transforma en USD y un código de divisa ausente no produce una conversión EUR por defecto. Añadidas pruebas para divisas ISO válidas, ausencia/valores inválidos y la regla GBX de LSE. Esta comprobación queda cubierta en la siguiente ejecución CI del HEAD actualizado.
+- Corregida una suposición de divisa en el endpoint de cotizaciones: la ausencia de meta.currency ya no se transforma en USD y un código de divisa ausente no produce una conversión EUR por defecto. Añadidas pruebas para divisas ISO válidas, ausencia/valores inválidos y la regla GBX de LSE. La corrección y sus pruebas están cubiertas por GitHub Actions #1981 (504/504).
 - La validación visual real sigue pendiente porque requiere Vercel Preview. No se ha solicitado ni realizado ese despliegue.
 
-**Siguiente fase:** completar la validación CI del ajuste de divisa y la auditoría estática; después, revisar visualmente en Preview solo cuando se autorice. Los horarios de mercado permanecen en P2 hasta auditar sus fuentes.
+**Siguiente fase:** validación visual del dashboard en Vercel Preview solo cuando exista autorización expresa. La auditoría inicial de horarios está completada; la incorporación de calendarios de festivos, medias sesiones y cierres anticipados permanece en P2.
 
 ## 17. P2 — horarios bursátiles sensibles a zona horaria (24-12-2026)
 
