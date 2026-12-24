@@ -10,6 +10,8 @@ const ASSETS_TO_CACHE = [
   "./lib/performance-attribution.js",
   "./dashboard-data-status-browser.js",
   "./lib/dashboard-data-status.js",
+  "./market-hours-browser.js",
+  "./lib/market-hours.js",
   "./position-snapshot-trend-browser.js",
   "./lib/position-snapshot-trend.js",
   "./lib/position-snapshot-comparison.js",
