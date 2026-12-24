@@ -357,7 +357,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /performance-contribution-zero/);
     assert.match(appSource, /performance-contribution-to-right/);
     assert.match(appSource, /performance-contribution-to-left/);
-    assert.match(appSource, /Math\\.min\\(50, Math\\.round\\(\\(magnitude \/ maxMagnitude\\) \\* 50\\)\\)/);
+    assert.ok(appSource.includes("Math.min(50, Math.round((magnitude / maxMagnitude) * 50)"));
     assert.ok(appSource.includes("' bar-width-' + width + '"));
     assert.match(htmlSource, /Las pérdidas se extienden a la izquierda de cero y las ganancias a la derecha/);
     assert.match(appSource, /eje de equilibrio/i);
