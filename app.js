@@ -4965,7 +4965,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       pageOffset: 0,
       inFlight: null,
       comparisonInFlight: null,
-      comparison: null
+      comparison: null,
+      configured: null,
+      stableIdentityConfigured: null,
+      lastFetchedAt: 0,
+      lastError: null
     };
 
 
@@ -5512,19 +5516,39 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return portfolioIntelligenceState.inFlight;
     }
 
-    function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
-      const status = document.getElementById('position-snapshot-history-status');
-      if (!status) return;
-      status.textContent = message;
-      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
-        tone === 'error'
-          ? 'border-rose-500/30 bg-term-bg text-rose-200'
-          : tone === 'warning'
-            ? 'border-amber-500/30 bg-term-bg text-amber-200'
-            : tone === 'success'
-              ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
-              : 'border-term-border bg-term-bg text-slate-300'
-      );
+    function setPositionSnapshotHistoryStatus(message, tone = 'neutral', statusInput = {}) {
+      const rows = Array.isArray(positionSnapshotHistoryState.snapshots)
+        ? positionSnapshotHistoryState.snapshots
+        : [];
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      const fallbackState = tone === 'error'
+        ? 'error'
+        : tone === 'warning'
+          ? 'partial'
+          : tone === 'success'
+            ? 'ready'
+            : 'not_requested';
+      const hasPreviousData = typeof statusInput.hasPreviousData === 'boolean'
+        ? statusInput.hasPreviousData
+        : rows.length > 0 || Boolean(selected);
+      const selectedCount = selected
+        ? selected.positionCount
+        : statusInput.recordCount;
+      return renderDashboardDataStatus('position-snapshot-history-status', {
+        ...statusInput,
+        state: statusInput.state || fallbackState,
+        source: statusInput.source || 'Neon',
+        updatedAt: statusInput.updatedAt || selected?.capturedAt || null,
+        recordCount: Object.prototype.hasOwnProperty.call(statusInput, 'recordCount')
+          ? statusInput.recordCount
+          : selectedCount,
+        recordNoun: statusInput.recordNoun || (selected ? 'posición' : 'captura'),
+        recordNounPlural: statusInput.recordNounPlural || (selected ? 'posiciones' : 'capturas'),
+        currency: statusInput.currency || selected?.baseCurrency || null,
+        requestedPeriod: statusInput.requestedPeriod || 'Histórico diario de posiciones',
+        hasPreviousData,
+        summary: message
+      });
     }
 
     function formatPositionSnapshotQuantity(value) {
@@ -6112,9 +6136,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (!selected) {
         content.classList.add('hidden');
+        const confirmedEmpty = payload?.ready === true &&
+          pageSnapshots.length === 0 &&
+          payload.hasMore !== true;
+        const message = confirmedEmpty
+          ? 'Neon ha confirmado que todavía no hay capturas diarias guardadas.'
+          : 'No hay capturas diarias disponibles para mostrar; la consulta no ha confirmado un histórico vacío.';
         setPositionSnapshotHistoryStatus(
-          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
-          'warning'
+          message,
+          confirmedEmpty ? 'neutral' : 'warning',
+          {
+            state: confirmedEmpty ? 'empty' : 'partial',
+            recordCount: confirmedEmpty ? 0 : null,
+            recordNoun: 'captura',
+            recordNounPlural: 'capturas',
+            hasPreviousData: false,
+            stableIdentityConfigured: payload?.stableIdentityConfigured === true
+          }
         );
         return;
       }
@@ -6210,13 +6248,71 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ].join('');
       }
 
+      const latestHistoryCaptureMs = snapshots.reduce((latest, row) => {
+        const timestamp = Date.parse(String(row?.capturedAt || ''));
+        return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+      }, 0);
+      const historyCaptureIsStale = latestHistoryCaptureMs > 0 &&
+        Date.now() - latestHistoryCaptureMs > 36 * 60 * 60 * 1000;
+      const historyHasMore = payload.hasMore === true;
+      const stableIdentity = payload.stableIdentityConfigured === true;
+      let selectedHistoryState = 'ready';
+      let selectedHistoryMessage = 'Captura completa del ' + selected.snapshotDate + '.';
+      if (selected.dataStatus === 'error') {
+        selectedHistoryState = 'error';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.';
+      } else if (selected.reconciliationStatus === 'difference') {
+        selectedHistoryState = 'needs_reconciliation';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' requiere conciliar la suma de posiciones con el resumen de Trading 212.';
+      } else if (selected.reconciliationStatus === 'not_comparable') {
+        selectedHistoryState = 'not_comparable';
+        selectedHistoryMessage = 'La captura existe, pero sus importes no permiten una conciliación comparable.';
+      } else if (selected.dataStatus === 'partial') {
+        selectedHistoryState = 'partial';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.';
+      } else if (selected.positionCount === 0) {
+        selectedHistoryState = 'empty';
+        selectedHistoryMessage = 'La captura completa confirma que no había posiciones abiertas el ' + selected.snapshotDate + '.';
+      } else if (historyHasMore || !stableIdentity) {
+        selectedHistoryState = 'partial';
+        selectedHistoryMessage = 'La captura seleccionada es válida, pero el histórico global sigue incompleto: ' +
+          (historyHasMore ? 'hay capturas anteriores pendientes de cargar' : 'falta configurar una identidad estable de cuenta') + '.';
+      } else if (historyCaptureIsStale) {
+        selectedHistoryState = 'stale';
+        selectedHistoryMessage = 'Se conserva el histórico diario, pero la última captura supera las 36 horas.';
+      }
       setPositionSnapshotHistoryStatus(
-        selected.dataStatus === 'error'
-          ? 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.'
-          : selected.dataStatus === 'partial'
-            ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
-            : 'Captura completa del ' + selected.snapshotDate + '.',
-        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success'
+        selectedHistoryMessage,
+        selectedHistoryState === 'error' ? 'error' :
+          ['partial', 'needs_reconciliation', 'not_comparable', 'stale'].includes(selectedHistoryState) ? 'warning' :
+            selectedHistoryState === 'ready' ? 'success' : 'neutral',
+        {
+          state: selectedHistoryState,
+          source: 'Neon',
+          updatedAt: selected.capturedAt,
+          recordCount: selected.positionCount,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          currency: selected.baseCurrency,
+          requestedPeriod: 'Captura ' + selected.snapshotDate,
+          coveredFrom: snapshots.length
+            ? snapshots.reduce((oldest, row) => {
+                const timestamp = Date.parse(String(row?.capturedAt || ''));
+                return Number.isFinite(timestamp) && (!oldest || timestamp < oldest) ? timestamp : oldest;
+              }, 0) || null
+            : null,
+          coveredTo: latestHistoryCaptureMs > 0 ? new Date(latestHistoryCaptureMs).toISOString() : null,
+          hasPreviousData: true,
+          isStale: selectedHistoryState === 'stale',
+          retryable: ['error', 'partial', 'stale'].includes(selectedHistoryState),
+          reasonCodes: [
+            ...(selected.dataStatus === 'partial' ? ['snapshot_record_partial'] : []),
+            ...(selected.reconciliationStatus === 'difference' ? ['position_reconciliation_difference'] : []),
+            ...(historyHasMore ? ['snapshot_history_has_more'] : []),
+            ...(!stableIdentity ? ['stable_identity_pending'] : []),
+            ...(historyCaptureIsStale ? ['snapshot_history_stale'] : [])
+          ]
+        }
       );
     }
 
@@ -6228,7 +6324,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
       if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
       if (select) select.disabled = true;
-      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
+      positionSnapshotHistoryState.lastError = null;
+      setPositionSnapshotHistoryStatus(
+        'Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…',
+        'neutral',
+        {
+          state: 'loading',
+          hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+          recordCount: positionSnapshotHistoryState.snapshots.length || null,
+          recordNoun: 'captura',
+          recordNounPlural: 'capturas',
+          retryable: false
+        }
+      );
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
@@ -6239,20 +6347,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           let payload = {};
           try { payload = await response.json(); }
           catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
-          if (!response.ok || payload.configured === false) {
+          if (payload.configured === false) {
+            positionSnapshotHistoryState.configured = false;
+            positionSnapshotHistoryState.stableIdentityConfigured = false;
+            const configurationMessage = payload.error || 'Neon no está configurado para leer el histórico detallado.';
+            setPositionSnapshotHistoryStatus(configurationMessage, 'warning', {
+              state: 'not_configured',
+              hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+              recordCount: positionSnapshotHistoryState.snapshots.length || null,
+              recordNoun: 'captura',
+              recordNounPlural: 'capturas'
+            });
+            return payload;
+          }
+          if (!response.ok) {
             throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
-            positionSnapshotHistoryState.snapshots = [];
-            positionSnapshotHistoryState.selectedSnapshot = null;
-            positionSnapshotHistoryState.positions = [];
-            positionSnapshotHistoryState.hasMore = false;
-            positionSnapshotHistoryState.pageOffset = 0;
-            document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
-            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
+            positionSnapshotHistoryState.configured = true;
+            positionSnapshotHistoryState.stableIdentityConfigured = payload.stableIdentityConfigured === true;
+            const migrationMessage = 'El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.';
+            if (!positionSnapshotHistoryState.snapshots.length) {
+              document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
+            }
+            setPositionSnapshotHistoryStatus(migrationMessage, 'warning', {
+              state: 'not_configured',
+              hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+              recordCount: positionSnapshotHistoryState.snapshots.length || null,
+              recordNoun: 'captura',
+              recordNounPlural: 'capturas'
+            });
             return payload;
           }
-          const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
+          positionSnapshotHistoryState.configured = payload.configured === true;
+          positionSnapshotHistoryState.stableIdentityConfigured = payload.stableIdentityConfigured === true;
+          positionSnapshotHistoryState.lastFetchedAt = Date.now();
+          positionSnapshotHistoryState.lastError = null;
+          if (!Array.isArray(payload.snapshots) || typeof payload.ready !== 'boolean') {
+            throw new Error('La respuesta del histórico detallado está incompleta o no es válida.');
+          }
+          const fetchedPageRows = payload.snapshots;
           if (appendOlder && payload.ready) {
             const previousSelected = positionSnapshotHistoryState.selectedSnapshot;
             const previousPositions = positionSnapshotHistoryState.positions;
@@ -6271,7 +6405,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           renderPositionSnapshotHistory(payload);
           return payload;
         } catch (error) {
-          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
+          const errorMessage = error && error.message
+            ? error.message
+            : 'No se pudo leer el histórico diario de posiciones.';
+          positionSnapshotHistoryState.lastError = String(errorMessage).slice(0, 220);
+          setPositionSnapshotHistoryStatus(positionSnapshotHistoryState.lastError, 'error', {
+            state: 'error',
+            hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+            recordCount: positionSnapshotHistoryState.snapshots.length || null,
+            recordNoun: 'captura',
+            recordNounPlural: 'capturas',
+            isStale: positionSnapshotHistoryState.snapshots.length > 0,
+            retryable: true
+          });
           return null;
         } finally {
           if (button) {
