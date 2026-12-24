@@ -2172,6 +2172,81 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unreconciledFeeCount
       });
 
+      const historyUpdatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const historyUpdatedAtDate = new Date(historyUpdatedAtMs);
+      const historyUpdatedAtIso = historyUpdatedAtMs > 0 && Number.isFinite(historyUpdatedAtDate.getTime())
+        ? historyUpdatedAtDate.toISOString()
+        : null;
+      const historyIsStale = Boolean(historyUpdatedAtIso) &&
+        Date.now() - historyUpdatedAtMs > T212_HISTORY_CACHE_TTL_MS;
+      const renderHistorySectionCoverage = (elementId, sectionName, records, issueCount = 0) => {
+        const rows = Array.isArray(records) ? records : [];
+        const sectionComplete = t212ActivityState.doneSections?.[sectionName] === true;
+        const hasPreviousData = sectionComplete || rows.length > 0;
+        const configured = serverIntegrationStatus.trading212?.configured === true;
+        let sectionState = 'not_requested';
+        if (t212ActivityState.loadingInProgress) {
+          sectionState = 'loading';
+        } else if (!hasPreviousData) {
+          sectionState = configured ? 'not_requested' : 'not_configured';
+        } else if (!sectionComplete) {
+          sectionState = 'partial';
+        } else if (issueCount > 0) {
+          sectionState = 'needs_reconciliation';
+        } else if (rows.length === 0) {
+          sectionState = 'empty';
+        } else if (historyIsStale) {
+          sectionState = 'stale';
+        } else {
+          sectionState = 'ready';
+        }
+
+        const sectionLabel = sectionName === 'dividends' ? 'Dividendos' : 'Órdenes';
+        let sectionSummary = '';
+        if (sectionState === 'loading') {
+          sectionSummary = 'Consultando el historial de ' + sectionLabel.toLowerCase() + ' de Trading 212.';
+        } else if (sectionState === 'not_configured') {
+          sectionSummary = 'Trading 212 no está configurado; no se ha consultado este historial.';
+        } else if (sectionState === 'not_requested') {
+          sectionSummary = 'El historial de ' + sectionLabel.toLowerCase() + ' todavía no se ha consultado.';
+        } else if (sectionState === 'partial') {
+          sectionSummary = rows.length + ' registro(s) recibidos; Trading 212 todavía no ha confirmado el final de esta sección.';
+        } else if (sectionState === 'needs_reconciliation') {
+          sectionSummary = issueCount + ' incidencia(s) requieren conciliación antes de considerar completos los importes o la clasificación.';
+        } else if (sectionState === 'empty') {
+          sectionSummary = 'Trading 212 ha confirmado que no hay registros en esta sección del historial disponible.';
+        } else if (sectionState === 'stale') {
+          sectionSummary = 'Se conserva la última lectura completa de ' + sectionLabel.toLowerCase() + ', pero supera los 30 minutos.';
+        } else {
+          sectionSummary = 'Historial de ' + sectionLabel.toLowerCase() + ' completo: ' + rows.length + ' registro(s) recibidos.';
+        }
+
+        return renderDashboardDataStatus(elementId, {
+          state: sectionState,
+          source: 'Trading 212',
+          updatedAt: historyUpdatedAtIso,
+          recordCount: hasPreviousData ? rows.length : null,
+          currency: /^[A-Z]{3}$/.test(acc) ? acc : null,
+          requestedPeriod: 'Historial disponible',
+          hasPreviousData,
+          isStale: sectionState === 'stale',
+          retryable: sectionState === 'partial' ? true : null,
+          reasonCodes: [
+            ...(!sectionComplete && hasPreviousData ? ['incomplete_history_section'] : []),
+            ...(issueCount > 0 ? ['history_needs_reconciliation'] : [])
+          ],
+          summary: sectionSummary
+        });
+      };
+
+      renderHistorySectionCoverage(
+        'dividend-coverage-status',
+        'dividends',
+        dividends,
+        unconvertedDivCount + unclassifiedDistributionCount + duplicateDividendCount
+      );
+      renderHistorySectionCoverage('orders-coverage-status', 'orders', orders);
+
       // Capital contributed to this Invest account includes cash entering/leaving
       // it from other Trading 212 accounts, kept separately from bank deposits.
       const netDeposits = netInvestCapital;
@@ -2295,14 +2370,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
         if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
         if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
-        cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
+        cashInterestDetailEl.textContent = detailParts.join(' · ') || (
+          t212ActivityState.doneSections?.transactions === true
+            ? 'No hay abonos de interés sobre efectivo en el historial completo de transacciones.'
+            : 'Todavía no hay abonos de interés confirmados; el historial de transacciones sigue incompleto.'
+        );
       }
 
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
-      if (divTotEl) divTotEl.textContent = incomeDividendCount > 0
-        ? `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`
-        : '0.00 ' + safeAcc;
+      const dividendsHistoryComplete = t212ActivityState.doneSections?.dividends === true;
+      if (divTotEl) {
+        if (incomeDividendCount > 0) {
+          divTotEl.textContent = `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`;
+        } else if (dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0) {
+          divTotEl.textContent = '0.00 ' + safeAcc;
+        } else {
+          divTotEl.textContent = '—';
+        }
+      }
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
           ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} ${c}`).join(', ')})`
@@ -2312,8 +2398,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
         if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
         divCntEl.textContent = dedupedDividends.length
-          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}`
-          : 'Sin distribuciones registradas';
+          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}` + (dividendsHistoryComplete ? '' : ' · historial parcial')
+          : (dividendsHistoryComplete
+            ? 'Sin distribuciones registradas'
+            : 'Historial de distribuciones pendiente de completar; todavía no se confirma un cero.');
       }
 
       const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
@@ -2326,7 +2414,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold text-emerald-400">+${val.toFixed(2)} ${safeAcc}</span>
               </div>
             `).join('')
-          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
+          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : !dividendsHistoryComplete ? 'Historial de dividendos pendiente de completar.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
       }
 
       const divListEl = document.getElementById('perf-dividends-list');
@@ -2371,7 +2459,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold ${isIncomeDistribution ? 'text-emerald-400' : 'text-slate-300'} whitespace-nowrap">${amountPrefix}${originalAmountLabel}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
-          : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
+          : `<div class="text-slate-400">${dividendsHistoryComplete ? 'No hay pagos de dividendos para mostrar.' : 'Historial de dividendos pendiente de completar.'}</div>`;
       }
 
       // 3. P&L realizado, P&L no realizado y Efecto divisa (separados)
