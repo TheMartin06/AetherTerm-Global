@@ -79,11 +79,15 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   let prevClose = Number(meta.chartPreviousClose || meta.previousClose || price);
   let currency = (meta.currency || "USD").toUpperCase();
   const providerTimestampSeconds = Number(meta.regularMarketTime);
-  const sourceUpdatedAt = Number.isFinite(providerTimestampSeconds) && providerTimestampSeconds > 0
-    ? new Date(providerTimestampSeconds * 1000).toISOString()
+  const providerTimestampMs = Number.isFinite(providerTimestampSeconds) && providerTimestampSeconds > 0
+    ? providerTimestampSeconds * 1000
     : history.length
-      ? new Date(history[history.length - 1].t).toISOString()
-      : null;
+      ? Number(history[history.length - 1].t)
+      : NaN;
+  const sourceUpdatedAtDate = new Date(providerTimestampMs);
+  const sourceUpdatedAt = Number.isFinite(sourceUpdatedAtDate.getTime())
+    ? sourceUpdatedAtDate.toISOString()
+    : null;
 
   if (currency === "GBP" && ticker.endsWith(".L") && price > 50) {
     currency = "GBX";
