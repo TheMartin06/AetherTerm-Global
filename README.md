@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev15` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev16` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -146,3 +146,7 @@ El encabezado de la terminal presenta ahora tres contadores compactos (bloques c
 ### Refinamiento visual v1.14 — atribución de rendimiento con eje cero
 
 El desglose de P&L realizado, P&L no realizado, dividendos e intereses utiliza ahora barras divergentes: las pérdidas parten del centro y avanzan a la izquierda; las ganancias avanzan a la derecha. La longitud se normaliza contra la mayor magnitud absoluta, no contra el resultado neto, y la cifra firmada permanece visible. La visualización solo aparece cuando los cuatro componentes y las conversiones son comparables. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — concentración de cartera por bloques
+
+La sección Inteligencia añade una barra segmentada para interpretar de un vistazo qué parte del capital invertido corresponde a la mayor posición, a las posiciones 2–5 y al resto. Los valores se derivan de Top 1 y Top 5 del cálculo existente; la última sección absorbe el redondeo para completar el 100%. El efectivo se excluye expresamente porque el denominador del HHI y de los pesos es el conjunto de posiciones invertidas. El componente se oculta como no comparable si la valoración no está completa o si los porcentajes no cumplen 0 ≤ Top 1 ≤ Top 5 ≤ 100. Build de desarrollo: v1.14.0-dev16.
