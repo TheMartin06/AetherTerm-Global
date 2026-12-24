@@ -261,3 +261,21 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - PR #6 sigue abierta como borrador. Sin merge, release, migraciones Neon ni despliegues Vercel Preview/Production.
 
 **Siguiente foco:** revisar P0/P1 pendientes del dashboard y auditar paneles auxiliares/históricos. La validación visual de la interfaz se hará en Preview solo cuando esté autorizada; Production permanece intacta.
+
+## 15. F3 — paneles P1, copias y resumen transversal (24-12-2026)
+
+- Cotizaciones: cobertura Yahoo Finance con tiempo de origen, ventana solicitada, divisa, frescura, validación de precio y secuencia de petición. Si falla el refresco se conserva el último precio válido y se marca su antigüedad.
+- Alertas de vigilancia: evaluación exclusiva con evidencia de precio reciente procedente del proveedor de cotizaciones o de una posición T212 reciente. No se utilizan precios manuales, valores por defecto ni precios de entrada para disparar alertas.
+- Noticias: la API informa por separado los intentos a Google News RSS y Yahoo Finance; los estados distinguen ready, empty, partial y error. La interfaz conserva el feed anterior si una nueva consulta falla, diferencia ausencia real de titulares y no llama a la IA cuando no hay noticias utilizables.
+- Globo 3D: estado propio para WebGL, cartografía mundial y geolocalización de titulares. Un fallo cartográfico o de WebGL no se confunde con que no existan noticias ni bloquea el feed; se explica cuántos titulares tienen coordenadas representables.
+- Copias JSON: estado de exportación/importación, recuento y errores. Se identifica como backup local del navegador y se indica que no incluye credenciales, actividad de Trading 212 ni snapshots persistidos en Neon.
+- CSV de cartera: estado no comparable si falta divisa base, parcial si existen posiciones sin valoración y vacío solo tras una lectura de posiciones confirmada.
+- CSV de distribuciones y órdenes: diferencia no solicitado, vacío confirmado, parcial, antiguo y error. Una sección sin consultar o con paginación incompleta no se anuncia como CSV vacío; las conversiones no disponibles dejan celdas vacías y aparecen en el detalle.
+- Resumen transversal: nueva banda accesible al inicio del dashboard, que agrega estados ya presentes en los paneles P0/P1. No añade llamadas de API ni nuevas cuotas y distingue lecturas válidas, vacíos confirmados, cargas, incidencias y fuentes aún no consultadas/configuradas.
+- No se añaden proveedores de pago, escrituras a Trading 212 ni migraciones de Neon. Se reutilizan las colecciones y respuestas de los paneles ya existentes.
+- GitHub Actions #1960, HEAD b36e2f0cfb97914af92b7a23c59d971705ca1ebb: **492/492 pruebas**, 0 fallos; compilación Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente.
+- PR #6 sigue abierta como borrador; main sin cambios. No se ha creado release ni se han desplegado Preview o Production.
+
+**Cierre de F3:** cotizaciones, alertas, noticias/globo, copias/exportaciones y resumen transversal de cobertura están integrados y cubiertos por pruebas.
+
+**Siguiente fase:** F4 — auditoría final de regresiones y validación visual. No se desplegará a Preview hasta contar con autorización expresa. Los horarios de mercado permanecen en P2 hasta auditar sus fuentes.
