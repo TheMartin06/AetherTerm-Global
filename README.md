@@ -1,0 +1,167 @@
+# AetherTerm GLOBAL
+
+Terminal web de análisis financiero y cartera. La versión publicada integra Trading 212, consulta de cotizaciones y noticias, vistas de dividendos y rendimiento, inteligencia de cartera, snapshots históricos y PWA.
+
+## Estado
+
+- **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
+- **Desarrollo en curso:** `v1.14.0-dev20` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
+- **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
+- **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
+
+## Qué incluye v1.12.0
+
+- Composición y concentración de cartera desde Trading 212: pesos, mayores posiciones, HHI, número efectivo y exposición por divisa y tipo.
+- Capturas históricas diarias por instrumento, comparación entre fechas y exportación CSV.
+- Historial de órdenes, dividendos y transacciones con deduplicación, paginación progresiva, estado parcial explícito y respeto de límites de consulta.
+- Panel de rendimiento que distingue P&L realizado y no realizado, dividendos, intereses y efecto de divisa según disponibilidad de los datos. Los importes ausentes o no comparables no se convierten en cero.
+- Análisis de noticias con Gemini, usando `gemini-helium` como primera opción y fallback a otros modelos compatibles.
+- Inicio de sesión de propietario mediante Auth0 y funciones de servidor desplegadas en Vercel.
+
+## Arquitectura
+
+- Frontend en HTML, CSS y JavaScript sin framework; Tailwind se compila localmente.
+- Funciones Node.js en Vercel para autenticación, Trading 212, cotizaciones, noticias, Gemini, snapshots y tareas programadas.
+- Neon PostgreSQL para snapshots históricos de cartera.
+- La conexión con Trading 212 y las claves de Gemini se gestionan en el servidor. No introduzcas secretos en el repositorio ni en el navegador.
+
+### Persistencia de snapshots
+
+La migración `migrations/001_portfolio_position_snapshots.sql` crea las tablas `portfolio_position_snapshots` y `portfolio_position_snapshot_items`. En el cierre de v1.12 se verificaron las tablas y su índice en Neon; estaban vacías al inicializarse, como se esperaba.
+
+## Variables de entorno
+
+Configura los valores en el proveedor de despliegue. No guardes valores secretos en Git.
+
+- Auth0: `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_BASE_URL`, `AUTH0_ALLOWED_EMAIL`, `AUTH_SESSION_SECRET`.
+- Trading 212: `T212_API_KEY`, `T212_API_SECRET` cuando corresponda y `T212_ENV` (`live` o `demo` explícito).
+- Gemini: `GEMINI_API_KEY`.
+- Snapshots: `DATABASE_URL`, `CRON_SECRET` o `SCHEDULE_SECRET`; `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT` cuando se configure la identidad estable de la cuenta.
+
+## Desarrollo local
+
+Requisitos: Node.js y npm.
+
+```bash
+npm install
+npm run build
+node --test
+```
+
+Las pruebas usan el runner integrado de Node.js. Para validar integraciones reales se necesitan las variables de entorno correspondientes; no compartas credenciales en incidencias ni en el chat.
+
+## Validación de v1.12.0
+
+La release se publicó desde el merge commit `3dd4ded617622546baa9adb3e87b6ea07d43c4e4`. CI pasó para el código publicado, Gemini generó correctamente el bloque «Análisis IA» en Preview y producción quedó desplegada desde ese commit. La disponibilidad de servicios externos puede variar después del cierre.
+
+## Cierre técnico de v1.13 y dirección de v1.14
+
+La primera entrega de la infraestructura de atribución se considera candidata a cierre: explica las fuentes, separa movimientos internos y externos y evita presentar cifras no comparables como rentabilidad real. Para conciliar los movimientos antiguos y validar el P&L de esta cuenta se necesita un CSV original de Trading 212, anonimizado y con referencias de origen; no se debe inferir FX histórico ni corregir diferencias por aproximación.
+
+La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todos los cuadrantes para que ningún panel parezca «ciego» sin explicar qué falta y cómo recuperarlo. DEGIRO y Trade Republic siguen en evaluación; no se anuncian como integraciones disponibles.
+
+El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
+
+## Desarrollo de v1.14 — observabilidad y cobertura de datos
+
+La planificación y auditoría inicial están en [V1_14_DASHBOARD_COVERAGE_PLAN.md](V1_14_DASHBOARD_COVERAGE_PLAN.md). El objetivo es que cada bloque del dashboard indique qué datos tiene, de qué fuente proceden, qué periodo cubren, cuándo se actualizaron y qué falta cuando no puede mostrar una cifra. El trabajo está abierto en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), inicialmente como borrador.
+
+F1 conecta el contrato común a la cabecera de Trading 212, las posiciones abiertas y la inteligencia de cartera. Los estados distinguen configuración, consulta pendiente/en curso, lectura completa, cuenta sin posiciones, cobertura parcial, falta de comparabilidad, conciliación pendiente y error. La interfaz expone origen, número de posiciones, divisa y fecha de la última lectura; un fallo no borra los datos válidos anteriores y un array vacío solo se presenta como cartera vacía cuando la fuente ha confirmado la consulta.
+
+F2 ya integra el estado común en la integridad del historial de rendimiento y en los indicadores de XIRR / Modified Dietz. Dividendos y órdenes tienen estados accesibles independientes. Los totales de dividendos solo muestran cero cuando la fuente confirma que la sección terminó y no quedan importes sin convertir ni distribuciones sin clasificar; los subtotales incompletos se etiquetan como parciales. Los ajustes fiscales y las devoluciones de capital se mantienen separados de los ingresos. Los intereses también identifican los subtotales cuando el historial de transacciones no está completo.
+
+El reparto por divisa y mercado indica la cobertura de valoración. Cuando una o varias posiciones carecen de valoración positiva comparable, se ocultan los porcentajes para no presentar el subtotal valorado como si representara el 100 % de la cartera. Una lectura antigua se mantiene visible con su aviso de antigüedad. Los cambios reutilizan las colecciones ya cargadas y no añaden consultas a Trading 212 ni alteran las fórmulas contables existentes.
+
+El adaptador de navegador y el contrato puro quedan incluidos en la caché estática del service worker, sin almacenar documentos HTML ni respuestas de API. GitHub Actions #1929, HEAD  f3f6a1a63aac8b48e4aae309515f36bbb8058635: **476/476 pruebas**, 0 fallos; compilación CSS reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente.
+
+F2 incorpora además estados para evolución persistida, histórico diario de posiciones y comparaciones entre capturas. La paginación de Neon solo se considera completa cuando el servidor confirma el final del conjunto y existe identidad estable; los límites, huecos, capturas parciales o erróneas y datos antiguos se señalan por separado. Los errores conservan la última serie válida. Los resultados vacíos solo se confirman con respuesta completa e identidad estable. Esta línea de desarrollo conserva los servicios actuales y no introduce proveedores de pago, órdenes de Trading 212 ni migraciones Neon. No se ha desplegado a Vercel Preview ni Production.
+
+F3 cubre también los paneles P1. Cotizaciones y alertas distinguen lectura válida, precio antiguo, respuesta incompleta, activo no comparable y error; las alertas solo usan precios recientes de proveedores, nunca precios manuales o valores de entrada predefinidos. Noticias registra la respuesta de Google News RSS y Yahoo Finance por separado, diferencia vacío real de fallo/parcial y conserva el último feed válido. El globo 3D separa el estado de WebGL, la cartografía y las noticias que sí tienen coordenadas.
+
+Las copias JSON indican expresamente que son locales del navegador: no incluyen credenciales, actividad de Trading 212 ni snapshots persistidos en Neon. Los CSV de cartera, distribuciones y órdenes muestran cobertura parcial cuando faltan valoraciones, conversiones o páginas; un historial no consultado no aparece como vacío confirmado. El resumen transversal situado al inicio del dashboard agrega los estados ya renderizados y no genera peticiones adicionales.
+
+GitHub Actions #2134, HEAD 29a79519b78f49286a043474cb31c7603fa8241d: **543/543 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La última iteración impide que la búsqueda manual de activos asigne EUR o FX 1:1 sin divisa confirmada; se conserva el historial de pruebas del handler de cotizaciones. Build de interfaz v1.14.0-dev20. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama.
+
+La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev15 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
+
+No se ha fusionado PR #6 ni se han realizado despliegues a Vercel Preview o Production. La revisión visual en Preview sigue pendiente de autorización expresa. Los horarios regulares de mercado ya son sensibles a la zona horaria y al horario de verano. La validación de festivos, medias sesiones y cierres extraordinarios sigue pendiente; por eso la UI lo presenta como horario habitual orientativo y no como confirmación de mercado abierto. La versión publicada continúa siendo v1.13.0.
+
+Fuentes oficiales para los horarios regulares: [BME SIBE](https://www.bolsasymercados.es/es/bme-exchange/horario-del-mercado.html), [Deutsche Börse Xetra](https://www.cashmarket.deutsche-boerse.com/cash-en/trading/Xetra/), [London Stock Exchange](https://www.londonstockexchange.com/en/press-releases/2026/london-stock-exchange-launch-lse-24) y [NYSE](https://www.nyse.com/trade/trading-information).
+
+La interfaz de v1.14 sí recibe cambios deliberados: resumen global de cobertura en formato de franja discreta (en vez de otra tarjeta), estados de cobertura propios para noticias y globo, horarios locales por bolsa y una identificación visible del build de desarrollo. Se mantiene la estructura de paneles, el mapa 3D y los gráficos de velas; esta versión no pretende rehacer toda la navegación ni cambiar funciones ya existentes.
+
+### Refinamiento visual v1.14 — cartera y concentración
+
+La vista de inteligencia de cartera prioriza ahora tres métricas principales (capital invertido, efectivo disponible y número de posiciones), separa visualmente la concentración del capital y representa el peso de la mayor posición y del Top 5 mediante barras comparables. Los avisos metodológicos quedan plegados para reducir texto permanente. Los gráficos solo muestran proporciones cuando la valoración está completa; cuando no es comparable, la barra no simula un cero. Se mantiene la versión de desarrollo v1.14.0-dev15 y no se cambia la versión del esquema de backup.
+
+### Refinamiento visual v1.14 — desglose del rendimiento
+
+Se incorpora un gráfico horizontal de P&L realizado, P&L no realizado, distribuciones e intereses. Solo se dibuja cuando el resumen confirma que todos los componentes son completos y comparables; los datos ausentes no se sustituyen por cero y la escala se explica como comparación de magnitudes, no como porcentaje del resultado total. Las definiciones de los indicadores quedan plegadas en una sección desplegable. La compilación de desarrollo pasa a v1.14.0-dev15; la versión del esquema de backup continúa en v1.13.0.
+
+### Refinamiento visual v1.14 — histórico mensual de ingresos
+
+Se añade un gráfico de cobros mensuales reales (hasta 12 meses) filtrable por activo, divisa y modo bruto/neto. Solo agrupa registros con fecha y conversión a la divisa de cuenta; el gráfico se marca como subtotal cuando el historial o sus conversiones no están completos. Solo se dibujan meses con cobros registrados: un mes sin barra no se presenta como cero confirmado. Las previsiones futuras siguen separadas y nunca se mezclan con cobros históricos. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — simulador de reinversión
+
+La calculadora de reinversión incluye una curva anual para comparar el capital aportado, el capital final sin reinversión y el capital final con reinversión. La gráfica usa las mismas filas que la tabla y los mismos cálculos de simulación; no incorpora cotizaciones ni predice resultados reales. Build de desarrollo: v1.14.0-dev15.
+
+### Fiabilidad del gráfico mensual
+
+El gráfico de ingresos mensuales marca como parcial un histórico cuya última lectura ya ha caducado o cuya reclasificación de distribuciones aún está pendiente. Para ordenar los cobros se utiliza paidOn o, cuando el mapeador del proveedor solo ofrece ese campo, dateTime. Así se evita presentar como completo un gráfico basado en una caché antigua o una clasificación aún no actualizada. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — distribución por anillos
+
+Los paneles de divisa de cotización y mercado/bolsa pasan de barras repetidas a dos gráficos de anillo con leyenda compacta, porcentajes y valores. Los segmentos usan una paleta estable y una geometría SVG comprobable. El gráfico no se representa si los grupos no cuadran con el valor total de cartera; los estados parciales y no comparables mantienen su aviso sin inventar porcentajes. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — histórico de cartera
+
+El panel de evolución compacta la procedencia y la cadencia en chips, y deja plegada la explicación metodológica. La curva incorpora un área de color tenue solo bajo intervalos observados; los huecos temporales grandes mantienen su línea discontinua y no se rellenan como si existieran muestras intermedias. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — vigilancia de precios
+
+El panel de alertas incorpora un resumen de objetivos alcanzados y cobertura de cotizaciones, tarjetas por activo y una escala visual de desviación respecto al objetivo (±5%). La escala solo se dibuja con cotizaciones actuales verificables; los precios antiguos o no disponibles conservan su estado y no generan posiciones ficticias. Los objetivos y el umbral original de disparo (±0,5%) no cambian. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — estado de integraciones
+
+Los modales de Trading 212 y Gemini presentan el estado como tarjetas visuales con indicador, etiqueta y entorno. En Trading 212 se distingue entre credenciales configuradas, consulta de cuenta, cobertura parcial y errores; Demo/Live se muestra por separado. En Gemini se informa de la presencia de la clave en el servidor sin afirmar que el servicio esté validado hasta solicitar un análisis. No se muestran ni solicitan secretos. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — resumen de cartera con cobertura
+
+La cabecera de posiciones abiertas incorpora valor total, número de posiciones y cobertura de valoración. Cuando alguna posición no tiene divisa/FX comparable, se informa del valor conocido como subtotal y se suspenden los pesos porcentuales de todas las posiciones para evitar que el subconjunto valorado parezca representar el 100% de la cartera. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — tarjetas de posición con lectura de rentabilidad
+
+Cada posición abierta incorpora una escala visual centrada en el punto de equilibrio para leer la variación frente al precio medio, con límites visibles de ±10%. La barra de peso de cartera utiliza un color neutral separado del color de rentabilidad, evitando mezclar dos conceptos. Cuando la rentabilidad no puede calcularse, no se dibuja marcador. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — navegación principal del dashboard
+
+Se añade una navegación rápida para escritorio que enlaza directamente Mercado, Mapa 3D, Noticias, Inteligencia, Posiciones, Rendimiento, Vigilancia y Herramientas. Los enlaces utilizan destinos reales del documento, mantienen foco de teclado visible, respetan la preferencia de movimiento reducido y dejan margen de desplazamiento para la cabecera fija. La barra móvil existente no se modifica. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — resumen gráfico de cobertura global
+
+El encabezado de la terminal presenta ahora tres contadores compactos (bloques correctos, bloques que requieren atención y pendientes) y una barra segmentada para interpretar la cobertura general de fuentes de un vistazo. El total se clasifica una sola vez entre los tres grupos; los estados vacíos se muestran como pendientes y los errores/valores antiguos permanecen en atención. El resumen reutiliza estados ya visibles, no lanza consultas adicionales. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — atribución de rendimiento con eje cero
+
+El desglose de P&L realizado, P&L no realizado, dividendos e intereses utiliza ahora barras divergentes: las pérdidas parten del centro y avanzan a la izquierda; las ganancias avanzan a la derecha. La longitud se normaliza contra la mayor magnitud absoluta, no contra el resultado neto, y la cifra firmada permanece visible. La visualización solo aparece cuando los cuatro componentes y las conversiones son comparables. Build de desarrollo: v1.14.0-dev15.
+
+### Refinamiento visual v1.14 — concentración de cartera por bloques
+
+La sección Inteligencia añade una barra segmentada para interpretar de un vistazo qué parte del capital invertido corresponde a la mayor posición, a las posiciones 2–5 y al resto. Los valores se derivan de Top 1 y Top 5 del cálculo existente; la última sección absorbe el redondeo para completar el 100%. El efectivo se excluye expresamente porque el denominador del HHI y de los pesos es el conjunto de posiciones invertidas. El componente se oculta como no comparable si la valoración no está completa o si los porcentajes no cumplen 0 ≤ Top 1 ≤ Top 5 ≤ 100. Build de desarrollo: v1.14.0-dev16.
+
+### Refinamiento visual v1.14 — resumen de evolución histórica
+
+El histórico diario añade tres indicadores: último valor invertido completo, cambio de valoración desde la primera captura completa y número de observaciones completas en el intervalo. El cambio no se presenta como rentabilidad porque puede incluir aportaciones, retiradas, compras, ventas y movimientos de divisa. Solo se calculan extremos con capturas completas de la misma divisa; los registros parciales, fallidos y no comparables no contaminan el resumen. Build de desarrollo: v1.14.0-dev17.
+
+### Refinamiento visual v1.14 — concentración histórica Top 1 / Top 5
+
+La comparación entre capturas completas incorpora una lectura de cómo cambia el peso de la mayor posición (Top 1) y del conjunto de las cinco mayores (Top 5). Cada fecha calcula su propio ranking a partir de los pesos ya comparados; las diferencias se expresan en puntos porcentuales, no como rentabilidad. El panel solo aparece como dato comparable cuando ambas capturas están completas y los pesos de cada fecha suman aproximadamente el 100%. Reutiliza la consulta de comparación bajo demanda, sin peticiones adicionales a Trading 212. Build de desarrollo: v1.14.0-dev18.
+
+### Integridad FX v1.14 — búsqueda manual de activos
+
+Los activos añadidos desde la búsqueda universal ya no se inicializan artificialmente en EUR ni con un cambio 1:1. Los atajos conocidos llevan su divisa de cotización explícita; los resultados de Yahoo sin divisa confirmada quedan como `—` y sin conversión hasta que la cotización aporte una divisa y un FX verificables. Solo EUR confirmado arranca con conversión 1:1. Build de interfaz: v1.14.0-dev20.
+
+
+La iteración dev20 alinea el estado del globo 3D con la cobertura real del feed de noticias: distingue una consulta no solicitada de un vacío confirmado, refleja carga y parcialidad, y marca como antigua la última lectura conservada cuando falla una actualización. El estado del mapa se recalcula al cambiar el estado del feed, sin nuevas peticiones ni cambios en la cartografía o en los marcadores.

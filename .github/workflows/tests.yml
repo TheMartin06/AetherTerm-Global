@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+      - chatgpt/v1-11-stabilization
+      - chatgpt/v1-12-free-position-parser
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install runtime dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build compiled Tailwind stylesheet
+        run: npm run build:css
+      - name: Verify committed stylesheet is reproducible
+        run: git diff --exit-code -- tailwind.css
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
+      - name: Check JavaScript syntax
+        run: find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run test suite
+        run: node --test
+
