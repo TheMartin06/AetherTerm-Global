@@ -593,3 +593,31 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los conteos permanecen desconocidos antes de consultar o tras un fallo sin datos anteriores; el cero solo se conserva cuando la consulta confirma que no hay titulares.
 - Se añade una prueba de regresión para la sincronización de estados y se actualizan la versión de desarrollo y la caché estática a v1.14.0-dev20.
 - La validación CI de esta iteración queda pendiente de la ejecución del workflow sobre el nuevo commit.
+
+
+## 54. Auditoría documental de conversiones, FEE y transferencias (25-12-2026)
+
+- El esquema OpenAPI oficial de `HistoryTransactionItem` limita el registro a `type`, `amount` (en la divisa de la transacción), `currency`, `dateTime` y `reference`. Los tipos documentados incluyen `WITHDRAW`, `DEPOSIT`, `FEE`, `TRANSFER`, `INTEREST_ON_FREE_CASH` y `LENDING_INTEREST`; `FEE` no especifica por sí solo si el coste es FX, impuesto o comisión.
+- El esquema de `FillWalletImpact` sí expone `taxes[]`, con `name`, `quantity`, `currency` y `chargedAt`. Los nombres documentados incluyen `CURRENCY_CONVERSION_FEE`, `COMMISSION_TURNOVER`, `FINRA_FEE`, `FRENCH_TRANSACTION_TAX`, `PTM_LEVY`, `STAMP_DUTY`, `STAMP_DUTY_RESERVE_TAX` y `TRANSACTION_FEE`. La futura conciliación debe intentar atribuir FEE con esos datos solo cuando la correspondencia sea inequívoca; no inferir FX por el tipo genérico.
+- En el primer extracto de actividad se localizaron 106 registros «Tasa de cambio de divisa» en 106 marcas temporales distintas y 212 registros «Cambio de divisa»: exactamente dos patas en cada marca temporal, una EUR y otra extranjera. La distribución de las divisas extranjeras es HUF 71, USD 21 y GBP 14.
+- La suma de los 106 importes de coste FX redondeados que aparecen en las líneas es aproximadamente -0,87 EUR. El resumen de Trading 212 declara -3,02 EUR como coste FX para el mismo periodo. La diferencia aproximada de -2,15 EUR sigue pendiente de atribución y podría incluir costes de ejecuciones; se debe comprobar en `taxes[]` y en los informes, no imputarla por suposición.
+- El recuento documental de 106 costes FX coincide con el de movimientos DEPOSIT/WITHDRAW que la aplicación no puede convertir históricamente a EUR. Es una pista de correlación, no prueba de correspondencia uno a uno: falta cotejar referencias y pares de la respuesta API. Hasta entonces esos movimientos siguen sin convertirse y no se excluyen del capital por heurística.
+- Se han comparado 56 transferencias de Invest con la sección CFD de los extractos: 46 coincidencias exactas por fecha, hora e importe en el primer periodo y cuatro más en el segundo. Quedan seis transferencias de Invest sin contraparte identificada; no se deben tratar automáticamente como movimientos externos.
+- Se corrigen los textos de interfaz que describían todos los registros `FEE` como «comisiones/costes FX». Ahora se presentan como registros FEE pendientes de clasificar y atribuir. No cambia el cálculo financiero ni se añaden conversiones.
+
+## 55. Arquitectura multicartera Invest + CFD (25-12-2026)
+
+- Objetivo funcional: mantener vistas individuales de Invest y CFD y añadir un consolidado que compense transferencias internas identificadas entre ambas cuentas sin ocultar movimientos no emparejados.
+- Fuente Invest: API pública de Trading 212, habilitada para cuentas Invest y Stocks ISA. El esquema actual no da acceso a CFD.
+- Fuente CFD: exportación CSV oficial. Trading 212 documenta seis categorías combinables en un archivo: posiciones cerradas, órdenes, transacciones, ajustes de dividendos, intereses overnight e intereses sobre efectivo. El CSV usa `RecordType` para distinguir filas y permite exportar hasta 12 meses por archivo.
+- Limitación: el export CFD documentado cubre actividad histórica/cerrada, pero todavía no exporta posiciones abiertas. Estas se incorporarán como snapshots de extractos, con fecha de referencia y antigüedad visibles.
+- Reglas de seguridad contable: no sumar una misma transferencia como aportación en el consolidado; no compensar sin pareja de importe/divisa/fecha y evidencia suficiente; conservar siempre el registro de origen y su clasificación; no mezclar P&L CFD con P&L Invest como si sus bases de cálculo fueran idénticas.
+- No se añaden endpoints CFD no documentados, servicios de pago, escrituras del broker ni cambios de Neon en esta fase. El parser CSV deberá implementarse contra un archivo real de exportación para no inventar nombres de columnas ni reglas de formato.
+- La navegación acordada para la siguiente evolución es híbrida: menú lateral persistente, barra superior de contexto, Inicio con resúmenes compactos, sección independiente Mercados y noticias (globo 3D y feed sincronizados), Cartera, Rendimiento, Herramientas y Configuración. El panel largo actual se conserva mientras se diseña la migración sección por sección.
+
+## 56. Corrección semántica de registros FEE y versión dev21 (25-12-2026)
+
+- La interfaz ya no etiqueta los registros genéricos `FEE` como si todos fueran comisiones FX. Se indica que están pendientes de clasificación y atribución a ejecuciones o costes del broker.
+- Se añade una prueba de regresión para impedir que el texto vuelva a inferir que `FEE` significa coste FX.
+- Versión visible y caché del service worker actualizadas a `v1.14.0-dev21`; la release publicada continúa en v1.13.0.
+- La validación CI de esta revisión queda pendiente. No se fusiona PR #6 ni se despliega Preview/Production.
