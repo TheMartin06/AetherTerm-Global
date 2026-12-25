@@ -619,7 +619,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 - La interfaz ya no etiqueta los registros genéricos `FEE` como si todos fueran comisiones FX. Se indica que están pendientes de clasificación y atribución a ejecuciones o costes del broker.
 - Se añade una prueba de regresión para impedir que el texto vuelva a inferir que `FEE` significa coste FX.
-- Versión visible y caché del service worker actualizadas a `v1.14.0-dev22`; la release publicada continúa en v1.13.0.
+- Versión visible y caché del service worker actualizadas a `v1.14.0-dev23`; la release publicada continúa en v1.13.0.
 - La validación CI de esta revisión queda pendiente. No se fusiona PR #6 ni se despliega Preview/Production.
 
 
@@ -631,4 +631,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los registros FEE se describen como tipo genérico, sin suponer que sean FX. Las transferencias se presentan con dirección basada en el signo, pero sin emparejarlas con CFD: la API no expone la contraparte.
 - Se añade `transaction-audit.test.js` para importes originales, divisas ausentes, FEE genérico, transferencias firmadas y tipos desconocidos.
 - La inspección no altera el capital neto, la elegibilidad de flujos, dividendos, P&L, XIRR ni Modified Dietz. No realiza peticiones adicionales a Trading 212 ni escribe en Neon.
-- Build actualizado a `v1.14.0-dev22`; validación CI pendiente.
+- Build actualizado a `v1.14.0-dev23`; validación CI pendiente.
+
+
+## 58. Sincronización bajo demanda de la inspección (25-12-2026)
+
+- La captura de Preview mostraba que el resumen de integridad ya tenía los movimientos cargados, pero el nuevo inspector conservaba el texto inicial de "Pendiente de consultar".
+- Se añade un listener `toggle` en el propio elemento `details`: al abrir el inspector, se fuerza una nueva representación usando el array actual `t212ActivityState.transactions` y la divisa actual de cuenta.
+- Esta actualización es exclusivamente local. No llama al endpoint de historial ni consume cuota API adicional.
+- La clave de render incorpora ahora la identidad del primer y último registro, junto con el recuento, fecha de sincronización, estado de finalización y carga. Así se reducen las posibilidades de conservar una tabla obsoleta cuando se reemplaza el contenido.
+- Se añade una aserción de regresión para comprobar la conexión del evento `toggle`.
+- Versión de desarrollo actualizada a `v1.14.0-dev23`; CI y nueva Preview pendientes.
