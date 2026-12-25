@@ -2298,9 +2298,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const configured = serverIntegrationStatus.trading212?.configured === true;
       const loading = t212ActivityState.loadingInProgress === true;
       const updateAt = Number(t212ActivityState.updatedAt || 0);
+      const firstIdentity = rows.length
+        ? String(rows[0]?.id || rows[0]?.reference || rows[0]?.dateTime || "")
+        : "";
+      const lastIdentity = rows.length
+        ? String(rows[rows.length - 1]?.id || rows[rows.length - 1]?.reference || rows[rows.length - 1]?.dateTime || "")
+        : "";
       const renderKey = [
-        accountCurrency || "—", rows.length, updateAt, sectionComplete ? "done" : "partial",
-        loading ? "loading" : "idle"
+        accountCurrency || "—", rows.length, firstIdentity, lastIdentity, updateAt,
+        sectionComplete ? "done" : "partial", loading ? "loading" : "idle"
       ].join("|");
 
       if (!rows.length && !sectionComplete) {
@@ -9690,6 +9696,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (perfSec) {
         perfSec.addEventListener('click', () => {
           fetchTrading212HistoryIfNeeded(false);
+        });
+      }
+
+      // El inspector es de solo lectura y reutiliza el historial ya almacenado.
+      // El evento toggle fuerza una lectura local al abrir el desplegable, sin
+      // pedir páginas adicionales al broker.
+      const transactionAuditPanel = document.getElementById('perf-transaction-audit');
+      if (transactionAuditPanel) {
+        transactionAuditPanel.addEventListener('toggle', () => {
+          if (!transactionAuditPanel.open) return;
+          transactionAuditLastRenderKey = null;
+          const auditCurrency = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
+          const auditTransactions = Array.isArray(t212ActivityState.transactions)
+            ? t212ActivityState.transactions
+            : [];
+          void renderTransactionAuditPanel(auditCurrency, auditTransactions);
         });
       }
       loadTickerTapeConfig();
