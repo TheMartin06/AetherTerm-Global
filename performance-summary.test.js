@@ -371,10 +371,19 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.doesNotMatch(appSource, /comisi[oó]n\(es\)\/coste\(s\) FX pendiente\(s\) de conciliar/);
   });
 
+  it("presenta la inspección de movimientos sin alterar los cálculos ni inventar contrapartes", () => {
+    assert.match(htmlSource, /id="perf-transaction-audit"/);
+    assert.match(htmlSource, /id="perf-transaction-audit-content"/);
+    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency\)/);
+    assert.match(appSource, /La API no devuelve la cuenta contraparte/);
+    assert.match(appSource, /no se aplica un tipo de cambio actual/i);
+    assert.match(workerSource, /\.\/lib\/transaction-audit\.js/);
+  });
+
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev21"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev22"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-data-status-dev21/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev22/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
