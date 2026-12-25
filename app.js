@@ -2274,12 +2274,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(row.type || "—") + '</td>' +
           '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
           '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
-          '<td class="px-2 py-1.5 text-slate-400 break-all">' + escapeHtml(row.id || "Sin referencia") + '</td>' +
+          '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(row.id || "Sin referencia") + '</td>' +
           '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(noteFor(row)) + '</td>' +
           '</tr>';
       }).join("");
-      return '<div class="max-h-72 overflow-auto rounded-lg border border-term-border/70">' +
-        '<table class="w-full min-w-[760px] text-[10px] font-mono text-left">' +
+      return '<div class="max-h-72 overflow-y-auto overflow-x-auto rounded-lg border border-term-border/70">' +
+        '<table class="w-full text-[10px] font-mono text-left">' +
         '<thead class="sticky top-0 bg-term-card text-slate-400"><tr>' +
         '<th class="px-2 py-1.5">Fecha (UTC)</th><th class="px-2 py-1.5">Tipo</th>' +
         '<th class="px-2 py-1.5">Importe original</th><th class="px-2 py-1.5">Importe cuenta verificado</th>' +
@@ -2336,7 +2336,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         );
         if (contentEl) {
           const group = (label, items, note, key) =>
-            '<details class="rounded-lg border border-term-border/70 bg-term-bg/70 p-2 space-y-2">' +
+            '<details class="rounded-lg border border-term-border/70 bg-term-bg p-2 space-y-2">' +
             '<summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200">' +
             '<span>' + escapeHtml(label) + '</span><span class="text-amber-300">' + items.length + '</span></summary>' +
             '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
