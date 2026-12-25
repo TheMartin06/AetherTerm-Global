@@ -46,6 +46,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_POSITION_PRICE_MAX_AGE_MS = 60 * 60 * 1000;
     let performanceAttributionModulePromise = null;
     let performanceAttributionRenderSequence = 0;
+    let transactionAuditModulePromise = null;
+    let transactionAuditRenderSequence = 0;
+    let transactionAuditLastRenderKey = null;
     const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
     const T212_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
     let t212ActivityState = {
@@ -2227,6 +2230,138 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
+
+    function transactionAuditAmount(value, currency) {
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+      return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value)) +
+        (currency ? " " + currency : "");
+    }
+
+    function transactionAuditDate(value) {
+      if (typeof value !== "string" || !value.trim()) return "—";
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp)
+        ? new Date(timestamp).toLocaleString("es-ES", { timeZone: "UTC" }) + " UTC"
+        : value;
+    }
+
+    function renderTransactionAuditTable(rows, group) {
+      const records = Array.isArray(rows) ? rows : [];
+      if (!records.length) return '<p class="text-[11px] text-slate-500 p-2">No hay registros de esta categoría en la respuesta recibida.</p>';
+      const reasonLabel = (reason) => ({
+        invalid_amount: "Importe ausente o inválido",
+        missing_currency: "Divisa ausente o inválida",
+        missing_account_currency: "Divisa base desconocida",
+        missing_historical_fx: "Sin conversión histórica verificable"
+      }[reason] || "Sin detalle adicional");
+      const noteFor = (row) => {
+        if (group === "fees") return "Tipo FEE genérico; naturaleza pendiente de atribución";
+        if (group === "transfers") {
+          if (row.originalAmount === null) return "Importe no disponible";
+          return row.originalAmount > 0 ? "Entrada en Invest; contraparte no publicada" :
+            row.originalAmount < 0 ? "Salida de Invest; contraparte no publicada" : "Importe cero";
+        }
+        if (group === "cash") return reasonLabel(row.unresolvedReason);
+        return "Tipo no incluido en el contrato conocido";
+      };
+      const body = records.map((row) => {
+        const original = transactionAuditAmount(row.originalAmount, row.originalCurrency);
+        const accountValue = row.verifiedConversion
+          ? transactionAuditAmount(row.convertedAmount, row.mappedBaseCurrency)
+          : "—";
+        return '<tr class="border-t border-term-border/70">' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-300">' + escapeHtml(transactionAuditDate(row.dateTime)) + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(row.type || "—") + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
+          '<td class="px-2 py-1.5 text-slate-400 break-all">' + escapeHtml(row.id || "Sin referencia") + '</td>' +
+          '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(noteFor(row)) + '</td>' +
+          '</tr>';
+      }).join("");
+      return '<div class="max-h-72 overflow-auto rounded-lg border border-term-border/70">' +
+        '<table class="w-full min-w-[760px] text-[10px] font-mono text-left">' +
+        '<thead class="sticky top-0 bg-term-card text-slate-400"><tr>' +
+        '<th class="px-2 py-1.5">Fecha (UTC)</th><th class="px-2 py-1.5">Tipo</th>' +
+        '<th class="px-2 py-1.5">Importe original</th><th class="px-2 py-1.5">Importe cuenta verificado</th>' +
+        '<th class="px-2 py-1.5">Referencia</th><th class="px-2 py-1.5">Lectura</th>' +
+        '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    }
+
+    async function renderTransactionAuditPanel(accountCurrency, transactions) {
+      const panel = document.getElementById("perf-transaction-audit");
+      if (!panel) return;
+      const statusEl = document.getElementById("perf-transaction-audit-status");
+      const summaryEl = document.getElementById("perf-transaction-audit-summary");
+      const contentEl = document.getElementById("perf-transaction-audit-content");
+      const rows = Array.isArray(transactions) ? transactions : [];
+      const sectionComplete = t212ActivityState.doneSections?.transactions === true;
+      const configured = serverIntegrationStatus.trading212?.configured === true;
+      const loading = t212ActivityState.loadingInProgress === true;
+      const updateAt = Number(t212ActivityState.updatedAt || 0);
+      const renderKey = [
+        accountCurrency || "—", rows.length, updateAt, sectionComplete ? "done" : "partial",
+        loading ? "loading" : "idle"
+      ].join("|");
+
+      if (!rows.length && !sectionComplete) {
+        if (statusEl) setText(statusEl, loading
+          ? "Consultando el historial de transacciones de Trading 212…"
+          : (configured ? "Historial de transacciones aún no consultado." : "Trading 212 no está configurado; no hay historial consultado."));
+        if (summaryEl) setText(summaryEl, "Los contadores seguirán sin confirmar hasta recibir los registros.");
+        if (contentEl) contentEl.innerHTML = "";
+        transactionAuditLastRenderKey = renderKey;
+        return;
+      }
+      if (renderKey === transactionAuditLastRenderKey) {
+        if (statusEl && loading) setText(statusEl, "Actualizando el historial; se conserva la última lectura disponible.");
+        return;
+      }
+
+      const sequence = ++transactionAuditRenderSequence;
+      if (statusEl) setText(statusEl, "Preparando la inspección de solo lectura…");
+      try {
+        if (!transactionAuditModulePromise) transactionAuditModulePromise = import("./lib/transaction-audit.js");
+        const module = await transactionAuditModulePromise;
+        if (sequence !== transactionAuditRenderSequence) return;
+        const audit = module.buildTransactionAudit(rows, accountCurrency);
+        const summary = audit.summary;
+        if (statusEl) setText(statusEl, sectionComplete
+          ? "Trading 212 ha confirmado el final del historial descargado."
+          : "Cobertura parcial: los registros visibles todavía no representan necesariamente todo el historial.");
+        if (summaryEl) setText(summaryEl,
+          summary.unresolvedCashFlowCount + " DEPOSIT/WITHDRAW sin EUR verificable · " +
+          summary.feeRecordCount + " registros FEE genéricos · " +
+          summary.transferCount + " transferencias internas · " +
+          summary.unknownRecordCount + " tipos no reconocidos"
+        );
+        if (contentEl) {
+          const group = (label, items, note, key) =>
+            '<details class="rounded-lg border border-term-border/70 bg-term-bg/70 p-2 space-y-2">' +
+            '<summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200">' +
+            '<span>' + escapeHtml(label) + '</span><span class="text-amber-300">' + items.length + '</span></summary>' +
+            '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
+            renderTransactionAuditTable(items, key) + '</details>';
+          contentEl.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
+            group("DEPOSIT / WITHDRAW sin conversión EUR", audit.records.unresolvedCashFlows,
+              "Se muestran los importes originales y el motivo de la falta de conversión. No se aplica un tipo de cambio actual ni se excluyen automáticamente del capital.", "cash") +
+            group("FEE · tipo genérico", audit.records.feeRecords,
+              "El endpoint no identifica si cada FEE es FX, impuesto u otra comisión. La atribución exige cotejar la referencia con el detalle de costes de las ejecuciones.", "fees") +
+            group("TRANSFER · movimientos internos", audit.records.transfers,
+              "El signo indica entrada o salida desde Invest. La API no devuelve la cuenta contraparte y estos registros no se emparejan automáticamente con CFD.", "transfers") +
+            group("Otros tipos de transacción", audit.records.unknownRecords,
+              "Se conservan como tipo desconocido; no se les asigna un significado contable por aproximación.", "unknown") +
+            '</div>';
+        }
+        transactionAuditLastRenderKey = renderKey;
+      } catch (error) {
+        if (sequence !== transactionAuditRenderSequence) return;
+        transactionAuditModulePromise = null;
+        if (statusEl) setText(statusEl, "No se pudo cargar el módulo de inspección de movimientos.");
+        if (summaryEl) setText(summaryEl, "La inspección no modifica los cálculos financieros.");
+        if (contentEl) contentEl.innerHTML = "";
+      }
+    }
+
         function renderPerformanceDashboard() {
       const acc = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       const safeAcc = escapeHtml(acc || '—');
@@ -2234,6 +2369,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
       void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
+      void renderTransactionAuditPanel(acc, transactions);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
       const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
