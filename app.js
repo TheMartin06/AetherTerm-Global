@@ -6185,7 +6185,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ? 'rounded-lg border px-3 py-2 text-[10px] font-mono '
           : 'rounded-xl border px-3 py-3 text-xs ') + toneClass;
       }
-      if (elementId !== 'dashboard-coverage-summary') renderDashboardCoverageSummary();
+      if (elementId === 'news-feed-coverage-status') {
+        renderGlobeNewsCoverage();
+      } else if (elementId !== 'dashboard-coverage-summary') {
+        renderDashboardCoverageSummary();
+      }
       return coverage;
     }
 
@@ -9014,6 +9018,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function renderGlobeNewsCoverage(items = globeNewsItems) {
       const rows = Array.isArray(items) ? items : [];
+      const newsCoverageElement = document.getElementById('news-feed-coverage-status');
+      const rawNewsState = newsCoverageElement?.dataset.coverageStatus || 'not_requested';
+      const newsState = DASHBOARD_COVERAGE_STATE_SET.has(rawNewsState)
+        ? rawNewsState
+        : 'not_requested';
+      const newsHasPreviousData = newsCoverageElement?.dataset.coverageHasPreviousData === 'true';
+      const hasPreviousNewsData = newsHasPreviousData || rows.length > 0;
       const mappedCount = rows.filter((item) => {
         if (!item || item.lat === null || item.lat === undefined ||
             item.lng === null || item.lng === undefined) return false;
@@ -9024,6 +9035,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).length;
       let state = 'ready';
       let summary = '';
+
       if (globeRendererCoverage === 'error') {
         state = 'error';
         summary = 'El motor 3D no está disponible en este navegador. Las noticias siguen visibles en la lista.';
@@ -9037,9 +9049,36 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         state = rows.length ? 'partial' : 'error';
         summary = 'Los contornos mundiales no se han podido cargar. Se conserva el globo base' +
           (rows.length ? ' y ' + mappedCount + ' de ' + rows.length + ' noticias con coordenadas.' : '.');
-      } else if (!rows.length) {
+      } else if (newsState === 'not_configured') {
+        state = 'not_configured';
+        summary = 'La fuente de noticias no está configurada; el globo se mostrará cuando haya una fuente disponible.';
+      } else if (newsState === 'not_requested') {
+        state = 'not_requested';
+        summary = 'Las noticias aún no se han consultado; el mapa mostrará aquí los titulares cuando se carguen.';
+      } else if (newsState === 'loading') {
+        state = 'loading';
+        summary = hasPreviousNewsData
+          ? 'Actualizando titulares; se conserva la última lectura geográfica disponible.'
+          : 'Esperando los primeros titulares antes de calcular la cobertura geográfica.';
+      } else if (newsState === 'error') {
+        state = hasPreviousNewsData ? 'stale' : 'error';
+        summary = hasPreviousNewsData
+          ? 'La actualización de noticias ha fallado. Se conserva la última lectura válida: ' +
+            mappedCount + ' de ' + rows.length + ' noticias tienen coordenadas.'
+          : 'No se ha podido consultar ninguna fuente de noticias y no hay una lectura anterior para representar.';
+      } else if (newsState === 'stale') {
+        state = 'stale';
+        summary = 'La última lectura de noticias es antigua; el globo conserva los marcadores disponibles.';
+      } else if (newsState === 'needs_reconciliation' || newsState === 'not_comparable') {
+        state = newsState;
+        summary = 'La cobertura de noticias no permite confirmar una representación geográfica completa.';
+      } else if (newsState === 'partial') {
+        state = 'partial';
+        summary = 'La consulta de noticias es parcial. ' + mappedCount + ' de ' + rows.length +
+          ' noticias disponibles tienen coordenadas válidas.';
+      } else if (newsState === 'empty' || (newsState === 'ready' && !rows.length)) {
         state = 'empty';
-        summary = 'No hay noticias para representar en el mapa en este momento.';
+        summary = 'La consulta de noticias ha terminado correctamente, pero no hay titulares para representar en el mapa.';
       } else if (!mappedCount) {
         state = 'not_comparable';
         summary = rows.length + ' noticias disponibles, pero ninguna incluye coordenadas geográficas válidas.';
@@ -9051,18 +9090,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         summary = mappedCount + ' de ' + rows.length + ' noticias están representadas con coordenadas válidas.';
       }
 
+      const countUnknown = ['not_requested', 'not_configured'].includes(state) ||
+        (state === 'loading' && !hasPreviousNewsData) ||
+        (state === 'error' && !hasPreviousNewsData);
+
       return renderDashboardDataStatus('globe-news-coverage-status', {
         state,
         source: 'Noticias · Mapa 3D',
-        recordCount: mappedCount,
+        recordCount: countUnknown ? null : mappedCount,
         recordNoun: 'noticia geolocalizada',
         recordNounPlural: 'noticias geolocalizadas',
         requestedPeriod: 'Mapa mundial',
-        hasPreviousData: rows.length > 0,
-        retryable: ['error', 'partial', 'loading'].includes(state),
+        hasPreviousData: hasPreviousNewsData,
+        retryable: ['error', 'partial', 'loading', 'stale'].includes(state),
         reasonCodes: [
           ...(globeRendererCoverage === 'error' ? ['globe_renderer_unavailable'] : []),
           ...(globeCartographyCoverage === 'error' ? ['world_cartography_unavailable'] : []),
+          ...(newsState === 'error' ? ['news_feed_request_failed'] : []),
+          ...(newsState === 'partial' ? ['news_feed_partial'] : []),
+          ...(state === 'stale' ? ['news_feed_stale'] : []),
           ...(mappedCount < rows.length ? ['news_without_coordinates'] : [])
         ],
         summary

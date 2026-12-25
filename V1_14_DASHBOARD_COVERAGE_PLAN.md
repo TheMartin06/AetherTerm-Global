@@ -583,3 +583,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La prueba de UI verifica que un símbolo sin divisa no recibe EUR ni conversión 1:1 por defecto; los atajos conocidos declaran USD/EUR y solo EUR confirmado arranca con FX 1.
 - Build visible v1.14.0-dev19. PR #6 continúa abierta como Draft; `main` permanece en v1.13.0.
 - No se ha desplegado Preview/Production ni se han modificado Neon o Trading 212.
+
+
+## 53. Coherencia entre el feed de noticias y el globo 3D (25-12-2026)
+
+- El estado geográfico del globo consulta el estado ya renderizado del feed de noticias en lugar de interpretar por sí solo una lista vacía como ausencia confirmada.
+- Se distinguen `not_requested`, `not_configured`, `loading`, `empty`, `partial`, `stale` y `error`; una recarga fallida con titulares anteriores se presenta como lectura antigua conservada, no como una cobertura actualizada.
+- Cada transición del estado del feed vuelve a evaluar el bloque del globo y el resumen global, sin disparar consultas adicionales ni reconstruir la fuente cartográfica.
+- Los conteos permanecen desconocidos antes de consultar o tras un fallo sin datos anteriores; el cero solo se conserva cuando la consulta confirma que no hay titulares.
+- Se añade una prueba de regresión para la sincronización de estados y se actualizan la versión de desarrollo y la caché estática a v1.14.0-dev20.
+- La validación CI de esta iteración queda pendiente de la ejecución del workflow sobre el nuevo commit.
