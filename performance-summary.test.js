@@ -368,11 +368,11 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("describe los registros FEE como pendientes de atribución, sin asumir que todos sean costes FX", () => {
     assert.match(appSource, /registro\(s\) FEE pendientes de clasificar y atribuir a ejecuciones o costes del broker/);
     assert.match(appSource, /registro\(s\) FEE sin atribución verificada/);
-    assert.doesNotMatch(appSource, /comisi[oó]n\\(es\\)\\/coste\\(s\\) FX pendiente\\(s\\) de conciliar/);
+    assert.doesNotMatch(appSource, /comisi[oó]n\(es\)\/coste\(s\) FX pendiente\(s\) de conciliar/);
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev20"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev21"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
     assert.match(workerSource, /aetherterm-v1.14-data-status-dev21/);
     assert.match(workerSource, /\.\/xirr\.js/);
