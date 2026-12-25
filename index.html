@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev21 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev22 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev21</span>
+          <span>v1.14.0-dev22</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -989,6 +989,16 @@
 
       <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
       <div id="perf-pane-summary" class="space-y-3 text-xs font-mono">
+        <details id="perf-transaction-audit" class="rounded-xl border border-term-border bg-term-bg/80 p-3 space-y-2">
+          <summary class="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+            <span>Inspección de movimientos y conciliación</span>
+            <span class="text-amber-300">Ver registros originales</span>
+          </summary>
+          <p id="perf-transaction-audit-status" class="text-[10px] text-slate-400">Pendiente de consultar el historial de transacciones.</p>
+          <p id="perf-transaction-audit-summary" class="text-[10px] text-slate-500">Los contadores no se confirman antes de recibir los registros.</p>
+          <div id="perf-transaction-audit-content" class="space-y-2"></div>
+          <p class="text-[10px] text-slate-500">Vista de solo lectura. Conserva el tipo y el importe originales; no cambia aportaciones, retiradas, rentabilidad ni clasificación contable.</p>
+        </details>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -1684,7 +1694,7 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev21 · En desarrollo</span>
+            <span class="font-bold text-emerald-300">v1.14.0-dev22 · En desarrollo</span>
             <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
@@ -1737,7 +1747,7 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.14.0-dev21"></script>
+    <script src="app.js?v=1.14.0-dev22"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
