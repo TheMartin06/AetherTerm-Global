@@ -619,5 +619,16 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 - La interfaz ya no etiqueta los registros genéricos `FEE` como si todos fueran comisiones FX. Se indica que están pendientes de clasificación y atribución a ejecuciones o costes del broker.
 - Se añade una prueba de regresión para impedir que el texto vuelva a inferir que `FEE` significa coste FX.
-- Versión visible y caché del service worker actualizadas a `v1.14.0-dev21`; la release publicada continúa en v1.13.0.
+- Versión visible y caché del service worker actualizadas a `v1.14.0-dev22`; la release publicada continúa en v1.13.0.
 - La validación CI de esta revisión queda pendiente. No se fusiona PR #6 ni se despliega Preview/Production.
+
+
+## 57. Inspección de movimientos pendientes y tipos genéricos FEE (25-12-2026)
+
+- Se añade `lib/transaction-audit.js`, un módulo puro de solo lectura que agrupa los registros recibidos en: DEPOSIT/WITHDRAW sin conversión de cuenta verificable, FEE genéricos, TRANSFER y tipos desconocidos.
+- Cada fila conserva referencia, fecha, tipo, importe original, divisa original, fuente FX e importe convertido únicamente cuando el mapeador confirma la divisa de cuenta. No aplica cotizaciones actuales, no usa el campo adicional `amountInEuro` como FX histórico y no inventa información ausente.
+- La vista plegable se integra dentro de Rendimiento → Capital & Realizado. Cada grupo está cerrado por defecto y tiene desplazamiento propio, para inspeccionar el historial sin alargar la página principal.
+- Los registros FEE se describen como tipo genérico, sin suponer que sean FX. Las transferencias se presentan con dirección basada en el signo, pero sin emparejarlas con CFD: la API no expone la contraparte.
+- Se añade `transaction-audit.test.js` para importes originales, divisas ausentes, FEE genérico, transferencias firmadas y tipos desconocidos.
+- La inspección no altera el capital neto, la elegibilidad de flujos, dividendos, P&L, XIRR ni Modified Dietz. No realiza peticiones adicionales a Trading 212 ni escribe en Neon.
+- Build actualizado a `v1.14.0-dev22`; validación CI pendiente.
