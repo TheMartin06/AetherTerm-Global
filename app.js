@@ -2311,11 +2311,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (!rows.length && !sectionComplete) {
         if (statusEl) setText(statusEl, loading
-          ? "Consultando el historial de transacciones de Trading 212…"
-          : (configured ? "Historial de transacciones aún no consultado." : "Trading 212 no está configurado; no hay historial consultado."));
-        if (summaryEl) setText(summaryEl, "Los contadores seguirán sin confirmar hasta recibir los registros.");
+          ? "Trading 212 está recuperando el historial. Todavía no hay registros de transacciones disponibles para inspeccionar."
+          : (configured
+            ? "No hay registros de transacciones en memoria; abre el historial para iniciar o reanudar la descarga."
+            : "Trading 212 no está configurado; no hay historial consultado."));
+        if (summaryEl) setText(summaryEl,
+          "0 transacciones disponibles en este momento. No se mostrarán contadores estimados ni se alterarán los cálculos.");
         if (contentEl) contentEl.innerHTML = "";
-        transactionAuditLastRenderKey = renderKey;
+        // No cachear el estado vacío: la siguiente actualización del historial
+        // debe volver a evaluar el panel aunque conserve la misma fecha de sync.
+        transactionAuditLastRenderKey = null;
         return;
       }
       if (renderKey === transactionAuditLastRenderKey) {
@@ -9694,7 +9699,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     window.addEventListener('DOMContentLoaded', async () => {
       const perfSec = document.getElementById('performance-section');
       if (perfSec) {
-        perfSec.addEventListener('click', () => {
+        perfSec.addEventListener('click', (event) => {
+          // La inspección usa los registros locales: no debe iniciar una nueva
+          // sincronización al desplegar sus tablas.
+          if (event.target?.closest?.('#perf-transaction-audit')) return;
           fetchTrading212HistoryIfNeeded(false);
         });
       }
@@ -9704,15 +9712,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // pedir páginas adicionales al broker.
       const transactionAuditPanel = document.getElementById('perf-transaction-audit');
       if (transactionAuditPanel) {
-        transactionAuditPanel.addEventListener('toggle', () => {
-          if (!transactionAuditPanel.open) return;
+        const refreshTransactionAuditView = () => {
           transactionAuditLastRenderKey = null;
           const auditCurrency = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
           const auditTransactions = Array.isArray(t212ActivityState.transactions)
             ? t212ActivityState.transactions
             : [];
           void renderTransactionAuditPanel(auditCurrency, auditTransactions);
+        };
+        transactionAuditPanel.addEventListener('toggle', () => {
+          if (transactionAuditPanel.open) refreshTransactionAuditView();
         });
+        // Respaldo para navegadores que restauran el estado abierto del <details>
+        // sin emitir toggle después de conectar los listeners.
+        if (transactionAuditPanel.open) refreshTransactionAuditView();
       }
       loadTickerTapeConfig();
       loadAssetExtrasFromStorage();
