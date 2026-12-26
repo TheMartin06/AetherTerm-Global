@@ -2416,7 +2416,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(item.type || "—") + '</td>' +
               '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
               '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
-              '<td class="px-2 py-1.5 text-slate-400 break-all">' + escapeHtml(item.id === null ? "Sin referencia" : String(item.id)) + '</td>' +
+              '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(item.id === null ? "Sin referencia" : String(item.id)) + '</td>' +
               '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(rowNote(item, group)) + '</td>' +
               '</tr>';
           }).join("");
