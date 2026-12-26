@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev24` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev25` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -81,7 +81,7 @@ F3 cubre también los paneles P1. Cotizaciones y alertas distinguen lectura vál
 
 Las copias JSON indican expresamente que son locales del navegador: no incluyen credenciales, actividad de Trading 212 ni snapshots persistidos en Neon. Los CSV de cartera, distribuciones y órdenes muestran cobertura parcial cuando faltan valoraciones, conversiones o páginas; un historial no consultado no aparece como vacío confirmado. El resumen transversal situado al inicio del dashboard agrega los estados ya renderizados y no genera peticiones adicionales.
 
-GitHub Actions #2134, HEAD 29a79519b78f49286a043474cb31c7603fa8241d: **543/543 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La última iteración impide que la búsqueda manual de activos asigne EUR o FX 1:1 sin divisa confirmada; se conserva el historial de pruebas del handler de cotizaciones. Build de interfaz v1.14.0-dev24. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama.
+GitHub Actions #2134, HEAD 29a79519b78f49286a043474cb31c7603fa8241d: **543/543 pruebas**, 0 fallos; Tailwind reproducible, sintaxis JavaScript y auditoría de dependencias completadas correctamente. La última iteración impide que la búsqueda manual de activos asigne EUR o FX 1:1 sin divisa confirmada; se conserva el historial de pruebas del handler de cotizaciones. Build de interfaz v1.14.0-dev25. F1, F2, F3 y la auditoría estática F4 siguen implementadas en la rama.
 
 La auditoría estática F4 ha comprobado 294 identificadores HTML sin duplicados, con versión visible v1.14.0-dev15 para distinguir el Preview futuro de la release publicada v1.13.0, la presencia de todos los destinos de estado del resumen transversal y la correspondencia exacta de los scripts locales con los recursos de caché del service worker. El service worker excluye documentos HTML, API y recursos externos. Se detectó y corrigió un fallback de divisa: si Yahoo Finance no comunica la divisa, la API ya no presupone USD ni trata una divisa ausente como EUR para el cambio de moneda.
 
@@ -161,7 +161,7 @@ La comparación entre capturas completas incorpora una lectura de cómo cambia e
 
 ### Integridad FX v1.14 — búsqueda manual de activos
 
-Los activos añadidos desde la búsqueda universal ya no se inicializan artificialmente en EUR ni con un cambio 1:1. Los atajos conocidos llevan su divisa de cotización explícita; los resultados de Yahoo sin divisa confirmada quedan como `—` y sin conversión hasta que la cotización aporte una divisa y un FX verificables. Solo EUR confirmado arranca con conversión 1:1. Build de interfaz: v1.14.0-dev24.
+Los activos añadidos desde la búsqueda universal ya no se inicializan artificialmente en EUR ni con un cambio 1:1. Los atajos conocidos llevan su divisa de cotización explícita; los resultados de Yahoo sin divisa confirmada quedan como `—` y sin conversión hasta que la cotización aporte una divisa y un FX verificables. Solo EUR confirmado arranca con conversión 1:1. Build de interfaz: v1.14.0-dev25.
 
 
 La iteración dev20 alinea el estado del globo 3D con la cobertura real del feed de noticias: distingue una consulta no solicitada de un vacío confirmado, refleja carga y parcialidad, y marca como antigua la última lectura conservada cuando falla una actualización. El estado del mapa se recalcula al cambiar el estado del feed, sin nuevas peticiones ni cambios en la cartografía o en los marcadores.
@@ -189,3 +189,8 @@ La inspección de movimientos ahora fuerza una lectura local del historial al ab
 ### Corrección de estado del inspector — dev24 (26-12-2026)
 
 La inspección de movimientos no debe iniciar una sincronización al abrirse: el listener delegado de Rendimiento ignora los clics dentro del inspector. Si el historial aún está descargándose, el estado del inspector lo indica expresamente. Los estados vacíos no quedan cacheados como resultado final, para que las siguientes páginas del historial permitan reintentar el render.
+
+
+### Renderizado síncrono del inspector de movimientos — dev25 (26-12-2026)
+
+La captura posterior a dev24 mostró que el panel seguía con sus textos iniciales aunque el historial de la página estuviera completo. Para eliminar una dependencia innecesaria, la inspección ahora clasifica y representa los registros de forma síncrona desde el array de transacciones ya cargado. Se eliminó el dynamic import del camino de renderizado. El panel registra en `data-audit-state` si la vista está en proceso, lista o ha fallado, así como el número de transacciones procesadas. No se hacen peticiones adicionales y no se modifica ningún cálculo financiero.
