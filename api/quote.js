@@ -40,6 +40,22 @@ function tvSymbolToYahooTicker(tvSymbol) {
   return s || "GC=F";
 }
 
+export function normalizeYahooQuoteCurrency(meta = {}, ticker = "") {
+  const rawCurrency = typeof meta?.currency === "string"
+    ? meta.currency.trim().toUpperCase()
+    : "";
+  if (!/^[A-Z]{3}$/.test(rawCurrency)) return null;
+
+  const regularPrice = Number(meta?.regularMarketPrice ?? meta?.previousClose);
+  if (rawCurrency === "GBP" &&
+      String(ticker || "").trim().toUpperCase().endsWith(".L") &&
+      Number.isFinite(regularPrice) &&
+      regularPrice > 50) {
+    return "GBX";
+  }
+  return rawCurrency;
+}
+
 async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   const safeRange = VALID_RANGES.has(range.toLowerCase()) ? range.toLowerCase() : "5d";
   const safeInterval = VALID_INTERVALS.has(interval.toLowerCase()) ? interval.toLowerCase() : "1h";
@@ -77,18 +93,34 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
 
   let price = Number(meta.regularMarketPrice || meta.previousClose || (history.length ? history[history.length - 1].c : 0));
   let prevClose = Number(meta.chartPreviousClose || meta.previousClose || price);
-  let currency = (meta.currency || "USD").toUpperCase();
-
-  if (currency === "GBP" && ticker.endsWith(".L") && price > 50) {
-    currency = "GBX";
-  }
+  const currency = normalizeYahooQuoteCurrency(meta, ticker);
+  if (!currency) return null;
+  const providerTimestampSeconds = Number(meta.regularMarketTime);
+  const providerTimestampMs = Number.isFinite(providerTimestampSeconds) && providerTimestampSeconds > 0
+    ? providerTimestampSeconds * 1000
+    : history.length
+      ? Number(history[history.length - 1].t)
+      : NaN;
+  const sourceUpdatedAtDate = new Date(providerTimestampMs);
+  const sourceUpdatedAt = Number.isFinite(sourceUpdatedAtDate.getTime())
+    ? sourceUpdatedAtDate.toISOString()
+    : null;
 
   if (!price || price <= 0) return null;
-  return { price, prevClose, currency, range: safeRange, interval: safeInterval, history: history.slice(-150) };
+  return {
+    price,
+    prevClose,
+    currency,
+    range: safeRange,
+    interval: safeInterval,
+    sourceUpdatedAt,
+    history: history.slice(-150)
+  };
 }
 
-async function getFxToEur(currency) {
-  const ccy = (currency || "EUR").toUpperCase();
+export async function getFxToEur(currency) {
+  const ccy = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  if (!/^[A-Z]{3}$/.test(ccy)) return { rate: null, fxFallback: true };
   if (ccy === "EUR") return { rate: 1.0, fxFallback: false };
 
   const now = Date.now();
@@ -175,6 +207,7 @@ export default async function handler(req, res) {
       fxToEur: fxResult.rate != null ? Number(fxResult.rate.toFixed(5)) : null,
       fxFallback: fxResult.fxFallback,
       updatedAt: new Date().toISOString(),
+      sourceUpdatedAt: quote.sourceUpdatedAt,
       history: quote.history
     });
   } catch (err) {

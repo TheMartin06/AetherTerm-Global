@@ -40,8 +40,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     let quickAssetsList = [...DEFAULT_QUICK_ASSETS];
     let t212AccountState = null;
     let lastT212SummaryAt = null;
+    let lastValidLiveQuote = null;
+    let liveQuoteRequestSequence = 0;
+    const LIVE_QUOTE_MAX_AGE_MS = 4 * 60 * 60 * 1000;
+    const T212_POSITION_PRICE_MAX_AGE_MS = 60 * 60 * 1000;
     let performanceAttributionModulePromise = null;
     let performanceAttributionRenderSequence = 0;
+    let transactionAuditModulePromise = null;
+    let transactionAuditRenderSequence = 0;
+    let transactionAuditLastRenderKey = null;
     const PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS = 5 * 60 * 1000;
     const T212_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
     let t212ActivityState = {
@@ -57,6 +64,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       truncated: false,
       transactionsTruncated: true,
       truncatedSections: { transactions: true, dividends: true, orders: true },
+      sectionErrors: { transactions: null, dividends: null, orders: null },
       updatedAt: 0
     };
     let historyFetchInFlight = null;
@@ -75,7 +83,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!badgeEl || !sumEl || !metaEl) return;
 
       const hasSyncedHistory = Number(t212ActivityState.updatedAt || 0) > 0;
-      const hasError = Boolean(t212ActivityState.lastError) || (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
+      const hasError = Boolean(t212ActivityState.lastError) ||
+        (Array.isArray(t212ActivityState.errors) && t212ActivityState.errors.length > 0);
       const isPartial = hasError ||
         Boolean(t212ActivityState.truncated) ||
         Boolean(t212ActivityState.transactionsTruncated) ||
@@ -97,81 +106,143 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         !Boolean(t212ActivityState.doneSections?.dividends) ||
         !Boolean(t212ActivityState.doneSections?.orders);
 
-      let statusLabel = 'Pendiente de sincronización';
-      let badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
-      let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
+      const allHistorySectionsDownloaded = Boolean(
+        t212ActivityState.doneSections?.transactions &&
+        t212ActivityState.doneSections?.dividends &&
+        t212ActivityState.doneSections?.orders
+      );
+      const countTotal = (t212ActivityState.orders?.length || 0) +
+        (t212ActivityState.dividends?.length || 0) +
+        (t212ActivityState.transactions?.length || 0);
 
+      let summaryText = 'Sincroniza o abre el panel para evaluar la integridad del historial.';
       if (hasError && !hasSyncedHistory) {
-        statusLabel = 'Error de sincronización';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40';
-        summaryText = `Fallo al obtener historial: ${escapeHtml(t212ActivityState.lastError || t212ActivityState.errors[0] || 'error de red')}.`;
+        const errorMessage = String(
+          t212ActivityState.lastError || t212ActivityState.errors?.[0] || 'error de red'
+        ).slice(0, 220);
+        summaryText = 'Fallo al obtener historial: ' + errorMessage + '.';
       } else if (t212ActivityState.loadingInProgress) {
-        const loadedCount = (t212ActivityState.orders?.length || 0) +
-          (t212ActivityState.dividends?.length || 0) +
-          (t212ActivityState.transactions?.length || 0);
-        statusLabel = 'Cargando';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
-        summaryText = `Cargando historial: ${loadedCount} movimientos`;
+        summaryText = 'Cargando historial: ' + countTotal + ' movimientos. ' +
+          (hasSyncedHistory ? 'Se conservan los datos válidos ya descargados.' : 'Todavía no hay una lectura completa.');
       } else if (!hasSyncedHistory) {
-        statusLabel = 'Pendiente de sincronización';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/60 text-amber-300 border border-amber-500/40';
-        summaryText = 'Historial aún no consultado. Haz clic en el panel o en una pestaña para cargarlo.';
+        summaryText = serverIntegrationStatus.trading212?.configured
+          ? 'Historial aún no consultado. Abre una pestaña del rendimiento para iniciar la carga.'
+          : 'Trading 212 no está configurado en el servidor; el historial no se ha consultado.';
       } else if (isPartial) {
-        const allHistorySectionsDownloaded = Boolean(
-          t212ActivityState.doneSections?.transactions &&
-          t212ActivityState.doneSections?.dividends &&
-          t212ActivityState.doneSections?.orders
-        );
-        statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40';
         const reasons = [];
         if (!t212ActivityState.doneSections?.transactions) reasons.push('transacciones pendientes');
         if (!t212ActivityState.doneSections?.dividends) reasons.push('dividendos pendientes');
         if (!t212ActivityState.doneSections?.orders) reasons.push('órdenes pendientes');
-        if (totalsMeta.unconvertedTxCount > 0) reasons.push(`${totalsMeta.unconvertedTxCount} movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(`${totalsMeta.undatedExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin fecha válida`);
-        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(`${totalsMeta.unreliableExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable`);
-        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(`${totalsMeta.duplicateExternalTxCount} movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID`);
-        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(`${totalsMeta.unconvertedTransferCount} transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ${acc}`);
-        if (totalsMeta.undatedTransferCount > 0) reasons.push(`${totalsMeta.undatedTransferCount} transferencia(s) interna(s) sin fecha válida`);
-        if (totalsMeta.unreliableTransferCount > 0) reasons.push(`${totalsMeta.unreliableTransferCount} transferencia(s) interna(s) sin ID original fiable`);
-        if (totalsMeta.duplicateTransferCount > 0) reasons.push(`${totalsMeta.duplicateTransferCount} transferencia(s) interna(s) duplicada(s) por ID`);
-        if (totalsMeta.unconvertedDivCount > 0) reasons.push(`${totalsMeta.unconvertedDivCount} dividendo(s) en divisa extranjera sin convertir`);
-        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(`${totalsMeta.returnOfCapitalCount} devolución(es) de capital pendientes de conciliar`);
-        if (totalsMeta.duplicateDividendCount > 0) reasons.push(`${totalsMeta.duplicateDividendCount} distribución(es) duplicada(s) por ID de origen`);
-        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(`${totalsMeta.unclassifiedDistributionCount} distribución(es) fiscal(es) o sin tipo reconocido`);
-
-        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(`${totalsMeta.unreconciledFeeCount} comisión(es)/coste(s) FX pendiente(s) de conciliar por separado`);
-        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(`${totalsMeta.unclassifiedTransactionCount} movimiento(s) con tipo no reconocido`);
-        if (totalsMeta.transferMatchedCount > 0) reasons.push(`${totalsMeta.transferMatchedCount} transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios`);
-        if (hasError) reasons.push('aviso en última petición');
+        if (totalsMeta.unconvertedTxCount > 0) reasons.push(totalsMeta.unconvertedTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin importe válido o conversión histórica verificable a ' + acc);
+        if (totalsMeta.undatedExternalTxCount > 0) reasons.push(totalsMeta.undatedExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin fecha válida');
+        if (totalsMeta.unreliableExternalTxCount > 0) reasons.push(totalsMeta.unreliableExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable');
+        if (totalsMeta.duplicateExternalTxCount > 0) reasons.push(totalsMeta.duplicateExternalTxCount + ' movimiento(s) DEPOSIT/WITHDRAW duplicado(s) por ID');
+        if (totalsMeta.unconvertedTransferCount > 0) reasons.push(totalsMeta.unconvertedTransferCount + ' transferencia(s) interna(s) sin importe válido o conversión histórica verificable a ' + acc);
+        if (totalsMeta.undatedTransferCount > 0) reasons.push(totalsMeta.undatedTransferCount + ' transferencia(s) interna(s) sin fecha válida');
+        if (totalsMeta.unreliableTransferCount > 0) reasons.push(totalsMeta.unreliableTransferCount + ' transferencia(s) interna(s) sin ID original fiable');
+        if (totalsMeta.duplicateTransferCount > 0) reasons.push(totalsMeta.duplicateTransferCount + ' transferencia(s) interna(s) duplicada(s) por ID');
+        if (totalsMeta.unconvertedDivCount > 0) reasons.push(totalsMeta.unconvertedDivCount + ' dividendo(s) en divisa extranjera sin convertir');
+        if (totalsMeta.returnOfCapitalCount > 0) reasons.push(totalsMeta.returnOfCapitalCount + ' devolución(es) de capital pendientes de conciliar');
+        if (totalsMeta.duplicateDividendCount > 0) reasons.push(totalsMeta.duplicateDividendCount + ' distribución(es) duplicada(s) por ID de origen');
+        if (totalsMeta.unclassifiedDistributionCount > 0) reasons.push(totalsMeta.unclassifiedDistributionCount + ' distribución(es) fiscal(es) o sin tipo reconocido');
+        if (totalsMeta.unreconciledFeeCount > 0) reasons.push(totalsMeta.unreconciledFeeCount + ' registro(s) FEE pendientes de clasificar y atribuir a ejecuciones o costes del broker');
+        if (totalsMeta.unclassifiedTransactionCount > 0) reasons.push(totalsMeta.unclassifiedTransactionCount + ' movimiento(s) con tipo no reconocido');
+        if (totalsMeta.transferMatchedCount > 0) reasons.push(totalsMeta.transferMatchedCount + ' transferencia(s) internas contabilizadas dentro de los flujos de Invest, separadas de los depósitos bancarios');
+        if (hasError) {
+          const errorMessage = String(t212ActivityState.lastError || t212ActivityState.errors?.[0] || 'error de red').slice(0, 180);
+          reasons.push('última petición: ' + errorMessage);
+        }
         const transactionStatus = isTransactionHistoryIncomplete(t212ActivityState, totalsMeta)
           ? 'Capital neto y TIR pendientes de completar transacciones.'
           : 'Capital neto y TIR disponibles con las transacciones y transferencias completas.';
+        const statusLabel = allHistorySectionsDownloaded ? 'Conciliación pendiente' : 'Parcial';
         summaryText = allHistorySectionsDownloaded
-          ? `Las tres secciones del historial están descargadas. Conciliación pendiente: ${reasons.join(' · ')}. ${transactionStatus}`
-          : `Historial parcial (${reasons.join(' · ')}). ${transactionStatus}`;
+          ? statusLabel + ': Las tres secciones del historial están descargadas. ' + 'Conciliación pendiente: ' + reasons.join(' · ') + '. ' + transactionStatus
+          : statusLabel + ': historial incompleto (' + (reasons.join(' · ') || 'faltan secciones por confirmar') + '). ' + transactionStatus;
+      } else if (countTotal === 0) {
+        summaryText = 'Trading 212 ha confirmado las tres secciones del historial y no ha devuelto órdenes, dividendos ni transacciones para el ámbito disponible.';
       } else {
-        statusLabel = 'Completo';
-        badgeCls = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40';
-        summaryText = 'Historial recuperado sin truncado ni divisas pendientes de conversión. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
+        summaryText = 'Historial recuperado sin truncado ni incidencias de integridad pendientes. Las transferencias entre cuentas se contabilizan por separado dentro de los flujos de Invest.';
       }
 
-      badgeEl.textContent = statusLabel;
-      badgeEl.className = badgeCls;
-      sumEl.textContent = summaryText;
+      const updatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const updatedAtDate = new Date(updatedAtMs);
+      const updatedAtIso = hasSyncedHistory && Number.isFinite(updatedAtDate.getTime())
+        ? updatedAtDate.toISOString()
+        : null;
+      const historyAgeMs = updatedAtIso ? Math.max(0, Date.now() - updatedAtMs) : 0;
+      const isStale = Boolean(updatedAtIso) &&
+        !t212ActivityState.loadingInProgress &&
+        historyAgeMs > T212_HISTORY_CACHE_TTL_MS;
+      if (isStale && !isPartial && hasSyncedHistory) {
+        summaryText += ' La última lectura válida supera los 30 minutos; se conserva como referencia y no se presenta como actual.';
+      }
+      let coverageState = 'not_requested';
+      if (t212ActivityState.loadingInProgress) {
+        coverageState = 'loading';
+      } else if (hasError) {
+        coverageState = 'error';
+      } else if (!hasSyncedHistory) {
+        coverageState = serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured';
+      } else if (isPartial) {
+        coverageState = allHistorySectionsDownloaded ? 'needs_reconciliation' : 'partial';
+      } else if (countTotal === 0) {
+        coverageState = 'empty';
+      } else if (isStale) {
+        coverageState = 'stale';
+      } else {
+        coverageState = 'ready';
+      }
 
-      const countTotal = (t212ActivityState.orders?.length || 0) +
-        (t212ActivityState.dividends?.length || 0) +
-        (t212ActivityState.transactions?.length || 0);
-      const syncTime = hasSyncedHistory
-        ? new Date(t212ActivityState.updatedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      const coverage = normalizeDashboardDataStatusForUi({
+        state: coverageState,
+        source: 'Trading 212',
+        updatedAt: updatedAtIso,
+        recordCount: updatedAtIso ? countTotal : null,
+        recordNoun: 'movimiento',
+        recordNounPlural: 'movimientos',
+        currency: /^[A-Z]{3}$/.test(String(acc || '')) ? acc : null,
+        requestedPeriod: 'Historial disponible',
+        hasPreviousData: Boolean(updatedAtIso),
+        isStale: isStale,
+        retryable: hasError ? true : null,
+        reasonCodes: [
+          ...(hasError ? ['history_fetch_error'] : []),
+          ...(!allHistorySectionsDownloaded && hasSyncedHistory ? ['incomplete_history_sections'] : []),
+          ...(allHistorySectionsDownloaded && isPartial ? ['history_needs_reconciliation'] : [])
+        ],
+        summary: summaryText
+      });
+
+      const badgeToneClass = coverage.tone === 'danger'
+        ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950/70 text-rose-300 border border-rose-500/40'
+        : coverage.tone === 'warning' || coverage.tone === 'info'
+          ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950/70 text-amber-300 border border-amber-500/40'
+          : coverage.tone === 'success'
+            ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+            : 'px-2 py-0.5 rounded text-[11px] font-bold bg-term-elevated text-slate-300 border border-term-border';
+
+      badgeEl.textContent = coverage.label;
+      badgeEl.className = badgeToneClass;
+      badgeEl.dataset.coverageStatus = coverage.state;
+      badgeEl.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+      badgeEl.title = coverage.label + ': ' + coverage.summary;
+      badgeEl.setAttribute('aria-label', 'Integridad del historial: ' + coverage.label + '. ' + coverage.summary);
+      sumEl.textContent = summaryText;
+      sumEl.dataset.coverageStatus = coverage.state;
+      sumEl.title = coverage.summary;
+
+      const syncTime = updatedAtIso
+        ? new Date(updatedAtMs).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
         : '—';
       const oldestStr = t212ActivityState.oldestRecordAt
         ? new Date(t212ActivityState.oldestRecordAt).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
         : '—';
       const dupes = Number(t212ActivityState.duplicatesRemoved || 0);
-      metaEl.textContent = `Movimientos: ${countTotal} · Más antiguo: ${oldestStr} · Duplicados omitidos (carga): ${dupes} · Sync: ${syncTime}`;
+      metaEl.textContent = 'Movimientos: ' + countTotal + ' · Más antiguo: ' + oldestStr +
+        ' · Duplicados omitidos (carga): ' + dupes + ' · Sync: ' + syncTime;
+      metaEl.dataset.coverageStatus = coverage.state;
+      metaEl.title = formatDashboardDataStatusMetadata(coverage);
     }
 
     const T212_PROGRESS_STORAGE = 'aetherterm_t212_history_progress_v1';
@@ -277,6 +348,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         cursors: { ...(state.cursors || {}) },
         doneSections: { ...(state.doneSections || {}) },
         oldestRecordAt: state.oldestRecordAt || null,
+        sectionErrors: { ...(state.sectionErrors || {}) },
         updatedAt: Number(state.updatedAt || 0)
       };
       for (const section of Object.keys(caps)) {
@@ -485,6 +557,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           t212ActivityState.transactions = Array.isArray(raw.transactions) ? raw.transactions : (t212ActivityState.transactions || []);
           t212ActivityState.cursors = raw.cursors || { transactions: null, dividends: null, orders: null };
           t212ActivityState.doneSections = raw.doneSections || { transactions: false, dividends: false, orders: false };
+          t212ActivityState.sectionErrors = raw.sectionErrors && typeof raw.sectionErrors === 'object'
+            ? {
+                transactions: typeof raw.sectionErrors.transactions === 'string' ? raw.sectionErrors.transactions : null,
+                dividends: typeof raw.sectionErrors.dividends === 'string' ? raw.sectionErrors.dividends : null,
+                orders: typeof raw.sectionErrors.orders === 'string' ? raw.sectionErrors.orders : null
+              }
+            : { transactions: null, dividends: null, orders: null };
           if (raw.updatedAt) t212ActivityState.updatedAt = Number(raw.updatedAt);
           t212ActivityState.oldestRecordAt = raw.oldestRecordAt || null;
           Object.assign(t212ActivityState, getHistoryCompletionFlags(t212ActivityState.doneSections));
@@ -618,6 +697,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         oldestRecordAt: hasHistoryObj && h.oldestRecordAt ? h.oldestRecordAt : (t212ActivityState.oldestRecordAt || null),
         errors: hasHistoryObj && Array.isArray(h.errors) ? h.errors : (t212ActivityState.errors || []),
         lastError: hasSectionStatus ? null : (t212ActivityState.lastError || null),
+        sectionErrors: t212ActivityState.sectionErrors || { transactions: null, dividends: null, orders: null },
         updatedAt: hasSectionStatus ? Date.now() : (t212ActivityState.updatedAt || 0)
       };
       saveHistoryProgressToStorage();
@@ -825,8 +905,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         t212ActivityState.lastError = null;
         renderPerformanceDashboard();
 
-        const sectionErrors = {};
+        const sectionErrors = { ...(t212ActivityState.sectionErrors || {}) };
         const publishSectionErrors = () => {
+          t212ActivityState.sectionErrors = {
+            transactions: sectionErrors.transactions || null,
+            dividends: sectionErrors.dividends || null,
+            orders: sectionErrors.orders || null
+          };
           t212ActivityState.lastError = HISTORY_SECTION_ORDER
             .map((section) => sectionErrors[section])
             .find(Boolean) || null;
@@ -838,6 +923,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           // siguiendo los encabezados oficiales de límite y reset.
           await Promise.all(HISTORY_SECTION_ORDER.map(async (secName) => {
             if (t212ActivityState.doneSections?.[secName]) return;
+            delete sectionErrors[secName];
+            publishSectionErrors();
             try {
               await fetchTrading212HistorySection(
                 secName,
@@ -1216,6 +1303,56 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           </div>
         `).join('');
       }
+
+      const projectionChart = document.getElementById('dcalc-projection-chart');
+      if (projectionChart) {
+        const rows = Array.isArray(sim.yearlyRows) ? sim.yearlyRows : [];
+        if (!rows.length) {
+          projectionChart.innerHTML = '<p class="text-[11px] text-slate-500">No hay puntos suficientes para dibujar la simulación.</p>';
+          projectionChart.setAttribute('aria-label', 'No hay datos anuales para el gráfico de simulación.');
+        } else {
+          const values = rows.flatMap((row) => [
+            Number(row.contributedCapital),
+            Number(row.capitalNoReinv),
+            Number(row.capitalReinv)
+          ]).filter(Number.isFinite);
+          const maxValue = Math.max(1, ...values);
+          const pointX = (index) => rows.length === 1
+            ? 320
+            : 24 + (index / (rows.length - 1)) * 592;
+          const pointY = (value) => 178 - (Math.max(0, Number(value) || 0) / maxValue) * 146;
+          const pointsFor = (key) => rows.map((row, index) =>
+            pointX(index).toFixed(1) + ',' + pointY(row[key]).toFixed(1)
+          ).join(' ');
+          const last = rows[rows.length - 1];
+          const lastX = pointX(rows.length - 1).toFixed(1);
+          const contributedY = pointY(last.contributedCapital).toFixed(1);
+          const noReinvestY = pointY(last.capitalNoReinv).toFixed(1);
+          const reinvestY = pointY(last.capitalReinv).toFixed(1);
+          projectionChart.innerHTML = [
+            '<svg viewBox="0 0 640 216" role="presentation" aria-hidden="true" class="simulation-projection-svg">',
+            '<line x1="24" y1="32" x2="616" y2="32" class="simulation-chart-gridline"/>',
+            '<line x1="24" y1="105" x2="616" y2="105" class="simulation-chart-gridline"/>',
+            '<line x1="24" y1="178" x2="616" y2="178" class="simulation-chart-gridline"/>',
+            '<polyline points="' + pointsFor('contributedCapital') + '" class="simulation-chart-line-contributed"/>',
+            '<polyline points="' + pointsFor('capitalNoReinv') + '" class="simulation-chart-line-no-reinvest"/>',
+            '<polyline points="' + pointsFor('capitalReinv') + '" class="simulation-chart-line-reinvest"/>',
+            '<circle cx="' + lastX + '" cy="' + contributedY + '" r="3.5" class="simulation-chart-dot-contributed"/>',
+            '<circle cx="' + lastX + '" cy="' + noReinvestY + '" r="3.5" class="simulation-chart-dot-no-reinvest"/>',
+            '<circle cx="' + lastX + '" cy="' + reinvestY + '" r="3.5" class="simulation-chart-dot-reinvest"/>',
+            '<text x="24" y="205" class="simulation-chart-axis-label">Año 1</text>',
+            '<text x="616" y="205" text-anchor="end" class="simulation-chart-axis-label">Año ' + escapeHtml(last.year) + '</text>',
+            '</svg>'
+          ].join('');
+          projectionChart.setAttribute(
+            'aria-label',
+            'Simulación hasta el año ' + last.year + ': capital aportado ' +
+            last.contributedCapital.toFixed(2) + ' ' + acc +
+            ', capital sin reinversión ' + last.capitalNoReinv.toFixed(2) + ' ' + acc +
+            ', capital con reinversión ' + last.capitalReinv.toFixed(2) + ' ' + acc + '.'
+          );
+        }
+      }
     }
 
         function convertAmountToAccountCurrency(amount, origCurrency, accountCurrency, explicitConvertedBase = null) {
@@ -1303,7 +1440,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
       if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} comisión(es)/coste(s) FX pendiente(s) de conciliar con el P&L del broker`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} registro(s) FEE sin atribución verificada a ejecuciones o costes del broker`);
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
@@ -1512,6 +1649,92 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (selectedCcy !== 'ALL' && ccy !== selectedCcy) return false;
         return true;
       });
+
+      const monthlyChart = document.getElementById('dividend-monthly-history-chart');
+      const monthlyChartStatus = document.getElementById('dividend-history-chart-status');
+      if (monthlyChart && monthlyChartStatus) {
+        const buildMonthlySeries = window.AetherTermDividendHistory?.buildMonthlyDividendSeries;
+        if (typeof buildMonthlySeries !== 'function') {
+          monthlyChartStatus.textContent = 'Motor del gráfico no disponible';
+          monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">No se ha podido cargar el módulo de análisis mensual.</p>';
+          monthlyChart.setAttribute('aria-label', 'Gráfico de cobros mensuales no disponible.');
+        } else {
+          const monthlyRecords = filteredDivs.map((dividend) => ({
+            paidOn: dividend.paidOn || dividend.dateTime || null,
+            amount: convertDividendAmountToAccountCurrency(
+              dividend,
+              acc,
+              taxMode === 'GROSS' ? 'GROSS' : 'NET'
+            )
+          }));
+          const monthlySeries = buildMonthlySeries(monthlyRecords, {
+            now: now.getTime(),
+            months: 12
+          });
+          const historyComplete = t212ActivityState.doneSections?.dividends === true;
+          const historyFresh = isHistoryCacheFresh(t212ActivityState);
+          const mappingCurrent = t212ActivityState.dividendMappingRefreshPending !== true;
+          const conversionIssues = monthlySeries.invalidDateCount + monthlySeries.invalidAmountCount;
+          const monthlyComplete = monthlySeries.ok &&
+            historyComplete &&
+            historyFresh &&
+            mappingCurrent &&
+            conversionIssues === 0;
+          const partialParts = [];
+          if (!historyComplete) partialParts.push('historial todavía parcial');
+          if (!historyFresh) partialParts.push('última lectura antigua');
+          if (!mappingCurrent) partialParts.push('reclasificación de distribuciones pendiente');
+          if (monthlySeries.invalidDateCount) partialParts.push(monthlySeries.invalidDateCount + ' sin fecha');
+          if (monthlySeries.invalidAmountCount) partialParts.push(monthlySeries.invalidAmountCount + ' sin conversión comparable');
+
+          if (!monthlySeries.ok) {
+            monthlyChartStatus.textContent = 'No disponible';
+            monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">No se puede determinar el período de referencia.</p>';
+            monthlyChart.setAttribute('aria-label', 'Gráfico mensual no disponible por fecha de referencia inválida.');
+          } else if (!monthlySeries.buckets.length) {
+            monthlyChartStatus.textContent = monthlyComplete
+              ? 'Sin cobros registrados en el período consultado'
+              : 'Parcial · no hay barras comparables';
+            monthlyChart.innerHTML = '<p class="text-[11px] text-slate-500">' +
+              (monthlyComplete
+                ? 'No hay cobros con fecha y conversión comparable en los últimos 12 meses del historial recibido.'
+                : 'No hay cobros convertibles con fecha para dibujar. ' + partialParts.join(' · ') + '.') +
+              ' Los meses sin barra no se interpretan como cero.</p>';
+            monthlyChart.setAttribute(
+              'aria-label',
+              'No hay barras mensuales comparables; los meses sin barra no se interpretan como cero.'
+            );
+          } else {
+            const taxModeLabel = taxMode === 'GROSS' ? 'bruto' : 'neto';
+            monthlyChartStatus.textContent = (monthlyComplete ? 'Historial completo' : 'Subtotal parcial') +
+              ' · ' + monthlySeries.recordCount + ' cobro(s) · ' + acc + ' · ' + taxModeLabel +
+              (partialParts.length ? ' · ' + partialParts.join(', ') : '');
+            monthlyChart.setAttribute(
+              'aria-label',
+              'Cobros mensuales reales convertidos a ' + acc +
+              '. Solo se muestran meses con registros; no es una previsión.'
+            );
+            monthlyChart.innerHTML = monthlySeries.buckets.map((bucket) => {
+              const amount = bucket.amount;
+              const sign = amount >= 0 ? '+' : '';
+              const width = monthlySeries.maxMagnitude > 0
+                ? Math.min(100, Math.round((Math.abs(amount) / monthlySeries.maxMagnitude) * 100))
+                : 0;
+              const tone = amount >= 0 ? 'dividend-history-positive' : 'dividend-history-negative';
+              return [
+                '<div class="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)_auto] items-center gap-2">',
+                '<span class="text-[10px] text-slate-400 capitalize">' + escapeHtml(bucket.label) + '</span>',
+                '<div class="dividend-history-track"><div class="dividend-history-fill ' +
+                  tone + ' bar-width-' + width + '"></div></div>',
+                '<span class="text-[10px] font-mono font-semibold ' +
+                  (amount >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' +
+                  sign + amount.toFixed(2) + ' ' + safeAcc + '</span>',
+                '</div>'
+              ].join('');
+            }).join('');
+          }
+        }
+      }
 
       const cutoff12m = Date.now() - 365 * 24 * 3600 * 1000;
       let trailing12mBase = 0;
@@ -1776,9 +1999,31 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dietzDetailEl = document.getElementById("perf-attribution-dietz-detail");
       const detailEl = document.getElementById("perf-attribution-detail");
       const setText = (element, value) => { if (element) element.textContent = value; };
-      const setStatus = (element, label, tone) => {
+      const setStatus = (element, label, tone, state = null, summary = '') => {
         if (!element) return;
+        const fallbackState = state || (tone === 'success' ? 'ready' : tone === 'warning' ? 'partial' : 'not_requested');
+        const coverage = normalizeDashboardDataStatusForUi({
+          state: fallbackState,
+          source: 'Trading 212',
+          updatedAt: Number(t212ActivityState.updatedAt || 0) > 0 &&
+            Number.isFinite(new Date(Number(t212ActivityState.updatedAt)).getTime())
+            ? new Date(Number(t212ActivityState.updatedAt)).toISOString()
+            : null,
+          recordCount: Number(t212ActivityState.updatedAt || 0) > 0
+            ? (transactions.length + dividends.length + orders.length)
+            : null,
+          currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
+          requestedPeriod: 'Historial y snapshots de ' + activeEvolutionPeriod,
+          hasPreviousData: Number(t212ActivityState.updatedAt || 0) > 0,
+          isStale: Number(t212ActivityState.updatedAt || 0) > 0 &&
+            Date.now() - Number(t212ActivityState.updatedAt) > T212_HISTORY_CACHE_TTL_MS,
+          summary: summary || label
+        });
         element.textContent = label;
+        element.dataset.coverageStatus = coverage.state;
+        element.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+        element.title = coverage.label + ': ' + coverage.summary;
+        element.setAttribute('aria-label', label + '. ' + coverage.summary);
         const classes = {
           success: "px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/30",
           warning: "px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950/60 text-amber-200 border border-amber-500/30",
@@ -1790,11 +2035,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const sequence = ++performanceAttributionRenderSequence;
       const currency = normalizeCurrencyCode(accountCurrency || "");
       if (!currency || !t212AccountState) {
-        setStatus(statusEl, "Pendiente de sincronización", "neutral");
-        setStatus(xirrStatusEl, "Pendiente", "neutral");
+        setStatus(statusEl, "Pendiente de sincronización", "neutral", serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured', "La atribución necesita una cuenta conectada y una divisa base válida.");
+        setStatus(xirrStatusEl, "Pendiente", "neutral", serverIntegrationStatus.trading212?.configured ? 'not_requested' : 'not_configured', "Todavía no hay un historial de flujos consultado.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Conecta Trading 212 para obtener el valor actual de la cartera.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'not_requested', "Modified Dietz necesita capturas históricas en una misma divisa.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Necesita capturas históricas en una misma divisa.");
         setText(detailEl, "La atribución no se calcula hasta disponer de una cuenta y una divisa base válidas.");
@@ -1802,11 +2047,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (t212ActivityState.loadingInProgress) {
-        setStatus(statusEl, "Cargando historial", "warning");
-        setStatus(xirrStatusEl, "Cargando", "neutral");
+        setStatus(statusEl, "Cargando historial", "warning", 'loading', "Se está recuperando el historial paginado de Trading 212.");
+        setStatus(xirrStatusEl, "Cargando", "neutral", 'loading', "Esperando a que termine la recuperación progresiva de transacciones.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "Esperando a que termine la recuperación progresiva de transacciones.");
-        setStatus(dietzStatusEl, "Pendiente", "neutral");
+        setStatus(dietzStatusEl, "Pendiente", "neutral", 'loading', "Esperando a que termine la recuperación de snapshots e historial.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "Esperando a que termine la recuperación del historial.");
         setText(detailEl, "No se publican porcentajes mientras se está cargando el historial para evitar resultados transitorios.");
@@ -1862,11 +2107,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const fullStatus = result.status === "complete" &&
           result.componentAttributionStatus === "complete";
-        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning");
+        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning", fullStatus ? 'ready' : 'partial', fullStatus ? "Atribución completa con los componentes disponibles." : "Hay componentes o secciones del historial pendientes de conciliación.");
 
         if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
           const sign = result.xirr >= 0 ? "+" : "";
-          setStatus(xirrStatusEl, "Calculada", "success");
+          setStatus(xirrStatusEl, "Calculada", "success", 'ready', "XIRR calculada con flujos y valoración terminal comparables.");
           setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
@@ -1878,7 +2123,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
             terminalSource + " " + terminalLabel + ".");
         } else {
-          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning");
+          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning", result.xirrStatus === "not_comparable" ? 'not_comparable' : 'partial', performanceAttributionIssueMessage(result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied"));
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const flowDetails = performanceAttributionFlowIssueDetails(result);
@@ -1888,7 +2133,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const dietz = result.modifiedDietz || {};
         if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
           const sign = dietz.overallReturnPct >= 0 ? "+" : "";
-          setStatus(dietzStatusEl, "Completa", "success");
+          setStatus(dietzStatusEl, "Completa", "success", 'ready', "Modified Dietz calculado con intervalos y snapshots válidos.");
           setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
           setText(
             dietzDetailEl,
@@ -1896,7 +2141,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
           );
         } else {
-          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning");
+          setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning", dietz.ok ? 'partial' : 'not_comparable', "Modified Dietz no dispone de cobertura comparable suficiente para todo el periodo.");
           setText(dietzEl, "—");
           const failedInterval = Array.isArray(dietz.intervals)
             ? dietz.intervals.find((interval) => !interval.ok)
@@ -1963,7 +2208,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           componentIssues.push(distributionSummary.unclassifiedDistributions + " distribución(es) sin clasificar");
         }
         if (result.unreconciledFeeCount > 0) {
-          componentIssues.push(result.unreconciledFeeCount + " comisión(es)/coste(s) FX pendiente(s) de conciliar");
+          componentIssues.push(result.unreconciledFeeCount + " registro(s) FEE sin atribución verificada");
         }
         if (componentIssues.length) {
           setText(detailEl, "Atribución por componentes parcial: " + componentIssues.join(" · ") +
@@ -1974,14 +2219,251 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } catch (error) {
         if (sequence !== performanceAttributionRenderSequence) return;
         performanceAttributionModulePromise = null;
-        setStatus(statusEl, "No disponible", "warning");
-        setStatus(xirrStatusEl, "No disponible", "neutral");
+        setStatus(statusEl, "No disponible", "warning", 'error', "No se pudo cargar el módulo de atribución financiera.");
+        setStatus(xirrStatusEl, "No disponible", "neutral", 'error', "No se pudo cargar el módulo de atribución financiera.");
         setText(xirrEl, "—");
         setText(xirrDetailEl, "No se pudo cargar el módulo de atribución financiera.");
-        setStatus(dietzStatusEl, "No disponible", "neutral");
+        setStatus(dietzStatusEl, "No disponible", "neutral", 'error', "No se pudo calcular Modified Dietz con esta carga.");
         setText(dietzEl, "—");
         setText(dietzDetailEl, "No se pudo calcular Modified Dietz con esta carga.");
         setText(detailEl, "Se conservan los indicadores anteriores; no se han modificado snapshots ni datos de cuenta.");
+      }
+    }
+
+
+    function transactionAuditAmount(value, currency) {
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+      return new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(Number(value)) +
+        (currency ? " " + currency : "");
+    }
+
+    function transactionAuditDate(value) {
+      if (typeof value !== "string" || !value.trim()) return "—";
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp)
+        ? new Date(timestamp).toLocaleString("es-ES", { timeZone: "UTC" }) + " UTC"
+        : value;
+    }
+
+    function renderTransactionAuditTable(rows, group) {
+      const records = Array.isArray(rows) ? rows : [];
+      if (!records.length) return '<p class="text-[11px] text-slate-500 p-2">No hay registros de esta categoría en la respuesta recibida.</p>';
+      const reasonLabel = (reason) => ({
+        invalid_amount: "Importe ausente o inválido",
+        missing_currency: "Divisa ausente o inválida",
+        missing_account_currency: "Divisa base desconocida",
+        missing_historical_fx: "Sin conversión histórica verificable"
+      }[reason] || "Sin detalle adicional");
+      const noteFor = (row) => {
+        if (group === "fees") return "Tipo FEE genérico; naturaleza pendiente de atribución";
+        if (group === "transfers") {
+          if (row.originalAmount === null) return "Importe no disponible";
+          return row.originalAmount > 0 ? "Entrada en Invest; contraparte no publicada" :
+            row.originalAmount < 0 ? "Salida de Invest; contraparte no publicada" : "Importe cero";
+        }
+        if (group === "cash") return reasonLabel(row.unresolvedReason);
+        return "Tipo no incluido en el contrato conocido";
+      };
+      const body = records.map((row) => {
+        const original = transactionAuditAmount(row.originalAmount, row.originalCurrency);
+        const accountValue = row.verifiedConversion
+          ? transactionAuditAmount(row.convertedAmount, row.mappedBaseCurrency)
+          : "—";
+        return '<tr class="border-t border-term-border/70">' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-300">' + escapeHtml(transactionAuditDate(row.dateTime)) + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(row.type || "—") + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
+          '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
+          '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(row.id || "Sin referencia") + '</td>' +
+          '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(noteFor(row)) + '</td>' +
+          '</tr>';
+      }).join("");
+      return '<div class="max-h-72 overflow-y-auto overflow-x-auto rounded-lg border border-term-border/70">' +
+        '<table class="w-full text-[10px] font-mono text-left">' +
+        '<thead class="sticky top-0 bg-term-card text-slate-400"><tr>' +
+        '<th class="px-2 py-1.5">Fecha (UTC)</th><th class="px-2 py-1.5">Tipo</th>' +
+        '<th class="px-2 py-1.5">Importe original</th><th class="px-2 py-1.5">Importe cuenta verificado</th>' +
+        '<th class="px-2 py-1.5">Referencia</th><th class="px-2 py-1.5">Lectura</th>' +
+        '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    }
+
+    function renderTransactionAuditPanel(accountCurrency, transactions) {
+      const panel = document.getElementById("perf-transaction-audit");
+      if (!panel) return;
+
+      const statusEl = document.getElementById("perf-transaction-audit-status");
+      const summaryEl = document.getElementById("perf-transaction-audit-summary");
+      const contentEl = document.getElementById("perf-transaction-audit-content");
+      const rows = Array.isArray(transactions) ? transactions : [];
+      const baseCurrency = /^[A-Z]{3}$/.test(String(accountCurrency || "").trim().toUpperCase())
+        ? String(accountCurrency).trim().toUpperCase()
+        : null;
+      const sectionComplete = t212ActivityState.doneSections?.transactions === true;
+      const loading = t212ActivityState.loadingInProgress === true;
+      const updateAt = Number(t212ActivityState.updatedAt || 0);
+      const identityOf = (item) => String(item?.id ?? item?.reference ?? item?.dateTime ?? "");
+      const renderKey = [
+        baseCurrency || "—", rows.length,
+        rows.length ? identityOf(rows[0]) : "",
+        rows.length ? identityOf(rows[rows.length - 1]) : "",
+        updateAt, sectionComplete ? "done" : "partial", loading ? "loading" : "idle"
+      ].join("|");
+
+      if (renderKey === transactionAuditLastRenderKey) return;
+
+      // Update the visible state before processing records. This is synchronous:
+      // it does not depend on dynamic import(), an extra network request or SW cache.
+      if (statusEl) setText(statusEl, loading
+        ? "Trading 212 está recuperando el historial. Se muestran los registros ya recibidos."
+        : sectionComplete
+          ? "Historial de transacciones descargado; inspección basada en los registros recibidos."
+          : rows.length
+            ? "Historial parcial: los registros visibles pueden no representar todavía todo el periodo."
+            : "No hay registros de transacciones disponibles para inspeccionar.");
+      if (summaryEl) setText(summaryEl, "Preparando el resumen de movimientos…");
+      if (contentEl) contentEl.innerHTML = "";
+      panel.dataset.auditState = "rendering";
+
+      try {
+        const finiteNumber = (value) => {
+          if (value === null || value === undefined || (typeof value !== "number" && typeof value !== "string")) return null;
+          if (typeof value === "string" && !value.trim()) return null;
+          const number = typeof value === "number" ? value : Number(value);
+          return Number.isFinite(number) ? number : null;
+        };
+        const normalizeCode = (value) => {
+          const code = typeof value === "string" ? value.trim().toUpperCase() : "";
+          return /^[A-Z]{3}$/.test(code) ? code : null;
+        };
+        const normalized = rows.filter((item) => item && typeof item === "object").map((item) => {
+          const type = typeof item.type === "string" ? item.type.trim().toUpperCase() : "";
+          const originalAmount = finiteNumber(item.originalAmount ?? item.amount);
+          const originalCurrency = normalizeCode(item.originalCurrency ?? item.currency);
+          const mappedBaseCurrency = normalizeCode(item.baseCurrency);
+          const convertedAmount = finiteNumber(item.convertedAmount);
+          const verifiedConversion = Boolean(
+            convertedAmount !== null &&
+            baseCurrency &&
+            mappedBaseCurrency === baseCurrency &&
+            originalCurrency &&
+            (originalCurrency === baseCurrency || item.fxSource !== "missing_fx")
+          );
+          let unresolvedReason = null;
+          if (type === "DEPOSIT" || type === "WITHDRAW") {
+            if (originalAmount === null) unresolvedReason = "invalid_amount";
+            else if (!originalCurrency) unresolvedReason = "missing_currency";
+            else if (!baseCurrency) unresolvedReason = "missing_account_currency";
+            else if (!verifiedConversion) unresolvedReason = "missing_historical_fx";
+          }
+          return {
+            id: item.id ?? item.reference ?? null,
+            type,
+            dateTime: typeof item.dateTime === "string" && item.dateTime.trim() ? item.dateTime.trim() : null,
+            originalAmount,
+            originalCurrency,
+            convertedAmount: verifiedConversion ? convertedAmount : null,
+            mappedBaseCurrency,
+            verifiedConversion,
+            unresolvedReason
+          };
+        });
+
+        const unresolvedCashFlows = normalized.filter((item) =>
+          (item.type === "DEPOSIT" || item.type === "WITHDRAW") && item.unresolvedReason !== null
+        );
+        const feeRecords = normalized.filter((item) => item.type === "FEE");
+        const transfers = normalized.filter((item) => item.type === "TRANSFER");
+        const knownTypes = ["DEPOSIT", "WITHDRAW", "FEE", "TRANSFER", "INTEREST_ON_FREE_CASH", "LENDING_INTEREST"];
+        const unknownRecords = normalized.filter((item) => !knownTypes.includes(item.type));
+
+        const amountLabel = (value, currency) => value === null
+          ? "—"
+          : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(value) + (currency ? " " + currency : "");
+        const dateLabel = (value) => {
+          if (!value) return "—";
+          const timestamp = Date.parse(value);
+          return Number.isFinite(timestamp)
+            ? new Date(timestamp).toLocaleString("es-ES", { timeZone: "UTC" }) + " UTC"
+            : value;
+        };
+        const reasonLabel = (reason) => ({
+          invalid_amount: "Importe ausente o inválido",
+          missing_currency: "Divisa ausente o inválida",
+          missing_account_currency: "Divisa base desconocida",
+          missing_historical_fx: "Sin conversión histórica verificable"
+        }[reason] || "Sin detalle adicional");
+        const rowNote = (item, group) => {
+          if (group === "fees") return "FEE genérico; naturaleza pendiente de atribución";
+          if (group === "cash") return reasonLabel(item.unresolvedReason);
+          if (group === "transfers") return item.originalAmount === null
+            ? "Importe no disponible"
+            : item.originalAmount > 0
+              ? "Entrada en Invest; contraparte no publicada"
+              : item.originalAmount < 0
+                ? "Salida de Invest; contraparte no publicada"
+                : "Importe cero";
+          return "Tipo no incluido en el contrato conocido";
+        };
+        const tableFor = (items, group) => {
+          if (!items.length) return '<p class="text-[11px] text-slate-500 p-2">No hay registros de esta categoría.</p>';
+          const body = items.map((item) => {
+            const original = amountLabel(item.originalAmount, item.originalCurrency);
+            const accountValue = item.verifiedConversion
+              ? amountLabel(item.convertedAmount, item.mappedBaseCurrency)
+              : "—";
+            return '<tr class="border-t border-term-border/70">' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-300">' + escapeHtml(dateLabel(item.dateTime)) + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(item.type || "—") + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
+              '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(item.id === null ? "Sin referencia" : String(item.id)) + '</td>' +
+              '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(rowNote(item, group)) + '</td>' +
+              '</tr>';
+          }).join("");
+          return '<div class="max-h-72 overflow-y-auto overflow-x-auto rounded-lg border border-term-border/70">' +
+            '<table class="w-full text-[10px] font-mono text-left">' +
+            '<thead class="sticky top-0 bg-term-card text-slate-400"><tr>' +
+            '<th class="px-2 py-1.5">Fecha (UTC)</th><th class="px-2 py-1.5">Tipo</th>' +
+            '<th class="px-2 py-1.5">Importe original</th><th class="px-2 py-1.5">Importe cuenta verificado</th>' +
+            '<th class="px-2 py-1.5">Referencia</th><th class="px-2 py-1.5">Lectura</th>' +
+            '</tr></thead><tbody>' + body + '</tbody></table></div>';
+        };
+        const groupMarkup = (label, items, note, key) =>
+          '<details class="rounded-lg border border-term-border/70 bg-term-bg p-2 space-y-2" data-audit-group="' + key + '">' +
+          '<summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200">' +
+          '<span>' + escapeHtml(label) + '</span><span class="text-amber-300">' + items.length + '</span></summary>' +
+          '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
+          tableFor(items, key) + '</details>';
+
+        if (summaryEl) setText(summaryEl,
+          normalized.length + " transacciones recibidas · " +
+          unresolvedCashFlows.length + " DEPOSIT/WITHDRAW sin EUR verificable · " +
+          feeRecords.length + " FEE genéricos · " +
+          transfers.length + " transferencias · " +
+          unknownRecords.length + " tipos no reconocidos"
+        );
+        if (contentEl) {
+          contentEl.innerHTML =
+            '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
+            groupMarkup("DEPOSIT / WITHDRAW sin conversión EUR", unresolvedCashFlows,
+              "Se muestran los importes originales y el motivo de la falta de conversión. No se aplica un tipo de cambio actual ni se excluyen automáticamente del capital.", "cash") +
+            groupMarkup("FEE · tipo genérico", feeRecords,
+              "El endpoint no identifica si cada FEE es FX, impuesto u otra comisión. La atribución exige cotejar la referencia con el detalle de costes de las ejecuciones.", "fees") +
+            groupMarkup("TRANSFER · movimientos internos", transfers,
+              "El signo indica entrada o salida desde Invest. La API no devuelve la cuenta contraparte y estos registros no se emparejan automáticamente con CFD.", "transfers") +
+            groupMarkup("Otros tipos de transacción", unknownRecords,
+              "Se conservan como tipo desconocido; no se les asigna un significado contable por aproximación.", "unknown") +
+            '</div>';
+        }
+        panel.dataset.auditState = "ready";
+        panel.dataset.auditTransactionCount = String(normalized.length);
+        transactionAuditLastRenderKey = renderKey;
+      } catch (error) {
+        panel.dataset.auditState = "error";
+        if (statusEl) setText(statusEl, "No se pudo representar el historial de movimientos.");
+        if (summaryEl) setText(summaryEl, String(error?.message || "Error de inspección local."));
+        if (contentEl) contentEl.textContent = "";
+        transactionAuditLastRenderKey = null;
       }
     }
 
@@ -1992,6 +2474,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
       void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
+      void renderTransactionAuditPanel(acc, transactions);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
       const unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
@@ -2022,8 +2505,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // 2. Dividendos cobrados (bruto/retención/neto y conversión sin perder extranjeros)
       let totalDivBase = 0;
       let incomeDividendCount = 0;
+      let convertedIncomeDividendCount = 0;
       let unconvertedDivCount = 0;
       let returnOfCapitalCount = 0;
+      let taxAdjustmentDistributionCount = 0;
       let unclassifiedDistributionCount = 0;
       let duplicateDividendCount = 0;
       const foreignDivByCcy = new Map();
@@ -2046,6 +2531,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           returnOfCapitalCount += 1;
           continue;
         }
+        if (distributionClass === 'tax_adjustment') {
+          taxAdjustmentDistributionCount += 1;
+          continue;
+        }
         if (distributionClass !== 'income') {
           unclassifiedDistributionCount += 1;
           continue;
@@ -2061,6 +2550,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const k = d.short || d.ticker || 'OTRO';
         if (amtBase !== null && Number.isFinite(amtBase)) {
+          convertedIncomeDividendCount += 1;
           totalDivBase += amtBase;
           byTickerMap.set(k, (byTickerMap.get(k) || 0) + amtBase);
         } else if (!Number.isFinite(netAmt) || netAmt !== 0) {
@@ -2088,6 +2578,83 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         transferMatchedCount,
         unreconciledFeeCount
       });
+
+      const historyUpdatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const historyUpdatedAtDate = new Date(historyUpdatedAtMs);
+      const historyUpdatedAtIso = historyUpdatedAtMs > 0 && Number.isFinite(historyUpdatedAtDate.getTime())
+        ? historyUpdatedAtDate.toISOString()
+        : null;
+      const historyIsStale = Boolean(historyUpdatedAtIso) &&
+        Date.now() - historyUpdatedAtMs > T212_HISTORY_CACHE_TTL_MS;
+      const renderHistorySectionCoverage = (elementId, sectionName, records, issueCount = 0) => {
+        const rows = Array.isArray(records) ? records : [];
+        const sectionComplete = t212ActivityState.doneSections?.[sectionName] === true;
+        const hasPreviousData = sectionComplete || rows.length > 0;
+        const configured = serverIntegrationStatus.trading212?.configured === true;
+        let sectionState = 'not_requested';
+        if (t212ActivityState.loadingInProgress) {
+          sectionState = 'loading';
+        } else if (!hasPreviousData) {
+          sectionState = configured ? 'not_requested' : 'not_configured';
+        } else if (!sectionComplete) {
+          sectionState = 'partial';
+        } else if (issueCount > 0) {
+          sectionState = 'needs_reconciliation';
+        } else if (rows.length === 0) {
+          sectionState = 'empty';
+        } else if (historyIsStale) {
+          sectionState = 'stale';
+        } else {
+          sectionState = 'ready';
+        }
+
+        const sectionLabel = sectionName === 'dividends' ? 'Dividendos' : 'Órdenes';
+        let sectionSummary = '';
+        if (sectionState === 'loading') {
+          sectionSummary = 'Consultando el historial de ' + sectionLabel.toLowerCase() + ' de Trading 212.';
+        } else if (sectionState === 'not_configured') {
+          sectionSummary = 'Trading 212 no está configurado; no se ha consultado este historial.';
+        } else if (sectionState === 'not_requested') {
+          sectionSummary = 'El historial de ' + sectionLabel.toLowerCase() + ' todavía no se ha consultado.';
+        } else if (sectionState === 'partial') {
+          sectionSummary = rows.length + ' registro(s) recibidos; Trading 212 todavía no ha confirmado el final de esta sección.';
+        } else if (sectionState === 'needs_reconciliation') {
+          sectionSummary = issueCount + ' incidencia(s) requieren conciliación antes de considerar completos los importes o la clasificación.';
+        } else if (sectionState === 'empty') {
+          sectionSummary = 'Trading 212 ha confirmado que no hay registros en esta sección del historial disponible.';
+        } else if (sectionState === 'stale') {
+          sectionSummary = 'Se conserva la última lectura completa de ' + sectionLabel.toLowerCase() + ', pero supera los 30 minutos.';
+        } else {
+          sectionSummary = 'Historial de ' + sectionLabel.toLowerCase() + ' completo: ' + rows.length + ' registro(s) recibidos.';
+        }
+
+        return renderDashboardDataStatus(elementId, {
+          state: sectionState,
+          source: 'Trading 212',
+          updatedAt: historyUpdatedAtIso,
+          recordCount: hasPreviousData ? rows.length : null,
+          recordNoun: sectionName === 'dividends' ? 'dividendo' : 'orden',
+          recordNounPlural: sectionName === 'dividends' ? 'dividendos' : 'órdenes',
+          currency: /^[A-Z]{3}$/.test(acc) ? acc : null,
+          requestedPeriod: 'Historial disponible',
+          hasPreviousData,
+          isStale: sectionState === 'stale',
+          retryable: sectionState === 'partial' ? true : null,
+          reasonCodes: [
+            ...(!sectionComplete && hasPreviousData ? ['incomplete_history_section'] : []),
+            ...(issueCount > 0 ? ['history_needs_reconciliation'] : [])
+          ],
+          summary: sectionSummary
+        });
+      };
+
+      renderHistorySectionCoverage(
+        'dividend-coverage-status',
+        'dividends',
+        dividends,
+        unconvertedDivCount + unclassifiedDistributionCount + duplicateDividendCount
+      );
+      renderHistorySectionCoverage('orders-coverage-status', 'orders', orders);
 
       // Capital contributed to this Invest account includes cash entering/leaving
       // it from other Trading 212 accounts, kept separately from bank deposits.
@@ -2194,10 +2761,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const cashInterestSummary = window.AetherTermPerformanceSummary?.summarizeInterestIncome(transactions, acc);
       const cashInterestTotalEl = document.getElementById('perf-cash-interest-total');
       const cashInterestDetailEl = document.getElementById('perf-cash-interest-detail');
+      const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true;
       if (cashInterestTotalEl && cashInterestDetailEl) {
         if (cashInterestSummary?.baseTotal !== null && cashInterestSummary?.baseTotal !== undefined) {
           const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
-          cashInterestTotalEl.textContent = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
+          const interestValueLabel = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
+          cashInterestTotalEl.textContent = transactionsHistoryComplete ? interestValueLabel : 'Parcial · ' + interestValueLabel;
         } else {
           cashInterestTotalEl.textContent = '—';
         }
@@ -2212,14 +2781,32 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
         if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
         if (cashInterestSummary?.unreliableIdentityCount) detailParts.push(`${cashInterestSummary.unreliableIdentityCount} sin ID original fiable`);
-        cashInterestDetailEl.textContent = detailParts.join(' · ') || 'No hay abonos de interés sobre efectivo en el historial cargado.';
+        if (!transactionsHistoryComplete && detailParts.length) {
+          detailParts.push('historial de transacciones parcial; el importe es un subtotal');
+        }
+        cashInterestDetailEl.textContent = detailParts.join(' · ') || (
+          t212ActivityState.doneSections?.transactions === true
+            ? 'No hay abonos de interés sobre efectivo en el historial completo de transacciones.'
+            : 'Todavía no hay abonos de interés confirmados; el historial de transacciones sigue incompleto.'
+        );
       }
 
       const divTotEl = document.getElementById('perf-dividends-total');
       const divCntEl = document.getElementById('perf-dividends-count');
-      if (divTotEl) divTotEl.textContent = incomeDividendCount > 0
-        ? `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`
-        : '0.00 ' + safeAcc;
+      const dividendsHistoryComplete = t212ActivityState.doneSections?.dividends === true;
+      if (divTotEl) {
+        if (convertedIncomeDividendCount > 0) {
+          const knownDividendTotal = `${totalDivBase >= 0 ? '+' : ''}${totalDivBase.toFixed(2)} ${safeAcc}`;
+          const knownTotalIsPartial = !dividendsHistoryComplete ||
+            unconvertedDivCount > 0 ||
+            unclassifiedDistributionCount > 0;
+          divTotEl.textContent = knownTotalIsPartial ? 'Parcial · ' + knownDividendTotal : knownDividendTotal;
+        } else if (dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0) {
+          divTotEl.textContent = '0.00 ' + safeAcc;
+        } else {
+          divTotEl.textContent = '—';
+        }
+      }
       if (divCntEl) {
         const extraForeign = unconvertedDivCount > 0
           ? ` · +${unconvertedDivCount} sin convertir (${Array.from(foreignDivByCcy.entries()).map(([c, v]) => `${v >= 0 ? '+' : ''}${v.toFixed(2)} ${c}`).join(', ')})`
@@ -2227,10 +2814,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const distributionCounts = [];
         if (incomeDividendCount > 0) distributionCounts.push(`${incomeDividendCount} de ingreso`);
         if (returnOfCapitalCount > 0) distributionCounts.push(`${returnOfCapitalCount} devolución(es) de capital`);
-        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} fiscal(es) o sin clasificar`);
+        if (taxAdjustmentDistributionCount > 0) distributionCounts.push(`${taxAdjustmentDistributionCount} ajuste(s) fiscal(es)`);
+        if (unclassifiedDistributionCount > 0) distributionCounts.push(`${unclassifiedDistributionCount} sin clasificar`);
         divCntEl.textContent = dedupedDividends.length
-          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}`
-          : 'Sin distribuciones registradas';
+          ? `${dedupedDividends.length} distribuciones · ${distributionCounts.join(' · ')}${duplicateDividendCount ? ` · ${duplicateDividendCount} duplicado(s) omitido(s)` : ''}${extraForeign}` + (dividendsHistoryComplete ? '' : ' · historial parcial')
+          : (dividendsHistoryComplete
+            ? 'Sin distribuciones registradas'
+            : 'Historial de distribuciones pendiente de completar; todavía no se confirma un cero.');
       }
 
       const divByTickerEl = document.getElementById('perf-dividends-by-ticker');
@@ -2243,7 +2833,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold text-emerald-400">+${val.toFixed(2)} ${safeAcc}</span>
               </div>
             `).join('')
-          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
+          : `<div class="col-span-full text-slate-400">${unconvertedDivCount > 0 ? 'Hay dividendos extranjeros pendientes de conversión a ' + safeAcc + '.' : !dividendsHistoryComplete ? 'Historial de dividendos pendiente de completar.' : 'Sin dividendos registrados en el historial reciente.'}</div>`;
       }
 
       const divListEl = document.getElementById('perf-dividends-list');
@@ -2288,7 +2878,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="font-bold ${isIncomeDistribution ? 'text-emerald-400' : 'text-slate-300'} whitespace-nowrap">${amountPrefix}${originalAmountLabel}${escapeHtml(convStr)}</span>
               </div>`;
             }).join('')
-          : `<div class="text-slate-400">No hay pagos de dividendos para mostrar.</div>`;
+          : `<div class="text-slate-400">${dividendsHistoryComplete ? 'No hay pagos de dividendos para mostrar.' : 'Historial de dividendos pendiente de completar.'}</div>`;
       }
 
       // 3. P&L realizado, P&L no realizado y Efecto divisa (separados)
@@ -2409,6 +2999,76 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
           knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
         }
+
+        const contributionChart = document.getElementById('perf-known-breakdown-chart');
+        const contributionStatus = document.getElementById('perf-known-breakdown-status');
+        if (contributionChart && contributionStatus) {
+          const contributionRows = [
+            { label: 'P&L realizado', value: apiRealized },
+            { label: 'P&L no realizado', value: apiUnrealized },
+            { label: 'Dividendos', value: divVal },
+            { label: 'Intereses', value: interestVal }
+          ].map((row) => ({
+            ...row,
+            numeric: row.value === null || row.value === undefined || row.value === ''
+              ? null
+              : Number(row.value)
+          }));
+          const contributionComparable = known.complete === true &&
+            contributionRows.every((row) => row.numeric !== null && Number.isFinite(row.numeric));
+
+          if (!contributionComparable) {
+            contributionStatus.textContent = 'Parcial · desglose no comparable';
+            contributionChart.innerHTML =
+              '<p class="text-[11px] text-slate-500">El desglose aparecerá cuando el historial, las valoraciones y las conversiones estén completos. Los componentes ausentes no se dibujan como cero.</p>';
+            contributionChart.setAttribute(
+              'aria-label',
+              'Desglose pendiente: falta completar el historial, las valoraciones o las conversiones.'
+            );
+          } else {
+            const maxMagnitude = Math.max(0, ...contributionRows.map((row) => Math.abs(row.numeric)));
+            contributionStatus.textContent = 'Completo · eje de equilibrio';
+            const accessibleRows = contributionRows.map((row) =>
+              row.label + ': ' + (row.numeric >= 0 ? 'ganancia ' : 'pérdida ') +
+              Math.abs(row.numeric).toFixed(2) + ' ' + safeAcc
+            ).join('. ');
+            contributionChart.setAttribute(
+              'aria-label',
+              'Componentes completos del resultado conocido. El eje central representa cero; ' +
+              'las pérdidas se extienden hacia la izquierda y las ganancias hacia la derecha. ' +
+              accessibleRows + '. Las barras comparan magnitudes absolutas, no porcentajes del total.'
+            );
+            const axisLegend = [
+              '<div class="performance-contribution-axis-legend" aria-hidden="true">',
+              '<span>− Pérdida</span><span>0</span><span>Ganancia +</span>',
+              '</div>'
+            ].join('');
+            contributionChart.innerHTML = axisLegend + contributionRows.map((row) => {
+              const magnitude = Math.abs(row.numeric);
+              const width = maxMagnitude > 0
+                ? Math.min(50, Math.round((magnitude / maxMagnitude) * 50))
+                : 0;
+              const amount = (row.numeric >= 0 ? '+' : '') +
+                row.numeric.toFixed(2) + ' ' + safeAcc;
+              const tone = row.numeric >= 0
+                ? 'performance-contribution-positive performance-contribution-to-right'
+                : 'performance-contribution-negative performance-contribution-to-left';
+              return [
+                '<div class="performance-contribution-row">',
+                '<div class="performance-contribution-row-head">',
+                '<span class="text-[11px] text-slate-300">' + row.label + '</span>',
+                '<span class="text-[11px] font-mono font-semibold ' +
+                  (row.numeric >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + amount + '</span>',
+                '</div>',
+                '<div class="performance-contribution-track" aria-hidden="true">',
+                '<span class="performance-contribution-zero"></span>',
+                '<span class="performance-contribution-fill ' + tone +
+                  ' bar-width-' + width + '"></span>',
+                '</div></div>'
+              ].join('');
+            }).join('');
+          }
+        }
       }
 
       renderOrdersDiaryPane();
@@ -2417,9 +3077,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const ccyMap = new Map();
       const mktMap = new Map();
       let totalValAll = 0;
+      let comparablePositionCount = 0;
       for (const pos of lastDedupedPositions) {
         const m = computePositionMetrics(pos, 0, acc);
-        if (!m.hasValidValuation || m.val == null || !(m.val > 0)) continue;
+        if (!m.hasValidValuation || m.val == null || !Number.isFinite(m.val) || !(m.val > 0)) continue;
+        comparablePositionCount += 1;
         totalValAll += m.val;
         const cKey = m.unitCcy || acc;
         const mKey = detectMarketLabelFromTvSymbol(pos.tvSymbol);
@@ -2427,31 +3089,132 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         mktMap.set(mKey, (mktMap.get(mKey) || 0) + m.val);
       }
 
-      const renderBars = (entriesMap, targetId) => {
+      const allocationPositionCount = lastDedupedPositions.length;
+      const uncomparablePositionCount = Math.max(0, allocationPositionCount - comparablePositionCount);
+      const allocationUpdatedAtMs = Date.parse(String(lastT212SummaryAt || ''));
+      const allocationUpdatedAtIso = Number.isFinite(allocationUpdatedAtMs) && allocationUpdatedAtMs > 0
+        ? new Date(allocationUpdatedAtMs).toISOString()
+        : null;
+      const allocationIsStale = Boolean(allocationUpdatedAtIso) &&
+        Date.now() - allocationUpdatedAtMs > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+      const allocationConfigured = serverIntegrationStatus.trading212?.configured === true;
+      let allocationState = 'not_requested';
+      let allocationSummary = '';
+      if (!t212AccountState) {
+        allocationState = allocationConfigured ? 'not_requested' : 'not_configured';
+        allocationSummary = allocationConfigured
+          ? 'Trading 212 está configurado, pero la cartera todavía no se ha consultado.'
+          : 'Trading 212 no está configurado; no se puede calcular el reparto.';
+      } else if (allocationPositionCount === 0) {
+        allocationState = 'empty';
+        allocationSummary = 'Trading 212 ha confirmado que no hay posiciones abiertas para repartir.';
+      } else if (comparablePositionCount === 0) {
+        allocationState = 'not_comparable';
+        allocationSummary = 'Hay ' + allocationPositionCount + ' posiciones, pero ninguna tiene una valoración positiva comparable en la divisa de cuenta.';
+      } else if (uncomparablePositionCount > 0) {
+        allocationState = 'partial';
+        allocationSummary = uncomparablePositionCount + ' de ' + allocationPositionCount + ' posiciones no tienen una valoración positiva comparable. Se omiten los porcentajes para no presentar el subtotal valorado como si fuera el 100% de la cartera.';
+      } else if (allocationIsStale) {
+        allocationState = 'stale';
+        allocationSummary = 'Se conserva el último reparto calculable, pero la valoración de cartera supera los cinco minutos.';
+      } else {
+        allocationState = 'ready';
+        allocationSummary = 'Las ' + allocationPositionCount + ' posiciones tienen una valoración positiva comparable en ' + (acc || 'la divisa de cuenta') + '.';
+      }
+
+      const allocationCoverage = renderDashboardDataStatus('allocation-coverage-status', {
+        state: allocationState,
+        source: 'Trading 212',
+        updatedAt: allocationUpdatedAtIso,
+        recordCount: t212AccountState ? allocationPositionCount : null,
+        currency: /^[A-Z]{3}$/.test(acc) ? acc : null,
+        requestedPeriod: 'Cartera actual',
+        hasPreviousData: Boolean(t212AccountState),
+        isStale: allocationState === 'stale',
+        retryable: ['partial', 'not_comparable', 'stale'].includes(allocationState),
+        reasonCodes: [
+          ...(uncomparablePositionCount > 0 ? ['unvalued_positions'] : []),
+          ...(allocationIsStale ? ['stale_account_valuation'] : [])
+        ],
+        summary: allocationSummary
+      });
+
+      const renderAllocationDonut = (entriesMap, targetId, groupLabel) => {
         const el = document.getElementById(targetId);
         if (!el) return;
-        if (!entriesMap.size || totalValAll <= 0) {
-          el.innerHTML = `<div class="text-slate-400">Sin posiciones valoradas todavía.</div>`;
+        if (allocationState === 'partial' || allocationState === 'not_comparable') {
+          el.textContent = allocationSummary;
           return;
         }
-        const sorted = Array.from(entriesMap.entries()).sort((a, b) => b[1] - a[1]);
-        el.innerHTML = sorted.map(([name, val]) => {
-          const pct = (val / totalValAll) * 100;
-          const widthClass = Math.round(Math.max(0, Math.min(100, pct)));
-          return `<div class="space-y-1">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-200">${escapeHtml(name)}</span>
-              <span class="text-amber-300 font-bold">${pct.toFixed(1)}% (~${val.toFixed(1)} ${safeAcc})</span>
-            </div>
-            <div class="w-full h-1.5 bg-term-card rounded-full overflow-hidden">
-              <div class="h-full bg-amber-400 rounded-full bar-width-${widthClass}"></div>
-            </div>
-          </div>`;
+        if (allocationState === 'empty') {
+          el.textContent = 'La cuenta no tiene posiciones abiertas.';
+          return;
+        }
+        if (allocationState === 'not_requested' || allocationState === 'not_configured') {
+          el.textContent = allocationSummary;
+          return;
+        }
+
+        const buildSegments = window.AetherTermAllocationDonut?.buildAllocationDonutSegments;
+        if (typeof buildSegments !== 'function') {
+          el.textContent = 'No se ha podido cargar el gráfico de composición.';
+          return;
+        }
+        const model = buildSegments(Array.from(entriesMap.entries()), totalValAll);
+        if (!model.ok) {
+          el.textContent = 'El reparto no se puede representar porque los subtotales no cuadran con el valor total.';
+          return;
+        }
+        if (!model.segments.length) {
+          el.textContent = allocationSummary || 'No hay posiciones valoradas para calcular el reparto.';
+          return;
+        }
+
+        const circumference = model.circumference;
+        const segmentMarkup = model.segments.map((segment) => {
+          const remainingLength = Math.max(0, circumference - segment.dashLength);
+          return '<circle cx="60" cy="60" r="44" fill="none" stroke="' +
+            segment.color + '" stroke-width="14" stroke-linecap="butt" ' +
+            'stroke-dasharray="' + segment.dashLength.toFixed(3) + ' ' +
+            remainingLength.toFixed(3) + '" stroke-dashoffset="' +
+            segment.dashOffset.toFixed(3) + '" transform="rotate(-90 60 60)"></circle>';
         }).join('');
+        const legendMarkup = model.segments.map((segment) => {
+          return '<div class="allocation-donut-legend-row">' +
+            '<span class="allocation-donut-swatch allocation-color-' +
+              segment.paletteIndex + '" aria-hidden="true"></span>' +
+            '<span class="allocation-donut-name">' + escapeHtml(segment.name) + '</span>' +
+            '<strong class="allocation-donut-percent">' +
+              segment.percentage.toFixed(1) + '%</strong>' +
+            '<span class="allocation-donut-value">~' +
+              segment.value.toFixed(1) + ' ' + safeAcc + '</span>' +
+          '</div>';
+        }).join('');
+        const ariaSummary = model.segments.map((segment) =>
+          segment.name + ' ' + segment.percentage.toFixed(1) + '%'
+        ).join(', ');
+
+        el.innerHTML =
+          '<div class="allocation-donut-layout">' +
+            '<svg class="allocation-donut-svg" viewBox="0 0 120 120" role="img" aria-label="' +
+              escapeHtml(groupLabel + ': ' + ariaSummary) + '">' +
+              '<circle cx="60" cy="60" r="44" fill="none" stroke="#2f2d28" stroke-width="14"></circle>' +
+              segmentMarkup +
+              '<text x="60" y="57" text-anchor="middle" class="allocation-donut-count">' +
+                model.segments.length + '</text>' +
+              '<text x="60" y="70" text-anchor="middle" class="allocation-donut-center-label">' +
+                (model.segments.length === 1 ? 'grupo' : 'grupos') + '</text>' +
+            '</svg>' +
+            '<div class="allocation-donut-legend" aria-label="Detalle de ' +
+              escapeHtml(groupLabel.toLowerCase()) + '">' + legendMarkup + '</div>' +
+          '</div>' +
+          '<div class="allocation-donut-total">Valor valorado · ' +
+            totalValAll.toLocaleString("es-ES", { maximumFractionDigits: 0 }) +
+            ' ' + safeAcc + '</div>';
       };
 
-      renderBars(ccyMap, 'perf-alloc-currency');
-      renderBars(mktMap, 'perf-alloc-market');
+      renderAllocationDonut(ccyMap, 'perf-alloc-currency', 'Distribución por divisa');
+      renderAllocationDonut(mktMap, 'perf-alloc-market', 'Distribución por mercado');
       renderDividendsAdvancedModule();
     }
 
@@ -2469,6 +3232,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     };
 
     let globeNewsItems = [];
+    let globeRendererCoverage = 'loading';
+    let globeCartographyCoverage = 'loading';
     let userEditedCapital = false;
     let capitalSourceMode = 'FREE'; // 'FREE' | 'TOTAL' | 'MANUAL'
 
@@ -2980,7 +3745,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           trading212: data.trading212 || { configured: false, environment: null }
         };
         updateApiKeyStatusUI();
-        updateT212StatusUI(Boolean(t212AccountState), t212AccountState?.positions?.length || 0);
+        updateT212StatusUI(Boolean(t212AccountState), lastDedupedPositions.length);
         if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
           await syncTrading212Account(false);
         }
@@ -2996,39 +3761,140 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const label = document.getElementById('apikey-btn-label');
       const btn = document.getElementById('header-apikey-btn');
 
-      const statusText = document.getElementById('gemini-server-status');
-      if (statusText) statusText.textContent = keyConfigured
-        ? 'Clave configurada en el servidor. La disponibilidad de Gemini se comprueba al solicitar un análisis.'
-        : 'No configurada en el servidor.';
+      const configuredSummary = keyConfigured
+        ? 'La clave está configurada en el servidor. La disponibilidad de Gemini solo se valida al solicitar un análisis.'
+        : 'Falta GEMINI_API_KEY en el servidor; no se puede solicitar un análisis Gemini.';
+      renderDashboardDataStatus('gemini-server-status', {
+        state: keyConfigured ? 'not_requested' : 'not_configured',
+        source: 'Gemini · servidor',
+        requestedPeriod: 'Configuración de IA',
+        hasPreviousData: false,
+        summary: configuredSummary
+      }, true);
 
-      if (keyConfigured) {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = 'IA Config.';
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
-      } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = 'IA';
+      const modalStateLabel = document.getElementById('gemini-modal-state-label');
+      const modalStateDot = document.getElementById('gemini-modal-state-dot');
+      if (modalStateLabel) {
+        modalStateLabel.textContent = keyConfigured ? 'Clave configurada en servidor' : 'Falta configurar la clave';
+      }
+      if (modalStateDot) {
+        modalStateDot.className = 'integration-state-dot ' +
+          (keyConfigured ? 'integration-state-ready' : 'integration-state-missing');
+      }
+
+      if (dot && label && btn) {
+        dot.className = 'w-2 h-2 rounded-full ' +
+          (keyConfigured ? 'bg-slate-400' : 'bg-amber-400');
+        label.textContent = keyConfigured ? 'IA Config.' : 'IA sin config.';
+        btn.title = configuredSummary;
+        btn.setAttribute('aria-label', 'Gemini: ' + configuredSummary);
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
 
-    function updateT212StatusUI(connected, positionsCount = 0) {
+    function updateT212StatusUI(connected, positionsCount = 0, coverageInput = null) {
       const statusText = document.getElementById('t212-server-status');
-      if (statusText) statusText.textContent = serverIntegrationStatus.trading212?.configured
-        ? `Configurada en el servidor (${serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live'}). Las claves no se envían al navegador.`
+      const configured = Boolean(serverIntegrationStatus.trading212?.configured);
+      if (statusText) statusText.textContent = configured
+        ? 'Configurada en el servidor (' + (serverIntegrationStatus.trading212.environment === 'demo' ? 'Demo' : 'Live') + '). Las claves no se envían al navegador.'
         : 'No configurada en el servidor.';
+
+      const defaultState = connected
+        ? (positionsCount === 0 ? 'empty' : 'ready')
+        : (configured ? 'not_requested' : 'not_configured');
+      const input = coverageInput && typeof coverageInput === 'object' ? coverageInput : {};
+      const coverage = renderDashboardDataStatus('portfolio-data-status', {
+        ...input,
+        state: input.state || defaultState,
+        source: input.source || 'Trading 212',
+        recordCount: Object.prototype.hasOwnProperty.call(input, 'recordCount')
+          ? input.recordCount
+          : (connected ? positionsCount : null),
+        currency: input.currency || t212AccountState?.currency || null,
+        updatedAt: input.updatedAt || lastT212SummaryAt,
+        requestedPeriod: input.requestedPeriod || 'Cartera actual',
+        hasPreviousData: input.hasPreviousData === true || Boolean(t212AccountState),
+        summary: input.summary || (
+          defaultState === 'not_configured'
+            ? 'La integración no está configurada en el servidor.'
+            : defaultState === 'not_requested'
+              ? 'La cartera todavía no se ha consultado.'
+              : defaultState === 'empty'
+                ? 'Trading 212 confirmó que no hay posiciones abiertas.'
+                : 'Trading 212 ha devuelto las posiciones abiertas.'
+        )
+      }, true);
+
+      const modalStateLabel = document.getElementById('t212-modal-state-label');
+      const modalStateDot = document.getElementById('t212-modal-state-dot');
+      const modalEnvironment = document.getElementById('t212-modal-environment');
+      const modalStateLabels = {
+        ready: connected ? 'Cuenta consultada' : 'Datos disponibles',
+        empty: 'Cuenta consultada · sin posiciones',
+        loading: 'Consultando cuenta',
+        partial: 'Cobertura parcial',
+        needs_reconciliation: 'Datos pendientes de conciliar',
+        stale: 'Datos antiguos',
+        error: 'Error al consultar',
+        not_comparable: 'Datos no comparables',
+        not_configured: 'Sin configurar',
+        not_requested: configured ? 'Credenciales configuradas' : 'Sin configurar'
+      };
+      if (modalStateLabel) {
+        modalStateLabel.textContent = modalStateLabels[coverage.state] || 'Estado no disponible';
+      }
+      if (modalStateDot) {
+        const modalTone = coverage.tone === 'success'
+          ? 'ready'
+          : coverage.tone === 'danger'
+            ? 'missing'
+            : coverage.state === 'stale' || coverage.state === 'partial' || coverage.state === 'needs_reconciliation'
+              ? 'warning'
+              : 'pending';
+        modalStateDot.className = 'integration-state-dot integration-state-' + modalTone;
+      }
+      if (modalEnvironment) {
+        modalEnvironment.textContent = configured
+          ? (serverIntegrationStatus.trading212.environment === 'demo' ? 'DEMO' : 'LIVE')
+          : 'NO CONFIG.';
+        modalEnvironment.className = 'integration-environment-chip' +
+          (configured ? ' integration-environment-active' : ' integration-environment-muted');
+      }
 
       const dot = document.getElementById('t212-status-dot');
       const label = document.getElementById('t212-btn-label');
       const btn = document.getElementById('header-t212-btn');
+      if (!dot || !label || !btn) return;
+
+      dot.className = 'w-2 h-2 rounded-full ' + (
+        coverage.tone === 'danger'
+          ? 'bg-rose-500'
+          : coverage.tone === 'success'
+            ? 'bg-emerald-400'
+            : 'bg-amber-400'
+      );
+      btn.title = coverage.label + ': ' + coverage.summary;
+      btn.setAttribute('aria-label', 'Trading 212: ' + coverage.label + '. ' + coverage.summary);
 
       if (connected) {
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        label.textContent = `T212 (${positionsCount})`;
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap';
+        label.textContent = 'T212 (' + positionsCount + ')';
+        btn.className = coverage.tone === 'success'
+          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-xs font-semibold text-emerald-200 transition whitespace-nowrap'
+          : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        label.textContent = serverIntegrationStatus.trading212?.configured ? 'T212 listo' : 'T212 sin configurar';
+        label.textContent = coverage.state === 'not_configured'
+          ? 'T212 sin configurar'
+          : coverage.state === 'loading'
+            ? 'T212 cargando'
+            : coverage.state === 'error'
+              ? 'T212 error'
+              : coverage.state === 'partial'
+                ? 'T212 parcial'
+                : coverage.state === 'needs_reconciliation'
+                  ? 'T212 conciliar'
+                  : coverage.state === 'not_comparable'
+                    ? 'T212 no comparable'
+                    : configured ? 'T212 listo' : 'T212 sin configurar';
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap';
       }
     }
@@ -3139,82 +4005,314 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
+    function getCurrentPriceEvidenceForSymbol(sym) {
+      const upper = String(sym || '').trim().toUpperCase();
+      const activeSymbol = String(appState.activeSymbol || '').trim().toUpperCase();
+      if (upper && upper === activeSymbol && lastValidLiveQuote?.symbol === upper) {
+        const sourceMs = Date.parse(String(lastValidLiveQuote.sourceUpdatedAt || ''));
+        if (!Number.isFinite(sourceMs) || sourceMs <= 0) {
+          return {
+            state: 'not_comparable',
+            price: null,
+            reason: 'Yahoo Finance no facilitó la hora real de mercado.'
+          };
+        }
+        if (Date.now() - sourceMs > LIVE_QUOTE_MAX_AGE_MS) {
+          return {
+            state: 'stale',
+            price: null,
+            source: 'Yahoo Finance',
+            updatedAt: lastValidLiveQuote.sourceUpdatedAt,
+            reason: 'La última cotización supera las cuatro horas.'
+          };
+        }
+        return {
+          state: 'ready',
+          price: Number(lastValidLiveQuote.price),
+          currency: lastValidLiveQuote.currency,
+          source: 'Yahoo Finance',
+          updatedAt: lastValidLiveQuote.sourceUpdatedAt
+        };
+      }
+
+      const position = lastDedupedPositions.find((item) =>
+        String(item.tvSymbol || '').trim().toUpperCase() === upper
+      );
+      if (position) {
+        const summaryMs = Date.parse(String(lastT212SummaryAt || ''));
+        if (!Number.isFinite(summaryMs) || summaryMs <= 0) {
+          return {
+            state: 'not_comparable',
+            price: null,
+            reason: 'La última sincronización de Trading 212 no tiene fecha verificable.'
+          };
+        }
+        if (Date.now() - summaryMs > T212_POSITION_PRICE_MAX_AGE_MS) {
+          return {
+            state: 'stale',
+            price: null,
+            source: 'Trading 212',
+            updatedAt: lastT212SummaryAt,
+            reason: 'La última sincronización de Trading 212 supera una hora.'
+          };
+        }
+        const price = Number(position.currentPrice);
+        if (Number.isFinite(price) && price > 0) {
+          return {
+            state: 'ready',
+            price,
+            currency: lastAccountCurrency || t212AccountState?.currency || null,
+            source: 'Trading 212',
+            updatedAt: new Date(summaryMs).toISOString()
+          };
+        }
+        return {
+          state: 'not_comparable',
+          price: null,
+          reason: 'Trading 212 no ha facilitado un precio positivo para esta posición.'
+        };
+      }
+
+      return {
+        state: 'not_comparable',
+        price: null,
+        reason: 'No hay una cotización verificable reciente para este símbolo.'
+      };
+    }
+
     function getCurrentPriceForSymbol(sym) {
-      const upper = String(sym || '').toUpperCase();
-      if (upper === String(appState.activeSymbol || '').toUpperCase()) {
-        const entryVal = parseFloat(document.getElementById('t212-entry')?.value);
-        if (Number.isFinite(entryVal) && entryVal > 0) return entryVal;
-      }
-      const pos = lastDedupedPositions.find(p => String(p.tvSymbol || '').toUpperCase() === upper);
-      if (pos && Number(pos.currentPrice) > 0) return Number(pos.currentPrice);
-      const preset = quickAssetsList.find(a => String(a.symbol || '').toUpperCase() === upper);
-      if (preset && Number(preset.currentPrice || preset.defaultEntry) > 0) {
-        return Number(preset.currentPrice || preset.defaultEntry);
-      }
-      return null;
+      const evidence = getCurrentPriceEvidenceForSymbol(sym);
+      return evidence.state === 'ready' &&
+        Number.isFinite(evidence.price) &&
+        evidence.price > 0
+        ? evidence.price
+        : null;
     }
 
     function evaluateAndRenderPriceAlerts() {
       const listEl = document.getElementById('vigilance-alerts-list');
       const countEl = document.getElementById('vigilance-alerts-count');
+      const summaryGridEl = document.getElementById('vigilance-alerts-summary-grid');
+      const stateBarEl = document.getElementById('vigilance-alerts-state-bar');
+      const stateLegendEl = document.getElementById('vigilance-alerts-state-legend');
       if (!listEl) return;
 
       const entries = Object.entries(assetNotesMap || {})
-        .filter(([, cfg]) => cfg && cfg.watchPrice !== null && cfg.watchPrice !== undefined && Number.isFinite(Number(cfg.watchPrice)) && Number(cfg.watchPrice) > 0);
+        .filter(([, cfg]) => cfg && cfg.watchPrice !== null && cfg.watchPrice !== undefined &&
+          Number.isFinite(Number(cfg.watchPrice)) && Number(cfg.watchPrice) > 0);
 
-      if (countEl) countEl.textContent = `${entries.length} configuradas`;
-
+      if (countEl) countEl.textContent = entries.length + ' configuradas';
       if (!entries.length) {
-        listEl.innerHTML = `<div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>`;
+        if (summaryGridEl) {
+          summaryGridEl.innerHTML = '<div class="alert-summary-empty col-span-2 sm:col-span-4">Configura un precio objetivo desde la ficha de cualquier activo.</div>';
+        }
+        if (stateBarEl) {
+          stateBarEl.innerHTML = '<span class="alert-coverage-segment alert-coverage-ready bar-width-0"></span>' +
+            '<span class="alert-coverage-segment alert-coverage-stale bar-width-0"></span>' +
+            '<span class="alert-coverage-segment alert-coverage-unavailable bar-width-0"></span>';
+          stateBarEl.setAttribute('aria-label', 'Sin alertas configuradas; no hay cotizaciones que evaluar.');
+        }
+        if (stateLegendEl) stateLegendEl.textContent = 'La cobertura aparecerá cuando añadas objetivos.';
+        listEl.innerHTML = '<div class="alert-list-empty">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>';
+        renderDashboardDataStatus('price-alerts-coverage-status', {
+          state: 'empty',
+          source: 'Configuración local',
+          recordCount: 0,
+          recordNoun: 'alerta',
+          recordNounPlural: 'alertas',
+          requestedPeriod: 'Vigilancia de precios',
+          hasPreviousData: false,
+          summary: 'No hay alertas de precio configuradas.'
+        });
         return;
       }
 
+      let readyCount = 0;
+      let staleCount = 0;
+      let unavailableCount = 0;
+      let reachedCount = 0;
+      let latestUpdateMs = 0;
+      const currencies = new Set();
+
       listEl.innerHTML = entries.map(([sym, cfg]) => {
         const target = Number(cfg.watchPrice);
-        const cur = getCurrentPriceForSymbol(sym);
-        let statusText = 'Sin precio ref.';
-        let statusCls = 'text-slate-400';
+        const evidence = getCurrentPriceEvidenceForSymbol(sym);
+        let statusLabel = 'Sin precio verificable';
+        let statusKind = 'unavailable';
+        let statusDetail = '';
+        let actualMarkup = '<span class="alert-price-value alert-price-muted">Sin dato actual</span>';
+        let gapMarkup = '';
 
-        if (cur !== null && cur > 0) {
-          const diffPct = ((cur - target) / target) * 100;
+        if (evidence.state === 'ready' && Number.isFinite(evidence.price) && evidence.price > 0) {
+          readyCount += 1;
+          const sourceMs = Date.parse(String(evidence.updatedAt || ''));
+          if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
+          if (/^[A-Z]{3}$/.test(String(evidence.currency || ''))) currencies.add(evidence.currency);
+
+          const diffPct = ((evidence.price - target) / target) * 100;
           const reached = Math.abs(diffPct) <= 0.5;
+          const sign = diffPct > 0 ? '+' : '';
+          const diffText = sign + diffPct.toFixed(2) + '%';
+          const currencyLabel = /^[A-Z]{3}$/.test(String(evidence.currency || ''))
+            ? ' ' + escapeHtml(evidence.currency)
+            : '';
+
+          statusKind = reached ? 'reached' : 'ready';
+          statusLabel = reached
+            ? 'Objetivo alcanzado'
+            : (diffPct > 0 ? 'Por encima' : 'Por debajo');
+          statusDetail = diffText + ' respecto al objetivo';
+          actualMarkup = '<span class="alert-price-value">' +
+            evidence.price.toFixed(2) + currencyLabel + '</span>';
           if (reached) {
-            statusText = `ALCANZADO (${cur.toFixed(2)})`;
-            statusCls = 'text-emerald-400 font-bold';
-            notifyPriceAlertTriggered(sym, target, cur);
-          } else {
-            const sign = diffPct >= 0 ? '+' : '';
-            statusText = `Act ${cur.toFixed(2)} (${sign}${diffPct.toFixed(1)}%)`;
-            statusCls = 'text-amber-300';
+            reachedCount += 1;
+            notifyPriceAlertTriggered(sym, target, evidence.price);
           }
+
+          const clampedDiff = Math.max(-5, Math.min(5, diffPct));
+          const markerPosition = Math.round(((clampedDiff + 5) / 10) * 20) * 5;
+          const markerTone = reached ? 'alert-gap-marker-reached' :
+            (diffPct > 0 ? 'alert-gap-marker-above' : 'alert-gap-marker-below');
+          gapMarkup =
+            '<div class="alert-gap-block">' +
+              '<div class="alert-gap-track" role="img" aria-label="Precio actual ' +
+                evidence.price.toFixed(2) + currencyLabel + '; ' + diffText +
+                ' frente al objetivo. Escala visual limitada a menos cinco y más cinco por ciento.">' +
+                '<span class="alert-gap-target" aria-hidden="true"></span>' +
+                '<span class="alert-gap-marker alert-gap-marker-' + markerPosition + ' ' +
+                  markerTone + '" aria-hidden="true"></span>' +
+              '</div>' +
+              '<div class="alert-gap-axis"><span>−5%</span><span>Objetivo</span><span>+5%</span></div>' +
+            '</div>';
+        } else if (evidence.state === 'stale') {
+          staleCount += 1;
+          const sourceMs = Date.parse(String(evidence.updatedAt || ''));
+          if (Number.isFinite(sourceMs)) latestUpdateMs = Math.max(latestUpdateMs, sourceMs);
+          statusKind = 'stale';
+          statusLabel = 'Cotización antigua';
+          statusDetail = evidence.source ? 'Última fuente: ' + evidence.source : 'No se dibuja distancia sin precio actual verificable.';
+          actualMarkup = '<span class="alert-price-value alert-price-muted">Dato no actual</span>';
+        } else {
+          unavailableCount += 1;
+          statusKind = 'unavailable';
+          statusLabel = 'Sin precio verificable';
+          statusDetail = evidence.reason || 'No se puede calcular la distancia al objetivo.';
         }
 
         const safeSym = escapeHtml(sym);
-        const noteSnippet = cfg.note ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cfg.note)}</div>` : '';
+        const noteSnippet = cfg.note
+          ? '<p class="alert-note-snippet">' + escapeHtml(cfg.note) + '</p>'
+          : '';
+        const statusMarkup = '<span class="alert-state-chip alert-state-' + statusKind + '">' +
+          escapeHtml(statusLabel) + '</span>';
 
-        return `<div class="p-2 rounded-lg bg-term-card border border-term-border/80 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <button type="button" data-vigilance-symbol="${safeSym}" class="font-bold text-white hover:text-amber-300 truncate">${safeSym}</button>
-              <span class="text-slate-300">Obj: ${target.toFixed(2)}</span>
-            </div>
-            ${noteSnippet}
-          </div>
-          <span class="text-[11px] whitespace-nowrap ${statusCls}">${escapeHtml(statusText)}</span>
-        </div>`;
+        return '<article class="alert-visual-card">' +
+          '<div class="alert-card-head">' +
+            '<button type="button" data-vigilance-symbol="' + safeSym +
+              '" class="alert-symbol-button">' + safeSym + '</button>' +
+            statusMarkup +
+          '</div>' +
+          '<div class="alert-card-prices">' +
+            '<div class="alert-price-cell"><span>Objetivo</span><strong>' +
+              target.toFixed(2) + '</strong></div>' +
+            '<div class="alert-price-cell"><span>Actual</span><strong>' +
+              actualMarkup + '</strong></div>' +
+            (statusKind === 'ready' || statusKind === 'reached'
+              ? '<div class="alert-gap-reading">' + escapeHtml(statusDetail) + '</div>'
+              : '<div class="alert-gap-reading alert-gap-reading-muted">' + escapeHtml(statusDetail) + '</div>') +
+          '</div>' +
+          gapMarkup +
+          noteSnippet +
+        '</article>';
       }).join('');
+
+      if (summaryGridEl) {
+        const metrics = [
+          { label: 'Configuradas', value: entries.length, kind: 'configured' },
+          { label: 'Objetivo alcanzado', value: reachedCount, kind: 'reached' },
+          { label: 'Cotización antigua', value: staleCount, kind: 'stale' },
+          { label: 'Sin precio', value: unavailableCount, kind: 'unavailable' }
+        ];
+        summaryGridEl.innerHTML = metrics.map((metric) =>
+          '<div class="alert-summary-metric alert-summary-' + metric.kind + '">' +
+            '<span>' + metric.label + '</span><strong>' + metric.value + '</strong></div>'
+        ).join('');
+      }
+
+      const readyWidth = Math.floor((readyCount / entries.length) * 100);
+      const staleWidth = Math.floor((staleCount / entries.length) * 100);
+      const unavailableWidth = Math.max(0, 100 - readyWidth - staleWidth);
+      if (stateBarEl) {
+        stateBarEl.innerHTML =
+          '<span class="alert-coverage-segment alert-coverage-ready bar-width-' + readyWidth + '"></span>' +
+          '<span class="alert-coverage-segment alert-coverage-stale bar-width-' + staleWidth + '"></span>' +
+          '<span class="alert-coverage-segment alert-coverage-unavailable bar-width-' + unavailableWidth + '"></span>';
+        stateBarEl.setAttribute(
+          'aria-label',
+          'Cobertura de cotizaciones: ' + readyCount + ' actuales, ' +
+            staleCount + ' antiguas y ' + unavailableCount + ' sin precio verificable.'
+        );
+      }
+      if (stateLegendEl) {
+        stateLegendEl.innerHTML =
+          '<span><i class="alert-legend-dot alert-coverage-ready"></i>Actuales ' + readyCount + '</span>' +
+          '<span><i class="alert-legend-dot alert-coverage-stale"></i>Antiguas ' + staleCount + '</span>' +
+          '<span><i class="alert-legend-dot alert-coverage-unavailable"></i>Sin precio ' + unavailableCount + '</span>';
+      }
+
       listEl.querySelectorAll('[data-vigilance-symbol]').forEach((button) => {
         button.addEventListener('click', () => {
           const symbol = button.getAttribute('data-vigilance-symbol') || '';
           selectActiveAsset(symbol, symbol);
         });
       });
+
+      let coverageState = 'ready';
+      if (readyCount === 0 && staleCount > 0 && unavailableCount === 0) {
+        coverageState = 'stale';
+      } else if (readyCount === 0 && unavailableCount > 0) {
+        coverageState = 'not_comparable';
+      } else if (readyCount + staleCount + unavailableCount < entries.length || staleCount > 0 || unavailableCount > 0) {
+        coverageState = 'partial';
+      }
+      const summaryParts = [
+        entries.length + ' alerta(s) configurada(s)',
+        readyCount + ' con precio verificable',
+        reachedCount + ' alcanzada(s)'
+      ];
+      if (staleCount) summaryParts.push(staleCount + ' con precio antiguo');
+      if (unavailableCount) summaryParts.push(unavailableCount + ' sin precio verificable');
+      renderDashboardDataStatus('price-alerts-coverage-status', {
+        state: coverageState,
+        source: 'Trading 212 / Yahoo Finance',
+        updatedAt: latestUpdateMs > 0 ? new Date(latestUpdateMs).toISOString() : null,
+        recordCount: entries.length,
+        recordNoun: 'alerta',
+        recordNounPlural: 'alertas',
+        currency: currencies.size === 1 ? Array.from(currencies)[0] : null,
+        requestedPeriod: 'Vigilancia de precios',
+        hasPreviousData: readyCount + staleCount > 0,
+        isStale: coverageState === 'stale',
+        retryable: coverageState !== 'ready',
+        reasonCodes: [
+          ...(staleCount ? ['alert_quote_stale'] : []),
+          ...(unavailableCount ? ['alert_quote_unavailable'] : [])
+        ],
+        summary: summaryParts.join(' · ') + '.'
+      });
     }
 
     let activeEvolutionPeriod = '1M';
     let serverSnapshotsList = [];
+    let serverSnapshotsRawList = [];
     let serverSnapshotsHistoryComplete = false;
     let serverSnapshotsHistoryPeriod = null;
+    let serverSnapshotsLoading = false;
+    let serverSnapshotsLastError = null;
+    let serverSnapshotsNotConfiguredReason = null;
+    let serverSnapshotsLastFetchedAt = 0;
+    let serverSnapshotsPaginationLimited = false;
+    let serverSnapshotsRequestSequence = 0;
     let neonServerConfigured = false;
     let neonStableIdentityConfigured = false;
 
@@ -3314,9 +4412,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     async function fetchServerSnapshots(period = activeEvolutionPeriod) {
       const headers = buildSnapshotClientHeaders();
+      const requestId = ++serverSnapshotsRequestSequence;
       const allRows = [];
       let offset = 0;
       let paginationComplete = false;
+      let responseSeen = false;
+      let fetchError = null;
+      serverSnapshotsLoading = true;
+      serverSnapshotsLastError = null;
+      serverSnapshotsPaginationLimited = false;
       serverSnapshotsHistoryComplete = false;
       serverSnapshotsHistoryPeriod = period;
       // /api/snapshots admite hasta 5.000 filas por página. Diez páginas
@@ -3324,41 +4428,105 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // Si el límite se agota y quedan páginas, no se declara completa la serie.
       const pageLimit = 5000;
       const maxPages = 10;
+      renderSnapshotsAndEvolutionChart();
 
       try {
         for (let page = 0; page < maxPages; page++) {
-          const url = `/api/snapshots?period=${encodeURIComponent(period)}&limit=${pageLimit}&offset=${offset}`;
+          const url = '/api/snapshots?period=' + encodeURIComponent(period) +
+            '&limit=' + pageLimit + '&offset=' + offset;
           const res = await fetch(url, { headers, cache: 'no-store' });
-          if (!res.ok) {
+          if (requestId !== serverSnapshotsRequestSequence) return null;
+
+          let data = null;
+          try { data = await res.json(); }
+          catch (error) {
+            fetchError = 'El servidor devolvió una respuesta de histórico no válida.';
+            break;
+          }
+          if (requestId !== serverSnapshotsRequestSequence) return null;
+
+          if (data?.configured === false) {
             neonServerConfigured = false;
             neonStableIdentityConfigured = false;
-            serverSnapshotsHistoryComplete = false;
-            renderPerformanceDashboard();
-            return;
+            serverSnapshotsNotConfiguredReason = String(
+              data.error || 'Neon no está configurado para consultar el histórico persistido.'
+            ).slice(0, 220);
+            break;
           }
-          const data = await res.json();
-          neonServerConfigured = Boolean(data?.configured);
-          neonStableIdentityConfigured = data?.stableIdentityConfigured === true;
-          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') break;
+          if (!res.ok) {
+            if (data?.configured === true) {
+              neonServerConfigured = true;
+              neonStableIdentityConfigured = data.stableIdentityConfigured === true;
+            }
+            fetchError = String(
+              data?.error || 'No se pudo consultar el histórico (HTTP ' + res.status + ').'
+            ).slice(0, 220);
+            break;
+          }
+          if (data?.configured !== true) {
+            fetchError = 'El servidor no ha confirmado que el histórico esté configurado.';
+            break;
+          }
+
+          neonServerConfigured = true;
+          neonStableIdentityConfigured = data.stableIdentityConfigured === true;
+          serverSnapshotsNotConfiguredReason = null;
+          if (!Array.isArray(data?.snapshots) || typeof data?.hasMore !== 'boolean') {
+            fetchError = 'La respuesta del histórico no contiene una página y un indicador hasMore válidos.';
+            break;
+          }
+
+          responseSeen = true;
           const batch = data.snapshots;
           allRows.push(...batch);
           if (isSnapshotPaginationResponseComplete(data)) {
             paginationComplete = true;
             break;
           }
-          // A true hasMore response should contain a full page; an inconsistent
-          // short page is treated as incomplete rather than as an exhausted history.
+          // Una respuesta hasMore=true debe contener una página completa.
+          // Una página corta e inconsistente no equivale al final del histórico.
           if (batch.length < pageLimit) break;
           offset += batch.length;
         }
-        serverSnapshotsList = allRows.filter(hasUsableSnapshotTotal);
+
+        if (requestId !== serverSnapshotsRequestSequence) return null;
+        if (responseSeen) {
+          const rowKey = (row, index) => String(
+            row?.bucketAt || row?.capturedAt || row?.id || row?.ts || ('row-' + index)
+          );
+          const mergedRawRows = new Map(
+            serverSnapshotsRawList.map((row, index) => [rowKey(row, index), row])
+          );
+          allRows.forEach((row, index) => mergedRawRows.set(rowKey(row, index), row));
+          serverSnapshotsRawList = Array.from(mergedRawRows.values());
+          serverSnapshotsList = serverSnapshotsRawList.filter(hasUsableSnapshotTotal);
+        }
+
         serverSnapshotsHistoryComplete = paginationComplete;
-        renderSnapshotsAndEvolutionChart();
-        renderPerformanceDashboard();
-      } catch (e) {
-        serverSnapshotsHistoryComplete = false;
-        renderPerformanceDashboard();
+        serverSnapshotsPaginationLimited = !paginationComplete &&
+          responseSeen &&
+          allRows.length >= pageLimit * maxPages;
+        if (!fetchError && responseSeen && !paginationComplete && !serverSnapshotsPaginationLimited) {
+          fetchError = 'La paginación del histórico terminó de forma inconsistente; no se declara completa.';
+        }
+        serverSnapshotsLastError = fetchError;
+        serverSnapshotsLastFetchedAt = Date.now();
+      } catch (error) {
+        if (requestId === serverSnapshotsRequestSequence) {
+          serverSnapshotsLastError = String(
+            error?.message || 'Error de red al consultar el histórico persistido.'
+          ).slice(0, 220);
+          serverSnapshotsHistoryComplete = false;
+          serverSnapshotsLastFetchedAt = Date.now();
+        }
+      } finally {
+        if (requestId === serverSnapshotsRequestSequence) {
+          serverSnapshotsLoading = false;
+          renderSnapshotsAndEvolutionChart();
+          renderPerformanceDashboard();
+        }
       }
+      return null;
     }
 
     async function persistSnapshotToServer(_snap) {
@@ -3570,18 +4738,134 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       ) || latestSnapshotCurrency;
       const periodRows = filterSnapshotsByPeriod(allSnapshots, activeEvolutionPeriod, evolutionCurrency);
       const coverage = summarizeSnapshotCoverage(periodRows, activeEvolutionPeriod);
+      const periodStartMs = getSnapshotPeriodStartMs(activeEvolutionPeriod);
+      const isWithinActivePeriod = (snapshot) => {
+        const timestamp = getSnapshotMs(snapshot);
+        return Number.isFinite(timestamp) &&
+          periodStartMs !== null &&
+          timestamp >= periodStartMs;
+      };
+      const excludedServerErrorCount = serverSnapshotsRawList.filter((snapshot) =>
+        snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
+      ).length;
+      const excludedLocalErrorCount = dailySnapshotsList.filter((snapshot) =>
+        snapshot?.dataStatus === 'error' && isWithinActivePeriod(snapshot)
+      ).length;
+      const excludedErrorCount = excludedServerErrorCount + excludedLocalErrorCount;
+      const partialSnapshotCount = allSnapshots.filter((snapshot) => {
+        if (snapshot?.dataStatus !== 'partial' || !isWithinActivePeriod(snapshot)) return false;
+        const snapshotCurrency = normalizeCurrencyCode(snapshot?.currency || '');
+        return !snapshotCurrency || snapshotCurrency === evolutionCurrency;
+      }).length;
+      let maxGapMs = 0;
+      for (let index = 1; index < periodRows.length; index += 1) {
+        maxGapMs = Math.max(maxGapMs, periodRows[index]._ms - periodRows[index - 1]._ms);
+      }
+      const hasLargeGap = maxGapMs > 3.5 * 60 * 60 * 1000;
+      const latestPeriodMs = coverage.lastMs;
+      const latestPeriodSnapshot = periodRows.length ? periodRows[periodRows.length - 1] : null;
+      const freshnessLimitMs = latestPeriodSnapshot?.cadenceMode === 'weekend_2h'
+        ? 6 * 60 * 60 * 1000
+        : latestPeriodSnapshot?.cadenceMode === 'intraday_30m'
+          ? 90 * 60 * 1000
+          : 45 * 60 * 1000;
+      const snapshotsAreStale = Number.isFinite(latestPeriodMs) &&
+        latestPeriodMs > 0 &&
+        Date.now() - latestPeriodMs > freshnessLimitMs;
+      const serverHistoryComplete = hasCompleteServerSnapshotHistory(activeEvolutionPeriod);
+      const hasAnyPeriodData = periodRows.length > 0 ||
+        coverage.localCount > 0 ||
+        coverage.neonCount > 0;
+      let evolutionCoverageState = 'not_requested';
+      let evolutionCoverageSummary = '';
+      if (serverSnapshotsLoading) {
+        evolutionCoverageState = 'loading';
+        evolutionCoverageSummary = 'Consultando el histórico persistido de ' + activeEvolutionPeriod +
+          '; se mantienen las muestras locales y la última lectura válida.';
+      } else if (serverSnapshotsLastError) {
+        evolutionCoverageState = 'error';
+        evolutionCoverageSummary = serverSnapshotsLastError +
+          (hasAnyPeriodData ? ' Se conserva la última serie válida disponible.' : '');
+      } else if (!serverSnapshotsHistoryPeriod) {
+        evolutionCoverageState = 'not_requested';
+        evolutionCoverageSummary = 'El histórico de evolución todavía no se ha consultado.';
+      } else if (!neonServerConfigured) {
+        evolutionCoverageState = hasAnyPeriodData ? 'partial' : 'not_configured';
+        evolutionCoverageSummary = hasAnyPeriodData
+          ? 'Neon no está disponible. Se muestran únicamente las capturas locales o ya conservadas; no se confirma cobertura persistida.'
+          : (serverSnapshotsNotConfiguredReason || 'Neon no está configurado y no hay capturas locales para este periodo.');
+      } else if (excludedErrorCount > 0 || partialSnapshotCount > 0) {
+        evolutionCoverageState = 'needs_reconciliation';
+        evolutionCoverageSummary = excludedErrorCount + ' captura(s) con error y ' +
+          partialSnapshotCount + ' captura(s) parciales detectadas. Los puntos inválidos se excluyen y no se consideran ceros.';
+      } else if (!periodRows.length) {
+        evolutionCoverageState = serverHistoryComplete ? 'empty' : 'partial';
+        evolutionCoverageSummary = serverHistoryComplete
+          ? 'Neon confirmó que no hay capturas válidas para ' + activeEvolutionPeriod + '.'
+          : 'No hay muestras válidas, pero la consulta no confirmó el final del histórico.';
+      } else if (!serverHistoryComplete || !coverage.openingCoverageComplete || hasLargeGap || serverSnapshotsPaginationLimited) {
+        evolutionCoverageState = 'partial';
+        const reasons = [];
+        if (!serverSnapshotsHistoryComplete) reasons.push('paginación persistida incompleta');
+        if (!neonStableIdentityConfigured) reasons.push('identidad estable de cuenta pendiente');
+        if (!coverage.openingCoverageComplete) reasons.push('falta cobertura del inicio del periodo');
+        if (hasLargeGap) reasons.push('hay huecos superiores a 3,5 horas');
+        if (serverSnapshotsPaginationLimited) reasons.push('se alcanzó el límite de 50.000 capturas');
+        evolutionCoverageSummary = 'Cobertura parcial de ' + activeEvolutionPeriod + ': ' +
+          (reasons.join(' · ') || 'faltan muestras para confirmar el periodo completo') + '.';
+      } else if (snapshotsAreStale) {
+        evolutionCoverageState = 'stale';
+        evolutionCoverageSummary = 'La última captura supera el intervalo de frescura esperado. Se conserva la serie, pero no se presenta como actual.';
+      } else {
+        evolutionCoverageState = 'ready';
+        evolutionCoverageSummary = 'Cobertura inicial confirmada para ' + activeEvolutionPeriod +
+          ' con identidad estable, paginación completa y ' + periodRows.length + ' muestras comparables.';
+      }
+
+      renderDashboardDataStatus('snapshot-evolution-coverage-status', {
+        state: evolutionCoverageState,
+        source: 'Neon ' + coverage.neonCount + ' · Local ' + coverage.localCount,
+        updatedAt: Number.isFinite(latestPeriodMs) && latestPeriodMs > 0
+          ? new Date(latestPeriodMs).toISOString()
+          : null,
+        recordCount: periodRows.length,
+        recordNoun: 'muestra',
+        recordNounPlural: 'muestras',
+        currency: /^[A-Z]{3}$/.test(evolutionCurrency) ? evolutionCurrency : null,
+        requestedPeriod: activeEvolutionPeriod,
+        coveredFrom: coverage.firstMs ? new Date(coverage.firstMs).toISOString() : null,
+        coveredTo: coverage.lastMs ? new Date(coverage.lastMs).toISOString() : null,
+        hasPreviousData: hasAnyPeriodData,
+        isStale: evolutionCoverageState === 'stale',
+        retryable: ['error', 'partial', 'stale'].includes(evolutionCoverageState),
+        reasonCodes: [
+          ...(!serverHistoryComplete ? ['server_pagination_incomplete'] : []),
+          ...(!neonStableIdentityConfigured && neonServerConfigured ? ['stable_identity_pending'] : []),
+          ...(!coverage.openingCoverageComplete && periodRows.length ? ['period_opening_gap'] : []),
+          ...(hasLargeGap ? ['snapshot_interval_gap'] : []),
+          ...(excludedErrorCount ? ['snapshot_errors_excluded'] : []),
+          ...(partialSnapshotCount ? ['partial_snapshots_present'] : []),
+          ...(serverSnapshotsPaginationLimited ? ['snapshot_page_limit_reached'] : [])
+        ],
+        summary: evolutionCoverageSummary
+      });
       const ccy = escapeHtml(evolutionCurrency || '—');
       const sourceSummary = `Neon ${coverage.neonCount} · Local ${coverage.localCount}`;
       const targetCadence = "Objetivo: 15m laborables / 2h fin de semana";
       const observedCadence = coverage.medianIntervalMs === null
-        ? "Intervalo real: sin muestras suficientes"
-        : "Intervalo observado mediano: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
+        ? "Mediana: sin muestras"
+        : "Mediana: ~" + formatSnapshotDuration(coverage.medianIntervalMs);
 
       if (modeEl) {
         const identityLabel = neonServerConfigured
-          ? (neonStableIdentityConfigured ? "Neon configurado · identidad estable" : "Neon configurado · identidad ligada a T212")
+          ? (neonStableIdentityConfigured ? "Neon · identidad estable" : "Neon · identidad T212")
           : "Neon no configurado";
-        modeEl.textContent = identityLabel + " · " + sourceSummary + " · " + targetCadence + " · " + observedCadence;
+        modeEl.innerHTML = [
+          '<span class="evo-meta-chip">' + escapeHtml(identityLabel) + '</span>',
+          '<span class="evo-meta-chip">' + escapeHtml(sourceSummary) + '</span>',
+          '<span class="evo-meta-chip evo-meta-chip-muted">' + escapeHtml(targetCadence) + '</span>',
+          '<span class="evo-meta-chip">' + escapeHtml(observedCadence) + '</span>'
+        ].join('');
       }
 
       if (!periodRows.length) {
@@ -3734,6 +5018,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           ctx.stroke();
           ctx.restore();
         } else {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x0, top + ph);
+          ctx.lineTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1, top + ph);
+          ctx.closePath();
+          ctx.fillStyle = isUp
+            ? 'rgba(16, 185, 129, 0.10)'
+            : 'rgba(212, 155, 66, 0.10)';
+          ctx.fill();
+          ctx.restore();
+
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
@@ -3754,60 +5051,81 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       renderMarketHoursGrid();
     }
 
-    const MARKET_SESSIONS_MADRID = [
-      { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', startHr: 9.0, endHr: 17.5 },
-      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', startHr: 9.0, endHr: 17.5 },
-      { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', startHr: 9.0, endHr: 17.3 },
-      { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', startHr: 15.5, endHr: 22.0 }
+    const MARKET_SESSIONS_FALLBACK = [
+      { key: 'BME', name: 'Bolsa Madrid (BME)', tvPrefix: 'BME:', timeZone: 'Europe/Madrid', startMinutes: 540, endMinutes: 1050 },
+      { key: 'XETRA', name: 'XETRA / Fráncfort', tvPrefix: 'XETR:', timeZone: 'Europe/Berlin', startMinutes: 540, endMinutes: 1050 },
+      { key: 'LSE', name: 'Londres (LSE)', tvPrefix: 'LSE:', timeZone: 'Europe/London', startMinutes: 480, endMinutes: 990 },
+      { key: 'US', name: 'Wall Street (NYSE/NASDAQ)', tvPrefix: 'NYSE:', timeZone: 'America/New_York', startMinutes: 570, endMinutes: 960 }
     ];
 
+    function getMarketSessions() {
+      const sessions = window.AetherTermMarketHours?.marketSessions;
+      return Array.isArray(sessions) && sessions.length
+        ? sessions
+        : MARKET_SESSIONS_FALLBACK;
+    }
+
     function getMarketSessionStatusNow(session, now = new Date()) {
-      const madridNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
-      const day = madridNow.getDay();
-      const hr = madridNow.getHours() + madridNow.getMinutes() / 60;
-      if (day === 0 || day === 6) {
-        return { open: false, label: 'Cerrado (Fin de semana)' };
-      }
-      if (hr >= session.startHr && hr < session.endHr) {
-        return { open: true, label: 'Abierto' };
-      }
-      return { open: false, label: `Cerrado (${String(Math.floor(session.startHr)).padStart(2, '0')}:${String(Math.round((session.startHr % 1) * 60)).padStart(2, '0')}–${String(Math.floor(session.endHr)).padStart(2, '0')}:${String(Math.round((session.endHr % 1) * 60)).padStart(2, '0')} MAD)` };
+      const evaluator = window.AetherTermMarketHours?.getMarketSessionStatusNow;
+      if (typeof evaluator === 'function') return evaluator(session, now);
+      return {
+        open: false,
+        state: 'loading',
+        label: 'Horario local no disponible'
+      };
     }
 
     function getPositionMarketBadgeHtml(tvSymbol) {
-      const s = String(tvSymbol || '').toUpperCase();
-      const matched = MARKET_SESSIONS_MADRID.find(m =>
-        s.startsWith(m.tvPrefix) || (m.tvPrefix === 'NYSE:' && s.startsWith('NASDAQ:'))
+      const symbol = String(tvSymbol || '').toUpperCase();
+      const sessions = getMarketSessions();
+      const matched = sessions.find((session) =>
+        symbol.startsWith(session.tvPrefix) ||
+        (session.tvPrefix === 'NYSE:' && symbol.startsWith('NASDAQ:'))
       );
       if (!matched) return '';
-      const st = getMarketSessionStatusNow(matched);
-      const cls = st.open
+      const status = getMarketSessionStatusNow(matched);
+      const classes = status.open
         ? 'text-emerald-400 border-emerald-500/30 bg-emerald-950/30'
         : 'text-slate-400 border-term-border bg-term-bg';
-      return `<span class="px-1 py-0.2 rounded text-[10px] font-mono border ${cls}">${escapeHtml(matched.key)}: ${escapeHtml(st.open ? 'Abierto' : 'Cerrado')}</span>`;
+      const label = status.open ? 'Horario habitual' :
+        status.state === 'weekend' ? 'Fin de semana' : 'Fuera de horario';
+      const title = matched.name + ' · ' + (status.scheduleLabel || matched.timeZone) +
+        '. No se verifican festivos ni cierres especiales.';
+      return '<span title="' + escapeHtml(title) +
+        '" class="px-1 py-0.2 rounded text-[10px] font-mono border ' + classes + '">' +
+        escapeHtml(matched.key) + ': ' + escapeHtml(label) + '</span>';
     }
+
+    let lastMarketHoursRenderMinute = null;
 
     function renderMarketHoursGrid() {
       const grid = document.getElementById('market-hours-grid');
-      const upd = document.getElementById('markets-schedule-updated');
+      const updated = document.getElementById('markets-schedule-updated');
       if (!grid) return;
       const now = new Date();
-      if (upd) {
-        upd.textContent = `MAD ${now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false })}`;
+      if (updated) {
+        updated.textContent = 'MAD ' +
+          now.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour12: false });
       }
-      grid.innerHTML = MARKET_SESSIONS_MADRID.map((m) => {
-        const st = getMarketSessionStatusNow(m, now);
-        const dotCls = st.open ? 'bg-emerald-400' : 'bg-slate-500';
-        const txtCls = st.open ? 'text-emerald-300 font-bold' : 'text-slate-400';
-        return `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">
-          <span class="flex items-center gap-1.5 text-slate-200 truncate">
-            <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
-            <span>${escapeHtml(m.name)}</span>
-          </span>
-          <span class="${txtCls} whitespace-nowrap">${escapeHtml(st.label)}</span>
-        </div>`;
+      const currentMinute = Math.floor(now.getTime() / 60000);
+      if (lastMarketHoursRenderMinute === currentMinute) return;
+      lastMarketHoursRenderMinute = currentMinute;
+      grid.innerHTML = getMarketSessions().map((session) => {
+        const status = getMarketSessionStatusNow(session, now);
+        const dotClass = status.open ? 'bg-emerald-400' : 'bg-slate-500';
+        const textClass = status.open ? 'text-emerald-300 font-bold' : 'text-slate-400';
+        const tooltip = session.name + ' · ' + (status.scheduleLabel || session.timeZone) +
+          '. Horario regular; no verifica festivos, cierres anticipados ni subastas.';
+        return '<div title="' + escapeHtml(tooltip) +
+          '" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">' +
+          '<span class="flex items-center gap-1.5 text-slate-200 truncate">' +
+          '<span class="w-1.5 h-1.5 rounded-full ' + dotClass + '"></span>' +
+          '<span>' + escapeHtml(session.name) + '</span></span>' +
+          '<span class="' + textClass + ' whitespace-nowrap">' + escapeHtml(status.label) + '</span>' +
+          '</div>';
       }).join('');
     }
+
 
     function triggerFileDownload(filename, content, mimeType) {
       const blob = new Blob([content], { type: mimeType });
@@ -3835,6 +5153,59 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return escapeCsvCell(safe);
     }
 
+    function getLocalBackupRecordCount() {
+      const counts = [
+        favoriteSymbolsSet?.size || 0,
+        Object.keys(assetNotesMap || {}).length,
+        triggeredAlertKeysSet?.size || 0,
+        Array.isArray(dailySnapshotsList) ? dailySnapshotsList.length : 0,
+        Array.isArray(tickerTapeItems) ? tickerTapeItems.length : 0,
+        Object.keys(symbolOverrides || {}).length
+      ];
+      return counts.reduce((total, count) => total + count, 0);
+    }
+
+    function countNormalizedBackupEntries(backup = {}) {
+      return [
+        Array.isArray(backup.favorites) ? backup.favorites.length : 0,
+        backup.assetNotes && typeof backup.assetNotes === 'object' ? Object.keys(backup.assetNotes).length : 0,
+        Array.isArray(backup.triggeredAlerts) ? backup.triggeredAlerts.length : 0,
+        Array.isArray(backup.dailySnapshots) ? backup.dailySnapshots.length : 0,
+        Array.isArray(backup.tickerTape) ? backup.tickerTape.length : 0,
+        backup.symbolOverrides && typeof backup.symbolOverrides === 'object' ? Object.keys(backup.symbolOverrides).length : 0
+      ].reduce((total, count) => total + count, 0);
+    }
+
+    function setBackupCoverageStatus(state, summary, metadata = {}) {
+      const existingCount = getLocalBackupRecordCount();
+      return renderDashboardDataStatus('backup-status-summary', {
+        state,
+        source: metadata.source || 'Navegador · almacenamiento local',
+        updatedAt: metadata.updatedAt || new Date().toISOString(),
+        recordCount: Object.prototype.hasOwnProperty.call(metadata, 'recordCount')
+          ? metadata.recordCount
+          : null,
+        recordNoun: metadata.recordNoun || 'elemento',
+        recordNounPlural: metadata.recordNounPlural || 'elementos',
+        currency: metadata.currency || null,
+        requestedPeriod: metadata.requestedPeriod || 'Copia y exportaciones',
+        hasPreviousData: typeof metadata.hasPreviousData === 'boolean'
+          ? metadata.hasPreviousData
+          : existingCount > 0,
+        isStale: metadata.isStale === true,
+        retryable: typeof metadata.retryable === 'boolean' ? metadata.retryable : null,
+        reasonCodes: Array.isArray(metadata.reasonCodes) ? metadata.reasonCodes : [],
+        summary
+      });
+    }
+
+    function escapeCsvSafeDataCell(value) {
+      if (typeof value === 'number' && Number.isFinite(value)) return escapeCsvCell(value);
+      const raw = String(value ?? '');
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw.trim())) return escapeCsvCell(raw);
+      return escapeCsvSpreadsheetTextCell(raw);
+    }
+
     function exportBackupJson() {
       const payload = {
         app: 'AetherTerm-Global',
@@ -3848,25 +5219,59 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         symbolOverrides: symbolOverrides
       };
       const dayKey = getMadridDayKey();
-      triggerFileDownload(`aetherterm-backup-${dayKey}.json`, JSON.stringify(payload, null, 2), 'application/json');
-      const sumEl = document.getElementById('backup-status-summary');
-      if (sumEl) sumEl.textContent = `Copia JSON exportada el ${dayKey} (${payload.favorites.length} favoritos · ${Object.keys(payload.assetNotes).length} notas · ${payload.dailySnapshots.length} fotos).`;
-      showToast('Copia de seguridad JSON descargada.', 'success');
+      try {
+        triggerFileDownload('aetherterm-backup-' + dayKey + '.json', JSON.stringify(payload, null, 2), 'application/json');
+        const recordCount = countNormalizedBackupEntries(payload);
+        setBackupCoverageStatus(
+          'ready',
+          'Copia JSON local descargada: ' + payload.favorites.length + ' favoritos, ' +
+            Object.keys(payload.assetNotes).length + ' notas, ' + payload.triggeredAlerts.length +
+            ' alertas, ' + payload.dailySnapshots.length + ' fotos, ' + payload.tickerTape.length +
+            ' símbolos de tira y ' + Object.keys(payload.symbolOverrides).length +
+            ' equivalencias. No incluye credenciales, historial del servidor ni snapshots persistidos en Neon.',
+          {
+            recordCount,
+            recordNoun: 'elemento',
+            recordNounPlural: 'elementos',
+            requestedPeriod: 'JSON local',
+            hasPreviousData: recordCount > 0
+          }
+        );
+        showToast('Copia de seguridad JSON descargada.', 'success');
+      } catch (error) {
+        setBackupCoverageStatus('error', 'No se pudo generar la copia JSON local. No se ha confirmado ningún archivo descargado.', {
+          recordCount: getLocalBackupRecordCount(),
+          requestedPeriod: 'JSON local',
+          retryable: true
+        });
+        showToast('No se pudo generar la copia de seguridad JSON.', 'error');
+      }
     }
 
     async function handleImportBackupJson(ev) {
       const file = ev?.target?.files?.[0];
       if (!file) return;
+      setBackupCoverageStatus('loading', 'Validando la copia JSON local. Todavía no se ha aplicado ningún cambio.', {
+        recordCount: getLocalBackupRecordCount(),
+        requestedPeriod: 'Importación JSON',
+        hasPreviousData: getLocalBackupRecordCount() > 0
+      });
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
         const normalizeBackupImportPayload = window.normalizeBackupImportPayload;
         if (typeof normalizeBackupImportPayload !== 'function') {
+          setBackupCoverageStatus('error', 'No se pudo cargar el normalizador de copias; el archivo no se ha aplicado.', {
+            recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', retryable: true
+          });
           showToast('No se ha podido cargar el normalizador de copias de seguridad.', 'error');
           return;
         }
         const normalizedBackup = normalizeBackupImportPayload(parsed, MAX_DAILY_SNAPSHOTS);
         if (!normalizedBackup.ok) {
+          setBackupCoverageStatus('error', 'El JSON no tiene una estructura de copia compatible (' + String(normalizedBackup.reason || 'formato no válido') + '). No se han importado datos.', {
+            recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', retryable: false
+          });
           showToast('Archivo JSON no válido.', 'info');
           return;
         }
@@ -3901,10 +5306,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         renderQuickAssetsBar();
         updateActiveAssetDossier();
         refreshVigilancePanel();
-        const sumEl = document.getElementById('backup-status-summary');
-        if (sumEl) sumEl.textContent = `Copia restaurada desde ${file.name}.`;
+        const importedCount = countNormalizedBackupEntries(backup);
+        setBackupCoverageStatus(
+          'ready',
+          'Copia local restaurada desde ' + String(file.name || 'archivo JSON').slice(0, 100) +
+            ': ' + importedCount + ' elementos compatibles aplicados. La importación solo actualiza datos locales; no modifica Trading 212 ni restaura datos persistidos en Neon.',
+          { source: 'Archivo JSON local', recordCount: importedCount, recordNoun: 'elemento', recordNounPlural: 'elementos', requestedPeriod: 'Importación JSON', hasPreviousData: importedCount > 0 }
+        );
         showToast('Copia de seguridad restaurada.', 'success');
       } catch (e) {
+        setBackupCoverageStatus('error', 'No se pudo leer o aplicar el archivo JSON. Los datos locales anteriores se conservan; revisa que el archivo sea una copia válida.', {
+          recordCount: getLocalBackupRecordCount(), requestedPeriod: 'Importación JSON', hasPreviousData: getLocalBackupRecordCount() > 0, retryable: true
+        });
         showToast('No se pudo leer el archivo JSON.', 'info');
       } finally {
         ev.target.value = '';
@@ -3913,11 +5326,34 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function exportPositionsCsv() {
       if (!lastDedupedPositions.length) {
+        const summaryTimestamp = Date.parse(String(lastT212SummaryAt || ''));
+        const summaryIsStale = !Number.isFinite(summaryTimestamp) ||
+          Date.now() - summaryTimestamp > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+        const confirmedEmpty = Boolean(t212AccountState && Array.isArray(t212AccountState.positions));
+        const emptyState = confirmedEmpty ? (summaryIsStale ? 'stale' : 'empty') : 'not_requested';
+        setBackupCoverageStatus(
+          emptyState,
+          confirmedEmpty
+            ? summaryIsStale
+              ? 'La última lectura de Trading 212 confirmó cero posiciones, pero supera el intervalo de frescura esperado; no se presenta como cartera actual.'
+              : 'Trading 212 ha confirmado cero posiciones abiertas; no se ha generado un CSV de cartera.'
+            : 'No hay una lectura confirmada de posiciones abiertas; no se presenta la ausencia como una cartera vacía.',
+          { source: 'Trading 212', recordCount: confirmedEmpty ? 0 : null, updatedAt: lastT212SummaryAt, requestedPeriod: 'CSV de cartera', hasPreviousData: false, isStale: summaryIsStale, retryable: summaryIsStale }
+        );
         showToast('No hay posiciones abiertas para exportar.', 'info');
         return;
       }
       const acc = normalizeCurrencyCode(lastAccountCurrency);
       if (!/^[A-Z]{3}$/.test(acc)) {
+        setBackupCoverageStatus('not_comparable', 'Hay posiciones, pero falta una divisa base válida de la cuenta; no se ha generado un CSV con importes ambiguos.', {
+          source: 'Trading 212',
+          recordCount: lastDedupedPositions.length,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          updatedAt: lastT212SummaryAt,
+          requestedPeriod: 'CSV de cartera',
+          hasPreviousData: true
+        });
         showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
@@ -3938,21 +5374,103 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           m.val !== null ? m.val.toFixed(2) : '',
           m.weight !== null ? m.weight.toFixed(2) : '',
           m.ppl.toFixed(2)
-        ].map(escapeCsvCell).join(';');
+        ].map(escapeCsvSafeDataCell).join(';');
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-posiciones-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const unvaluedCount = lastDedupedPositions.filter((position) =>
+        detectPositionMetricsSafeVal(position, acc) === null
+      ).length;
+      const summaryTimestamp = Date.parse(String(lastT212SummaryAt || ''));
+      const summaryIsStale = !Number.isFinite(summaryTimestamp) ||
+        Date.now() - summaryTimestamp > PERFORMANCE_ATTRIBUTION_TERMINAL_MAX_AGE_MS;
+      const positionCoverageState = unvaluedCount
+        ? 'partial'
+        : summaryIsStale ? 'stale' : 'ready';
+      setBackupCoverageStatus(
+        positionCoverageState,
+        'CSV de cartera descargado con ' + lastDedupedPositions.length + ' posiciones en ' + acc + '.' +
+          (unvaluedCount ? ' ' + unvaluedCount + ' no tienen valoración comparable y sus celdas quedan vacías.' : '') +
+          (summaryIsStale ? ' La lectura de cuenta es antigua o no tiene hora verificable.' : ''),
+        {
+          source: 'Trading 212',
+          recordCount: lastDedupedPositions.length,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          currency: acc,
+          updatedAt: lastT212SummaryAt,
+          requestedPeriod: 'Cartera actual',
+          hasPreviousData: true,
+          isStale: summaryIsStale,
+          retryable: summaryIsStale || unvaluedCount > 0
+        }
+      );
       showToast('CSV de cartera descargado.', 'success');
+    }
+
+    function getT212HistorySectionExportCoverage(section) {
+      const rows = Array.isArray(t212ActivityState[section]) ? t212ActivityState[section] : [];
+      const complete = t212ActivityState.doneSections?.[section] === true;
+      const updatedAtMs = Number(t212ActivityState.updatedAt || 0);
+      const hasUpdatedAt = Number.isFinite(updatedAtMs) && updatedAtMs > 0;
+      const errorMessage = String(t212ActivityState.sectionErrors?.[section] || '').trim();
+      const hasError = Boolean(errorMessage);
+      const hasAttempt = hasUpdatedAt || t212ActivityState.loadingInProgress === true ||
+        rows.length > 0 || hasError;
+      const isStale = hasUpdatedAt &&
+        Date.now() - updatedAtMs > T212_HISTORY_CACHE_TTL_MS;
+      let state = 'not_requested';
+      if (hasError) state = 'error';
+      else if (complete) state = isStale ? 'stale' : (rows.length ? 'ready' : 'empty');
+      else if (hasAttempt) state = 'partial';
+
+      return {
+        state,
+        complete,
+        hasAttempt,
+        hasError,
+        isStale,
+        errorMessage,
+        updatedAt: hasUpdatedAt ? new Date(updatedAtMs).toISOString() : null,
+        recordCount: rows.length
+      };
     }
 
     function exportDividendsCsv() {
       const divs = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       if (!divs.length) {
-        showToast('No hay dividendos en el historial para exportar.', 'info');
+        const sectionCoverage = getT212HistorySectionExportCoverage('dividends');
+        const emptySummary = sectionCoverage.state === 'empty'
+          ? 'Trading 212 ha confirmado que no hay distribuciones en el historial consultado.'
+          : sectionCoverage.state === 'not_requested'
+            ? 'El historial de dividendos todavía no se ha consultado; no se confirma un CSV vacío.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta del historial de dividendos falló: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'El último historial completo de dividendos es antiguo; se conserva como referencia, pero no se presenta como actual.'
+                : 'El historial de dividendos no está completo; no se confirma un CSV vacío.';
+        setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          source: 'Trading 212',
+          recordCount: sectionCoverage.state === 'empty' ? 0 : null,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: false,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        });
+        showToast('No hay dividendos confirmados para exportar.', 'info');
         return;
       }
       const accountCcy = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
       if (!/^[A-Z]{3}$/.test(accountCcy)) {
+        setBackupCoverageStatus('not_comparable', 'Hay distribuciones en el historial, pero falta una divisa base válida de la cuenta; no se han generado importes convertidos.', {
+          source: 'Trading 212',
+          recordCount: divs.length,
+          recordNoun: 'distribución',
+          recordNounPlural: 'distribuciones',
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: true
+        });
         showToast('No se puede exportar: falta una divisa base válida de la cuenta.', 'info');
         return;
       }
@@ -3967,17 +5485,66 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           d.currency || '',
           converted !== null && Number.isFinite(converted) ? converted.toFixed(2) : '',
           accountCcy
-        ].map(escapeCsvCell).join(';');
+        ].map(escapeCsvSafeDataCell).join(';');
       });
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-dividendos-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const unconvertedCount = divs.filter((dividend) =>
+        convertDividendAmountToAccountCurrency(dividend, accountCcy, 'NET') === null
+      ).length;
+      const sectionCoverage = getT212HistorySectionExportCoverage('dividends');
+      const partial = !sectionCoverage.complete || unconvertedCount > 0;
+      const coverageState = sectionCoverage.state === 'error'
+        ? 'error'
+        : partial ? 'partial' : sectionCoverage.state;
+      const reasons = [];
+      if (!sectionCoverage.complete) reasons.push('paginación sin confirmar');
+      if (unconvertedCount) reasons.push(unconvertedCount + ' importes no convertibles');
+      if (sectionCoverage.isStale) reasons.push('última lectura antigua');
+      if (sectionCoverage.errorMessage) reasons.push('fallo en la última consulta: ' + sectionCoverage.errorMessage);
+      setBackupCoverageStatus(
+        coverageState,
+        'CSV de dividendos descargado con ' + divs.length + ' registros en ' + accountCcy +
+          (reasons.length ? '; cobertura: ' + reasons.join(' · ') + '. Las celdas no convertibles quedan vacías.' : '. Historial completo y conversiones disponibles.'),
+        {
+          recordCount: divs.length,
+          source: 'Trading 212',
+          recordNoun: 'distribución',
+          recordNounPlural: 'distribuciones',
+          currency: accountCcy,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de dividendos',
+          hasPreviousData: true,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(coverageState)
+        }
+      );
       showToast('CSV de dividendos descargado.', 'success');
     }
 
     function exportOrdersCsv() {
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       if (!orders.length) {
-        showToast('No hay órdenes en el historial para exportar.', 'info');
+        const sectionCoverage = getT212HistorySectionExportCoverage('orders');
+        const emptySummary = sectionCoverage.state === 'empty'
+          ? 'Trading 212 ha confirmado que no hay órdenes en el historial consultado.'
+          : sectionCoverage.state === 'not_requested'
+            ? 'El historial de órdenes todavía no se ha consultado; no se confirma un CSV vacío.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta del historial de órdenes falló: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'El último historial completo de órdenes es antiguo; se conserva como referencia, pero no se presenta como actual.'
+                : 'El historial de órdenes no está completo; no se confirma un CSV vacío.';
+        setBackupCoverageStatus(sectionCoverage.state, emptySummary, {
+          source: 'Trading 212',
+          recordCount: sectionCoverage.state === 'empty' ? 0 : null,
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de órdenes',
+          hasPreviousData: false,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        });
+        showToast('No hay órdenes confirmadas para exportar.', 'info');
         return;
       }
       const header = ['Fecha', 'Ticker', 'Tipo', 'Estado', 'Cantidad', 'PrecioEjecucion', 'ImporteNeto', 'Divisa'];
@@ -3990,9 +5557,34 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         o.fillPrice ?? '',
         o.fillCost ?? '',
         o.currency || ''
-      ].map(escapeCsvCell).join(';'));
+      ].map(escapeCsvSafeDataCell).join(';'));
       const csv = [header.map(escapeCsvCell).join(';'), ...rows].join('\n');
       triggerFileDownload(`t212-ordenes-${getMadridDayKey()}.csv`, csv, 'text/csv;charset=utf-8;');
+      const sectionCoverage = getT212HistorySectionExportCoverage('orders');
+      setBackupCoverageStatus(
+        sectionCoverage.state,
+        'CSV de órdenes descargado con ' + orders.length + ' registros. ' +
+          (sectionCoverage.state === 'ready'
+            ? 'La sección está completa.'
+            : sectionCoverage.state === 'error'
+              ? 'La última consulta notificó un error: ' + sectionCoverage.errorMessage
+              : sectionCoverage.state === 'stale'
+                ? 'La última lectura completa es antigua.'
+                : sectionCoverage.state === 'not_requested'
+                  ? 'La fuente no ha confirmado la consulta.'
+                  : 'Trading 212 todavía no ha confirmado el final de la sección.'),
+        {
+          source: 'Trading 212',
+          recordCount: orders.length,
+          recordNoun: 'orden',
+          recordNounPlural: 'órdenes',
+          updatedAt: sectionCoverage.updatedAt,
+          requestedPeriod: 'Historial de órdenes',
+          hasPreviousData: true,
+          isStale: sectionCoverage.isStale,
+          retryable: ['error', 'partial', 'stale'].includes(sectionCoverage.state)
+        }
+      );
       showToast('CSV de órdenes descargado.', 'success');
     }
 
@@ -4476,7 +6068,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       pageOffset: 0,
       inFlight: null,
       comparisonInFlight: null,
-      comparison: null
+      comparison: null,
+      configured: null,
+      stableIdentityConfigured: null,
+      lastFetchedAt: 0,
+      lastError: null
     };
 
 
@@ -4548,30 +6144,350 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return `bar-width-${Math.max(0, Math.min(100, Math.round(number)))}`;
     }
 
-    function setPortfolioIntelligenceStatus(message, tone = 'neutral') {
-      const status = document.getElementById('portfolio-intelligence-status');
-      const badge = document.getElementById('portfolio-intelligence-badge');
-      if (status) {
-        status.textContent = message;
-        status.className = 'rounded-xl border px-3 py-3 text-xs ' + (
-          tone === 'error'
-            ? 'border-rose-500/30 bg-term-bg text-rose-200'
-            : tone === 'warning'
-              ? 'border-amber-500/30 bg-term-bg text-amber-200'
-              : tone === 'success'
-                ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
-                : 'border-term-border bg-term-bg text-slate-300'
+    const DASHBOARD_DATA_STATUS_FALLBACKS = Object.freeze({
+      not_configured: { label: 'Sin configurar', tone: 'neutral', summary: 'Falta configurar la fuente necesaria.' },
+      not_requested: { label: 'Sin consultar', tone: 'neutral', summary: 'Los datos todavía no se han consultado.' },
+      loading: { label: 'Cargando', tone: 'info', summary: 'Consultando datos.' },
+      ready: { label: 'Actualizado', tone: 'success', summary: 'Datos disponibles.' },
+      empty: { label: 'Sin datos', tone: 'neutral', summary: 'La consulta ha terminado correctamente, pero no hay registros para este ámbito.' },
+      partial: { label: 'Parcial', tone: 'warning', summary: 'Hay datos disponibles, pero la cobertura está incompleta.' },
+      needs_reconciliation: { label: 'Pendiente de conciliación', tone: 'warning', summary: 'Los registros necesitan conciliación antes de considerarse completos.' },
+      not_comparable: { label: 'No comparable', tone: 'warning', summary: 'Los datos actuales no permiten publicar un resultado comparable.' },
+      stale: { label: 'Datos antiguos', tone: 'warning', summary: 'Se conserva la última muestra válida, pero está antigua.' },
+      error: { label: 'Error', tone: 'danger', summary: 'No se ha podido completar la última consulta.' }
+    });
+
+    function normalizeDashboardDataStatusForUi(input = {}) {
+      const normalizer = window.AetherTermDashboardDataStatus?.normalizeDashboardDataStatus;
+      if (typeof normalizer === 'function') return normalizer(input);
+
+      const value = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+      const rawState = typeof value.state === 'string' ? value.state : '';
+      const state = Object.prototype.hasOwnProperty.call(DASHBOARD_DATA_STATUS_FALLBACKS, rawState)
+        ? rawState
+        : 'error';
+      const presentation = DASHBOARD_DATA_STATUS_FALLBACKS[state];
+      const count = typeof value.recordCount === 'number' && Number.isSafeInteger(value.recordCount) && value.recordCount >= 0
+        ? value.recordCount
+        : null;
+      return {
+        state,
+        label: presentation.label,
+        tone: presentation.tone,
+        summary: typeof value.summary === 'string' && value.summary.trim()
+          ? value.summary.trim().slice(0, 240)
+          : presentation.summary,
+        source: typeof value.source === 'string' && value.source.trim() ? value.source.trim() : null,
+        updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null,
+        recordCount: count,
+        recordNoun: typeof value.recordNoun === 'string' ? value.recordNoun.trim().slice(0, 32) : null,
+        recordNounPlural: typeof value.recordNounPlural === 'string' ? value.recordNounPlural.trim().slice(0, 32) : null,
+        currency: typeof value.currency === 'string' ? value.currency : null,
+        requestedPeriod: typeof value.requestedPeriod === 'string' ? value.requestedPeriod : null,
+        hasPreviousData: value.hasPreviousData === true,
+        isStale: value.isStale === true
+      };
+    }
+
+    function formatDashboardDataStatusMetadata(coverage) {
+      const parts = [];
+      if (coverage.source) parts.push(coverage.source);
+      if (coverage.recordCount !== null && coverage.recordCount !== undefined) {
+        const singularNoun = coverage.recordNoun || 'posición';
+        const pluralNoun = coverage.recordNounPlural || 'posiciones';
+        parts.push(
+          coverage.recordCount.toLocaleString('es-ES') + ' ' +
+          (coverage.recordCount === 1 ? singularNoun : pluralNoun)
         );
       }
-      if (badge) {
-        badge.textContent = tone === 'error'
-          ? 'Error'
-          : tone === 'warning'
-            ? 'Parcial'
-            : tone === 'success'
-              ? 'Actualizado'
-              : 'Pendiente';
+      if (coverage.currency) parts.push('Divisa ' + coverage.currency);
+      if (coverage.requestedPeriod) parts.push(coverage.requestedPeriod);
+
+      const updatedAtMs = Date.parse(String(coverage.updatedAt || ''));
+      if (Number.isFinite(updatedAtMs) && updatedAtMs > 0) {
+        const updatedLabel = new Intl.DateTimeFormat('es-ES', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Europe/Madrid'
+        }).format(new Date(updatedAtMs));
+        parts.push('Actualizado ' + updatedLabel);
       }
+      if (coverage.hasPreviousData) parts.push('Se conserva la última lectura válida');
+      if (coverage.isStale) parts.push('lectura antigua');
+      return parts.join(' · ');
+    }
+
+    const DASHBOARD_COVERAGE_STATUS_IDS = Object.freeze([
+      'portfolio-data-status',
+      'portfolio-intelligence-status',
+      'gemini-server-status',
+      'dividend-coverage-status',
+      'orders-coverage-status',
+      'allocation-coverage-status',
+      'perf-integrity-badge',
+      'perf-attribution-status',
+      'perf-attribution-xirr-status',
+      'perf-attribution-dietz-status',
+      'snapshot-evolution-coverage-status',
+      'position-snapshot-history-status',
+      'position-snapshot-history-analytics-status',
+      'position-snapshot-history-comparison-status',
+      'quote-sync-status',
+      'news-feed-coverage-status',
+      'globe-news-coverage-status',
+      'price-alerts-coverage-status',
+      'backup-status-summary'
+    ]);
+    const DASHBOARD_COVERAGE_STATE_SET = new Set([
+      'not_configured', 'not_requested', 'loading', 'ready', 'empty',
+      'partial', 'needs_reconciliation', 'not_comparable', 'stale', 'error'
+    ]);
+
+    function renderDashboardCoverageVisual(summaryEl, coverage, metrics) {
+      const total = Math.max(0, Number(metrics.total) || 0);
+      if (!total) return renderDashboardCoverageEmpty(summaryEl, coverage);
+
+      const confirmed = Math.max(0, Number(metrics.confirmed) || 0);
+      const attention = Math.max(0, Number(metrics.attention) || 0);
+      const pending = Math.max(0, total - confirmed - attention);
+      const confirmedWidth = Math.floor((confirmed / total) * 100);
+      const attentionWidth = Math.floor((attention / total) * 100);
+      const pendingWidth = Math.max(0, 100 - confirmedWidth - attentionWidth);
+      const tone = coverage.tone === 'danger'
+        ? 'danger'
+        : coverage.tone === 'warning'
+          ? 'warning'
+          : coverage.tone === 'success'
+            ? 'success'
+            : 'neutral';
+      const accessibleSummary = 'Cobertura del dashboard: ' + confirmed +
+        ' bloques correctos, ' + attention + ' requieren atención y ' +
+        pending + ' pendientes, de ' + total + ' observados.';
+
+      summaryEl.className = 'dashboard-coverage-summary dashboard-coverage-tone-' + tone;
+      summaryEl.setAttribute('aria-label', accessibleSummary);
+      summaryEl.title = metrics.summary || accessibleSummary;
+      summaryEl.innerHTML =
+        '<div class="dashboard-coverage-header">' +
+          '<div class="dashboard-coverage-heading">' +
+            '<span class="dashboard-coverage-eyebrow">Cobertura del dashboard</span>' +
+            '<strong>Estado de las fuentes</strong>' +
+          '</div>' +
+          '<span class="dashboard-coverage-state-chip dashboard-coverage-chip-' + tone + '">' +
+            escapeHtml(coverage.label || 'Estado pendiente') +
+          '</span>' +
+        '</div>' +
+        '<div class="dashboard-coverage-metrics">' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-confirmed">' +
+            '<strong>' + confirmed + '</strong><span>Correctos</span>' +
+          '</div>' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-attention">' +
+            '<strong>' + attention + '</strong><span>Atención</span>' +
+          '</div>' +
+          '<div class="dashboard-coverage-metric dashboard-coverage-metric-pending">' +
+            '<strong>' + pending + '</strong><span>Pendientes</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dashboard-coverage-track" role="img" aria-label="' +
+          accessibleSummary + '">' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-confirmed bar-width-' +
+            confirmedWidth + '"></span>' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-attention bar-width-' +
+            attentionWidth + '"></span>' +
+          '<span class="dashboard-coverage-segment dashboard-coverage-segment-pending bar-width-' +
+            pendingWidth + '"></span>' +
+        '</div>' +
+        '<p class="dashboard-coverage-footnote">' + total +
+          ' bloques observados · reutiliza estados visibles, sin consultas adicionales.</p>';
+    }
+
+    function renderDashboardCoverageEmpty(summaryEl, coverage) {
+      const tone = coverage.tone === 'danger'
+        ? 'danger'
+        : coverage.tone === 'warning'
+          ? 'warning'
+          : coverage.tone === 'success'
+            ? 'success'
+            : 'neutral';
+      summaryEl.className = 'dashboard-coverage-summary dashboard-coverage-tone-' + tone;
+      summaryEl.setAttribute('aria-label', 'La cobertura del dashboard todavía no tiene lecturas.');
+      summaryEl.title = coverage.summary || 'Sin lecturas todavía.';
+      summaryEl.innerHTML =
+        '<div class="dashboard-coverage-header">' +
+          '<div class="dashboard-coverage-heading">' +
+            '<span class="dashboard-coverage-eyebrow">Cobertura del dashboard</span>' +
+            '<strong>Esperando primeras lecturas</strong>' +
+          '</div>' +
+          '<span class="dashboard-coverage-state-chip dashboard-coverage-chip-neutral">Pendiente</span>' +
+        '</div>' +
+        '<p class="dashboard-coverage-footnote">Los indicadores aparecerán conforme consultes las fuentes. No se realizan consultas adicionales.</p>';
+    }
+
+    function renderDashboardCoverageSummary() {
+      const rows = DASHBOARD_COVERAGE_STATUS_IDS
+        .map((id) => document.getElementById(id))
+        .filter((element) => element && DASHBOARD_COVERAGE_STATE_SET.has(element.dataset.coverageStatus))
+        .map((element) => ({ state: element.dataset.coverageStatus }));
+      const summaryEl = document.getElementById('dashboard-coverage-summary');
+      if (!summaryEl) return null;
+
+      if (!rows.length) {
+        const coverage = renderDashboardDataStatus('dashboard-coverage-summary', {
+          state: 'not_requested',
+          source: 'Paneles del dashboard',
+          requestedPeriod: 'Vista actual',
+          recordCount: null,
+          summary: 'La cobertura aparecerá aquí conforme se consulten las fuentes. Este resumen reutiliza estados visibles y no realiza peticiones adicionales.'
+        }, true);
+        renderDashboardCoverageEmpty(summaryEl, coverage);
+        return coverage;
+      }
+
+      const counts = Object.fromEntries([...DASHBOARD_COVERAGE_STATE_SET].map((state) => [state, 0]));
+      rows.forEach((row) => { counts[row.state] += 1; });
+      const confirmed = counts.ready + counts.empty;
+      const attention = counts.partial + counts.needs_reconciliation +
+        counts.not_comparable + counts.stale + counts.error;
+      let state = 'ready';
+      if (counts.error > 0) state = 'error';
+      else if (attention > 0) state = 'partial';
+      else if (counts.loading > 0) state = 'loading';
+      else if (confirmed === 0) state = 'not_requested';
+
+      const parts = [
+        rows.length + ' bloques observados',
+        confirmed + ' con lectura válida o vacío confirmado'
+      ];
+      if (counts.loading) parts.push(counts.loading + ' cargando');
+      if (attention) {
+        const details = [];
+        if (counts.partial) details.push(counts.partial + ' parciales');
+        if (counts.needs_reconciliation) details.push(counts.needs_reconciliation + ' por conciliar');
+        if (counts.not_comparable) details.push(counts.not_comparable + ' no comparables');
+        if (counts.stale) details.push(counts.stale + ' antiguos');
+        if (counts.error) details.push(counts.error + ' con error');
+        parts.push(attention + ' requieren atención (' + details.join(', ') + ')');
+      }
+      const pending = counts.not_configured + counts.not_requested;
+      if (pending) parts.push(pending + ' sin configurar o aún no consultados');
+
+      const coverage = renderDashboardDataStatus('dashboard-coverage-summary', {
+        state,
+        source: 'Estados ya visibles · sin consultas adicionales',
+        requestedPeriod: 'Vista actual',
+        recordCount: rows.length,
+        recordNoun: 'bloque',
+        recordNounPlural: 'bloques',
+        hasPreviousData: confirmed > 0,
+        summary: parts.join(' · ') + '.'
+      }, true);
+      renderDashboardCoverageVisual(summaryEl, coverage, {
+        total: rows.length,
+        confirmed,
+        attention,
+        summary: parts.join(' · ') + '.'
+      });
+      return coverage;
+    }
+
+    function renderDashboardDataStatus(elementId, input = {}, compact = false) {
+      const coverage = normalizeDashboardDataStatusForUi(input);
+      const element = document.getElementById(elementId);
+      if (!element) return coverage;
+
+      const metadata = formatDashboardDataStatusMetadata(coverage);
+      element.textContent = coverage.label + ': ' + coverage.summary +
+        (metadata ? ' · ' + metadata : '');
+      element.dataset.coverageStatus = coverage.state;
+      element.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+      element.title = coverage.summary;
+
+      const toneClass = coverage.tone === 'danger'
+        ? 'border-rose-500/30 bg-term-bg text-rose-200'
+        : coverage.tone === 'warning'
+          ? 'border-amber-500/30 bg-term-bg text-amber-200'
+          : coverage.tone === 'success'
+            ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
+            : 'border-term-border bg-term-bg text-slate-300';
+      if (elementId === 'dashboard-coverage-summary') {
+        const summaryToneClass = coverage.tone === 'danger'
+          ? 'border-rose-500/30 text-rose-200'
+          : coverage.tone === 'warning'
+            ? 'border-amber-500/30 text-amber-200'
+            : coverage.tone === 'success'
+              ? 'border-emerald-500/30 text-emerald-200'
+              : 'border-term-border/70 text-slate-400';
+        element.className = 'border-b bg-transparent px-1 py-1.5 text-[10px] leading-relaxed font-mono ' + summaryToneClass;
+      } else {
+        element.className = (compact
+          ? 'rounded-lg border px-3 py-2 text-[10px] font-mono '
+          : 'rounded-xl border px-3 py-3 text-xs ') + toneClass;
+      }
+      if (elementId === 'news-feed-coverage-status') {
+        renderGlobeNewsCoverage();
+      } else if (elementId !== 'dashboard-coverage-summary') {
+        renderDashboardCoverageSummary();
+      }
+      return coverage;
+    }
+
+    window.renderDashboardDataStatus = renderDashboardDataStatus;
+
+    function getPortfolioIntelligenceCoverageState(data) {
+      if (!data || !data.composition || !data.account) return 'not_requested';
+      if (data.reconciliationStatus === 'difference') return 'needs_reconciliation';
+
+      const positionCount = toPortfolioIntelligenceNumber(data.composition.positionCount);
+      const valuationComplete = data.composition.valuationStatus === 'complete';
+      if (data.dataStatus === 'complete' && valuationComplete) {
+        return positionCount === 0 ? 'empty' : 'ready';
+      }
+      if (data.dataStatus === 'complete' && !valuationComplete) return 'not_comparable';
+      return 'partial';
+    }
+
+    function createPortfolioIntelligenceCoverage(data, summary, overrides = {}) {
+      const hasData = Boolean(data && data.composition && data.account);
+      return {
+        state: overrides.state || (hasData ? getPortfolioIntelligenceCoverageState(data) : 'not_requested'),
+        source: 'Trading 212',
+        updatedAt: hasData ? data.fetchedAt : null,
+        recordCount: hasData
+          ? toPortfolioIntelligenceNumber(data.composition.positionCount)
+          : null,
+        currency: hasData ? (data.account.currency || data.composition.baseCurrency || null) : null,
+        requestedPeriod: 'Cartera actual',
+        hasPreviousData: overrides.hasPreviousData === true,
+        isStale: overrides.isStale === true,
+        retryable: typeof overrides.retryable === 'boolean' ? overrides.retryable : null,
+        summary: summary || ''
+      };
+    }
+
+    function setPortfolioIntelligenceStatus(message, tone = 'neutral', statusInput = {}) {
+      const fallbackState = tone === 'error'
+        ? 'error'
+        : tone === 'warning'
+          ? 'partial'
+          : tone === 'success'
+            ? 'ready'
+            : 'not_requested';
+      const coverage = renderDashboardDataStatus('portfolio-intelligence-status', {
+        ...statusInput,
+        state: statusInput.state || fallbackState,
+        source: statusInput.source || 'Trading 212',
+        summary: message
+      });
+      const badge = document.getElementById('portfolio-intelligence-badge');
+      if (badge) {
+        badge.textContent = coverage.label;
+        badge.dataset.coverageStatus = coverage.state;
+        badge.title = coverage.summary;
+      }
+      return coverage;
     }
 
     function renderPortfolioIntelligenceBreakdown(containerId, groups, currency) {
@@ -4648,6 +6564,68 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }).join('');
     }
 
+    function renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete) {
+      const track = document.getElementById('portfolio-intel-concentration-stacked');
+      const totalLabel = document.getElementById('portfolio-intel-concentration-total');
+      const top1Label = document.getElementById('portfolio-intel-concentration-top1');
+      const nextLabel = document.getElementById('portfolio-intel-concentration-next');
+      const restLabel = document.getElementById('portfolio-intel-concentration-rest');
+      if (!track) return;
+
+      const top1 = toPortfolioIntelligenceNumber(concentration?.top1WeightPct);
+      const top5 = toPortfolioIntelligenceNumber(concentration?.top5WeightPct);
+      const comparable = valuationComplete &&
+        top1 !== null && top5 !== null &&
+        top1 >= 0 && top1 <= top5 && top5 <= 100;
+
+      if (!comparable) {
+        track.innerHTML =
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-top1 bar-width-0"></span>' +
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-next bar-width-0"></span>' +
+          '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-rest bar-width-0"></span>';
+        track.setAttribute(
+          'aria-label',
+          'Distribución de concentración no comparable: se necesita una valoración completa y porcentajes válidos.'
+        );
+        if (totalLabel) totalLabel.textContent = 'No comparable';
+        if (top1Label) top1Label.textContent = '—';
+        if (nextLabel) nextLabel.textContent = '—';
+        if (restLabel) restLabel.textContent = '—';
+        return;
+      }
+
+      // Top 5 is cumulative: split it into the largest position and ranks 2–5.
+      // The final segment absorbs rounding so the displayed bar always totals 100%.
+      const top1Width = Math.round(top1);
+      const top5Width = Math.round(top5);
+      const nextWidth = Math.max(0, top5Width - top1Width);
+      const restWidth = Math.max(0, 100 - top1Width - nextWidth);
+      const nextWeight = Math.max(0, top5 - top1);
+      const restWeight = Math.max(0, 100 - top5);
+      const exactSummary = [
+        'Mayor posición ' + formatPortfolioIntelligencePercent(top1),
+        'posiciones 2 a 5 ' + formatPortfolioIntelligencePercent(nextWeight),
+        'resto ' + formatPortfolioIntelligencePercent(restWeight)
+      ].join('; ');
+
+      track.innerHTML =
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-top1 ' +
+          portfolioIntelligenceBarClass(top1Width) + '"></span>' +
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-next ' +
+          portfolioIntelligenceBarClass(nextWidth) + '"></span>' +
+        '<span class="portfolio-intel-stacked-segment portfolio-intel-segment-rest ' +
+          portfolioIntelligenceBarClass(restWidth) + '"></span>';
+      track.setAttribute(
+        'aria-label',
+        'Concentración de las posiciones invertidas: ' + exactSummary +
+        '. Los porcentajes suman el 100%; el efectivo disponible queda excluido.'
+      );
+      if (totalLabel) totalLabel.textContent = '100 % de posiciones invertidas';
+      if (top1Label) top1Label.textContent = formatPortfolioIntelligencePercent(top1);
+      if (nextLabel) nextLabel.textContent = formatPortfolioIntelligencePercent(nextWeight);
+      if (restLabel) restLabel.textContent = formatPortfolioIntelligencePercent(restWeight);
+    }
+
     function renderPortfolioIntelligence(data) {
       if (!data || !data.composition || !data.account) return;
       const content = document.getElementById('portfolio-intelligence-content');
@@ -4678,6 +6656,36 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? `HHI: ${Math.round(concentration.hhi).toLocaleString('es-ES')}`
         : 'HHI: no disponible');
 
+      const setConcentrationBar = (trackId, fillId, rawValue, label, palette) => {
+        const track = el(trackId);
+        const fill = el(fillId);
+        if (!track || !fill) return;
+        const percentage = valuationComplete ? toPortfolioIntelligenceNumber(rawValue) : null;
+        fill.className = 'portfolio-intel-bar-fill portfolio-intel-concentration-fill-' +
+          palette + ' ' + portfolioIntelligenceBarClass(percentage);
+        track.setAttribute(
+          'aria-label',
+          percentage === null
+            ? label + ': dato no comparable'
+            : label + ': ' + formatPortfolioIntelligencePercent(percentage)
+        );
+      };
+      setConcentrationBar(
+        'portfolio-intel-top1-track',
+        'portfolio-intel-top1-bar',
+        concentration?.top1WeightPct,
+        'Peso de la mayor posición',
+        'top1'
+      );
+      setConcentrationBar(
+        'portfolio-intel-top5-track',
+        'portfolio-intel-top5-bar',
+        concentration?.top5WeightPct,
+        'Peso conjunto de las cinco mayores posiciones',
+        'top5'
+      );
+
+      renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete);
       renderPortfolioIntelligenceBreakdown(
         'portfolio-intel-currency-breakdown',
         composition.exposures?.byQuoteCurrency,
@@ -4698,28 +6706,51 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         reasons.push('valoraciones o divisas no comparables');
       }
 
-      if (data.reconciliationStatus === 'difference' &&
-          toPortfolioIntelligenceNumber(data.reconciliationDifference) !== null) {
+      const intelligenceCoverage = createPortfolioIntelligenceCoverage(data);
+      const coverageState = intelligenceCoverage.state;
+      if (coverageState === 'needs_reconciliation') {
         const differenceLabel = formatPortfolioIntelligenceMoney(
           data.reconciliationDifference,
           currency
         );
         setPortfolioIntelligenceStatus(
-          `Datos recibidos, pero la suma de posiciones difiere del valor invertido de Trading 212 en ${differenceLabel}. Conviene revisar esa diferencia antes de interpretar el reparto.`,
-          'warning'
+          'Datos recibidos, pero la suma de posiciones difiere del valor invertido de Trading 212' +
+            (differenceLabel === '—' ? '' : ' en ' + differenceLabel) +
+            '. Conviene revisar esa diferencia antes de interpretar el reparto.',
+          'warning',
+          intelligenceCoverage
         );
-      } else if (data.dataStatus === 'complete' && valuationComplete) {
+      } else if (coverageState === 'empty') {
+        setPortfolioIntelligenceStatus(
+          'Trading 212 confirmó que no hay posiciones abiertas. El efectivo de la cuenta se muestra por separado.',
+          'neutral',
+          intelligenceCoverage
+        );
+      } else if (coverageState === 'ready') {
         setPortfolioIntelligenceStatus(
           'Análisis actualizado con datos completos y conciliados con el resumen de Trading 212. La concentración se calcula únicamente sobre las posiciones abiertas.',
-          'success'
+          'success',
+          intelligenceCoverage
+        );
+      } else if (coverageState === 'not_comparable') {
+        const summary = reasons.length
+          ? reasons.slice(0, 4).join(' · ')
+          : 'valoraciones o divisas no comparables';
+        setPortfolioIntelligenceStatus(
+          'Los datos se han recibido, pero no permiten comparar todas las posiciones en una divisa de cuenta común: ' +
+            summary + '. No se publican porcentajes ni concentración.',
+          'warning',
+          intelligenceCoverage
         );
       } else {
         const summary = reasons.length
           ? reasons.slice(0, 4).join(' · ')
           : 'Faltan datos para calcular todas las métricas.';
         setPortfolioIntelligenceStatus(
-          `Análisis parcial: ${summary}. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.`,
-          'warning'
+          'Análisis parcial: ' + summary +
+            '. Los porcentajes y métricas que requieren datos completos se muestran como no disponibles.',
+          'warning',
+          intelligenceCoverage
         );
       }
 
@@ -4758,7 +6789,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (portfolioIntelligenceState.lastRequestedAt > 0 && elapsedSinceRequest < 5500) {
         const retryInSeconds = Math.ceil((5500 - elapsedSinceRequest) / 1000);
         const message = `Para respetar el límite de Trading 212, espera ${retryInSeconds} s antes de actualizar de nuevo.`;
-        setPortfolioIntelligenceStatus(message, 'warning');
+        setPortfolioIntelligenceStatus(message, 'warning', createPortfolioIntelligenceCoverage(
+          portfolioIntelligenceState.data,
+          message,
+          { state: 'loading', hasPreviousData: Boolean(portfolioIntelligenceState.data) }
+        ));
         return portfolioIntelligenceState.data;
       }
 
@@ -4768,9 +6803,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (!sharedRequestSlot.allowed) {
         const elapsedShared = Math.max(0, Date.now() - sharedRequestSlot.lastRequestedAt);
         const retryInSeconds = Math.max(1, Math.ceil((5500 - elapsedShared) / 1000));
+        const message = 'Otra pestaña ha consultado Trading 212 hace poco. Espera ' + retryInSeconds + ' s antes de actualizar.';
         setPortfolioIntelligenceStatus(
-          `Otra pestaña ha consultado Trading 212 hace poco. Espera ${retryInSeconds} s antes de actualizar.`,
-          'warning'
+          message,
+          'warning',
+          createPortfolioIntelligenceCoverage(
+            portfolioIntelligenceState.data,
+            message,
+            { state: 'loading', hasPreviousData: Boolean(portfolioIntelligenceState.data) }
+          )
         );
         return portfolioIntelligenceState.data;
       }
@@ -4780,7 +6821,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         button.disabled = true;
         button.textContent = 'Consultando…';
       }
-      setPortfolioIntelligenceStatus('Consultando el resumen y las posiciones actuales de Trading 212…');
+      setPortfolioIntelligenceStatus(
+        'Consultando el resumen y las posiciones actuales de Trading 212…',
+        'neutral',
+        createPortfolioIntelligenceCoverage(
+          portfolioIntelligenceState.data,
+          'Consultando el resumen y las posiciones actuales de Trading 212…',
+          { state: 'loading', hasPreviousData: Boolean(portfolioIntelligenceState.data) }
+        )
+      );
 
       portfolioIntelligenceState.inFlight = (async () => {
         try {
@@ -4810,16 +6859,36 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           }
           renderPortfolioIntelligence(payload);
           if (payload.refreshDeferred) {
+            const deferredMessage = 'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.';
             setPortfolioIntelligenceStatus(
-              'La actualización se ha aplazado unos segundos para respetar el límite de Trading 212. Se mantiene la última lectura disponible.',
-              'warning'
+              deferredMessage,
+              'warning',
+              createPortfolioIntelligenceCoverage(
+                payload,
+                deferredMessage,
+                {
+                  state: getPortfolioIntelligenceCoverageState(payload),
+                  hasPreviousData: true
+                }
+              )
             );
           }
           return payload;
         } catch (error) {
+          const errorMessage = error?.message || 'No se pudo actualizar la inteligencia de cartera.';
           setPortfolioIntelligenceStatus(
-            error?.message || 'No se pudo actualizar la inteligencia de cartera.',
-            'error'
+            errorMessage,
+            'error',
+            createPortfolioIntelligenceCoverage(
+              portfolioIntelligenceState.data,
+              errorMessage,
+              {
+                state: 'error',
+                hasPreviousData: Boolean(portfolioIntelligenceState.data),
+                isStale: Boolean(portfolioIntelligenceState.data),
+                retryable: true
+              }
+            )
           );
           return null;
         } finally {
@@ -4833,19 +6902,39 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return portfolioIntelligenceState.inFlight;
     }
 
-    function setPositionSnapshotHistoryStatus(message, tone = 'neutral') {
-      const status = document.getElementById('position-snapshot-history-status');
-      if (!status) return;
-      status.textContent = message;
-      status.className = 'rounded-lg border px-3 py-2.5 text-xs ' + (
-        tone === 'error'
-          ? 'border-rose-500/30 bg-term-bg text-rose-200'
-          : tone === 'warning'
-            ? 'border-amber-500/30 bg-term-bg text-amber-200'
-            : tone === 'success'
-              ? 'border-emerald-500/30 bg-term-bg text-emerald-200'
-              : 'border-term-border bg-term-bg text-slate-300'
-      );
+    function setPositionSnapshotHistoryStatus(message, tone = 'neutral', statusInput = {}) {
+      const rows = Array.isArray(positionSnapshotHistoryState.snapshots)
+        ? positionSnapshotHistoryState.snapshots
+        : [];
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      const fallbackState = tone === 'error'
+        ? 'error'
+        : tone === 'warning'
+          ? 'partial'
+          : tone === 'success'
+            ? 'ready'
+            : 'not_requested';
+      const hasPreviousData = typeof statusInput.hasPreviousData === 'boolean'
+        ? statusInput.hasPreviousData
+        : rows.length > 0 || Boolean(selected);
+      const selectedCount = selected
+        ? selected.positionCount
+        : statusInput.recordCount;
+      return renderDashboardDataStatus('position-snapshot-history-status', {
+        ...statusInput,
+        state: statusInput.state || fallbackState,
+        source: statusInput.source || 'Neon',
+        updatedAt: statusInput.updatedAt || selected?.capturedAt || null,
+        recordCount: Object.prototype.hasOwnProperty.call(statusInput, 'recordCount')
+          ? statusInput.recordCount
+          : selectedCount,
+        recordNoun: statusInput.recordNoun || (selected ? 'posición' : 'captura'),
+        recordNounPlural: statusInput.recordNounPlural || (selected ? 'posiciones' : 'capturas'),
+        currency: statusInput.currency || selected?.baseCurrency || null,
+        requestedPeriod: statusInput.requestedPeriod || 'Histórico diario de posiciones',
+        hasPreviousData,
+        summary: message
+      });
     }
 
     function formatPositionSnapshotQuantity(value) {
@@ -4866,6 +6955,54 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       const trend = builder(snapshots, baseCurrency);
+      const summaryEl = document.getElementById('position-snapshot-history-trend-summary');
+      const summarizer = window.summarizePositionSnapshotTrend;
+      if (summaryEl) {
+        const summary = typeof summarizer === 'function' ? summarizer(trend) : null;
+        if (!summary || !summary.available) {
+          summaryEl.innerHTML =
+            '<div class="position-snapshot-trend-summary-empty">' +
+              'No hay capturas completas comparables para resumir esta serie. ' +
+              'Los registros parciales, fallidos o en otra divisa no se usan como extremos del periodo.' +
+            '</div>';
+        } else {
+          const latestValue = formatPortfolioIntelligenceMoney(summary.lastValue, summary.currency);
+          const rangeLabel = summary.firstDate === summary.lastDate
+            ? summary.firstDate
+            : summary.firstDate + ' → ' + summary.lastDate;
+          let changeValue = '—';
+          let changeDetail = 'Se necesitan dos capturas completas para calcular un cambio.';
+          let changeTone = 'neutral';
+          if (summary.change !== null) {
+            const changePrefix = summary.change > 0 ? '+' : '';
+            changeValue = changePrefix + formatPortfolioIntelligenceMoney(summary.change, summary.currency);
+            changeTone = summary.change > 0 ? 'positive' : summary.change < 0 ? 'negative' : 'neutral';
+            changeDetail = summary.changePct === null
+              ? 'Porcentaje no definido porque la primera valoración es cero.'
+              : (summary.changePct > 0 ? '+' : '') +
+                summary.changePct.toFixed(2) + ' % sobre el primer valor observado.';
+          }
+          summaryEl.innerHTML =
+            '<div class="position-snapshot-trend-summary-card">' +
+              '<span>Último valor completo</span>' +
+              '<strong>' + escapeHtml(latestValue) + '</strong>' +
+              '<small>' + escapeHtml(summary.lastDate || 'Fecha desconocida') + '</small>' +
+            '</div>' +
+            '<div class="position-snapshot-trend-summary-card position-snapshot-trend-summary-' + changeTone + '">' +
+              '<span>Cambio de valor observado</span>' +
+              '<strong>' + escapeHtml(changeValue) + '</strong>' +
+              '<small>' + escapeHtml(changeDetail) + '</small>' +
+            '</div>' +
+            '<div class="position-snapshot-trend-summary-card">' +
+              '<span>Capturas completas</span>' +
+              '<strong>' + summary.completeSnapshotCount + '</strong>' +
+              '<small>' + escapeHtml(rangeLabel) + '</small>' +
+            '</div>' +
+            '<p class="position-snapshot-trend-summary-note">' +
+              'Cambio de valoración, no rentabilidad: también puede reflejar aportaciones, retiradas, compras, ventas y movimientos de divisa.' +
+            '</p>';
+        }
+      }
       const points = [
         ...trend.series.reportedInvestedValue.flat(),
         ...trend.series.positionsValueSum.flat()
@@ -5119,19 +7256,124 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       showToast('Comparación histórica CSV descargada.', 'success');
     }
 
-    function setPositionSnapshotComparisonStatus(message, tone = 'neutral') {
-      const status = document.getElementById('position-snapshot-history-comparison-status');
-      if (!status) return;
-      status.textContent = message;
-      status.className = 'text-[11px] leading-relaxed ' + (
-        tone === 'error'
-          ? 'text-rose-300'
-          : tone === 'warning'
-            ? 'text-amber-200'
-            : tone === 'success'
-              ? 'text-emerald-300'
-              : 'text-slate-300'
-      );
+    function setPositionSnapshotComparisonStatus(message, tone = 'neutral', statusInput = {}) {
+      const selected = positionSnapshotHistoryState.selectedSnapshot;
+      const fallbackState = tone === 'error'
+        ? 'error'
+        : tone === 'warning'
+          ? 'not_comparable'
+          : tone === 'success'
+            ? 'ready'
+            : 'not_requested';
+      return renderDashboardDataStatus('position-snapshot-history-comparison-status', {
+        ...statusInput,
+        state: statusInput.state || fallbackState,
+        source: statusInput.source || 'Neon',
+        updatedAt: statusInput.updatedAt || selected?.capturedAt || null,
+        recordCount: Object.prototype.hasOwnProperty.call(statusInput, 'recordCount')
+          ? statusInput.recordCount
+          : null,
+        recordNoun: 'posición',
+        recordNounPlural: 'posiciones',
+        currency: statusInput.currency || selected?.baseCurrency || null,
+        requestedPeriod: statusInput.requestedPeriod ||
+          (selected?.snapshotDate ? 'Comparación de ' + selected.snapshotDate : 'Comparación de capturas'),
+        hasPreviousData: typeof statusInput.hasPreviousData === 'boolean'
+          ? statusInput.hasPreviousData
+          : Boolean(selected),
+        summary: message
+      });
+    }
+
+    function renderPositionSnapshotConcentrationShift(comparison) {
+      const container = document.getElementById('position-snapshot-history-concentration-shift');
+      if (!container) return;
+
+      if (!comparison || comparison.ok !== true || comparison.completeComparison !== true ||
+          !Array.isArray(comparison.positions) || !comparison.positions.length) {
+        container.innerHTML =
+          '<p class="position-history-concentration-empty">' +
+            'Concentración histórica no comparable. Se necesitan dos capturas completas, ' +
+            'con la misma divisa y todas las posiciones valoradas.' +
+          '</p>';
+        return;
+      }
+
+      const readTopWeight = (field, count) => {
+        const weights = comparison.positions.map((row) => row[field]);
+        if (!weights.length || weights.some((value) =>
+          typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100
+        )) return null;
+        const total = weights.reduce((sum, value) => sum + value, 0);
+        if (!Number.isFinite(total) || Math.abs(total - 100) > 0.2) return null;
+        return weights.sort((a, b) => b - a).slice(0, count)
+          .reduce((sum, value) => sum + value, 0);
+      };
+
+      // Each date gets its own ranking: Top 1/5 compare concentration levels,
+      // not the identity or return of the individual instruments.
+      const previousTop1 = readTopWeight('previousWeightPct', 1);
+      const currentTop1 = readTopWeight('currentWeightPct', 1);
+      const previousTop5 = readTopWeight('previousWeightPct', 5);
+      const currentTop5 = readTopWeight('currentWeightPct', 5);
+      if ([previousTop1, currentTop1, previousTop5, currentTop5].some((value) => value === null)) {
+        container.innerHTML =
+          '<p class="position-history-concentration-empty">' +
+            'Los pesos de ambas capturas no suman el 100% o no están disponibles; no se publica el cambio.' +
+          '</p>';
+        return;
+      }
+
+      const shifts = [
+        { label: 'Peso de la mayor posición (Top 1)', previous: previousTop1, current: currentTop1 },
+        { label: 'Peso acumulado de las cinco mayores (Top 5)', previous: previousTop5, current: currentTop5 }
+      ].map((item) => ({
+        ...item,
+        delta: Number((item.current - item.previous).toFixed(2))
+      }));
+      const maxMagnitude = Math.max(0, ...shifts.map((item) => Math.abs(item.delta)));
+      const formatter = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const formatPp = (value) => (value > 0 ? '+' : '') + formatter.format(value) + ' pp';
+      const tracks = shifts.map((item) => {
+        const width = maxMagnitude > 0
+          ? Math.min(50, Math.round((Math.abs(item.delta) / maxMagnitude) * 50))
+          : 0;
+        const direction = item.delta > 0
+          ? 'position-history-concentration-increase'
+          : item.delta < 0
+            ? 'position-history-concentration-decrease'
+            : 'position-history-concentration-neutral';
+        const previousLabel = formatPortfolioIntelligencePercent(item.previous);
+        const currentLabel = formatPortfolioIntelligencePercent(item.current);
+        const deltaLabel = formatPp(item.delta);
+        return [
+          '<article class="position-history-concentration-card">',
+          '<div class="position-history-concentration-card-head">',
+          '<span>' + escapeHtml(item.label) + '</span>',
+          '<strong class="' + direction + '">' + escapeHtml(deltaLabel) + '</strong>',
+          '</div>',
+          '<div class="position-history-concentration-values">',
+          '<span>Anterior <b>' + escapeHtml(previousLabel) + '</b></span>',
+          '<span>Actual <b>' + escapeHtml(currentLabel) + '</b></span>',
+          '</div>',
+          '<div class="position-history-concentration-track" role="img" aria-label="' +
+            escapeHtml(item.label + ': ' + previousLabel + ' a ' + currentLabel + ', cambio ' + deltaLabel) + '">',
+          '<span class="position-history-concentration-zero"></span>',
+          '<span class="position-history-concentration-fill ' + direction +
+            ' position-history-concentration-width-' + width + '"></span>',
+          '</div>',
+          '</article>'
+        ].join('');
+      }).join('');
+
+      container.innerHTML =
+        '<div class="position-history-concentration-heading">' +
+          '<strong>Concentración entre capturas</strong>' +
+          '<span>' + escapeHtml(comparison.previousDate || 'Anterior') + ' → ' +
+            escapeHtml(comparison.currentDate || 'Actual') + '</span>' +
+        '</div>' +
+        '<div class="position-history-concentration-grid">' + tracks + '</div>' +
+        '<p class="position-history-concentration-note">Top 1 y Top 5 se recalculan por separado en cada fecha. El cambio está expresado en puntos porcentuales (pp); no es rentabilidad ni identifica por sí solo el motivo del movimiento.</p>';
     }
 
     function renderPositionSnapshotComparison(comparison) {
@@ -5151,13 +7393,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           invalid_positions: 'El detalle de posiciones no tiene un formato válido.'
         };
         table.textContent = '';
+        renderPositionSnapshotConcentrationShift(null);
+        const comparisonReason = comparison && comparison.reason;
+        const comparisonState = comparisonReason === 'request_error' ? 'error' : 'not_comparable';
         setPositionSnapshotComparisonStatus(
-          messages[comparison && comparison.reason] || 'No se puede realizar esta comparación.',
-          'warning'
+          messages[comparisonReason] || (comparisonReason === 'request_error'
+            ? 'No se pudo consultar la captura anterior guardada en Neon.'
+            : 'No se puede realizar esta comparación.'),
+          comparisonState === 'error' ? 'error' : 'warning',
+          {
+            state: comparisonState,
+            hasPreviousData: Boolean(positionSnapshotHistoryState.selectedSnapshot),
+            retryable: comparisonState === 'error',
+            requestedPeriod: positionSnapshotHistoryState.selectedSnapshot?.snapshotDate
+              ? 'Comparación de ' + positionSnapshotHistoryState.selectedSnapshot.snapshotDate
+              : 'Comparación de capturas'
+          }
         );
         return;
       }
 
+      renderPositionSnapshotConcentrationShift(comparison);
       const changeLabel = formatPortfolioIntelligenceMoney(comparison.positionsValueSumChange, comparison.currency);
       setPositionSnapshotComparisonStatus(
         (comparison.completeComparison ? 'Comparación completa' : 'Comparación parcial') +
@@ -5166,7 +7422,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         (comparison.completeComparison
           ? '. Las aperturas y cierres se identifican porque ambas capturas son completas.'
           : '. Solo se comparan tickers presentes en ambas capturas y con valores disponibles; las ausencias no se consideran cero.'),
-        comparison.completeComparison ? 'success' : 'warning'
+        comparison.completeComparison ? 'success' : 'warning',
+        {
+          state: comparison.completeComparison ? 'ready' : 'partial',
+          recordCount: Array.isArray(comparison.positions) ? comparison.positions.length : null,
+          currency: comparison.currency,
+          updatedAt: positionSnapshotHistoryState.selectedSnapshot?.capturedAt || null,
+          hasPreviousData: true,
+          retryable: false
+        }
       );
 
       if (!comparison.positions.length) {
@@ -5250,7 +7514,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (select) select.disabled = true;
       if (olderButton) olderButton.disabled = true;
       if (panel) panel.classList.remove('hidden');
-      setPositionSnapshotComparisonStatus('Consultando la captura anterior guardada en Neon. No se consulta Trading 212…');
+      setPositionSnapshotComparisonStatus(
+        'Consultando la captura anterior guardada en Neon. No se consulta Trading 212…',
+        'neutral',
+        {
+          state: 'loading',
+          hasPreviousData: true,
+          currency: selected.baseCurrency,
+          requestedPeriod: 'Comparación de ' + selected.snapshotDate
+        }
+      );
 
       positionSnapshotHistoryState.comparisonInFlight = (async () => {
         try {
@@ -5312,9 +7585,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         topHoldingsContainer.innerHTML = '<p class="text-xs text-slate-500">No disponible para esta captura.</p>';
       }
 
+      const setAnalyticsCoverageStatus = (state, summary) => renderDashboardDataStatus(
+        'position-snapshot-history-analytics-status',
+        {
+          state,
+          source: 'Histórico de posiciones',
+          recordCount: selected &&
+            selected.positionCount !== null &&
+            selected.positionCount !== undefined &&
+            selected.positionCount !== '' &&
+            Number.isSafeInteger(Number(selected.positionCount))
+              ? Number(selected.positionCount)
+              : null,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          requestedPeriod: 'Captura seleccionada',
+          hasPreviousData: Boolean(selected),
+          summary
+        },
+        true
+      );
+
+      if (!selected) {
+        setAnalyticsCoverageStatus(
+          'not_requested',
+          'Selecciona una captura histórica para calcular concentración y distribución.'
+        );
+        const unavailable = '<p class="text-xs text-slate-500">Selecciona una captura para ver el análisis.</p>';
+        const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
+        const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
+        if (currencyBreakdown) currencyBreakdown.innerHTML = unavailable;
+        if (typeBreakdown) typeBreakdown.innerHTML = unavailable;
+        return;
+      }
+
       const partialMessage = 'Captura parcial o errónea: no se publican porcentajes ni métricas de concentración.';
-      if (!selected || selected.dataStatus !== 'complete') {
-        set('position-snapshot-history-analytics-status', partialMessage);
+      if (selected.dataStatus !== 'complete') {
+        setAnalyticsCoverageStatus(
+          selected.dataStatus === 'error' ? 'error' : 'partial',
+          partialMessage
+        );
         const unavailable = '<p class="text-xs text-slate-500">No disponible en una captura parcial.</p>';
         const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
         const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
@@ -5325,7 +7635,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const calculate = window.calculatePortfolioComposition;
       if (typeof calculate !== 'function') {
-        set('position-snapshot-history-analytics-status', 'No se ha podido cargar el motor analítico histórico.');
+        setAnalyticsCoverageStatus('error', 'No se ha podido cargar el motor analítico histórico.');
         return;
       }
 
@@ -5335,8 +7645,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         reportedInvestedValue: selected.reportedInvestedValue
       });
       if (!result || !result.ok || result.valuationStatus !== 'complete') {
-        set('position-snapshot-history-analytics-status',
-          'La captura figura como completa, pero su valoración histórica no es comparable; se ocultan las métricas.');
+        setAnalyticsCoverageStatus(
+          'not_comparable',
+          'La captura figura como completa, pero su valoración histórica no es comparable; se ocultan las métricas.'
+        );
         const unavailable = '<p class="text-xs text-slate-500">Valoración no comparable.</p>';
         const currencyBreakdown = document.getElementById('position-snapshot-history-analysis-currency');
         const typeBreakdown = document.getElementById('position-snapshot-history-analysis-type');
@@ -5379,10 +7691,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           }).join('');
         }
       }
-      set('position-snapshot-history-analytics-status',
+      setAnalyticsCoverageStatus(
+        concentration ? 'ready' : 'empty',
         concentration
           ? 'Análisis de la captura completa. La concentración se calcula solo sobre las posiciones abiertas; el efectivo queda excluido.'
-          : 'Captura completa sin posiciones valoradas; no existe concentración que calcular.');
+          : 'Captura completa sin posiciones valoradas; no existe concentración que calcular.'
+      );
 
       renderPortfolioIntelligenceBreakdown(
         'position-snapshot-history-analysis-currency',
@@ -5433,9 +7747,25 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       if (!selected) {
         content.classList.add('hidden');
+        const confirmedEmpty = payload?.configured === true &&
+          payload?.ready === true &&
+          payload?.stableIdentityConfigured === true &&
+          pageSnapshots.length === 0 &&
+          payload.hasMore === false;
+        const message = confirmedEmpty
+          ? 'Neon ha confirmado que todavía no hay capturas diarias guardadas.'
+          : 'No hay capturas diarias disponibles para mostrar; la consulta no ha confirmado un histórico vacío.';
         setPositionSnapshotHistoryStatus(
-          'Todavía no hay capturas diarias guardadas. Se mostrarán aquí cuando el cron tenga el esquema inicializado y registre la primera captura.',
-          'warning'
+          message,
+          confirmedEmpty ? 'neutral' : 'warning',
+          {
+            state: confirmedEmpty ? 'empty' : 'partial',
+            recordCount: confirmedEmpty ? 0 : null,
+            recordNoun: 'captura',
+            recordNounPlural: 'capturas',
+            hasPreviousData: false,
+            stableIdentityConfigured: payload?.stableIdentityConfigured === true
+          }
         );
         return;
       }
@@ -5531,13 +7861,71 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ].join('');
       }
 
+      const latestHistoryCaptureMs = snapshots.reduce((latest, row) => {
+        const timestamp = Date.parse(String(row?.capturedAt || ''));
+        return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+      }, 0);
+      const historyCaptureIsStale = latestHistoryCaptureMs > 0 &&
+        Date.now() - latestHistoryCaptureMs > 36 * 60 * 60 * 1000;
+      const historyHasMore = payload.hasMore === true;
+      const stableIdentity = payload.stableIdentityConfigured === true;
+      let selectedHistoryState = 'ready';
+      let selectedHistoryMessage = 'Captura completa del ' + selected.snapshotDate + '.';
+      if (selected.dataStatus === 'error') {
+        selectedHistoryState = 'error';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.';
+      } else if (selected.reconciliationStatus === 'difference') {
+        selectedHistoryState = 'needs_reconciliation';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' requiere conciliar la suma de posiciones con el resumen de Trading 212.';
+      } else if (selected.reconciliationStatus === 'not_comparable') {
+        selectedHistoryState = 'not_comparable';
+        selectedHistoryMessage = 'La captura existe, pero sus importes no permiten una conciliación comparable.';
+      } else if (selected.dataStatus === 'partial') {
+        selectedHistoryState = 'partial';
+        selectedHistoryMessage = 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.';
+      } else if (selected.positionCount === 0) {
+        selectedHistoryState = 'empty';
+        selectedHistoryMessage = 'La captura completa confirma que no había posiciones abiertas el ' + selected.snapshotDate + '.';
+      } else if (historyHasMore || !stableIdentity) {
+        selectedHistoryState = 'partial';
+        selectedHistoryMessage = 'La captura seleccionada es válida, pero el histórico global sigue incompleto: ' +
+          (historyHasMore ? 'hay capturas anteriores pendientes de cargar' : 'falta configurar una identidad estable de cuenta') + '.';
+      } else if (historyCaptureIsStale) {
+        selectedHistoryState = 'stale';
+        selectedHistoryMessage = 'Se conserva el histórico diario, pero la última captura supera las 36 horas.';
+      }
       setPositionSnapshotHistoryStatus(
-        selected.dataStatus === 'error'
-          ? 'La captura ' + selected.snapshotDate + ' terminó con error; no se presenta como una cartera vacía.'
-          : selected.dataStatus === 'partial'
-            ? 'La captura ' + selected.snapshotDate + ' es parcial. Los campos ausentes permanecen como no disponibles.'
-            : 'Captura completa del ' + selected.snapshotDate + '.',
-        selected.dataStatus === 'error' ? 'error' : selected.dataStatus === 'partial' ? 'warning' : 'success'
+        selectedHistoryMessage,
+        selectedHistoryState === 'error' ? 'error' :
+          ['partial', 'needs_reconciliation', 'not_comparable', 'stale'].includes(selectedHistoryState) ? 'warning' :
+            selectedHistoryState === 'ready' ? 'success' : 'neutral',
+        {
+          state: selectedHistoryState,
+          source: 'Neon',
+          updatedAt: selected.capturedAt,
+          recordCount: selected.positionCount,
+          recordNoun: 'posición',
+          recordNounPlural: 'posiciones',
+          currency: selected.baseCurrency,
+          requestedPeriod: 'Captura ' + selected.snapshotDate,
+          coveredFrom: snapshots.length
+            ? snapshots.reduce((oldest, row) => {
+                const timestamp = Date.parse(String(row?.capturedAt || ''));
+                return Number.isFinite(timestamp) && (!oldest || timestamp < oldest) ? timestamp : oldest;
+              }, 0) || null
+            : null,
+          coveredTo: latestHistoryCaptureMs > 0 ? new Date(latestHistoryCaptureMs).toISOString() : null,
+          hasPreviousData: true,
+          isStale: selectedHistoryState === 'stale',
+          retryable: ['error', 'partial', 'stale'].includes(selectedHistoryState),
+          reasonCodes: [
+            ...(selected.dataStatus === 'partial' ? ['snapshot_record_partial'] : []),
+            ...(selected.reconciliationStatus === 'difference' ? ['position_reconciliation_difference'] : []),
+            ...(historyHasMore ? ['snapshot_history_has_more'] : []),
+            ...(!stableIdentity ? ['stable_identity_pending'] : []),
+            ...(historyCaptureIsStale ? ['snapshot_history_stale'] : [])
+          ]
+        }
       );
     }
 
@@ -5549,7 +7937,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (button) { button.disabled = true; button.textContent = 'Consultando histórico…'; }
       if (olderButton && appendOlder) { olderButton.disabled = true; olderButton.textContent = 'Cargando…'; }
       if (select) select.disabled = true;
-      setPositionSnapshotHistoryStatus('Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…');
+      positionSnapshotHistoryState.lastError = null;
+      setPositionSnapshotHistoryStatus(
+        'Consultando las capturas guardadas en Neon. Esta lectura no consulta Trading 212…',
+        'neutral',
+        {
+          state: 'loading',
+          hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+          recordCount: positionSnapshotHistoryState.snapshots.length || null,
+          recordNoun: 'captura',
+          recordNounPlural: 'capturas',
+          retryable: false
+        }
+      );
 
       positionSnapshotHistoryState.inFlight = (async () => {
         try {
@@ -5560,20 +7960,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           let payload = {};
           try { payload = await response.json(); }
           catch (error) { throw new Error('El servidor devolvió una respuesta de histórico no válida.'); }
-          if (!response.ok || payload.configured === false) {
+          if (payload.configured === false) {
+            positionSnapshotHistoryState.configured = false;
+            positionSnapshotHistoryState.stableIdentityConfigured = false;
+            const configurationMessage = payload.error || 'Neon no está configurado para leer el histórico detallado.';
+            setPositionSnapshotHistoryStatus(configurationMessage, 'warning', {
+              state: 'not_configured',
+              hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+              recordCount: positionSnapshotHistoryState.snapshots.length || null,
+              recordNoun: 'captura',
+              recordNounPlural: 'capturas'
+            });
+            return payload;
+          }
+          if (!response.ok) {
             throw new Error(payload.error || 'No se pudo leer el histórico (HTTP ' + response.status + ').');
           }
           if (payload.migrationRequired) {
-            positionSnapshotHistoryState.snapshots = [];
-            positionSnapshotHistoryState.selectedSnapshot = null;
-            positionSnapshotHistoryState.positions = [];
-            positionSnapshotHistoryState.hasMore = false;
-            positionSnapshotHistoryState.pageOffset = 0;
-            document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
-            setPositionSnapshotHistoryStatus('El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.', 'warning');
+            positionSnapshotHistoryState.configured = true;
+            positionSnapshotHistoryState.stableIdentityConfigured = payload.stableIdentityConfigured === true;
+            const migrationMessage = 'El histórico detallado aún no está inicializado. La migración SQL es manual y requiere autorización; no se aplica desde la aplicación.';
+            if (!positionSnapshotHistoryState.snapshots.length) {
+              document.getElementById('position-snapshot-history-content')?.classList.add('hidden');
+            }
+            setPositionSnapshotHistoryStatus(migrationMessage, 'warning', {
+              state: 'not_configured',
+              hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+              recordCount: positionSnapshotHistoryState.snapshots.length || null,
+              recordNoun: 'captura',
+              recordNounPlural: 'capturas'
+            });
             return payload;
           }
-          const fetchedPageRows = Array.isArray(payload.snapshots) ? payload.snapshots : [];
+          positionSnapshotHistoryState.configured = payload.configured === true;
+          positionSnapshotHistoryState.stableIdentityConfigured = payload.stableIdentityConfigured === true;
+          positionSnapshotHistoryState.lastFetchedAt = Date.now();
+          positionSnapshotHistoryState.lastError = null;
+          if (!Array.isArray(payload.snapshots) || typeof payload.ready !== 'boolean') {
+            throw new Error('La respuesta del histórico detallado está incompleta o no es válida.');
+          }
+          const fetchedPageRows = payload.snapshots;
           if (appendOlder && payload.ready) {
             const previousSelected = positionSnapshotHistoryState.selectedSnapshot;
             const previousPositions = positionSnapshotHistoryState.positions;
@@ -5592,7 +8018,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           renderPositionSnapshotHistory(payload);
           return payload;
         } catch (error) {
-          setPositionSnapshotHistoryStatus(error && error.message ? error.message : 'No se pudo leer el histórico diario de posiciones.', 'error');
+          const errorMessage = error && error.message
+            ? error.message
+            : 'No se pudo leer el histórico diario de posiciones.';
+          positionSnapshotHistoryState.lastError = String(errorMessage).slice(0, 220);
+          setPositionSnapshotHistoryStatus(positionSnapshotHistoryState.lastError, 'error', {
+            state: 'error',
+            hasPreviousData: positionSnapshotHistoryState.snapshots.length > 0,
+            recordCount: positionSnapshotHistoryState.snapshots.length || null,
+            recordNoun: 'captura',
+            recordNounPlural: 'capturas',
+            isStale: positionSnapshotHistoryState.snapshots.length > 0,
+            retryable: true
+          });
           return null;
         } finally {
           if (button) {
@@ -5624,14 +8062,67 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       lastAccountCurrency = ensureAccountFxMap(currency);
 
       if (!lastDedupedPositions.length) {
+        const summaryValueLabel = document.getElementById('portfolio-summary-value-label');
+        const summaryValue = document.getElementById('portfolio-summary-value');
+        const summaryCount = document.getElementById('portfolio-summary-count');
+        const summaryCoverage = document.getElementById('portfolio-summary-coverage');
+        const summaryCoverageCard = document.getElementById('portfolio-summary-coverage-card');
+        if (summaryValueLabel) summaryValueLabel.textContent = 'Valor de cartera';
+        if (summaryValue) summaryValue.textContent = '—';
+        if (summaryCount) summaryCount.textContent = '0';
+        if (summaryCoverage) summaryCoverage.textContent = '0 / 0';
+        if (summaryCoverageCard) {
+          summaryCoverageCard.classList.remove('portfolio-summary-card-warning');
+          summaryCoverageCard.setAttribute('aria-label', 'No hay posiciones abiertas para valorar.');
+        }
         grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-term-bg border border-term-border text-slate-400">No hay posiciones abiertas en tu cuenta Invest actualmente.</div>`;
         return;
       }
 
-      const totalPortfolioValue = lastDedupedPositions.reduce((acc, item) => {
-        const v = detectPositionMetricsSafeVal(item, lastAccountCurrency);
-        return v !== null ? acc + v : acc;
-      }, 0);
+      const positionValuations = lastDedupedPositions.map((position) =>
+        detectPositionMetricsSafeVal(position, lastAccountCurrency)
+      );
+      const valuedCount = positionValuations.filter((value) =>
+        value !== null && Number.isFinite(value) && value > 0
+      ).length;
+      const knownPortfolioValue = positionValuations.reduce((sum, value) =>
+        value !== null && Number.isFinite(value) && value > 0 ? sum + value : sum
+      , 0);
+      const valuationComplete = valuedCount === lastDedupedPositions.length &&
+        lastDedupedPositions.length > 0 &&
+        Number.isFinite(knownPortfolioValue) &&
+        knownPortfolioValue > 0;
+      // A partial denominator would turn the valued subset into a false 100% portfolio.
+      const totalPortfolioValue = valuationComplete ? knownPortfolioValue : 0;
+
+      const summaryValueLabel = document.getElementById('portfolio-summary-value-label');
+      const summaryValue = document.getElementById('portfolio-summary-value');
+      const summaryCount = document.getElementById('portfolio-summary-count');
+      const summaryCoverage = document.getElementById('portfolio-summary-coverage');
+      const summaryCoverageCard = document.getElementById('portfolio-summary-coverage-card');
+      if (summaryValueLabel) {
+        summaryValueLabel.textContent = valuationComplete ? 'Valor total de cartera' : 'Valor conocido · subtotal';
+      }
+      if (summaryValue) {
+        summaryValue.textContent = knownPortfolioValue > 0
+          ? (valuationComplete ? '' : '~') +
+            knownPortfolioValue.toLocaleString('es-ES', { maximumFractionDigits: 2 }) +
+            ' ' + escapeHtml(lastAccountCurrency || '—')
+          : '—';
+      }
+      if (summaryCount) summaryCount.textContent = String(lastDedupedPositions.length);
+      if (summaryCoverage) summaryCoverage.textContent =
+        valuedCount + ' / ' + lastDedupedPositions.length;
+      if (summaryCoverageCard) {
+        summaryCoverageCard.classList.toggle('portfolio-summary-card-warning', !valuationComplete);
+        summaryCoverageCard.setAttribute(
+          'aria-label',
+          valuationComplete
+            ? 'Todas las posiciones tienen valoración comparable'
+            : valuedCount + ' de ' + lastDedupedPositions.length +
+              ' posiciones tienen valoración comparable; los pesos de cartera se ocultan'
+        );
+      }
 
       const sortMode = document.getElementById('portfolio-sort-select')?.value || 'WEIGHT_DESC';
       const enriched = lastDedupedPositions.map(p => ({
@@ -5657,7 +8148,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const idx = quickAssetsList.findIndex(a => a.short === p.short && a.source === 'T212');
         const pSign = m.ppl >= 0 ? '+' : '';
         const pCls = m.ppl >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        const barCls = m.hasValidValuation ? (m.ppl >= 0 ? 'bg-emerald-400' : 'bg-rose-400') : 'bg-slate-600';
+        const returnMarkerPosition = m.pct === null || !Number.isFinite(m.pct)
+          ? null
+          : Math.round((Math.max(-10, Math.min(10, m.pct)) + 10)) * 5;
+        const returnMarkerTone = m.pct !== null && m.pct >= 0
+          ? 'position-return-marker-positive'
+          : 'position-return-marker-negative';
         const onClickAttr = idx >= 0 ? `data-select-quick-asset-index="${idx}"` : '';
         const safeShort = escapeHtml(p.short);
         const safeLabel = escapeHtml(p.label);
@@ -5675,13 +8171,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const valDisplay = (m.hasValidValuation && m.val !== null)
           ? `~${m.val.toFixed(1)} ${safeCcy}`
           : '—';
-        const weightDisplay = (m.hasValidValuation && m.weight !== null)
+        const weightDisplay = valuationComplete && m.hasValidValuation && m.weight !== null
           ? `${m.weight.toFixed(1)}%`
-          : '—';
-        const barWidth = (m.hasValidValuation && m.weight !== null)
-          ? Math.min(100, Math.max(3, m.weight)).toFixed(1)
+          : 'No comparable';
+        const barWidth = (valuationComplete && m.hasValidValuation && m.weight !== null)
+          ? Math.min(100, Math.max(0, m.weight)).toFixed(1)
           : '0';
         const barWidthClass = Math.round(Number(barWidth));
+        const returnTrackHtml = returnMarkerPosition === null
+          ? '<div class="position-return-unavailable">Rentabilidad no disponible</div>'
+          : '<div class="position-return-track" role="img" aria-label="Variación frente al precio medio: ' +
+            escapeHtml(pctDisplay) + '. Escala limitada a menos diez y más diez por ciento.">' +
+            '<span class="position-return-zero" aria-hidden="true"></span>' +
+            '<span class="position-return-marker ' + returnMarkerTone +
+              ' position-return-marker-' + returnMarkerPosition + '" aria-hidden="true"></span>' +
+          '</div>';
 
         const qtyClean = formatCleanQty(m.qty);
         return `
@@ -5704,17 +8208,20 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
                 <span class="whitespace-nowrap">Med ${m.avg > 0 ? m.avg.toFixed(2) : '—'}${unitSuffix}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span>Act ${m.cur.toFixed(2)}${unitSuffix}</span>
+                <span>Actual ${m.cur.toFixed(2)}${unitSuffix}</span>
                 <span>${valDisplay}</span>
               </div>
             </div>
+            <div class="position-return-block">
+              ${returnTrackHtml}
+            </div>
             <div class="space-y-1 pt-0.5">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span>Peso cartera</span>
+                <span>${valuationComplete ? 'Peso en cartera' : 'Peso suspendido'}</span>
                 <span class="text-amber-300 font-bold whitespace-nowrap">${weightDisplay}</span>
               </div>
-              <div class="w-full h-1 bg-term-bg rounded-full overflow-hidden">
-                <div class="h-full ${barCls} rounded-full bar-width-${barWidthClass}"></div>
+              <div class="position-weight-track">
+                <div class="position-weight-fill bar-width-${barWidthClass}"></div>
               </div>
             </div>
           </div>
@@ -5763,6 +8270,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     async function syncTrading212Account(notify = false) {
       const headers = { 'Content-Type': 'application/json' };
+      const updateReadStatus = (state, message, retryable = false) => {
+        updateT212StatusUI(Boolean(t212AccountState), lastDedupedPositions.length, {
+          state,
+          source: 'Trading 212',
+          updatedAt: lastT212SummaryAt,
+          recordCount: t212AccountState ? lastDedupedPositions.length : null,
+          currency: t212AccountState?.currency || null,
+          requestedPeriod: 'Cartera actual',
+          hasPreviousData: Boolean(t212AccountState),
+          isStale: Boolean(t212AccountState) && (state === 'error' || state === 'not_configured'),
+          retryable,
+          summary: message
+        });
+      };
+
+      updateReadStatus(
+        serverIntegrationStatus.trading212?.configured ? 'loading' : 'not_configured',
+        serverIntegrationStatus.trading212?.configured
+          ? 'Consultando el estado de la cartera de Trading 212.'
+          : 'La integración de Trading 212 no está configurada en el servidor.'
+      );
 
       try {
         // La lectura del resumen de cuenta comparte el límite de T212 con el
@@ -5770,6 +8298,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         // evita que ambas rutas consulten simultáneamente la misma cuenta.
         const sharedSlot = await reserveT212AccountSummarySlot();
         if (!sharedSlot.allowed) {
+          updateReadStatus(
+            t212AccountState ? 'loading' : 'not_requested',
+            'La consulta se ha aplazado para respetar el intervalo mínimo entre lecturas. Se conservan los datos actuales.'
+          );
           if (notify) showToast('Otra consulta de Trading 212 se ha realizado hace poco; se conservan los datos actuales.', 'info');
           return false;
         }
@@ -5778,23 +8310,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
-          if (!t212AccountState) {
-            updateT212StatusUI(false);
-          }
-          if (notify) showToast(data.error || 'Trading 212 ocupado; manteniendo datos actuales', 'info');
+          const errorMessage = data.error || 'Trading 212 no ha podido completar la lectura.';
+          const errorState = /no est[aá] configurad|t212_env/i.test(errorMessage)
+            ? 'not_configured'
+            : 'error';
+          updateReadStatus(errorState, errorMessage, res.status === 429 || res.status >= 500);
+          if (notify) showToast(errorMessage, 'info');
           return false;
         }
 
         const accountCurrency = normalizeCurrencyCode(data.currency);
         if (!/^[A-Z]{3}$/.test(accountCurrency)) {
-          if (!t212AccountState) updateT212StatusUI(false);
-          if (notify) showToast(
-            'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.',
-            'info'
-          );
+          const errorMessage = 'Trading 212 no ha devuelto una divisa de cuenta válida; se conservan los datos anteriores.';
+          updateReadStatus('error', errorMessage, true);
+          if (notify) showToast(errorMessage, 'info');
           return false;
         }
         data.currency = accountCurrency;
+        if (!Array.isArray(data.positions)) {
+          const errorMessage = 'Trading 212 no ha devuelto una lista de posiciones válida. Se conserva la última lectura disponible.';
+          updateReadStatus('partial', errorMessage, true);
+          if (notify) showToast(errorMessage, 'info');
+          return false;
+        }
 
         t212AccountState = data;
         lastT212SummaryAt = new Date().toISOString();
@@ -5818,7 +8356,28 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         const positions = Array.from(dedupMap.values());
 
-        updateT212StatusUI(true, positions.length);
+        const unvaluedPositionCount = positions.filter((position) =>
+          detectPositionMetricsSafeVal(position, data.currency) === null
+        ).length;
+        const positionsCoverageState = positions.length === 0
+          ? 'empty'
+          : unvaluedPositionCount > 0
+            ? 'partial'
+            : 'ready';
+        const positionsCoverageMessage = positions.length === 0
+          ? 'Trading 212 confirmó que no hay posiciones abiertas.'
+          : unvaluedPositionCount > 0
+            ? unvaluedPositionCount + ' de ' + positions.length + ' posiciones no tienen una valoración comparable en la divisa de la cuenta.'
+            : 'Trading 212 ha devuelto las posiciones abiertas con valoración disponible.';
+        updateT212StatusUI(true, positions.length, {
+          state: positionsCoverageState,
+          source: 'Trading 212',
+          updatedAt: lastT212SummaryAt,
+          recordCount: positions.length,
+          currency: data.currency,
+          requestedPeriod: 'Cartera actual',
+          summary: positionsCoverageMessage
+        });
 
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');
@@ -5895,7 +8454,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         return true;
       } catch (e) {
-        if (notify) showToast('Error de red al conectar con Trading 212', 'info');
+        const errorMessage = e?.message || 'Error de red al conectar con Trading 212.';
+        updateReadStatus('error', errorMessage, true);
+        if (notify) showToast(errorMessage, 'info');
         return false;
       }
     }
@@ -6068,19 +8629,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       // Atajos conocidos y coherentes antes de depender de /api/resolve
       const knownMap = {
-        'IBEX': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
-        'IBEX 35': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35' },
-        'ORO': { tvSymbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', name: 'Oro XAU/USD' },
-        'PLATA': { tvSymbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', name: 'Plata XAG/USD' },
-        'INDRA': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' },
-        'MAP': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
-        'MAPFRE': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre' },
-        'SAN': { tvSymbol: 'BME:SAN', yahooTicker: 'SAN.MC', name: 'Banco Santander' },
-        'BBVA': { tvSymbol: 'BME:BBVA', yahooTicker: 'BBVA.MC', name: 'BBVA' },
-        'CABK': { tvSymbol: 'BME:CABK', yahooTicker: 'CABK.MC', name: 'CaixaBank' },
-        'BKT': { tvSymbol: 'BME:BKT', yahooTicker: 'BKT.MC', name: 'Bankinter' },
-        'SAB': { tvSymbol: 'BME:SAB', yahooTicker: 'SAB.MC', name: 'Banco Sabadell' },
-        'IDR': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra' }
+        'IBEX': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35', currency: 'EUR' },
+        'IBEX 35': { tvSymbol: 'BME:IBC', yahooTicker: '^IBEX', name: 'IBEX 35', currency: 'EUR' },
+        'ORO': { tvSymbol: 'OANDA:XAUUSD', yahooTicker: 'GC=F', name: 'Oro XAU/USD', currency: 'USD' },
+        'PLATA': { tvSymbol: 'OANDA:XAGUSD', yahooTicker: 'SI=F', name: 'Plata XAG/USD', currency: 'USD' },
+        'INDRA': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra', currency: 'EUR' },
+        'MAP': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre', currency: 'EUR' },
+        'MAPFRE': { tvSymbol: 'BME:MAP', yahooTicker: 'MAP.MC', name: 'Mapfre', currency: 'EUR' },
+        'SAN': { tvSymbol: 'BME:SAN', yahooTicker: 'SAN.MC', name: 'Banco Santander', currency: 'EUR' },
+        'BBVA': { tvSymbol: 'BME:BBVA', yahooTicker: 'BBVA.MC', name: 'BBVA', currency: 'EUR' },
+        'CABK': { tvSymbol: 'BME:CABK', yahooTicker: 'CABK.MC', name: 'CaixaBank', currency: 'EUR' },
+        'BKT': { tvSymbol: 'BME:BKT', yahooTicker: 'BKT.MC', name: 'Bankinter', currency: 'EUR' },
+        'SAB': { tvSymbol: 'BME:SAB', yahooTicker: 'SAB.MC', name: 'Banco Sabadell', currency: 'EUR' },
+        'IDR': { tvSymbol: 'BME:IDR', yahooTicker: 'IDR.MC', name: 'Indra', currency: 'EUR' }
       };
 
       if (knownMap[upper]) {
@@ -6113,6 +8674,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       const resolved = await resolveAssetAuto(rawInput, rawInput);
       const tvSym = resolved.tvSymbol;
+      const rawResolvedCurrency = typeof resolved.currency === 'string'
+        ? resolved.currency.trim().toUpperCase()
+        : '';
+      const resolvedCurrency = /^[A-Z]{3}$/.test(rawResolvedCurrency)
+        ? rawResolvedCurrency
+        : null;
       const cleanQuery = rawInput.includes(':') ? rawInput.split(':')[1] : rawInput;
 
       if (!quickAssetsList.some(a => a.symbol === tvSym)) {
@@ -6123,8 +8690,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           yahooTicker: resolved.yahooTicker || '',
           newsQuery: cleanQuery,
           short: cleanQuery.toUpperCase().slice(0, 8),
-          quoteCcy: 'EUR',
-          fxToEur: 1.0,
+          // Never assume EUR or parity for a symbol whose quote currency is unknown.
+          // Only a confirmed EUR quote can safely start with a 1:1 conversion.
+          quoteCcy: resolvedCurrency || '—',
+          fxToEur: resolvedCurrency === 'EUR' ? 1.0 : null,
           defaultEntry: 10,
           decimals: 2,
           source: 'CUSTOM'
@@ -6189,17 +8758,74 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
     }
 
+    function setQuoteCoverageStatus(statusInput = {}) {
+      const coverage = normalizeDashboardDataStatusForUi(statusInput);
+      const status = document.getElementById('quote-sync-status');
+      const dot = document.getElementById('quote-sync-dot');
+      if (status) {
+        status.textContent = coverage.label + ': ' + coverage.summary;
+        status.dataset.coverageStatus = coverage.state;
+        status.dataset.coverageHasPreviousData = coverage.hasPreviousData ? 'true' : 'false';
+        status.title = coverage.label + ': ' + coverage.summary;
+        status.setAttribute('aria-label', coverage.label + '. ' + coverage.summary);
+        const statusTone = coverage.tone === 'danger'
+          ? 'text-rose-300'
+          : coverage.tone === 'warning'
+            ? 'text-amber-200'
+            : coverage.tone === 'success'
+              ? 'text-emerald-300'
+              : 'text-slate-300';
+        status.className = 'font-mono ' + statusTone;
+      }
+      if (dot) {
+        const dotTone = coverage.tone === 'danger'
+          ? 'bg-rose-400'
+          : coverage.tone === 'success'
+            ? 'bg-emerald-400'
+            : coverage.tone === 'warning'
+              ? 'bg-amber-400'
+              : 'bg-slate-400';
+        dot.className = 'w-2 h-2 rounded-full ' + dotTone +
+          (coverage.state === 'loading' ? ' animate-pulse' : '');
+      }
+      renderDashboardCoverageSummary();
+      return coverage;
+    }
+
     async function refreshLiveQuoteForActiveAsset(forceResetEdits = false) {
       if (forceResetEdits) {
         userEditedEntry = false;
         userEditedSL = false;
       }
 
-      const statusEl = document.getElementById('quote-sync-status');
-      const pillEl = document.getElementById('live-price-pill');
+      const requestId = ++liveQuoteRequestSequence;
+      const requestSymbol = String(appState.activeSymbol || '').trim().toUpperCase();
+      const requestTicker = String(appState.activeYahooTicker || '').trim().toUpperCase();
+      const tfCfg = getQuoteParamsForTimeframe(appState.timeframe);
+      const previousForSymbol = lastValidLiveQuote?.symbol === requestSymbol
+        ? lastValidLiveQuote
+        : null;
+      const previousSourceMs = Date.parse(String(previousForSymbol?.sourceUpdatedAt || ''));
+      const previousIsStale = Number.isFinite(previousSourceMs) &&
+        Date.now() - previousSourceMs > LIVE_QUOTE_MAX_AGE_MS;
+
+      setQuoteCoverageStatus({
+        state: 'loading',
+        source: 'Yahoo Finance',
+        updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+        recordCount: previousForSymbol?.historyCount ?? null,
+        recordNoun: 'punto',
+        recordNounPlural: 'puntos',
+        currency: previousForSymbol?.currency || null,
+        requestedPeriod: tfCfg.label,
+        hasPreviousData: Boolean(previousForSymbol),
+        isStale: previousIsStale,
+        summary: previousForSymbol
+          ? 'Actualizando ' + requestSymbol + '; se mantiene la última cotización válida mientras responde la fuente.'
+          : 'Consultando el precio de ' + requestSymbol + ' en Yahoo Finance.'
+      });
 
       try {
-        const tfCfg = getQuoteParamsForTimeframe(appState.timeframe);
         const params = new URLSearchParams({
           symbol: appState.activeSymbol,
           range: tfCfg.range,
@@ -6207,65 +8833,183 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         });
         if (appState.activeYahooTicker) params.set('ticker', appState.activeYahooTicker);
 
-        const res = await fetch(`/api/quote?${params.toString()}`, { cache: 'no-store' });
+        const res = await fetch('/api/quote?' + params.toString(), { cache: 'no-store' });
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+
+        let q = null;
+        try { q = await res.json(); }
+        catch (error) {
+          throw new Error('El proveedor devolvió una respuesta de cotización no válida.');
+        }
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+
         if (!res.ok) {
-          statusEl.textContent = 'Precio manual (usa Símbolo si falta)';
+          const message = String(q?.error || 'No se pudo obtener una cotización del proveedor.').slice(0, 220);
+          setQuoteCoverageStatus({
+            state: res.status === 404 || res.status === 400 ? 'not_comparable' : 'error',
+            source: 'Yahoo Finance',
+            updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+            recordCount: previousForSymbol?.historyCount ?? null,
+            recordNoun: 'punto',
+            recordNounPlural: 'puntos',
+            currency: previousForSymbol?.currency || null,
+            requestedPeriod: tfCfg.label,
+            hasPreviousData: Boolean(previousForSymbol),
+            isStale: previousIsStale,
+            retryable: res.status >= 500 || res.status === 429,
+            summary: message + (previousForSymbol ? ' Se conserva la última cotización válida.' : '')
+          });
           return;
         }
 
-        const q = await res.json();
-        const activeYh = getPositionYahooTickerForToday({ tvSymbol: appState.activeSymbol, yahooTicker: appState.activeYahooTicker });
-        if (activeYh && q.prevClose != null && Number.isFinite(Number(q.prevClose)) && Number(q.prevClose) > 0) {
-          prevCloseByTickerMap.set(activeYh, Number(q.prevClose));
-          if (lastDedupedPositions.length) {
-            recomputeAndRenderTodayPortfolioPnl(lastDedupedPositions, lastAccountCurrency);
+        const quotePrice = Number(q?.price);
+        const quoteCurrency = String(q?.currency || '').trim().toUpperCase();
+        if (!Number.isFinite(quotePrice) || quotePrice <= 0 ||
+            !/^[A-Z]{3}$/.test(quoteCurrency)) {
+          setQuoteCoverageStatus({
+            state: 'not_comparable',
+            source: 'Yahoo Finance',
+            updatedAt: previousForSymbol?.sourceUpdatedAt || null,
+            recordCount: previousForSymbol?.historyCount ?? null,
+            recordNoun: 'punto',
+            recordNounPlural: 'puntos',
+            currency: previousForSymbol?.currency || null,
+            requestedPeriod: tfCfg.label,
+            hasPreviousData: Boolean(previousForSymbol),
+            isStale: previousIsStale,
+            summary: 'La respuesta no contiene un precio positivo y una divisa ISO válidos. No se sustituye la lectura anterior.'
+          });
+          return;
+        }
+
+        const history = Array.isArray(q.history) ? q.history : [];
+        const sourceUpdatedAtMs = Date.parse(String(q.sourceUpdatedAt || ''));
+        const sourceUpdatedAt = Number.isFinite(sourceUpdatedAtMs) && sourceUpdatedAtMs > 0
+          ? new Date(sourceUpdatedAtMs).toISOString()
+          : null;
+        const quoteAgeMs = sourceUpdatedAt ? Math.max(0, Date.now() - sourceUpdatedAtMs) : null;
+        const quoteIsStale = quoteAgeMs !== null && quoteAgeMs > LIVE_QUOTE_MAX_AGE_MS;
+        const fxUnavailable = q.fxFallback === true || q.fxToEur == null ||
+          !Number.isFinite(Number(q.fxToEur)) || Number(q.fxToEur) <= 0;
+
+        lastValidLiveQuote = {
+          symbol: requestSymbol,
+          ticker: requestTicker || String(q.yahooTicker || '').toUpperCase(),
+          price: quotePrice,
+          currency: quoteCurrency,
+          sourceUpdatedAt,
+          fetchedAt: Date.now(),
+          historyCount: history.length
+        };
+
+        if (q.prevClose != null && Number.isFinite(Number(q.prevClose)) && Number(q.prevClose) > 0) {
+          const activeYh = getPositionYahooTickerForToday({
+            tvSymbol: appState.activeSymbol,
+            yahooTicker: appState.activeYahooTicker
+          });
+          if (activeYh) {
+            prevCloseByTickerMap.set(activeYh, Number(q.prevClose));
+            if (lastDedupedPositions.length) {
+              recomputeAndRenderTodayPortfolioPnl(lastDedupedPositions, lastAccountCurrency);
+            }
           }
         }
-        if (Array.isArray(q.history) && q.history.length) {
-          lastQuoteHistory = q.history;
+        if (history.length) {
+          lastQuoteHistory = history;
           drawFallbackCanvasChart(lastQuoteHistory);
         }
-        const decimals = q.price < 5 ? 4 : 2;
+        const decimals = quotePrice < 5 ? 4 : 2;
         appState.activeDecimals = decimals;
 
-        const hasPct = q.changePct !== null && q.changePct !== undefined && Number.isFinite(Number(q.changePct));
+        const hasPct = q.changePct !== null && q.changePct !== undefined &&
+          Number.isFinite(Number(q.changePct));
         const pctNum = hasPct ? Number(q.changePct) : 0;
         const sign = pctNum >= 0 ? '+' : '';
-        pillEl.textContent = hasPct
-          ? `${q.price.toFixed(decimals)} ${q.currency} (${sign}${pctNum.toFixed(2)}%)`
-          : `${q.price.toFixed(decimals)} ${q.currency}`;
-        pillEl.className = !hasPct
-          ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border'
-          : (pctNum >= 0
-            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
-            : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40');
+        const pillEl = document.getElementById('live-price-pill');
+        if (pillEl) {
+          pillEl.textContent = hasPct
+            ? quotePrice.toFixed(decimals) + ' ' + quoteCurrency + ' (' + sign + pctNum.toFixed(2) + '%)'
+            : quotePrice.toFixed(decimals) + ' ' + quoteCurrency;
+          pillEl.className = !hasPct
+            ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-term-bg text-amber-300 border border-term-border'
+            : (pctNum >= 0
+              ? 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-950/50 text-emerald-300 border border-emerald-500/40'
+              : 'px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-950/50 text-rose-300 border border-rose-500/40');
+        }
 
-        document.getElementById('t212-ccy-label').textContent = q.currency;
-        if (q.fxFallback || q.fxToEur == null || Number(q.fxToEur) <= 0) {
+        const currencyLabel = document.getElementById('t212-ccy-label');
+        if (currencyLabel) currencyLabel.textContent = quoteCurrency;
+        const fxInput = document.getElementById('t212-fx');
+        if (fxUnavailable) {
           fxRateInvalid = true;
-          document.getElementById('t212-fx').value = '';
+          if (fxInput) fxInput.value = '';
         } else {
           fxRateInvalid = false;
-          document.getElementById('t212-fx').value = q.fxToEur;
-          if (lastDedupedPositions.length) {
-            rerenderPortfolioFromState();
-          }
+          if (fxInput) fxInput.value = q.fxToEur;
+          if (lastDedupedPositions.length) rerenderPortfolioFromState();
         }
         updateFxWarningBanner();
 
-        if (!userEditedEntry) {
-          document.getElementById('t212-entry').value = q.price.toFixed(decimals);
+        const priceCanDriveRisk = Boolean(sourceUpdatedAt) && !quoteIsStale;
+        if (!userEditedEntry && priceCanDriveRisk) {
+          const entryEl = document.getElementById('t212-entry');
+          if (entryEl) entryEl.value = quotePrice.toFixed(decimals);
         }
-        if (!userEditedSL) {
-          applyAutoStopLossFromEntry(false);
-        }
+        if (!userEditedSL && priceCanDriveRisk) applyAutoStopLossFromEntry(false);
 
         calculateT212Risk();
-        updateActiveAssetDossier(q.price);
-        const timeStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        statusEl.textContent = `Precio real sincronizado (${timeStr})`;
-      } catch (e) {
-        statusEl.textContent = 'Sin conexión de precio en vivo';
+        updateActiveAssetDossier(quotePrice);
+
+        let coverageState = quoteIsStale ? 'stale' : 'ready';
+        let coverageSummary = quoteIsStale
+          ? 'El último precio comunicado por Yahoo Finance supera las cuatro horas. Se conserva visible, pero no se usa para disparar alertas.'
+          : 'Cotización positiva y divisa válida recibidas de Yahoo Finance.';
+        if (!sourceUpdatedAt && !quoteIsStale) {
+          coverageState = 'partial';
+          coverageSummary += ' La fuente no ha facilitado la hora real de mercado, por lo que la cotización no se usa para alertas automáticas.';
+        }
+        if (fxUnavailable && coverageState === 'ready') {
+          coverageState = 'partial';
+          coverageSummary += ' La conversión a EUR no está disponible; el precio original se mantiene, pero el cálculo de riesgo dependiente de FX queda limitado.';
+        }
+        setQuoteCoverageStatus({
+          state: coverageState,
+          source: 'Yahoo Finance',
+          updatedAt: sourceUpdatedAt,
+          recordCount: history.length,
+          recordNoun: 'punto',
+          recordNounPlural: 'puntos',
+          currency: quoteCurrency,
+          requestedPeriod: tfCfg.label,
+          hasPreviousData: true,
+          isStale: quoteIsStale,
+          retryable: quoteIsStale || fxUnavailable || !sourceUpdatedAt,
+          summary: coverageSummary
+        });
+      } catch (error) {
+        if (requestId !== liveQuoteRequestSequence ||
+            requestSymbol !== String(appState.activeSymbol || '').trim().toUpperCase()) return;
+        const message = String(error?.message || 'Error de red al consultar la cotización.').slice(0, 220);
+        const preserved = lastValidLiveQuote?.symbol === requestSymbol ? lastValidLiveQuote : null;
+        const preservedTimeMs = Date.parse(String(preserved?.sourceUpdatedAt || ''));
+        const preservedStale = Number.isFinite(preservedTimeMs) &&
+          Date.now() - preservedTimeMs > LIVE_QUOTE_MAX_AGE_MS;
+        setQuoteCoverageStatus({
+          state: 'error',
+          source: 'Yahoo Finance',
+          updatedAt: preserved?.sourceUpdatedAt || null,
+          recordCount: preserved?.historyCount ?? null,
+          recordNoun: 'punto',
+          recordNounPlural: 'puntos',
+          currency: preserved?.currency || null,
+          requestedPeriod: tfCfg.label,
+          hasPreviousData: Boolean(preserved),
+          isStale: preservedStale,
+          retryable: true,
+          summary: message + (preserved ? ' Se conserva el último precio válido.' : '')
+        });
       }
     }
 
@@ -6513,32 +9257,148 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return tex;
     }
 
+    function renderGlobeNewsCoverage(items = globeNewsItems) {
+      const rows = Array.isArray(items) ? items : [];
+      const newsCoverageElement = document.getElementById('news-feed-coverage-status');
+      const rawNewsState = newsCoverageElement?.dataset.coverageStatus || 'not_requested';
+      const newsState = DASHBOARD_COVERAGE_STATE_SET.has(rawNewsState)
+        ? rawNewsState
+        : 'not_requested';
+      const newsHasPreviousData = newsCoverageElement?.dataset.coverageHasPreviousData === 'true';
+      const hasPreviousNewsData = newsHasPreviousData || rows.length > 0;
+      const mappedCount = rows.filter((item) => {
+        if (!item || item.lat === null || item.lat === undefined ||
+            item.lng === null || item.lng === undefined) return false;
+        const lat = Number(item.lat);
+        const lng = Number(item.lng);
+        return Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      }).length;
+      let state = 'ready';
+      let summary = '';
+
+      if (globeRendererCoverage === 'error') {
+        state = 'error';
+        summary = 'El motor 3D no está disponible en este navegador. Las noticias siguen visibles en la lista.';
+      } else if (globeRendererCoverage === 'loading') {
+        state = 'loading';
+        summary = 'Preparando el globo 3D y sus capas geográficas.';
+      } else if (globeCartographyCoverage === 'loading') {
+        state = 'loading';
+        summary = 'El globo está listo; se están cargando los contornos geográficos.';
+      } else if (globeCartographyCoverage === 'error') {
+        state = rows.length ? 'partial' : 'error';
+        summary = 'Los contornos mundiales no se han podido cargar. Se conserva el globo base' +
+          (rows.length ? ' y ' + mappedCount + ' de ' + rows.length + ' noticias con coordenadas.' : '.');
+      } else if (newsState === 'not_configured') {
+        state = 'not_configured';
+        summary = 'La fuente de noticias no está configurada; el globo se mostrará cuando haya una fuente disponible.';
+      } else if (newsState === 'not_requested') {
+        state = 'not_requested';
+        summary = 'Las noticias aún no se han consultado; el mapa mostrará aquí los titulares cuando se carguen.';
+      } else if (newsState === 'loading') {
+        state = 'loading';
+        summary = hasPreviousNewsData
+          ? 'Actualizando titulares; se conserva la última lectura geográfica disponible.'
+          : 'Esperando los primeros titulares antes de calcular la cobertura geográfica.';
+      } else if (newsState === 'error') {
+        state = hasPreviousNewsData ? 'stale' : 'error';
+        summary = hasPreviousNewsData
+          ? 'La actualización de noticias ha fallado. Se conserva la última lectura válida: ' +
+            mappedCount + ' de ' + rows.length + ' noticias tienen coordenadas.'
+          : 'No se ha podido consultar ninguna fuente de noticias y no hay una lectura anterior para representar.';
+      } else if (newsState === 'stale') {
+        state = 'stale';
+        summary = 'La última lectura de noticias es antigua; el globo conserva los marcadores disponibles.';
+      } else if (newsState === 'needs_reconciliation' || newsState === 'not_comparable') {
+        state = newsState;
+        summary = 'La cobertura de noticias no permite confirmar una representación geográfica completa.';
+      } else if (newsState === 'partial') {
+        state = 'partial';
+        summary = 'La consulta de noticias es parcial. ' + mappedCount + ' de ' + rows.length +
+          ' noticias disponibles tienen coordenadas válidas.';
+      } else if (newsState === 'empty' || (newsState === 'ready' && !rows.length)) {
+        state = 'empty';
+        summary = 'La consulta de noticias ha terminado correctamente, pero no hay titulares para representar en el mapa.';
+      } else if (!mappedCount) {
+        state = 'not_comparable';
+        summary = rows.length + ' noticias disponibles, pero ninguna incluye coordenadas geográficas válidas.';
+      } else if (mappedCount < rows.length) {
+        state = 'partial';
+        summary = mappedCount + ' de ' + rows.length + ' noticias tienen coordenadas válidas; el resto se mantiene en la lista.';
+      } else {
+        state = 'ready';
+        summary = mappedCount + ' de ' + rows.length + ' noticias están representadas con coordenadas válidas.';
+      }
+
+      const countUnknown = ['not_requested', 'not_configured'].includes(state) ||
+        (state === 'loading' && !hasPreviousNewsData) ||
+        (state === 'error' && !hasPreviousNewsData);
+
+      return renderDashboardDataStatus('globe-news-coverage-status', {
+        state,
+        source: 'Noticias · Mapa 3D',
+        recordCount: countUnknown ? null : mappedCount,
+        recordNoun: 'noticia geolocalizada',
+        recordNounPlural: 'noticias geolocalizadas',
+        requestedPeriod: 'Mapa mundial',
+        hasPreviousData: hasPreviousNewsData,
+        retryable: ['error', 'partial', 'loading', 'stale'].includes(state),
+        reasonCodes: [
+          ...(globeRendererCoverage === 'error' ? ['globe_renderer_unavailable'] : []),
+          ...(globeCartographyCoverage === 'error' ? ['world_cartography_unavailable'] : []),
+          ...(newsState === 'error' ? ['news_feed_request_failed'] : []),
+          ...(newsState === 'partial' ? ['news_feed_partial'] : []),
+          ...(state === 'stale' ? ['news_feed_stale'] : []),
+          ...(mappedCount < rows.length ? ['news_without_coordinates'] : [])
+        ],
+        summary
+      }, true);
+    }
+
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
+      globeCartographyCoverage = 'loading';
+      renderGlobeNewsCoverage();
       try {
         const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
-        if (!res.ok) throw new Error('Error atlas');
+        if (!res.ok) throw new Error('El proveedor cartográfico ha respondido HTTP ' + res.status + '.');
         const topology = await res.json();
-        if (typeof topojson !== 'undefined' && topology.objects?.countries) {
-          const geoData = topojson.feature(topology, topology.objects.countries);
-          if (earthMesh) {
-            earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
-            earthMesh.material.needsUpdate = true;
-          }
-          if (badge) {
-            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>`;
-            setTimeout(() => badge.classList.add('opacity-70'), 2500);
-          }
-          return;
+        if (typeof topojson === 'undefined' || !topology.objects?.countries) {
+          throw new Error('La librería cartográfica o la capa de países no está disponible.');
         }
-      } catch (e) {}
-      if (badge) badge.classList.add('hidden');
+        const geoData = topojson.feature(topology, topology.objects.countries);
+        if (!Array.isArray(geoData?.features) || !geoData.features.length) {
+          throw new Error('La fuente cartográfica no contiene países para representar.');
+        }
+        if (earthMesh) {
+          earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
+          earthMesh.material.needsUpdate = true;
+        }
+        globeCartographyCoverage = 'ready';
+        if (badge) {
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>';
+          setTimeout(() => badge.classList.add('opacity-70'), 2500);
+        }
+      } catch (error) {
+        globeCartographyCoverage = 'error';
+        if (badge) {
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span>Cartografía no disponible</span>';
+          badge.classList.remove('animate-ping');
+        }
+      }
+      renderGlobeNewsCoverage();
     }
+
 
     function initGlobe3D() {
       const container = document.getElementById('globe-container');
       const canvas = document.getElementById('globe-canvas');
-      if (typeof THREE === 'undefined') return;
+      if (typeof THREE === 'undefined') {
+        globeRendererCoverage = 'error';
+        renderGlobeNewsCoverage();
+        return;
+      }
 
       const width = container.clientWidth || 420;
       const height = container.clientHeight || 550;
@@ -6547,9 +9407,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
       camera.position.z = 5.3;
 
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      renderer.setSize(width, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      } catch (error) {
+        renderer = null;
+        globeRendererCoverage = 'error';
+        renderGlobeNewsCoverage();
+        return;
+      }
+      globeRendererCoverage = 'ready';
+      renderGlobeNewsCoverage();
 
       scene.add(new THREE.AmbientLight(0xefeae0, 0.92));
       const dirLight = new THREE.DirectionalLight(0xd49b42, 0.35);
@@ -6804,6 +9673,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     window.syncGlobeWithRealNews = function(items) {
       globeNewsItems = Array.isArray(items) ? items : [];
       rebuildGlobeMarkersAndArcs();
+      renderGlobeNewsCoverage(globeNewsItems);
 
       if (globeNewsItems.length > 0) {
         selectRealNewsItem(globeNewsItems[0].id, true, false);
@@ -6923,9 +9793,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     window.addEventListener('DOMContentLoaded', async () => {
       const perfSec = document.getElementById('performance-section');
       if (perfSec) {
-        perfSec.addEventListener('click', () => {
+        perfSec.addEventListener('click', (event) => {
+          // La inspección usa los registros locales: no debe iniciar una nueva
+          // sincronización al desplegar sus tablas.
+          if (event.target?.closest?.('#perf-transaction-audit')) return;
           fetchTrading212HistoryIfNeeded(false);
         });
+      }
+
+      // El inspector es de solo lectura y reutiliza el historial ya almacenado.
+      // El evento toggle fuerza una lectura local al abrir el desplegable, sin
+      // pedir páginas adicionales al broker.
+      const transactionAuditPanel = document.getElementById('perf-transaction-audit');
+      if (transactionAuditPanel) {
+        const refreshTransactionAuditView = () => {
+          transactionAuditLastRenderKey = null;
+          const auditCurrency = normalizeCurrencyCode(lastAccountCurrency || t212AccountState?.currency || '');
+          const auditTransactions = Array.isArray(t212ActivityState.transactions)
+            ? t212ActivityState.transactions
+            : [];
+          void renderTransactionAuditPanel(auditCurrency, auditTransactions);
+        };
+        transactionAuditPanel.addEventListener('toggle', () => {
+          if (transactionAuditPanel.open) refreshTransactionAuditView();
+        });
+        // Respaldo para navegadores que restauran el estado abierto del <details>
+        // sin emitir toggle después de conectar los listeners.
+        if (transactionAuditPanel.open) refreshTransactionAuditView();
       }
       loadTickerTapeConfig();
       loadAssetExtrasFromStorage();

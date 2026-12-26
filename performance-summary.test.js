@@ -347,10 +347,48 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(partial.label, /historial parcial/i);
   });
 
+  it("dibuja el desglose del resultado solo cuando todos los componentes son comparables", () => {
+    assert.match(htmlSource, /id="perf-known-breakdown-chart" role="img"/);
+    assert.match(htmlSource, /id="perf-metric-definitions"/);
+    assert.match(appSource, /known\.complete === true/);
+    assert.match(appSource, /contributionRows\.every\(\(row\) => row\.numeric !== null && Number\.isFinite\(row\.numeric\)\)/);
+    assert.match(appSource, /Los componentes ausentes no se dibujan como cero/);
+    assert.match(appSource, /performance-contribution-fill/);
+    assert.match(appSource, /performance-contribution-zero/);
+    assert.match(appSource, /performance-contribution-to-right/);
+    assert.match(appSource, /performance-contribution-to-left/);
+    assert.ok(appSource.includes("Math.min(50, Math.round((magnitude / maxMagnitude) * 50)"));
+    assert.ok(appSource.includes("' bar-width-' + width + '"));
+    assert.match(htmlSource, /Las pérdidas se extienden a la izquierda de cero y las ganancias a la derecha/);
+    assert.match(appSource, /eje de equilibrio/i);
+    assert.match(appSource, /accessibleRows/);
+  });
+
+
+  it("describe los registros FEE como pendientes de atribución, sin asumir que todos sean costes FX", () => {
+    assert.match(appSource, /registro\(s\) FEE pendientes de clasificar y atribuir a ejecuciones o costes del broker/);
+    assert.match(appSource, /registro\(s\) FEE sin atribución verificada/);
+    assert.doesNotMatch(appSource, /comisi[oó]n\(es\)\/coste\(s\) FX pendiente\(s\) de conciliar/);
+  });
+
+  it("presenta la inspección de movimientos sin alterar los cálculos ni inventar contrapartes", () => {
+    assert.match(htmlSource, /id="perf-transaction-audit"/);
+    assert.match(htmlSource, /id="perf-transaction-audit-content"/);
+    assert.match(appSource, /function renderTransactionAuditPanel\(accountCurrency, transactions\)/);
+    assert.match(appSource, /normalized\.length \+ " transacciones recibidas/);
+    assert.doesNotMatch(appSource, /transactionAuditModulePromise = import/);
+    assert.match(appSource, /La API no devuelve la cuenta contraparte/);
+    assert.match(appSource, /no se aplica un tipo de cambio actual/i);
+    assert.match(workerSource, /\.\/lib\/transaction-audit\.js/);
+    assert.match(appSource, /transactionAuditPanel\.addEventListener\([\'"]toggle[\'"]/);
+    assert.match(appSource, /event\.target\?\.closest\?\.\([\'"]#perf-transaction-audit[\'"]\)/);
+    assert.match(appSource, /Trading 212 está recuperando el historial/);
+  });
+
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.13\.21"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev25"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.13.21-release-labels/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev25/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);

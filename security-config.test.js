@@ -138,7 +138,7 @@ test("Los renderizadores dinámicos no generan atributos style inline", () => {
 
   assert.doesNotMatch(appSource, /\bstyle\s*=\s*["']/i, "app.js no debe generar atributos style inline");
   assert.doesNotMatch(appSource, /\.style\.cssText\s*=|setAttribute\(\s*["']style["']/i, "No debe reconstruir estilos inline mediante CSSOM de texto");
-  assert.match(appSource, /bar-width-\$\{widthClass\}/);
+  assert.match(appSource, /stroke-dasharray/);
   assert.match(appSource, /bar-width-\$\{barWidthClass\}/);
   assert.match(styles, /\.bar-width-0\s*\{\s*width:\s*0%/);
   assert.match(styles, /\.bar-width-100\s*\{\s*width:\s*100%/);
@@ -151,7 +151,7 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
   assert.match(serviceWorker, /request\.mode\s*===\s*"navigate"/);
   assert.match(serviceWorker, /request\.destination\s*===\s*"document"/);
   assert.match(serviceWorker, /function isCacheableStaticAsset\(request, url\)/);
-  assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+  assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev25/);
   assert.match(serviceWorker, /"\.\/position-snapshot-trend-browser\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-trend\.js"/);
   assert.match(serviceWorker, /"\.\/lib\/position-snapshot-comparison\.js"/);

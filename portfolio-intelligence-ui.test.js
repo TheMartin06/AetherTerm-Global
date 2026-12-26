@@ -7,12 +7,17 @@ const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
 const actions = fs.readFileSync(new URL("./index-events.js", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const serviceWorker = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+const quoteApi = fs.readFileSync(new URL("./api/quote.js", import.meta.url), "utf8");
 const browserModules = fs.readFileSync(new URL("./position-snapshot-trend-browser.js", import.meta.url), "utf8");
+const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-status-browser.js", import.meta.url), "utf8");
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
-  it("identifica la release v1.13.0 en la cabecera, el título, el changelog y las copias", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.13\.0/);
-    assert.match(html, /<span>v1\.13\.0<\/span>/);
+  it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev25/);
+    assert.match(html, /<span>v1\.14\.0-dev25<\/span>/);
+    assert.match(html, /v1\.14\.0-dev25 · En desarrollo/);
+    assert.match(html, /PR #6 · No publicada/);
+    assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
     assert.match(app, /version: 'v1\.13\.0'/);
     assert.doesNotMatch(html, /<span>v1\.12\.0<\/span>/);
@@ -42,7 +47,11 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
       "portfolio-intel-cash",
       "portfolio-intel-count",
       "portfolio-intel-top1",
+      "portfolio-intel-top1-track",
+      "portfolio-intel-top1-bar",
       "portfolio-intel-top5",
+      "portfolio-intel-top5-track",
+      "portfolio-intel-top5-bar",
       "portfolio-intel-effective",
       "portfolio-intel-hhi",
       "portfolio-intel-currency-breakdown",
@@ -51,6 +60,98 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     ]) {
       assert.ok(html.includes(`id="${id}"`), `Falta el elemento ${id}`);
     }
+  });
+
+  it("presenta capital como métricas principales y concentración como barras visuales comparables", () => {
+    assert.match(html, /portfolio-hero-metric p-3/);
+    assert.match(html, /id="portfolio-intel-top1-track" role="img"/);
+    assert.match(html, /id="portfolio-intel-top5-track" role="img"/);
+    assert.match(html, /Cómo leer estas métricas/);
+    assert.match(app, /const setConcentrationBar = \(trackId, fillId, rawValue, label, palette\)/);
+    assert.match(app, /const percentage = valuationComplete \? toPortfolioIntelligenceNumber\(rawValue\) : null/);
+    assert.match(app, /portfolioIntelligenceBarClass\(percentage\)/);
+    assert.match(app, /percentage === null[\s\S]{0,100}dato no comparable/);
+    assert.match(styles, /\.portfolio-intel-concentration-fill-top1/);
+    assert.match(styles, /\.portfolio-intel-concentration-fill-top5/);
+    assert.match(styles, /\.portfolio-intel-method-details/);
+    assert.doesNotMatch(app, /portfolio-intel-concentration-fill[^\n]*style=/);
+  });
+
+  it("visualiza la concentración como Top 1, posiciones 2–5 y resto sin inventar porcentajes", () => {
+    for (const id of [
+      "portfolio-intel-concentration-mix",
+      "portfolio-intel-concentration-stacked",
+      "portfolio-intel-concentration-top1",
+      "portfolio-intel-concentration-next",
+      "portfolio-intel-concentration-rest"
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'));
+    }
+    assert.ok(html.includes("Peso sobre las posiciones invertidas · efectivo excluido"));
+    assert.ok(app.includes("function renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete)"));
+    assert.ok(app.includes("top1 >= 0 && top1 <= top5 && top5 <= 100"));
+    assert.ok(app.includes("const nextWeight = Math.max(0, top5 - top1)"));
+    assert.ok(app.includes("const restWeight = Math.max(0, 100 - top5)"));
+    assert.ok(app.includes("const restWidth = Math.max(0, 100 - top1Width - nextWidth)"));
+    assert.ok(app.includes("Los porcentajes suman el 100%; el efectivo disponible queda excluido"));
+    assert.ok(app.includes("renderPortfolioIntelligenceConcentrationMix(concentration, valuationComplete)"));
+    assert.ok(styles.includes(".portfolio-intel-stacked-track"));
+    assert.ok(styles.includes(".portfolio-intel-segment-top1"));
+    assert.ok(styles.includes(".portfolio-intel-segment-next"));
+    assert.ok(styles.includes(".portfolio-intel-segment-rest"));
+    const rendererStart = app.indexOf("function renderPortfolioIntelligenceConcentrationMix");
+    const rendererEnd = app.indexOf("function renderPortfolioIntelligence(data)", rendererStart);
+    const renderer = app.slice(rendererStart, rendererEnd);
+    assert.ok(rendererStart >= 0 && rendererEnd > rendererStart);
+    assert.ok(!renderer.includes("style="));
+  });
+
+  it("resume el histórico con lecturas completas y llama al cambio una variación observada, no rentabilidad", () => {
+    assert.match(html, /id="position-snapshot-history-trend-summary"/);
+    assert.match(app, /window\.summarizePositionSnapshotTrend/);
+    assert.match(app, /summary\.completeSnapshotCount/);
+    assert.match(app, /Cambio de valor observado/);
+    assert.match(app, /Cambio de valoración, no rentabilidad/);
+    assert.match(styles, /\.position-snapshot-trend-summary-grid/);
+    assert.match(styles, /\.position-snapshot-trend-summary-positive/);
+    assert.match(styles, /\.position-snapshot-trend-summary-negative/);
+    assert.match(app, /Se necesitan dos capturas completas para calcular un cambio/);
+  });
+
+  it("no asigna EUR ni conversión 1:1 a activos nuevos sin divisa confirmada", () => {
+    const start = app.indexOf("async function handleUniversalSearch(e)");
+    const end = app.indexOf("function selectActiveAsset", start);
+    const handler = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.match(handler, /resolved\.currency/);
+    assert.match(handler, /const resolvedCurrency = \/\^\[A-Z\]\{3\}\$\/\.test\(rawResolvedCurrency\)/);
+    assert.match(handler, /quoteCcy: resolvedCurrency \|\| '—'/);
+    assert.match(handler, /fxToEur: resolvedCurrency === 'EUR' \? 1\.0 : null/);
+    assert.doesNotMatch(handler, /quoteCcy: 'EUR'/);
+    assert.doesNotMatch(handler, /fxToEur: 1\.0/);
+    assert.match(app, /'ORO': \{[^}]*currency: 'USD'/);
+    assert.match(app, /'PLATA': \{[^}]*currency: 'USD'/);
+    assert.match(app, /'SAN': \{[^}]*currency: 'EUR'/);
+  });
+
+  it("compara la concentración Top 1 y Top 5 entre capturas completas con eje cero en puntos porcentuales", () => {
+    assert.ok(html.includes('id="position-snapshot-history-concentration-shift"'));
+    assert.ok(app.includes("function renderPositionSnapshotConcentrationShift(comparison)"));
+    assert.ok(app.includes("comparison.completeComparison !== true"));
+    assert.ok(app.includes("previousWeightPct"));
+    assert.ok(app.includes("currentWeightPct"));
+    assert.ok(app.includes("Top 1 y Top 5 se recalculan por separado en cada fecha"));
+    assert.ok(app.includes("no es rentabilidad"));
+    assert.ok(styles.includes(".position-history-concentration-zero"));
+    assert.ok(styles.includes(".position-history-concentration-increase"));
+    assert.ok(styles.includes(".position-history-concentration-decrease"));
+    assert.ok(styles.includes(".position-history-concentration-width-50"));
+    const start = app.indexOf("function renderPositionSnapshotConcentrationShift(comparison)");
+    const end = app.indexOf("function renderPositionSnapshotComparison(comparison)", start);
+    const renderer = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.ok(!renderer.includes("fetch("));
+    assert.doesNotMatch(renderer, /style\\s*=/);
   });
 
   it("consulta el endpoint privado bajo demanda y mantiene una caché local breve", () => {
@@ -102,7 +203,9 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     }
     assert.match(app, /const endpoint = '\/api\/position-snapshots\?limit=90&offset=' \+ offset \+ suffix/);
     assert.match(app, /payload\.migrationRequired/);
-    assert.match(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
+    assert.match(app, /if \(!positionSnapshotHistoryState\.snapshots\.length\)[\s\S]*position-snapshot-history-content/);
+    assert.match(app, /hasPreviousData: positionSnapshotHistoryState\.snapshots\.length > 0/);
+    assert.doesNotMatch(app, /positionSnapshotHistoryState\.snapshots = \[\]/);
     assert.match(app, /const offset = appendOlder \? positionSnapshotHistoryState\.pageOffset : 0/);
     assert.match(app, /positionSnapshotHistoryState\.pageOffset \+= fetchedPageRows\.length/);
     assert.match(app, /if \(selected && !snapshots\.some\(\(row\) => row\.snapshotDate === selected\.snapshotDate\)\)/);
@@ -141,12 +244,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev25/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev25/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev25/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.13.21-release-labels/);
+    assert.match(serviceWorker, /aetherterm-v1.14-data-status-dev25/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -196,7 +301,8 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /typeof value !== 'number' && typeof value !== 'string'/);
     assert.match(app, /typeof value === 'string' && value\.trim\(\) === ''/);
     assert.match(app, /function hasUsableSnapshotTotal\(snapshot = \{\}\)[\s\S]*?total !== null && total >= 0/);
-    assert.match(app, /serverSnapshotsList = allRows\.filter\(hasUsableSnapshotTotal\)/);
+    assert.match(app, /serverSnapshotsRawList = Array\.from\(mergedRawRows\.values\(\)\)/);
+    assert.match(app, /serverSnapshotsList = serverSnapshotsRawList\.filter\(hasUsableSnapshotTotal\)/);
     assert.match(app, /\.filter\(s => Number\.isFinite\(s\._ms\) &&\s+hasUsableSnapshotTotal\(s\) &&\s+normalizeCurrencyCode\(s\.currency \|\| ''\) === targetCurrency\)/);
     assert.match(app, /const total = toOptionalSnapshotNumber\(t212AccountState\.cash\.total\)/);
     assert.match(app, /if \(total === null \|\| total < 0 \|\| !acc\)/);
@@ -307,7 +413,11 @@ it("does not display capital returns or tax adjustments as dividend income", () 
   assert.match(appSource, /Ajuste fiscal/);
   assert.match(appSource, /Sin clasificar/);
   assert.match(appSource, /const amountPrefix = isIncomeDistribution && Number\.isFinite\(origAmt\) && origAmt > 0 \? '\+' : ''/);
-  assert.ok(appSource.includes("divTotEl.textContent = incomeDividendCount > 0"));
+  assert.ok(appSource.includes("if (distributionClass === 'tax_adjustment')"));
+  assert.ok(appSource.includes("taxAdjustmentDistributionCount > 0"));
+  assert.ok(appSource.includes("if (convertedIncomeDividendCount > 0)"));
+  assert.ok(appSource.includes("dividendsHistoryComplete && unconvertedDivCount === 0 && unclassifiedDistributionCount === 0"));
+  assert.ok(appSource.includes("divTotEl.textContent = '0.00 ' + safeAcc"));
   assert.match(appSource, /distribuciones · \${distributionCounts\.join/);
   assert.match(appSource, /returnOfCapitalCount > 0\) reasons\.push/);
 });
@@ -463,12 +573,33 @@ it("discloses observed snapshot coverage, storage origin and measured cadence", 
   assert.ok(appSource.includes('_storageSource: "local"'));
   assert.ok(appSource.includes('_storageSource: "neon"'));
   assert.ok(appSource.includes("Neon ${coverage.neonCount} · Local ${coverage.localCount}"));
-  assert.ok(appSource.includes("Intervalo observado mediano: ~"));
+  assert.ok(appSource.includes("Mediana: ~"));
+  assert.ok(appSource.includes('evo-meta-chip'));
+  assert.ok(htmlSource.includes('id="evo-storage-mode" class="evo-meta-chip-list"'));
   assert.ok(appSource.includes('"Var. muestras"'));
   assert.ok(appSource.includes("snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString()"));
   assert.ok(htmlSource.includes('id="evo-period-delta-label"'));
   assert.ok(htmlSource.includes('id="evo-min-max-label"'));
   assert.ok(htmlSource.includes("no como rendimiento del periodo completo"));
+});
+
+
+it("presenta la cobertura del histórico en chips y limita el relleno a intervalos observados", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const stylesSource = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+  assert.match(htmlSource, /<details class="evo-method-details">/);
+  assert.match(htmlSource, /id="portfolio-evolution-canvas" role="img"/);
+  assert.match(appSource, /modeEl\.innerHTML = \[/);
+  assert.match(appSource, /escapeHtml\(identityLabel\)/);
+  assert.match(appSource, /escapeHtml\(sourceSummary\)/);
+  assert.match(appSource, /ctx\.moveTo\(x0, top \+ ph\)/);
+  assert.match(appSource, /if \(dtGap > gapThresholdMs\)/);
+  assert.match(appSource, /rgba\(16, 185, 129, 0\.10\)/);
+  assert.match(stylesSource, /\.evo-meta-chip-list/);
+  assert.match(stylesSource, /\.evo-method-details/);
+  assert.match(stylesSource, /\.portfolio-evolution-chart-frame/);
 });
 
 
@@ -485,4 +616,260 @@ it("loads the three Trading 212 history sections concurrently and preserves per-
   assert.match(apiSource, /x-ratelimit-remaining/);
   assert.match(apiSource, /x-ratelimit-reset/);
   assert.match(apiSource, /HISTORY_RATE_LIMIT_FALLBACK_SECONDS = 60/);
+});
+
+
+describe("UI — cobertura explícita de cartera y Trading 212", () => {
+  it("carga y cachea el contrato de estado de datos antes de inicializar la interfaz", () => {
+    assert.match(html, /<script type="module" src="dashboard-data-status-browser\.js"><\/script>/);
+    assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
+    assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
+    assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-data-status-dev25/);
+    assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
+    assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
+  });
+
+  it("muestra un estado accesible para posiciones y distingue un vacío confirmado de un fallo", () => {
+    assert.match(html, /id="portfolio-data-status" role="status" aria-live="polite"/);
+    assert.match(app, /function renderDashboardDataStatus\(elementId, input = \{\}, compact = false\)/);
+    assert.match(app, /positions\.length === 0[\s\S]{0,100}'empty'/);
+    assert.match(app, /unvaluedPositionCount > 0[\s\S]{0,80}'partial'/);
+    assert.match(app, /Trading 212 confirmó que no hay posiciones abiertas/);
+    assert.match(app, /hasPreviousData: Boolean\(t212AccountState\)/);
+    assert.match(app, /isStale: Boolean\(t212AccountState\)/);
+  });
+
+  it("distingue conciliación pendiente, datos no comparables y errores con datos anteriores en inteligencia", () => {
+    assert.match(app, /function getPortfolioIntelligenceCoverageState\(data\)/);
+    assert.match(app, /return 'needs_reconciliation'/);
+    assert.match(app, /return 'not_comparable'/);
+    assert.match(app, /createPortfolioIntelligenceCoverage\(/);
+    assert.match(app, /hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
+    assert.match(app, /state: 'error'[\s\S]{0,180}hasPreviousData: Boolean\(portfolioIntelligenceState\.data\)/);
+  });
+
+  it("aplica el contrato común al historial de rendimiento y a XIRR / Modified Dietz", () => {
+    assert.match(app, /function renderIntegrityIndicator\(acc, totalsMeta\)/);
+    assert.match(app, /coverageState = allHistorySectionsDownloaded \? 'needs_reconciliation' : 'partial'/);
+    assert.match(app, /coverageState = 'empty'/);
+    assert.match(app, /coverageState = 'stale'/);
+    assert.match(app, /coverageState = 'error'/);
+    assert.match(app, /historyAgeMs > T212_HISTORY_CACHE_TTL_MS/);
+    assert.match(app, /hasPreviousData: Boolean\(updatedAtIso\)/);
+    assert.match(app, /badgeEl\.dataset\.coverageStatus = coverage\.state/);
+    assert.match(app, /metaEl\.title = formatDashboardDataStatusMetadata\(coverage\)/);
+    assert.match(app, /const setStatus = \(element, label, tone, state = null, summary = ''\)/);
+    assert.match(app, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
+    assert.match(app, /dietz\.ok \? 'partial' : 'not_comparable'/);
+    assert.match(app, /setStatus\(statusEl, "No disponible", "warning", 'error'/);
+  });
+
+
+it("exposes dividend and order section coverage and does not invent a zero before the history is complete", () => {
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+
+  assert.match(htmlSource, /id="dividend-coverage-status" role="status" aria-live="polite"/);
+  assert.match(htmlSource, /id="orders-coverage-status" role="status" aria-live="polite"/);
+  assert.match(appSource, /renderHistorySectionCoverage\(\s*'dividend-coverage-status',\s*'dividends'/);
+  assert.match(appSource, /renderHistorySectionCoverage\('orders-coverage-status', 'orders', orders\)/);
+  assert.match(appSource, /convertedIncomeDividendCount \+= 1/);
+  assert.match(appSource, /const dividendsHistoryComplete = t212ActivityState\.doneSections\?\.dividends === true/);
+  assert.match(appSource, /knownTotalIsPartial = !dividendsHistoryComplete \|\|\s*unconvertedDivCount > 0 \|\|\s*unclassifiedDistributionCount > 0/);
+  assert.match(appSource, /Historial de distribuciones pendiente de completar; todavía no se confirma un cero/);
+  assert.match(appSource, /Historial de dividendos pendiente de completar/);
+  assert.match(appSource, /historial de transacciones parcial; el importe es un subtotal/);
+  const interestCoveragePosition = appSource.indexOf("const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true");
+  const interestValuePosition = appSource.indexOf("cashInterestTotalEl.textContent = transactionsHistoryComplete");
+  assert.ok(interestCoveragePosition >= 0 && interestValuePosition > interestCoveragePosition);
+});
+
+
+  it("reports allocation coverage and suppresses percentages when only a valued subtotal exists", () => {
+    assert.match(html, /id="allocation-coverage-status" role="status" aria-live="polite"/);
+    assert.match(app, /let comparablePositionCount = 0/);
+    assert.match(app, /allocationState = 'empty'/);
+    assert.match(app, /allocationState = 'not_comparable'/);
+    assert.match(app, /allocationState = 'partial'/);
+    assert.match(app, /allocationState = 'stale'/);
+    assert.match(app, /renderDashboardDataStatus\('allocation-coverage-status'/);
+    assert.match(app, /Se omiten los porcentajes para no presentar el subtotal valorado como si fuera el 100% de la cartera/);
+    assert.match(app, /if \(allocationState === 'partial' \|\| allocationState === 'not_comparable'\)/);
+    assert.match(app, /No hay posiciones abiertas/);
+  });
+
+
+  it("aplica cobertura al histórico diario detallado y conserva las capturas válidas ante errores", () => {
+    assert.match(html, /id="position-snapshot-history-status" role="status" aria-live="polite"/);
+    assert.match(app, /function setPositionSnapshotHistoryStatus\(message, tone = 'neutral', statusInput = \{\}\)/);
+    assert.match(app, /selectedHistoryState = 'needs_reconciliation'/);
+    assert.match(app, /selectedHistoryState = 'not_comparable'/);
+    assert.match(app, /selectedHistoryState = 'partial'/);
+    assert.match(app, /selectedHistoryState = 'empty'/);
+    assert.match(app, /payload\?\.configured === true[\s\S]{0,180}payload\?\.stableIdentityConfigured === true[\s\S]{0,140}pageSnapshots\.length === 0[\s\S]{0,100}payload\.hasMore === false/);
+    assert.match(app, /selectedHistoryState = 'stale'/);
+    assert.match(app, /state: 'loading'/);
+    assert.match(app, /state: 'not_configured'/);
+    assert.match(app, /state: 'error'[\s\S]{0,300}hasPreviousData: positionSnapshotHistoryState\.snapshots\.length > 0/);
+    assert.match(app, /positionSnapshotHistoryState\.lastError = String\(errorMessage\)\.slice\(0, 220\)/);
+    assert.match(app, /stableIdentityConfigured/);
+    assert.match(app, /historyCaptureIsStale/);
+  });
+
+
+  it("normaliza la cobertura de las comparaciones de capturas", () => {
+    assert.match(app, /function setPositionSnapshotComparisonStatus\(message, tone = 'neutral', statusInput = \{\}\)/);
+    assert.match(html, /id="position-snapshot-history-comparison-status" role="status" aria-live="polite"/);
+    assert.match(app, /state: 'loading',[\s\S]{0,80}hasPreviousData: true/);
+    assert.match(app, /comparisonState = comparisonReason === 'request_error' \? 'error' : 'not_comparable'/);
+    assert.match(app, /state: comparison\.completeComparison \? 'ready' : 'partial'/);
+    assert.match(app, /recordNoun: 'posición'/);
+    assert.match(app, /recordNounPlural: 'posiciones'/);
+  });
+
+
+  it("reports quote availability, provider time and malformed responses through the common contract", () => {
+    assert.match(html, /id="quote-sync-status" role="status" aria-live="polite"/);
+    assert.match(app, /function setQuoteCoverageStatus\(statusInput = \{\}\)/);
+    assert.match(app, /let liveQuoteRequestSequence = 0/);
+    assert.match(app, /const LIVE_QUOTE_MAX_AGE_MS = 4 \* 60 \* 60 \* 1000/);
+    assert.match(app, /requestId !== liveQuoteRequestSequence/);
+    assert.match(app, /res\.status === 404 \|\| res\.status === 400 \? 'not_comparable' : 'error'/);
+    assert.match(app, /quotePrice <= 0[\s\S]{0,80}!\/\^\[A-Z\]\{3\}\$\/\.test\(quoteCurrency\)/);
+    assert.match(app, /quoteIsStale \? 'stale' : 'ready'/);
+    assert.match(app, /fxUnavailable[\s\S]{0,100}coverageState = 'partial'/);
+    assert.match(app, /q\.sourceUpdatedAt/);
+    assert.match(quoteApi, /sourceUpdatedAt,/);
+    assert.match(quoteApi, /meta\.regularMarketTime/);
+    assert.match(app, /Se conserva el último precio válido/);
+  });
+
+
+  it("integra el histórico mensual de cobros sin convertir meses ausentes en ceros", () => {
+    assert.match(html, /id="dividend-monthly-history-chart" role="img"/);
+    assert.match(html, /Los meses sin barra no se interpretan como cero/);
+    assert.match(html, /<script type="module" src="dividend-history-browser\.js"><\/script>/);
+    assert.match(app, /window\.AetherTermDividendHistory\?\.buildMonthlyDividendSeries/);
+    assert.match(app, /t212ActivityState\.doneSections\?\.dividends === true/);
+    assert.match(app, /monthlySeries\.invalidDateCount \+ monthlySeries\.invalidAmountCount/);
+    assert.match(app, /monthlySeries\.buckets\.map\(\(bucket\) =>/);
+    assert.match(app, /monthlyComplete \? 'Historial completo' : 'Subtotal parcial'/);
+    assert.match(serviceWorker, /\.\/dividend-history-browser\.js/);
+    assert.match(serviceWorker, /\.\/lib\/dividend-history\.js/);
+  });
+
+  it("limpia los indicadores de cartera cuando Trading 212 confirma una cartera vacía", () => {
+    const start = app.indexOf("function renderPortfolioSectionCards(");
+    const end = app.indexOf("async function prefetchPortfolioLiveFxRates(", start);
+    const renderer = app.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.match(renderer, /if \(!lastDedupedPositions\.length\)/);
+    assert.match(renderer, /summaryCount\) summaryCount\.textContent = '0'/);
+    assert.match(renderer, /summaryCoverage\) summaryCoverage\.textContent = '0 \/ 0'/);
+    assert.match(renderer, /summaryValue\) summaryValue\.textContent = '—'/);
+    assert.match(renderer, /No hay posiciones abiertas en tu cuenta Invest actualmente/);
+  });
+
+  it("distingue visualmente la rentabilidad individual del peso global de cartera", () => {
+    assert.match(app, /const returnMarkerPosition = m\.pct === null/);
+    assert.match(app, /position-return-track" role="img"/);
+    assert.match(app, /position-return-marker-' \+ returnMarkerPosition/);
+    assert.match(app, /position-weight-fill bar-width-/);
+    assert.match(app, /valuationComplete \? 'Peso en cartera' : 'Peso suspendido'/);
+    assert.match(styles, /\.position-return-track/);
+    assert.match(styles, /\.position-return-marker-50/);
+    assert.match(styles, /\.position-weight-fill/);
+    assert.doesNotMatch(app.slice(app.indexOf("function renderPortfolioSectionCards"), app.indexOf("async function prefetchPortfolioLiveFxRates")), /style\s*=/i);
+  });
+
+  it("no presenta como total de cartera un subtotal con posiciones sin valoración", () => {
+    assert.match(html, /id="portfolio-summary-value-label"/);
+    assert.match(html, /id="portfolio-summary-coverage"/);
+    assert.match(app, /const valuedCount = positionValuations\.filter/);
+    assert.match(app, /const valuationComplete = valuedCount === lastDedupedPositions\.length/);
+    assert.match(app, /const totalPortfolioValue = valuationComplete \? knownPortfolioValue : 0/);
+    assert.match(app, /Valor conocido · subtotal/);
+    assert.match(app, /'No comparable'/);
+    assert.match(app, /Peso suspendido/);
+    assert.match(styles, /\.portfolio-summary-card-warning/);
+  });
+
+it("presenta los estados de Gemini y Trading 212 como tarjetas sin confundir configuración y consulta", () => {
+  assert.match(html, /id="t212-modal-state-label"/);
+  assert.match(html, /id="t212-modal-environment"/);
+  assert.match(html, /id="gemini-modal-state-label"/);
+  assert.match(app, /modalStateLabels = \{/);
+  assert.match(app, /ready: connected \? 'Cuenta consultada' : 'Datos disponibles'/);
+  assert.match(app, /not_requested: configured \? 'Credenciales configuradas' : 'Sin configurar'/);
+  assert.match(app, /modalEnvironment\.textContent = configured/);
+  assert.match(app, /Clave configurada en servidor/);
+  assert.match(app, /Falta configurar la clave/);
+  assert.match(styles, /\.integration-state-card/);
+  assert.match(styles, /\.integration-state-ready/);
+  assert.match(styles, /\.integration-environment-chip/);
+});
+
+
+it("presenta la vigilancia como tarjetas visuales sin dibujar objetivos con cotizaciones antiguas", () => {
+  assert.match(html, /id="vigilance-alerts-summary-grid"/);
+  assert.match(html, /id="vigilance-alerts-state-bar" role="img"/);
+  assert.match(html, /id="vigilance-alerts-state-legend"/);
+  assert.match(app, /const clampedDiff = Math\.max\(-5, Math\.min\(5, diffPct\)\)/);
+  assert.match(app, /alert-gap-marker-' \+ markerPosition/);
+  assert.match(app, /evidence\.state === 'stale'/);
+  assert.match(app, /statusLabel = 'Cotización antigua'/);
+  assert.match(app, /Dato no actual/);
+  assert.match(app, /notifyPriceAlertTriggered\(sym, target, evidence\.price\)/);
+  assert.match(styles, /\.alert-visual-card/);
+  assert.match(styles, /\.alert-coverage-track/);
+  assert.match(styles, /\.alert-gap-marker-0/);
+  assert.match(styles, /\.alert-gap-marker-100/);
+  assert.doesNotMatch(app.slice(app.indexOf("function evaluateAndRenderPriceAlerts"), app.indexOf("function evaluateAndRenderPriceAlerts") + 12000), /style\s*=/i);
+});
+
+
+  it("only evaluates price alerts using fresh provider prices, never manual or preset entry values", () => {
+    assert.match(html, /id="price-alerts-coverage-status" role="status" aria-live="polite"/);
+    assert.match(app, /function getCurrentPriceEvidenceForSymbol\(sym\)/);
+    assert.match(app, /lastValidLiveQuote\?\.symbol === upper/);
+    assert.match(app, /LIVE_QUOTE_MAX_AGE_MS/);
+    assert.match(app, /T212_POSITION_PRICE_MAX_AGE_MS/);
+    assert.match(app, /function getCurrentPriceForSymbol\(sym\)/);
+    assert.doesNotMatch(app.slice(app.indexOf("function getCurrentPriceForSymbol"), app.indexOf("function evaluateAndRenderPriceAlerts")), /t212-entry|defaultEntry/);
+    assert.match(app, /if \(evidence\.state === 'ready'/);
+    assert.match(app, /evidence\.state === 'stale'/);
+    assert.match(app, /notifyPriceAlertTriggered\(sym, target, evidence\.price\)/);
+    assert.match(app, /renderDashboardDataStatus\('price-alerts-coverage-status'/);
+    assert.match(app, /state: 'empty'[\s\S]{0,80}recordCount: 0/);
+  });
+
+});
+
+
+describe("Navegación rápida de la terminal", () => {
+  it("enlaza las áreas principales con secciones reales y conserva acceso por teclado", () => {
+    const navStart = html.indexOf('<nav id="dashboard-section-nav"');
+    const navEnd = html.indexOf("</nav>", navStart);
+    assert.ok(navStart >= 0 && navEnd > navStart);
+    const nav = html.slice(navStart, navEnd + 6);
+    assert.match(nav, /aria-label="Navegación rápida de la terminal"/);
+    const destinations = [
+      "pane-center-col",
+      "pane-globe-col",
+      "pane-news-col",
+      "portfolio-intelligence-section",
+      "portfolio-section",
+      "performance-section",
+      "vigilance-section",
+      "closing-section"
+    ];
+    for (const id of destinations) {
+      assert.match(nav, new RegExp('href="#' + id + '"'));
+      assert.match(html, new RegExp('id="' + id + '"'));
+    }
+    assert.match(styles, /\.dashboard-section-link:focus-visible/);
+    assert.match(styles, /prefers-reduced-motion: reduce/);
+    assert.match(styles, /scroll-margin-top: 7\.5rem/);
+  });
 });

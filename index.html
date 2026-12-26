@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.13.0 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.14.0-dev25 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -136,7 +136,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.13.0</span>
+          <span>v1.14.0-dev25</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -195,6 +195,24 @@
 
   <!-- CUERPO PRINCIPAL CON DESPLAZAMIENTO VERTICAL NATURAL -->
   <main class="flex-1 max-w-[1800px] w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+    <p id="dashboard-coverage-summary" role="status" aria-live="polite"
+      class="border-b border-term-border/70 bg-transparent px-1 py-1.5 text-[10px] leading-relaxed font-mono text-slate-400">
+      La cobertura se resumirá conforme se consulten las fuentes. Este indicador no realiza peticiones adicionales.
+    </p>
+    <nav id="dashboard-section-nav" aria-label="Navegación rápida de la terminal"
+      class="dashboard-section-nav hidden lg:flex">
+      <span class="dashboard-section-nav-label">Ir a</span>
+      <div class="dashboard-section-nav-links">
+        <a href="#pane-center-col" class="dashboard-section-link"><span class="dashboard-section-index">01</span> Mercado</a>
+        <a href="#pane-globe-col" class="dashboard-section-link"><span class="dashboard-section-index">02</span> Mapa 3D</a>
+        <a href="#pane-news-col" class="dashboard-section-link"><span class="dashboard-section-index">03</span> Noticias</a>
+        <a href="#portfolio-intelligence-section" class="dashboard-section-link"><span class="dashboard-section-index">04</span> Inteligencia</a>
+        <a href="#portfolio-section" class="dashboard-section-link"><span class="dashboard-section-index">05</span> Posiciones</a>
+        <a href="#performance-section" class="dashboard-section-link"><span class="dashboard-section-index">06</span> Rendimiento</a>
+        <a href="#vigilance-section" class="dashboard-section-link"><span class="dashboard-section-index">07</span> Vigilancia</a>
+        <a href="#closing-section" class="dashboard-section-link"><span class="dashboard-section-index">08</span> Herramientas</a>
+      </div>
+    </nav>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
       <!-- COLUMNA IZQUIERDA (4 COLS): GLOBO TERRÁQUEO 3D -->
@@ -228,6 +246,10 @@
             <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
             <span>Cargando fronteras mundiales...</span>
           </div>
+          <p id="globe-news-coverage-status" role="status" aria-live="polite"
+            class="mb-2 text-[10px] font-mono text-slate-400">
+            Preparando el globo 3D y sus capas geográficas.
+          </p>
 
           <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
             <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
@@ -477,7 +499,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-term-bg/90 border border-term-border text-[11px]">
             <div class="flex items-center gap-2">
               <span id="quote-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-              <span id="quote-sync-status" class="font-mono text-slate-300">Sincronizando precio de mercado...</span>
+              <span id="quote-sync-status" role="status" aria-live="polite" class="font-mono text-slate-300">Sincronizando precio de mercado...</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="text-slate-400">Dist. SL auto:</span>
@@ -597,6 +619,10 @@
         </div>
 
         <div id="custom-topics-bar" class="px-3 py-2 bg-term-card/40 border-b border-term-border shrink-0"></div>
+        <p id="news-feed-coverage-status" role="status" aria-live="polite"
+          class="border-b border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Las noticias todavía no se han consultado.
+        </p>
         <div id="news-feed-list" class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3"></div>
 
         </section>
@@ -627,38 +653,81 @@
       </div>
 
       <div id="portfolio-intelligence-content" class="hidden space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5">
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Invertido</div>
-            <div id="portfolio-intel-invested" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Posiciones abiertas</div>
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 xl:col-span-6 gap-2.5">
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Capital invertido</div>
+              <div id="portfolio-intel-invested" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Efectivo disponible</div>
+              <div id="portfolio-intel-cash" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
+            <div class="portfolio-hero-metric p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones abiertas</div>
+              <div id="portfolio-intel-count" class="mt-2 text-xl sm:text-2xl font-bold text-white tabular-nums">—</div>
+            </div>
           </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Disponible</div>
-            <div id="portfolio-intel-cash" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Efectivo para operar según T212</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones</div>
-            <div id="portfolio-intel-count" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Instrumentos abiertos</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posición</div>
-            <div id="portfolio-intel-top1" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Peso sobre lo invertido</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Top 5</div>
-            <div id="portfolio-intel-top5" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div class="text-[10px] text-slate-500 mt-1">Peso conjunto</div>
-          </div>
-          <div class="editorial-metric-cell p-3">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400">Equivalentes</div>
-            <div id="portfolio-intel-effective" class="mt-1 text-base font-bold text-white tabular-nums">—</div>
-            <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: —</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 xl:col-span-6 gap-2.5">
+            <div class="editorial-metric-cell p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase tracking-wide text-slate-400">Mayor posición</span>
+                <span id="portfolio-intel-top1" class="text-sm font-bold text-amber-300 tabular-nums">—</span>
+              </div>
+              <div id="portfolio-intel-top1-track" role="img" aria-label="Peso de la mayor posición; pendiente de datos comparables" class="portfolio-intel-bar-track mt-3">
+                <div id="portfolio-intel-top1-bar" aria-hidden="true" class="portfolio-intel-bar-fill portfolio-intel-concentration-fill-top1 bar-width-0"></div>
+              </div>
+            </div>
+            <div class="editorial-metric-cell p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase tracking-wide text-slate-400">Peso Top 5</span>
+                <span id="portfolio-intel-top5" class="text-sm font-bold text-sky-300 tabular-nums">—</span>
+              </div>
+              <div id="portfolio-intel-top5-track" role="img" aria-label="Peso conjunto de las cinco mayores posiciones; pendiente de datos comparables" class="portfolio-intel-bar-track mt-3">
+                <div id="portfolio-intel-top5-bar" aria-hidden="true" class="portfolio-intel-bar-fill portfolio-intel-concentration-fill-top5 bar-width-0"></div>
+              </div>
+            </div>
+            <div class="editorial-metric-cell p-3">
+              <div class="text-[10px] uppercase tracking-wide text-slate-400">Posiciones equivalentes</div>
+              <div id="portfolio-intel-effective" class="mt-2 text-xl font-bold text-white tabular-nums">—</div>
+              <div id="portfolio-intel-hhi" class="text-[10px] text-slate-500 mt-1">HHI: —</div>
+            </div>
           </div>
         </div>
+
+        <article id="portfolio-intel-concentration-mix" class="rounded-xl border border-term-border bg-term-card p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-white">Dónde se concentra tu cartera</h3>
+              <p class="text-[10px] text-slate-500 mt-0.5">Peso sobre las posiciones invertidas · efectivo excluido</p>
+            </div>
+            <span id="portfolio-intel-concentration-total" class="text-[10px] text-slate-500">Pendiente de datos comparables</span>
+          </div>
+          <div id="portfolio-intel-concentration-stacked" role="img"
+            aria-label="Distribución de concentración pendiente de una valoración completa"
+            class="portfolio-intel-stacked-track">
+            <span class="portfolio-intel-stacked-segment portfolio-intel-segment-top1 bar-width-0"></span>
+            <span class="portfolio-intel-stacked-segment portfolio-intel-segment-next bar-width-0"></span>
+            <span class="portfolio-intel-stacked-segment portfolio-intel-segment-rest bar-width-0"></span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="portfolio-intel-concentration-legend-item">
+              <span class="portfolio-intel-legend-dot portfolio-intel-segment-top1"></span>
+              <span>Mayor posición</span>
+              <strong id="portfolio-intel-concentration-top1">—</strong>
+            </div>
+            <div class="portfolio-intel-concentration-legend-item">
+              <span class="portfolio-intel-legend-dot portfolio-intel-segment-next"></span>
+              <span>Posiciones 2–5</span>
+              <strong id="portfolio-intel-concentration-next">—</strong>
+            </div>
+            <div class="portfolio-intel-concentration-legend-item">
+              <span class="portfolio-intel-legend-dot portfolio-intel-segment-rest"></span>
+              <span>Resto</span>
+              <strong id="portfolio-intel-concentration-rest">—</strong>
+            </div>
+          </div>
+        </article>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <article class="rounded-xl border border-term-border bg-term-card p-3">
@@ -694,14 +763,19 @@
           </div>
         </article>
 
-        <div class="rounded-lg border border-term-border/70 bg-term-bg px-3 py-2.5 space-y-1">
-          <p id="portfolio-intelligence-method" class="text-[11px] text-slate-300">
-            La concentración se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
-          </p>
-          <p class="text-[10px] leading-relaxed text-slate-500">
-            La divisa de cotización no equivale a la exposición económica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
-          </p>
-          <p id="portfolio-intel-updated" class="text-[10px] text-slate-500"></p>
+        <div class="rounded-lg border border-term-border/70 bg-term-bg px-3 py-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p id="portfolio-intelligence-method" class="text-[11px] text-slate-300">
+              La concentración se calcula sobre las posiciones abiertas; el efectivo disponible se muestra por separado.
+            </p>
+            <p id="portfolio-intel-updated" class="text-[10px] text-slate-500"></p>
+          </div>
+          <details class="portfolio-intel-method-details">
+            <summary class="text-[10px] font-semibold text-slate-400 hover:text-slate-200">Cómo leer estas métricas</summary>
+            <p class="mt-2 text-[10px] leading-relaxed text-slate-500">
+              La divisa de cotización no equivale a la exposición económica del negocio. Los ETFs se cuentan como instrumentos completos: no se desglosan sus componentes. Los porcentajes y el HHI se ocultan cuando los valores no son comparables o faltan datos.
+            </p>
+          </details>
         </div>
 
         <article class="rounded-xl border border-term-border bg-term-card p-3 space-y-3">
@@ -725,6 +799,9 @@
                 <h4 id="position-snapshot-history-trend-title" class="text-xs font-semibold text-white">Evolución del valor invertido</h4>
                 <span class="text-[10px] text-slate-500">Sin conversiones entre divisas</span>
               </div>
+              <div id="position-snapshot-history-trend-summary" class="position-snapshot-trend-summary-grid" role="status" aria-live="polite">
+                <div class="position-snapshot-trend-summary-empty">Los indicadores aparecerán cuando haya dos o más capturas completas comparables.</div>
+              </div>
               <div id="position-snapshot-history-trend" role="img" aria-label="Evolución diaria del valor invertido y suma de posiciones">
                 <p class="text-xs text-slate-500">La curva aparecerá cuando existan capturas comparables.</p>
               </div>
@@ -735,7 +812,7 @@
                 <h4 class="text-xs font-semibold text-white">Concentración y distribución de esa captura</h4>
                 <span id="position-snapshot-history-analytics-currency" class="text-[10px] text-slate-500">Divisa de cuenta</span>
               </div>
-              <p id="position-snapshot-history-analytics-status" class="text-[10px] text-slate-500">Los indicadores históricos se calcularán al seleccionar una captura.</p>
+              <p id="position-snapshot-history-analytics-status" role="status" aria-live="polite" class="text-[10px] text-slate-500">Los indicadores históricos se calcularán al seleccionar una captura.</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div class="rounded-lg border border-term-border/70 p-2">
                   <div class="text-[10px] text-slate-500">Posiciones</div>
@@ -805,6 +882,9 @@
             <section id="position-snapshot-history-comparison" class="hidden rounded-lg border border-term-border/70 bg-term-bg p-3 space-y-2">
               <p id="position-snapshot-history-comparison-status" role="status" aria-live="polite"
                 class="text-[11px] leading-relaxed text-slate-300"></p>
+              <div id="position-snapshot-history-concentration-shift" class="position-history-concentration-summary" role="status" aria-live="polite">
+                <p class="position-history-concentration-empty">La variación de concentración aparecerá tras una comparación completa.</p>
+              </div>
               <div class="flex justify-start">
                 <button type="button" id="position-snapshot-history-comparison-export" data-csp-action="102" hidden
                   class="px-3 py-2 rounded-lg border border-term-border bg-term-bg hover:bg-term-elevated text-xs font-semibold text-emerald-300">
@@ -853,6 +933,24 @@
         </div>
       </div>
 
+      <p id="portfolio-data-status" role="status" aria-live="polite"
+        class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+        Trading 212 todavía no se ha consultado.
+      </p>
+      <div id="portfolio-visual-summary" class="portfolio-summary-grid" aria-live="polite">
+        <div class="portfolio-summary-card">
+          <span id="portfolio-summary-value-label">Valor conocido</span>
+          <strong id="portfolio-summary-value">—</strong>
+        </div>
+        <div class="portfolio-summary-card">
+          <span>Posiciones abiertas</span>
+          <strong id="portfolio-summary-count">—</strong>
+        </div>
+        <div id="portfolio-summary-coverage-card" class="portfolio-summary-card">
+          <span>Cobertura de valoración</span>
+          <strong id="portfolio-summary-coverage">—</strong>
+        </div>
+      </div>
       <div id="portfolio-positions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono">
         <div class="col-span-full p-4 rounded-xl bg-term-bg border border-term-border text-slate-400">
           Conecta tu cuenta de Trading 212 desde el botón <strong>Trading 212</strong> para ver aquí tus posiciones abiertas con actualización automática.
@@ -891,6 +989,16 @@
 
       <!-- Subvista 1: Capital aportado vs Valor actual, P&L realizado/no realizado y FX (F08.1) -->
       <div id="perf-pane-summary" class="space-y-3 text-xs font-mono">
+        <details id="perf-transaction-audit" class="rounded-xl border border-term-border bg-term-bg/80 p-3 space-y-2">
+          <summary class="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-200">
+            <span>Inspección de movimientos y conciliación</span>
+            <span class="text-amber-300">Ver registros originales</span>
+          </summary>
+          <p id="perf-transaction-audit-status" class="text-[10px] text-slate-400">Pendiente de consultar el historial de transacciones.</p>
+          <p id="perf-transaction-audit-summary" class="text-[10px] text-slate-500">Los contadores no se confirman antes de recibir los registros.</p>
+          <div id="perf-transaction-audit-content" class="space-y-2"></div>
+          <p class="text-[10px] text-slate-500">Vista de solo lectura. Conserva el tipo y el importe originales; no cambia aportaciones, retiradas, rentabilidad ni clasificación contable.</p>
+        </details>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -899,7 +1007,7 @@
             </div>
             <div id="perf-net-deposits" class="text-base font-extrabold text-white mt-1">—</div>
             <div id="perf-deposits-detail" class="text-[11px] text-slate-400 mt-0.5">Sin historial de transacciones</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: movimientos DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest; no incluye compras/ventas ni dividendos.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -908,7 +1016,7 @@
             </div>
             <div id="perf-real-return" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-real-return-pct" class="text-[11px] text-slate-400 mt-0.5">Valor actual vs aportado</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: diferencia entre valor actual de cuenta y capital neto aportado; % vía XIRR si hay flujos fechados.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -917,7 +1025,7 @@
             </div>
             <div id="perf-dividends-total" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
             <div id="perf-dividends-count" class="text-[11px] text-slate-400 mt-0.5">0 cobros registrados</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: distribuciones clasificadas como ingreso y ya liquidadas; no se suman por duplicado al rendimiento total.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -926,7 +1034,7 @@
             </div>
             <div id="perf-cash-interest-total" class="text-base font-extrabold text-cyan-300 mt-1">—</div>
             <div id="perf-cash-interest-detail" class="text-[11px] text-slate-400 mt-0.5">Pendiente de cargar el historial de intereses.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: intereses de efectivo y préstamo de acciones; las divisas sin conversión histórica fiable se muestran aparte.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -936,7 +1044,7 @@
             <div id="perf-realized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-orders-count" class="text-[11px] text-slate-400 mt-0.5">Conteo pendiente · historial de órdenes parcial</div>
             <div id="perf-realized-detail" class="text-[11px] text-slate-400 mt-1">Conciliación con los fills ejecutados pendiente de cargar.</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: resultado de operaciones ya cerradas; separado del resultado latente de posiciones abiertas.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -945,7 +1053,7 @@
             </div>
             <div id="perf-unrealized-pnl" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-unrealized-detail" class="text-[11px] text-slate-400 mt-0.5">Posiciones abiertas actuales</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: ganancia o pérdida latente de las posiciones que mantienes abiertas hoy.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -954,7 +1062,7 @@
             </div>
             <div id="perf-fx-effect" class="text-base font-extrabold text-slate-300 mt-1">—</div>
             <div id="perf-fx-detail" class="text-[11px] text-slate-400 mt-0.5">Diferencia por tipo de cambio</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: impacto del tipo de cambio reportado por la API sobre las posiciones en otra divisa.</div>
+
           </div>
           <div class="editorial-metric-cell p-3">
             <div class="flex items-center justify-between gap-1">
@@ -963,9 +1071,38 @@
             </div>
             <div id="perf-known-total-result" class="text-base font-extrabold text-emerald-400 mt-1">—</div>
             <div id="perf-known-total-detail" class="text-[11px] text-slate-400 mt-0.5">No depende del historial de depósitos</div>
-            <div class="text-[10px] text-slate-500 mt-1">Qué mide: suma de P&L realizado + P&L no realizado + dividendos cobrados en una sola moneda.</div>
+
           </div>
         </div>
+
+        <section id="perf-known-breakdown" class="editorial-metric-cell p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[11px] font-bold text-white">Componentes del resultado conocido</h3>
+              <p class="text-[10px] text-slate-400 mt-0.5">Compara la magnitud de cada componente, sin convertirla en un porcentaje del total.</p>
+            </div>
+            <span id="perf-known-breakdown-status" class="text-[10px] font-mono text-slate-500">Pendiente</span>
+          </div>
+          <div id="perf-known-breakdown-chart" role="img" aria-label="Desglose visual de P&L realizado, P&L no realizado, dividendos e intereses"
+            class="space-y-2.5">
+            <p class="text-[11px] text-slate-500">El desglose aparecerá cuando todos los componentes y conversiones sean comparables.</p>
+          </div>
+          <p class="text-[10px] text-slate-500">Las pérdidas se extienden a la izquierda de cero y las ganancias a la derecha. La longitud compara magnitudes absolutas; no es un porcentaje del resultado total.</p>
+        </section>
+
+        <details id="perf-metric-definitions" class="performance-metric-definitions rounded-lg border border-term-border/70 bg-term-bg px-3 py-2">
+          <summary class="text-[10px] font-semibold text-slate-400 hover:text-slate-200">Qué mide cada indicador</summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 mt-3 text-[10px] leading-relaxed text-slate-500">
+            <p><strong class="text-slate-300">Capital neto:</strong> DEPOSIT/WITHDRAW y transferencias internas hacia/desde Invest. No incluye compras, ventas ni dividendos.</p>
+            <p><strong class="text-slate-300">Rentabilidad real:</strong> valor actual de la cuenta frente al capital neto aportado; la XIRR necesita flujos fechados.</p>
+            <p><strong class="text-slate-300">Ingresos por distribuciones:</strong> distribuciones clasificadas como ingreso y ya liquidadas; no se suman dos veces al resultado total ni se llama dividendo a cada tipo de distribución.</p>
+            <p><strong class="text-slate-300">Intereses:</strong> intereses de efectivo y préstamo de acciones; las divisas no convertibles se muestran aparte.</p>
+            <p><strong class="text-slate-300">P&L realizado:</strong> resultado de operaciones cerradas, separado de las posiciones abiertas.</p>
+            <p><strong class="text-slate-300">P&L no realizado:</strong> ganancia o pérdida latente de las posiciones que siguen abiertas.</p>
+            <p><strong class="text-slate-300">Efecto FX:</strong> impacto del tipo de cambio reportado por la API sobre posiciones en otra divisa.</p>
+            <p><strong class="text-slate-300">Resultado conocido:</strong> P&L realizado + no realizado + distribuciones + intereses en una divisa comparable.</p>
+          </div>
+        </details>
 
         <section id="perf-attribution-panel" class="editorial-metric-cell p-3 space-y-3" aria-live="polite">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -999,6 +1136,10 @@
 
       <!-- Subvista 2: Dividendos Avanzados (F11: Comparativa, Previsión, Calendario y Reinversión) -->
       <div id="perf-pane-dividends" class="hidden space-y-4 text-xs font-mono">
+        <p id="dividend-coverage-status" role="status" aria-live="polite"
+          class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Historial de dividendos todavía no consultado.
+        </p>
         <p id="div-classification-note" class="hidden text-[10px] text-amber-300 px-2 py-1 rounded bg-amber-950/40 border border-amber-500/30" aria-live="polite"></p>
         <!-- F11.4 Comparativa histórica -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -1028,6 +1169,22 @@
             <div class="text-[10px] text-slate-400 mt-0.5">Sobre valor actual</div>
           </div>
         </div>
+
+        <section id="dividend-history-chart-panel" class="editorial-metric-cell p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[11px] font-bold text-white">Cobros mensuales · últimos 12 meses</h3>
+              <p class="text-[10px] text-slate-400 mt-0.5">Ingresos reales convertibles, agrupados por mes. Las barras no incluyen previsiones.</p>
+            </div>
+            <span id="dividend-history-chart-status" class="text-[10px] font-mono text-slate-500">Pendiente</span>
+          </div>
+          <div id="dividend-monthly-history-chart" role="img"
+            aria-label="Cobros mensuales de dividendos del historial recibido; solo se muestran meses con registros"
+            class="space-y-2">
+            <p class="text-[11px] text-slate-500">El gráfico aparecerá al consultar el historial de dividendos.</p>
+          </div>
+          <p class="text-[10px] text-slate-500">Solo se dibujan meses con cobros registrados. Los meses sin barra no se interpretan como cero confirmado ni demuestran ausencia de pagos.</p>
+        </section>
 
         <!-- F11.2 Previsión de ingresos (Diaria, Mensual, Trimestral, Anual) + Filtros -->
         <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2.5">
@@ -1159,8 +1316,8 @@
               <label class="block text-[10px] text-slate-400 mb-0.5">Retención (%)</label>
               <input id="dcalc-tax" type="number" min="0" max="60" step="1" value="19" data-csp-action="61" class="w-full bg-term-card border border-term-border rounded px-2 py-1 text-slate-200 outline-none" />
             </div>
-          </div
-          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>>
+          </div>
+          <p class="text-[10px] text-slate-500">Las aportaciones se realizan al final de cada mes y empiezan a generar revalorización y dividendos desde el mes siguiente. La frecuencia solo determina cuándo se pagan los dividendos.</p>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
             <div class="bg-term-card/80 p-2 rounded-lg border border-term-border/70">
@@ -1184,6 +1341,21 @@
               <span id="dcalc-out-cash" class="font-bold text-slate-200">—</span>
             </div>
           </div>
+          <div class="rounded-lg border border-term-border/70 bg-term-card/50 p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-slate-300">Evolución simulada por año</span>
+              <span class="text-[10px] text-slate-500">Capital aportado vs. capital final</span>
+            </div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-400">
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-contributed"></i>Aportado</span>
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-no-reinvest"></i>Sin reinversión</span>
+              <span class="inline-flex items-center gap-1.5"><i class="simulation-legend-dot simulation-legend-reinvest"></i>Con reinversión</span>
+            </div>
+            <div id="dcalc-projection-chart" role="img"
+              aria-label="Gráfico de simulación del capital aportado, capital sin reinversión y capital con reinversión">
+              <p class="text-[11px] text-slate-500">El gráfico se actualizará al modificar los parámetros.</p>
+            </div>
+          </div>
           <div id="dcalc-yearly-table" class="max-h-36 overflow-y-auto space-y-1 text-[11px]"></div>
         </div>
 
@@ -1198,23 +1370,43 @@
       <!-- Subvista 3: Reparto por divisa y por mercado (F08.3) -->
       <div id="perf-pane-allocation" class="hidden space-y-3 text-xs font-mono">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border text-[11px] text-slate-300">
-          <span>Pregunta clave: ¿qué porcentaje del valor valorado de tu cartera depende de cada divisa o bolsa?</span>
-          <span class="text-[10px] text-slate-400">No se infieren países/mercados sin fuente fiable.</span>
+          <span class="font-semibold">Composición de la cartera valorada</span>
+          <span class="text-[10px] text-slate-400">Divisa de cotización ≠ exposición económica del negocio.</span>
         </div>
+        <p id="allocation-coverage-status" role="status" aria-live="polite"
+          class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Reparto de cartera pendiente de una valoración comparable.
+        </p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Divisa de Cotización</div>
-            <div id="perf-alloc-currency" class="space-y-2"></div>
+          <div class="allocation-chart-card bg-term-bg p-3 rounded-xl border border-term-border space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-amber-300">Divisa de cotización</div>
+                <p class="text-[10px] text-slate-500 mt-0.5">Moneda en la que cotiza cada instrumento.</p>
+              </div>
+              <span class="allocation-chart-tag">DIVISA</span>
+            </div>
+            <div id="perf-alloc-currency" class="allocation-donut-host"></div>
           </div>
-          <div class="bg-term-bg p-3 rounded-xl border border-term-border space-y-2">
-            <div class="font-bold text-amber-300">Exposición por Mercado / Bolsa</div>
-            <div id="perf-alloc-market" class="space-y-2"></div>
+          <div class="allocation-chart-card bg-term-bg p-3 rounded-xl border border-term-border space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-amber-300">Mercado / bolsa</div>
+                <p class="text-[10px] text-slate-500 mt-0.5">Mercado identificado en el símbolo del proveedor.</p>
+              </div>
+              <span class="allocation-chart-tag">MERCADO</span>
+            </div>
+            <div id="perf-alloc-market" class="allocation-donut-host"></div>
           </div>
         </div>
       </div>
 
       <!-- Subvista 4: Diario automático de órdenes (F08.4) -->
       <div id="perf-pane-orders" class="hidden space-y-2.5 text-xs font-mono">
+        <p id="orders-coverage-status" role="status" aria-live="polite"
+          class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+          Historial de órdenes todavía no consultado.
+        </p>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">
           <span class="text-[11px] text-slate-300">Historial cronológico de órdenes registradas por Trading 212 (sin alterar su significado original).</span>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -1265,7 +1457,26 @@
             <span class="font-bold text-amber-300">Alertas de Precio (localStorage)</span>
             <span id="vigilance-alerts-count" class="text-[11px] text-slate-400">0 configuradas</span>
           </div>
-          <div id="vigilance-alerts-list" class="space-y-1.5 max-h-56 overflow-y-auto">
+          <div id="vigilance-alerts-summary" class="space-y-2">
+            <div id="vigilance-alerts-summary-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div class="alert-summary-empty col-span-2 sm:col-span-4">Sin niveles de vigilancia configurados.</div>
+            </div>
+            <div class="space-y-1.5">
+              <div id="vigilance-alerts-state-bar" role="img"
+                aria-label="Cobertura de cotizaciones pendiente"
+                class="alert-coverage-track">
+                <span class="alert-coverage-segment alert-coverage-ready bar-width-0"></span>
+                <span class="alert-coverage-segment alert-coverage-stale bar-width-0"></span>
+                <span class="alert-coverage-segment alert-coverage-unavailable bar-width-0"></span>
+              </div>
+              <div id="vigilance-alerts-state-legend" class="alert-coverage-legend"></div>
+            </div>
+          </div>
+          <p id="price-alerts-coverage-status" role="status" aria-live="polite"
+            class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+            Sin alertas de precio configuradas.
+          </p>
+          <div id="vigilance-alerts-list" class="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto">
             <div class="text-slate-400">Define un nivel de vigilancia en la pestaña "Notas & Vigilancia" de la ficha del activo para verlo aquí.</div>
           </div>
         </div>
@@ -1301,13 +1512,22 @@
               <span id="evo-last-updated" class="font-bold text-slate-200">—</span>
             </div>
           </div>
-          <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span id="vigilance-snapshots-meta" class="text-slate-400">Sin fotografías guardadas</span>
-            <span id="evo-storage-mode" class="text-slate-400">Objetivo: 15m laborables / 2h fin de semana · intervalo observado pendiente</span>
+            <span id="evo-storage-mode" class="evo-meta-chip-list" aria-label="Origen y cadencia de las capturas"></span>
           </div>
-          <p class="text-[10px] leading-relaxed text-slate-500">La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista identifica el origen Neon/local y muestra solo las 10 capturas más recientes.</p>
-          <div class="h-40 w-full bg-[#121210] rounded-lg border border-term-border/80 overflow-hidden">
-            <canvas id="portfolio-evolution-canvas" class="w-full h-full"></canvas>
+          <p id="snapshot-evolution-coverage-status" role="status" aria-live="polite"
+            class="rounded-lg border border-term-border bg-term-bg px-3 py-2 text-[10px] font-mono text-slate-400">
+            El histórico de evolución todavía no se ha consultado.
+          </p>
+          <details class="evo-method-details">
+            <summary>Cómo interpretar esta evolución</summary>
+            <p>La variación compara la primera y la última captura disponible. Si falta cobertura del inicio, se etiqueta como variación entre muestras y no como rendimiento del periodo completo. La lista identifica el origen Neon/local y muestra solo las 10 capturas más recientes.</p>
+          </details>
+          <div class="portfolio-evolution-chart-frame h-40 w-full rounded-lg border border-term-border/80 overflow-hidden">
+            <canvas id="portfolio-evolution-canvas" role="img"
+              aria-label="Evolución del valor total de cartera por capturas históricas en la divisa de cuenta"
+              class="w-full h-full"></canvas>
           </div>
           <div id="vigilance-snapshots-list" class="space-y-1 max-h-32 overflow-y-auto text-[11px]"></div>
         </div>
@@ -1349,16 +1569,19 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs font-mono">
         <div class="lg:col-span-5 bg-term-bg p-3 rounded-xl border border-term-border space-y-1">
           <div class="text-amber-300 font-bold">Copia de Seguridad Local</div>
-          <p id="backup-status-summary" class="text-slate-300 text-[11px] leading-relaxed">
-            Guarda o restaura tus favoritos, notas, alertas de precio, fotos diarias y configuración de tira/símbolos en JSON (no incluye claves API).
+          <p id="backup-status-summary" role="status" aria-live="polite" class="text-slate-300 text-[11px] leading-relaxed">
+            La copia JSON guarda únicamente datos locales del navegador. No incluye credenciales, historial del servidor, actividad de Trading 212 ni snapshots persistidos en Neon.
           </p>
         </div>
         <div class="lg:col-span-7 bg-term-bg p-3 rounded-xl border border-term-border space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-amber-300 font-bold">Estado Horario de Mercados (Hora Madrid)</span>
-            <span id="markets-schedule-updated" class="text-[11px] text-slate-400">En tiempo real</span>
+            <span class="text-amber-300 font-bold">Horario habitual por bolsa</span>
+            <span id="markets-schedule-updated" class="text-[11px] text-slate-400">Reloj Madrid</span>
           </div>
           <div id="market-hours-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]"></div>
+          <p id="market-hours-limitations" class="text-[10px] leading-relaxed text-slate-500">
+            Cada sesión usa la zona horaria propia de su bolsa y se ajusta automáticamente al horario de verano. Es un horario regular orientativo: no verifica festivos, cierres anticipados, subastas ni interrupciones del mercado.
+          </p>
         </div>
       </div>
     </section>
@@ -1445,10 +1668,14 @@
       <p class="text-xs text-slate-300 leading-relaxed mb-3">
         La conexión utiliza credenciales privadas del servidor. Por seguridad, ya no se pueden introducir ni guardar claves Trading 212 desde este navegador.
       </p>
-      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
-        <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="t212-server-status">Comprobando configuración del servidor…</p>
-        <p class="mt-2 text-slate-400">Cuando terminemos la revisión, te indicaré cómo añadir T212_API_KEY, T212_API_SECRET y T212_ENV en Vercel. No compartas aquí esos valores.</p>
+      <div class="integration-state-card mb-4">
+        <div class="integration-state-head">
+          <span id="t212-modal-state-dot" class="integration-state-dot integration-state-pending" aria-hidden="true"></span>
+          <strong id="t212-modal-state-label">Comprobando configuración…</strong>
+          <span id="t212-modal-environment" class="integration-environment-chip">—</span>
+        </div>
+        <p id="t212-server-status" role="status" aria-live="polite" class="integration-state-description">Comprobando configuración del servidor…</p>
+        <p class="integration-state-footnote">Las credenciales permanecen en el servidor. No las pegues en esta aplicación ni en el chat.</p>
       </div>
       <div class="flex justify-end gap-2">
         <button type="button" data-csp-action="91" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
@@ -1465,6 +1692,14 @@
         <button data-csp-action="93" class="p-2 rounded-xl bg-term-bg hover:bg-term-elevated text-slate-400 hover:text-white transition">✕</button>
       </div>
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
+        <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-emerald-300">v1.14.0-dev25 · En desarrollo</span>
+            <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
+          </div>
+          <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
+          <p class="text-slate-400">Esta compilación de desarrollo no está desplegada. La release publicada sigue siendo v1.13.0.</p>
+        </section>
         <section class="rounded-xl border border-amber-500/30 bg-amber-500/15 p-3 space-y-1.5">
           <div class="font-bold text-amber-300">v1.13.0 · Atribución de rendimiento</div>
           <p>Primera entrega de XIRR y Modified Dietz, ledger financiero de solo lectura, transferencias firmadas de Invest, controles de integridad, carga histórica optimizada y cobertura temporal explícita.</p>
@@ -1490,10 +1725,14 @@
         <h3 class="text-base sm:text-lg font-bold text-white">Gemini · Conexión segura</h3>
         <button data-csp-action="94" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white">✕</button>
       </div>
-      <div class="mb-4 px-3 py-3 rounded-xl bg-term-bg border border-term-border text-xs text-slate-300">
-        <div class="font-semibold text-white mb-1">Estado de configuración</div>
-        <p id="gemini-server-status">Comprobando configuración del servidor…</p>
-        <p class="mt-2 text-slate-400">La API Key de Gemini se utiliza exclusivamente desde el servidor mediante GEMINI_API_KEY. No la pegues en esta aplicación ni en el chat.</p>
+      <div class="integration-state-card mb-4">
+        <div class="integration-state-head">
+          <span id="gemini-modal-state-dot" class="integration-state-dot integration-state-pending" aria-hidden="true"></span>
+          <strong id="gemini-modal-state-label">Comprobando configuración…</strong>
+          <span class="integration-environment-chip">SERVIDOR</span>
+        </div>
+        <div id="gemini-server-status" role="status" aria-live="polite" class="integration-state-description">Comprobando configuración del servidor…</div>
+        <p class="integration-state-footnote">Gemini solo se valida al solicitar un análisis. GEMINI_API_KEY permanece en el servidor: no pegues la clave aquí ni en el chat.</p>
       </div>
       <div class="flex justify-end">
         <button type="button" data-csp-action="94" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
@@ -1501,10 +1740,14 @@
     </div>
   </div>
 
+    <script type="module" src="dashboard-data-status-browser.js"></script>
+    <script type="module" src="market-hours-browser.js"></script>
+    <script type="module" src="dividend-history-browser.js"></script>
+    <script type="module" src="allocation-donut-browser.js"></script>
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="app.js?v=1.13.21"></script>
+    <script src="app.js?v=1.14.0-dev25"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
