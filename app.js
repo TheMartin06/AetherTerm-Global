@@ -2287,89 +2287,183 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         '</tr></thead><tbody>' + body + '</tbody></table></div>';
     }
 
-    async function renderTransactionAuditPanel(accountCurrency, transactions) {
+    function renderTransactionAuditPanel(accountCurrency, transactions) {
       const panel = document.getElementById("perf-transaction-audit");
       if (!panel) return;
+
       const statusEl = document.getElementById("perf-transaction-audit-status");
       const summaryEl = document.getElementById("perf-transaction-audit-summary");
       const contentEl = document.getElementById("perf-transaction-audit-content");
       const rows = Array.isArray(transactions) ? transactions : [];
+      const baseCurrency = /^[A-Z]{3}$/.test(String(accountCurrency || "").trim().toUpperCase())
+        ? String(accountCurrency).trim().toUpperCase()
+        : null;
       const sectionComplete = t212ActivityState.doneSections?.transactions === true;
-      const configured = serverIntegrationStatus.trading212?.configured === true;
       const loading = t212ActivityState.loadingInProgress === true;
       const updateAt = Number(t212ActivityState.updatedAt || 0);
-      const firstIdentity = rows.length
-        ? String(rows[0]?.id || rows[0]?.reference || rows[0]?.dateTime || "")
-        : "";
-      const lastIdentity = rows.length
-        ? String(rows[rows.length - 1]?.id || rows[rows.length - 1]?.reference || rows[rows.length - 1]?.dateTime || "")
-        : "";
+      const identityOf = (item) => String(item?.id ?? item?.reference ?? item?.dateTime ?? "");
       const renderKey = [
-        accountCurrency || "—", rows.length, firstIdentity, lastIdentity, updateAt,
-        sectionComplete ? "done" : "partial", loading ? "loading" : "idle"
+        baseCurrency || "—", rows.length,
+        rows.length ? identityOf(rows[0]) : "",
+        rows.length ? identityOf(rows[rows.length - 1]) : "",
+        updateAt, sectionComplete ? "done" : "partial", loading ? "loading" : "idle"
       ].join("|");
 
-      if (!rows.length && !sectionComplete) {
-        if (statusEl) setText(statusEl, loading
-          ? "Trading 212 está recuperando el historial. Todavía no hay registros de transacciones disponibles para inspeccionar."
-          : (configured
-            ? "No hay registros de transacciones en memoria; abre el historial para iniciar o reanudar la descarga."
-            : "Trading 212 no está configurado; no hay historial consultado."));
-        if (summaryEl) setText(summaryEl,
-          "0 transacciones disponibles en este momento. No se mostrarán contadores estimados ni se alterarán los cálculos.");
-        if (contentEl) contentEl.innerHTML = "";
-        // No cachear el estado vacío: la siguiente actualización del historial
-        // debe volver a evaluar el panel aunque conserve la misma fecha de sync.
-        transactionAuditLastRenderKey = null;
-        return;
-      }
-      if (renderKey === transactionAuditLastRenderKey) {
-        if (statusEl && loading) setText(statusEl, "Actualizando el historial; se conserva la última lectura disponible.");
-        return;
-      }
+      if (renderKey === transactionAuditLastRenderKey) return;
 
-      const sequence = ++transactionAuditRenderSequence;
-      if (statusEl) setText(statusEl, "Preparando la inspección de solo lectura…");
+      // Update the visible state before processing records. This is synchronous:
+      // it does not depend on dynamic import(), an extra network request or SW cache.
+      if (statusEl) setText(statusEl, loading
+        ? "Trading 212 está recuperando el historial. Se muestran los registros ya recibidos."
+        : sectionComplete
+          ? "Historial de transacciones descargado; inspección basada en los registros recibidos."
+          : rows.length
+            ? "Historial parcial: los registros visibles pueden no representar todavía todo el periodo."
+            : "No hay registros de transacciones disponibles para inspeccionar.");
+      if (summaryEl) setText(summaryEl, "Preparando el resumen de movimientos…");
+      if (contentEl) contentEl.innerHTML = "";
+      panel.dataset.auditState = "rendering";
+
       try {
-        if (!transactionAuditModulePromise) transactionAuditModulePromise = import("./lib/transaction-audit.js");
-        const module = await transactionAuditModulePromise;
-        if (sequence !== transactionAuditRenderSequence) return;
-        const audit = module.buildTransactionAudit(rows, accountCurrency);
-        const summary = audit.summary;
-        if (statusEl) setText(statusEl, sectionComplete
-          ? "Trading 212 ha confirmado el final del historial descargado."
-          : "Cobertura parcial: los registros visibles todavía no representan necesariamente todo el historial.");
+        const finiteNumber = (value) => {
+          if (value === null || value === undefined || (typeof value !== "number" && typeof value !== "string")) return null;
+          if (typeof value === "string" && !value.trim()) return null;
+          const number = typeof value === "number" ? value : Number(value);
+          return Number.isFinite(number) ? number : null;
+        };
+        const normalizeCode = (value) => {
+          const code = typeof value === "string" ? value.trim().toUpperCase() : "";
+          return /^[A-Z]{3}$/.test(code) ? code : null;
+        };
+        const normalized = rows.filter((item) => item && typeof item === "object").map((item) => {
+          const type = typeof item.type === "string" ? item.type.trim().toUpperCase() : "";
+          const originalAmount = finiteNumber(item.originalAmount ?? item.amount);
+          const originalCurrency = normalizeCode(item.originalCurrency ?? item.currency);
+          const mappedBaseCurrency = normalizeCode(item.baseCurrency);
+          const convertedAmount = finiteNumber(item.convertedAmount);
+          const verifiedConversion = Boolean(
+            convertedAmount !== null &&
+            baseCurrency &&
+            mappedBaseCurrency === baseCurrency &&
+            originalCurrency &&
+            (originalCurrency === baseCurrency || item.fxSource !== "missing_fx")
+          );
+          let unresolvedReason = null;
+          if (type === "DEPOSIT" || type === "WITHDRAW") {
+            if (originalAmount === null) unresolvedReason = "invalid_amount";
+            else if (!originalCurrency) unresolvedReason = "missing_currency";
+            else if (!baseCurrency) unresolvedReason = "missing_account_currency";
+            else if (!verifiedConversion) unresolvedReason = "missing_historical_fx";
+          }
+          return {
+            id: item.id ?? item.reference ?? null,
+            type,
+            dateTime: typeof item.dateTime === "string" && item.dateTime.trim() ? item.dateTime.trim() : null,
+            originalAmount,
+            originalCurrency,
+            convertedAmount: verifiedConversion ? convertedAmount : null,
+            mappedBaseCurrency,
+            verifiedConversion,
+            unresolvedReason
+          };
+        });
+
+        const unresolvedCashFlows = normalized.filter((item) =>
+          (item.type === "DEPOSIT" || item.type === "WITHDRAW") && item.unresolvedReason !== null
+        );
+        const feeRecords = normalized.filter((item) => item.type === "FEE");
+        const transfers = normalized.filter((item) => item.type === "TRANSFER");
+        const knownTypes = ["DEPOSIT", "WITHDRAW", "FEE", "TRANSFER", "INTEREST_ON_FREE_CASH", "LENDING_INTEREST"];
+        const unknownRecords = normalized.filter((item) => !knownTypes.includes(item.type));
+
+        const amountLabel = (value, currency) => value === null
+          ? "—"
+          : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(value) + (currency ? " " + currency : "");
+        const dateLabel = (value) => {
+          if (!value) return "—";
+          const timestamp = Date.parse(value);
+          return Number.isFinite(timestamp)
+            ? new Date(timestamp).toLocaleString("es-ES", { timeZone: "UTC" }) + " UTC"
+            : value;
+        };
+        const reasonLabel = (reason) => ({
+          invalid_amount: "Importe ausente o inválido",
+          missing_currency: "Divisa ausente o inválida",
+          missing_account_currency: "Divisa base desconocida",
+          missing_historical_fx: "Sin conversión histórica verificable"
+        }[reason] || "Sin detalle adicional");
+        const rowNote = (item, group) => {
+          if (group === "fees") return "FEE genérico; naturaleza pendiente de atribución";
+          if (group === "cash") return reasonLabel(item.unresolvedReason);
+          if (group === "transfers") return item.originalAmount === null
+            ? "Importe no disponible"
+            : item.originalAmount > 0
+              ? "Entrada en Invest; contraparte no publicada"
+              : item.originalAmount < 0
+                ? "Salida de Invest; contraparte no publicada"
+                : "Importe cero";
+          return "Tipo no incluido en el contrato conocido";
+        };
+        const tableFor = (items, group) => {
+          if (!items.length) return '<p class="text-[11px] text-slate-500 p-2">No hay registros de esta categoría.</p>';
+          const body = items.map((item) => {
+            const original = amountLabel(item.originalAmount, item.originalCurrency);
+            const accountValue = item.verifiedConversion
+              ? amountLabel(item.convertedAmount, item.mappedBaseCurrency)
+              : "—";
+            return '<tr class="border-t border-term-border/70">' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-300">' + escapeHtml(dateLabel(item.dateTime)) + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-amber-300">' + escapeHtml(item.type || "—") + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(original) + '</td>' +
+              '<td class="px-2 py-1.5 whitespace-nowrap text-slate-200">' + escapeHtml(accountValue) + '</td>' +
+              '<td class="px-2 py-1.5 text-slate-400 break-all">' + escapeHtml(item.id === null ? "Sin referencia" : String(item.id)) + '</td>' +
+              '<td class="px-2 py-1.5 text-slate-400">' + escapeHtml(rowNote(item, group)) + '</td>' +
+              '</tr>';
+          }).join("");
+          return '<div class="max-h-72 overflow-y-auto overflow-x-auto rounded-lg border border-term-border/70">' +
+            '<table class="w-full text-[10px] font-mono text-left">' +
+            '<thead class="sticky top-0 bg-term-card text-slate-400"><tr>' +
+            '<th class="px-2 py-1.5">Fecha (UTC)</th><th class="px-2 py-1.5">Tipo</th>' +
+            '<th class="px-2 py-1.5">Importe original</th><th class="px-2 py-1.5">Importe cuenta verificado</th>' +
+            '<th class="px-2 py-1.5">Referencia</th><th class="px-2 py-1.5">Lectura</th>' +
+            '</tr></thead><tbody>' + body + '</tbody></table></div>';
+        };
+        const groupMarkup = (label, items, note, key) =>
+          '<details class="rounded-lg border border-term-border/70 bg-term-bg p-2 space-y-2" data-audit-group="' + key + '">' +
+          '<summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200">' +
+          '<span>' + escapeHtml(label) + '</span><span class="text-amber-300">' + items.length + '</span></summary>' +
+          '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
+          tableFor(items, key) + '</details>';
+
         if (summaryEl) setText(summaryEl,
-          summary.unresolvedCashFlowCount + " DEPOSIT/WITHDRAW sin EUR verificable · " +
-          summary.feeRecordCount + " registros FEE genéricos · " +
-          summary.transferCount + " transferencias internas · " +
-          summary.unknownRecordCount + " tipos no reconocidos"
+          normalized.length + " transacciones recibidas · " +
+          unresolvedCashFlows.length + " DEPOSIT/WITHDRAW sin EUR verificable · " +
+          feeRecords.length + " FEE genéricos · " +
+          transfers.length + " transferencias · " +
+          unknownRecords.length + " tipos no reconocidos"
         );
         if (contentEl) {
-          const group = (label, items, note, key) =>
-            '<details class="rounded-lg border border-term-border/70 bg-term-bg p-2 space-y-2">' +
-            '<summary class="cursor-pointer select-none flex items-center justify-between gap-2 text-[11px] font-bold text-slate-200">' +
-            '<span>' + escapeHtml(label) + '</span><span class="text-amber-300">' + items.length + '</span></summary>' +
-            '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
-            renderTransactionAuditTable(items, key) + '</details>';
-          contentEl.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
-            group("DEPOSIT / WITHDRAW sin conversión EUR", audit.records.unresolvedCashFlows,
+          contentEl.innerHTML =
+            '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
+            groupMarkup("DEPOSIT / WITHDRAW sin conversión EUR", unresolvedCashFlows,
               "Se muestran los importes originales y el motivo de la falta de conversión. No se aplica un tipo de cambio actual ni se excluyen automáticamente del capital.", "cash") +
-            group("FEE · tipo genérico", audit.records.feeRecords,
+            groupMarkup("FEE · tipo genérico", feeRecords,
               "El endpoint no identifica si cada FEE es FX, impuesto u otra comisión. La atribución exige cotejar la referencia con el detalle de costes de las ejecuciones.", "fees") +
-            group("TRANSFER · movimientos internos", audit.records.transfers,
+            groupMarkup("TRANSFER · movimientos internos", transfers,
               "El signo indica entrada o salida desde Invest. La API no devuelve la cuenta contraparte y estos registros no se emparejan automáticamente con CFD.", "transfers") +
-            group("Otros tipos de transacción", audit.records.unknownRecords,
+            groupMarkup("Otros tipos de transacción", unknownRecords,
               "Se conservan como tipo desconocido; no se les asigna un significado contable por aproximación.", "unknown") +
             '</div>';
         }
+        panel.dataset.auditState = "ready";
+        panel.dataset.auditTransactionCount = String(normalized.length);
         transactionAuditLastRenderKey = renderKey;
       } catch (error) {
-        if (sequence !== transactionAuditRenderSequence) return;
-        transactionAuditModulePromise = null;
-        if (statusEl) setText(statusEl, "No se pudo cargar el módulo de inspección de movimientos.");
-        if (summaryEl) setText(summaryEl, "La inspección no modifica los cálculos financieros.");
-        if (contentEl) contentEl.innerHTML = "";
+        panel.dataset.auditState = "error";
+        if (statusEl) setText(statusEl, "No se pudo representar el historial de movimientos.");
+        if (summaryEl) setText(summaryEl, String(error?.message || "Error de inspección local."));
+        if (contentEl) contentEl.textContent = "";
+        transactionAuditLastRenderKey = null;
       }
     }
 
