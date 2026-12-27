@@ -510,7 +510,8 @@ it("treats TRANSFER as an internal Invest-account cash flow, not an external dep
   assert.ok(summarySource.includes('if (type === "TRANSFER") return "internal_account_transfer"'));
   assert.ok(ledgerSource.includes('TRANSFER: "internal_account_transfer"'));
   assert.ok(ledgerSource.includes('accountTransferDirection'));
-  assert.ok(ledgerSource.includes('flowClassification: externalFlowDirection'));
+  assert.ok(ledgerSource.includes('flowClassification: currencyConversion'));
+  assert.ok(ledgerSource.includes('externalFlowDirection\n          ? "external"'));
   assert.ok(attributionSource.includes("const accountTransferEvents = ledger.entries.filter"));
   assert.ok(attributionSource.includes("const portfolioFlowEvents = ledger.entries.filter"));
   assert.ok(attributionSource.includes('entry.kind === "internal_account_transfer"'));
