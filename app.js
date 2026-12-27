@@ -2271,6 +2271,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             row.originalAmount < 0 ? "Salida de Invest; contraparte no publicada" : "Importe cero";
         }
         if (group === "cash") return reasonLabel(row.unresolvedReason);
+        if (group === "fx-paired") {
+          const pair = row.currencyConversion || {};
+          const rate = Number.isFinite(Number(pair.conversionRate))
+            ? " · tipo implícito " + Number(pair.conversionRate).toFixed(6) + " " + pair.baseCurrency + "/" + pair.foreignCurrency
+            : "";
+          return "Pareja " + (pair.pairedLegType || "DEPOSIT/WITHDRAW") + " " +
+            transactionAuditAmount(pair.pairedLegAmount, pair.pairedLegCurrency) + rate;
+        }
         return "Tipo no incluido en el contrato conocido";
       };
       const body = records.map((row) => {

@@ -408,6 +408,8 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /no se aplica un tipo de cambio actual/i);
     assert.match(appSource, /FEE conciliados/);
     assert.match(appSource, /Cambio de divisa · conciliado/);
+    assert.match(appSource, /group === "fx-paired"/);
+    assert.match(appSource, /conversionRate/);
     assert.match(appSource, /currencyConversionIds\.has/);
     assert.match(appSource, /currencyConversionIds = new Set/);
     assert.match(appSource, /FEE · pendientes de atribución/);
