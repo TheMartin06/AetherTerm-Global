@@ -402,10 +402,13 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("presenta la inspección de movimientos sin alterar los cálculos ni inventar contrapartes", () => {
     assert.match(htmlSource, /id="perf-transaction-audit"/);
     assert.match(htmlSource, /id="perf-transaction-audit-content"/);
-    assert.match(appSource, /async function renderTransactionAuditPanel\(accountCurrency, transactions\) \{[\s\S]*?const setText = \(element, value\) => \{ if \(element\) element\.textContent = value; \};/);
-    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency\)/);
+    assert.match(appSource, /async function renderTransactionAuditPanel\(accountCurrency, transactions, orders = \[\]\) \{[\s\S]*?const setText = \(element, value\) => \{ if \(element\) element\.textContent = value; \};/);
+    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency, orders\)/);
     assert.match(appSource, /La API no devuelve la cuenta contraparte/);
     assert.match(appSource, /no se aplica un tipo de cambio actual/i);
+    assert.match(appSource, /FEE conciliados con ejecuciones/);
+    assert.match(appSource, /FEE · pendientes de atribución/);
+    assert.match(appSource, /FEE · conciliadas con ejecuciones/);
     assert.match(workerSource, /\.\/lib\/transaction-audit\.js/);
     assert.match(appSource, /transactionAuditPanel\.addEventListener\([\'"]toggle[\'"]/);
     assert.match(appSource, /event\.target\?\.closest\?\.\([\'"]#perf-transaction-audit[\'"]\)/);
