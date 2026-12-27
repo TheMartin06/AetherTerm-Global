@@ -547,3 +547,34 @@ test("does not guess when multiple fill tax records could explain the same FEE",
   assert.equal(result.summary.ambiguousFeeCount, 1);
   assert.equal(result.summary.unreconciledFeeCount, 1);
 });
+
+
+test("treats omitted realised P&L on a BUY as zero only in the verified account currency", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [
+      {
+        id: "buy-without-realised", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        fillCost: -100, currency: "EUR", realizedProfitLoss: null, realizedCurrency: "EUR",
+        fillOccurredAt: "2026-01-08T10:00:00Z"
+      },
+      {
+        id: "sell-without-realised", hasFill: true, fillEventType: "TRADE", side: "SELL",
+        fillCost: 110, currency: "EUR", realizedProfitLoss: null, realizedCurrency: "EUR",
+        fillOccurredAt: "2026-01-09T10:00:00Z"
+      },
+      {
+        id: "buy-foreign", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        fillCost: -100, currency: "USD", realizedProfitLoss: null, realizedCurrency: "USD",
+        fillOccurredAt: "2026-01-10T10:00:00Z"
+      }
+    ]
+  });
+
+  const buy = result.entries.find((entry) => entry.id === "t212_fill:buy-without-realised");
+  const sell = result.entries.find((entry) => entry.id === "t212_fill:sell-without-realised");
+  const foreignBuy = result.entries.find((entry) => entry.id === "t212_fill:buy-foreign");
+  assert.equal(buy.realizedPnlAccountAmount, 0);
+  assert.equal(sell.realizedPnlAccountAmount, null);
+  assert.equal(foreignBuy.realizedPnlAccountAmount, null);
+});

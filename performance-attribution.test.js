@@ -1578,7 +1578,7 @@ test("does not count a uniquely fill-reconciled FEE as an unexplained component"
     orders: [{
       id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
       ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
-      realizedProfitLoss: 0, realizedCurrency: "EUR",
+      realizedProfitLoss: null, realizedCurrency: "EUR",
       taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T15:00:00.000Z" }],
       fillOccurredAt: "2026-01-01T15:00:00.000Z"
     }],
