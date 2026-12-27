@@ -9833,7 +9833,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           updateExportControls();
           setExportStatus('Solicitando a Trading 212 el informe CSV…');
           try {
-            const response = await fetch('/api/t212-exports', {
+            const response = await fetch('/api/t212', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
               cache: 'no-store',
@@ -9866,7 +9866,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           updateExportControls();
           setExportStatus('Consultando el estado del informe ' + requestedReportId + '…');
           try {
-            const response = await fetch('/api/t212-exports', {
+            const response = await fetch('/api/t212', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/csv' },
               cache: 'no-store',

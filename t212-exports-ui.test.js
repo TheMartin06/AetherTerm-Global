@@ -19,7 +19,7 @@ test("la exportación CSV oficial está integrada como acción manual y no inlin
   }
   assert.match(html, /value="2025-01-01"/);
   assert.match(html, /value="2026-12-26"/);
-  assert.match(html, /app\.js\?v=1\.14\.0-dev27/);
+  assert.match(html, /app\.js\?v=1\.14\.0-dev28/);
   assert.doesNotMatch(html, /\bonclick\s*=/i);
   assert.match(app, /fetch\('\/api\/t212-exports'/);
   assert.match(app, /action: 'request'/);
@@ -27,6 +27,6 @@ test("la exportación CSV oficial está integrada como acción manual y no inlin
   assert.match(app, /Retry-After/);
   assert.match(app, /URL\.createObjectURL\(blob\)/);
   assert.match(app, /t212ExportPanel/);
-  assert.match(sw, /aetherterm-v1\.14-data-status-dev27/);
-  assert.match(sw, /app\.js\?v=1\.14\.0-dev27/);
+  assert.match(sw, /aetherterm-v1\.14-data-status-dev28/);
+  assert.match(sw, /app\.js\?v=1\.14\.0-dev28/);
 });

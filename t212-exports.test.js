@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import t212ExportsHandler, {
+import t212Handler, {
   isTrustedT212ReportUrl,
   normalizeT212ReportId,
   validateT212ExportRange
-} from "./api/t212-exports.js";
+} from "./api/t212.js";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 
 const env = {
@@ -97,15 +97,15 @@ test("only accepts HTTPS links from the official Trading 212 reports bucket", ()
   assert.equal(isTrustedT212ReportUrl("https://user:pass@trading212-reports.s3.amazonaws.com/report.csv"), false);
 });
 
-test("rejects non-POST requests before making upstream calls", async () => {
+test("rejects unsupported HTTP methods before making upstream calls", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
   try {
     const res = makeResponse();
-    await t212ExportsHandler({ method: "GET", headers: {}, query: {} }, res);
+    await t212Handler({ method: "PUT", headers: {}, query: {} }, res);
     assert.equal(res.statusCode, 405);
-    assert.equal(res.headers.Allow, "POST");
+    assert.equal(res.headers.Allow, "GET, POST");
     assert.equal(calls, 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -119,7 +119,7 @@ test("requires the owner session before contacting Trading 212", async () => {
     globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
     try {
       const res = makeResponse();
-      await t212ExportsHandler({ method: "POST", headers: {}, body: { action: "request" } }, res);
+      await t212Handler({ method: "POST", headers: {}, body: { action: "request" } }, res);
       assert.equal(res.statusCode, 401);
       assert.equal(calls, 0);
     } finally {
@@ -148,7 +148,7 @@ test("creates a read-only CSV export with all four documented data sections", as
         timeTo: "2026-12-26T21:59:59Z"
       });
       const res = makeResponse();
-      await t212ExportsHandler(req, res);
+      await t212Handler(req, res);
 
       assert.equal(res.statusCode, 200);
       assert.equal(res.body.reportId, 7351);
@@ -184,7 +184,7 @@ test("returns a clear permission error when Trading 212 denies CSV exports", asy
     });
     try {
       const res = makeResponse();
-      await t212ExportsHandler(makeOwnerRequest("POST", {
+      await t212Handler(makeOwnerRequest("POST", {
         action: "request",
         timeFrom: "2025-01-01T00:00:00Z",
         timeTo: "2026-12-26T21:59:59Z"
@@ -213,7 +213,7 @@ test("does not fetch a report file until Trading 212 marks the report as Finishe
     };
     try {
       const res = makeResponse();
-      await t212ExportsHandler(makeOwnerRequest("POST", {
+      await t212Handler(makeOwnerRequest("POST", {
         action: "download",
         reportId: 7351
       }), res);
@@ -257,7 +257,7 @@ test("downloads the CSV only from the trusted Trading 212 reports host after com
     };
     try {
       const res = makeResponse();
-      await t212ExportsHandler(makeOwnerRequest("POST", {
+      await t212Handler(makeOwnerRequest("POST", {
         action: "download",
         reportId: 7351
       }), res);
@@ -295,7 +295,7 @@ test("blocks untrusted report URLs and does not make the second request", async 
     };
     try {
       const res = makeResponse();
-      await t212ExportsHandler(makeOwnerRequest("POST", {
+      await t212Handler(makeOwnerRequest("POST", {
         action: "download",
         reportId: 7351
       }), res);
@@ -316,7 +316,7 @@ test("rejects browser-supplied Trading 212 credentials", async () => {
     globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
     try {
       const res = makeResponse();
-      await t212ExportsHandler(makeOwnerRequest("POST", {
+      await t212Handler(makeOwnerRequest("POST", {
         action: "request",
         timeFrom: "2025-01-01T00:00:00Z",
         timeTo: "2026-12-26T21:59:59Z"
@@ -325,6 +325,24 @@ test("rejects browser-supplied Trading 212 credentials", async () => {
       assert.equal(res.statusCode, 400);
       assert.equal(calls, 0);
       assert.doesNotMatch(JSON.stringify(res.body), /client-secret/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+
+test("rejects unknown export actions without contacting Trading 212", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
+    try {
+      const res = makeResponse();
+      await t212Handler(makeOwnerRequest("POST", { action: "delete" }), res);
+      assert.equal(res.statusCode, 400);
+      assert.match(res.body.error, /Acción de exportación no válida/);
+      assert.equal(calls, 0);
     } finally {
       globalThis.fetch = originalFetch;
     }

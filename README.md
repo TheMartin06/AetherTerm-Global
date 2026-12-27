@@ -193,9 +193,14 @@ La inspección de movimientos no debe iniciar una sincronización al abrirse: el
 
 ### Corrección aislada del inspector — dev26 (27-12-2026)
 
-La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Build de prueba: v1.14.0-dev27, basado en el snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
+La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Build de prueba: v1.14.0-dev28, basado en el snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
 
 
 ### Exportación histórica CSV oficial — dev27 (27-12-2026)
 
 Se añade un puente autenticado de solo lectura a los informes históricos oficiales de Trading 212. Permite solicitar un CSV de Invest con órdenes, transacciones, dividendos e intereses, consultar su estado respetando el límite de una consulta por minuto y descargarlo cuando Trading 212 lo marca como terminado. Las credenciales permanecen en servidor; el enlace firmado de descarga se valida y se consume desde el servidor. La interfaz no inicia la generación ni consulta el estado automáticamente: ambas son acciones manuales. El CSV todavía no se importa ni se usa para recalcular métricas.
+
+
+### Exportación histórica CSV oficial — dev28 (27-12-2026)
+
+La exportación de informes oficiales de Trading 212 se integra como acción POST de la función privada existente `/api/t212`; el GET de cartera e historial conserva su comportamiento. Se evita añadir una Serverless Function independiente para mantener el despliegue dentro del límite del plan Hobby. La solicitud y consulta del informe son acciones manuales; el CSV se descarga como evidencia de auditoría y no se importa automáticamente ni cambia métricas financieras.

@@ -671,15 +671,15 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Regla provisional: emparejar conversiones solo cuando haya dos patas únicas (una EUR y otra extranjera) en la misma marca temporal, con identificadores válidos y roles compatibles. Las coincidencias ambiguas o con diferencia de redondeo no se aplicarán automáticamente; se presentarán como candidatas de inspección.
 
 
-## 62. Exportación directa de historial CSV — dev27 (27-12-2026)
+## 62. Exportación directa de historial CSV — dev28 (27-12-2026)
 
 - La documentación oficial de Trading 212 confirma el flujo asíncrono `POST /api/v0/equity/history/exports` → `GET /api/v0/equity/history/exports` → `downloadLink` cuando el estado es `Finished`. Límites funcionales: 1 solicitud cada 30 segundos y 1 consulta de estado por minuto.
-- Se añade `api/t212-exports.js`, autenticado mediante sesión del propietario y usando exclusivamente las credenciales privadas de servidor. No acepta claves enviadas desde el navegador.
+- La solicitud/descarga se integra como acción POST en la función existente `/api/t212`, autenticada mediante sesión del propietario y usando exclusivamente las credenciales privadas del servidor. No se añade una Serverless Function nueva ni se aceptan claves enviadas desde el navegador.
 - El servidor solo solicita `includeOrders`, `includeTransactions`, `includeDividends` e `includeInterest`; no ejecuta órdenes, no cambia posiciones ni escribe en Neon.
 - El enlace de descarga se valida contra HTTPS y el host de informes esperado, sin redirecciones ni reenvío de credenciales. Se limita el tamaño de respuesta a 25 MB y se entrega el CSV al navegador como descarga.
 - Se añade una interfaz bajo Rendimiento → Capital & Realizado para escoger fechas, solicitar el informe y comprobar/descargar manualmente. El identificador temporal queda en sessionStorage, no se guarda ningún secreto, y se respetan los tiempos de espera del endpoint.
 - El informe queda como evidencia de auditoría descargable; no se importa automáticamente ni modifica la clasificación contable. La conciliación sigue siendo una fase separada.
-- Build actualizado a `v1.14.0-dev27`. CI pendiente.
+- Build actualizado a `v1.14.0-dev28`. CI pendiente.
 
 
 ## 63. Conciliación documental de movimientos — actualización 27-12-2026
@@ -689,3 +689,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El CSV oficial es la mejor fuente para cerrar referencias de API con movimientos del extracto. La exportación manual desde la app de Trading 212 también está disponible, pero se facilita ahora la generación a través de la API para evitar trabajo manual.
 - La hipótesis de que los 106 DEPOSIT/WITHDRAW sin EUR sean patas de FX sigue sin estar probada uno-a-uno. No se excluyen del capital ni se convierten hasta vincular registros mediante fecha/hora/importe/divisa y referencias sin ambigüedad.
 - Los 186 FEE permanecen genéricos. La clasificación solo se hará cuando se empareje una fila con `taxes[]` del fill (nombre, cantidad, divisa y fecha) o con el registro del extracto; los agregados anuales sirven para control, no para asignar un tipo a cada movimiento.
+
+
+## 64. Integración en la función T212 existente — dev28 (27-12-2026)
+
+- Se mueve la generación y descarga de informes oficiales a la rama POST de `/api/t212`. El GET de cartera e historial mantiene el recorrido existente.
+- Se elimina la ruta independiente de exportación para no sumar una Serverless Function y respetar el límite del plan Hobby.
+- La sesión de propietario, la comprobación same-origin para POST y la validación que rechaza credenciales enviadas desde el navegador se mantienen en el handler común. Las claves y el entorno se toman solo de variables privadas del servidor.
+- La exportación sigue siendo manual: el usuario solicita el informe y después consulta su estado/descarga; se respetan los 30 segundos entre solicitudes y 60 segundos entre consultas de estado.
+- La URL firmada de descarga solo se acepta si usa HTTPS y el host de informes permitido; no se reenvían credenciales, no se permiten redirecciones y se mantiene el límite de 25 MB.
+- El CSV descargado es evidencia para conciliación. No se importa automáticamente ni altera capital, P&L, dividendos, XIRR o Modified Dietz.
+- Build actualizado a `v1.14.0-dev28`; CI y Preview pendientes.
