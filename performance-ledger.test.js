@@ -648,3 +648,18 @@ test("reconciles an FX fee to a unique same-timestamp conversion and converts th
   assert.equal(result.summary.reconciledFxFeeCount, 1);
   assert.equal(result.summary.unreconciledFeeCount, 0);
 });
+
+
+test("does not pair FX legs when their source identities are duplicated", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "duplicate-id", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-12T10:00:00Z" },
+      { id: "duplicate-id", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-12T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.summary.currencyConversionPairCount, 0);
+  assert.equal(result.entries.some((entry) => entry.kind === "currency_conversion"), false);
+  assert.deepEqual(result.entries.map((entry) => entry.kind).sort(), ["external_contribution", "external_withdrawal"]);
+});
