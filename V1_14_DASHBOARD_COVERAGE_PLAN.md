@@ -651,3 +651,21 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El estado vacío no se guarda en `transactionAuditLastRenderKey`, permitiendo que una nueva página o lote vuelva a intentar renderizar el panel.
 - El evento `toggle` vuelve a leer los registros de memoria. Si el navegador restaura el elemento abierto antes de conectar los listeners, se realiza también una lectura local de respaldo.
 - Build actualizado a `v1.14.0-dev24`; CI pendiente.
+
+
+## 60. Corrección de ámbito del inspector y estabilidad de la base (27-12-2026)
+
+- Se recupera en la rama de trabajo el árbol completo de dev24 antes de continuar. El rollback se ha realizado mediante un commit nuevo, sin reescribir el historial de la rama ni alterar el deployment Preview/Production.
+- Causa del inspector vacío localizada: `renderTransactionAuditPanel` invocaba `setText`, pero el helper estaba declarado dentro de `renderPerformanceAttributionPanel` y no era visible desde el inspector. El fallo ocurría antes del bloque `try/catch` en la rama vacía y también impedía presentar el estado de error del módulo.
+- Se añade un setter local y una prueba de regresión que verifica que está declarado dentro de `renderTransactionAuditPanel`. No se modifica la elegibilidad de depósitos, retiradas, transferencias, FEE, ni los cálculos XIRR/Modified Dietz/P&L.
+- Se actualiza el bundle y caché a `v1.14.0-dev26` para evitar que el navegador conserve el JavaScript anterior. La nueva versión parte del código de dev24; dev25 no se utiliza como base.
+- CI pendiente. No se despliega Preview hasta que la suite completa pase.
+
+## 61. Nueva evidencia documental sobre las conversiones de divisa (27-12-2026)
+
+- El centro de ayuda oficial de Trading 212 explica que Invest permite mantener múltiples monedas y que los extractos incluyen registros de "currency conversion". Esto confirma que las conversiones aparecen en el historial contable como movimientos específicos, no como depósitos bancarios externos.
+- En el extracto Invest 2025-01-01 a 2026-05-01 se han vuelto a contar 106 líneas `Tasa de cambio de divisa`, agrupadas en 106 marcas temporales distintas. En cada marca temporal aparecen exactamente dos líneas `Cambio de divisa`: una en EUR y otra en divisa extranjera. Total: 212 patas de conversión.
+- Distribución de las patas extranjeras: HUF 71, USD 21 y GBP 14. Las 106 tasas suman aproximadamente -0,87 EUR con el redondeo mostrado en el extracto.
+- El recuento 106 coincide con el número de DEPOSIT/WITHDRAW que el dashboard marca como sin conversión EUR histórica. Es una correlación estructural muy fuerte, pero todavía no se ha cotejado con las referencias exactas de cada fila API. Por tanto, aún no se eliminan del cálculo de flujos.
+- El mismo extracto incluye otra columna `Coste FX` en las ejecuciones de órdenes; su resumen declara -3,02 EUR de Coste FX y -0,71 EUR de comisiones de terceros. El informe anual 2025 declara -2,41 EUR de Coste FX y -0,46 EUR de comisiones de terceros. Esto demuestra que los 106 costes de cambio manuales no explican por sí solos todo el FX del periodo: las ejecuciones aportan costes adicionales y deben analizarse a través de `taxes[]`/costes de fill, evitando dobles contabilizaciones.
+- Regla provisional: emparejar conversiones solo cuando haya dos patas únicas (una EUR y otra extranjera) en la misma marca temporal, con identificadores válidos y roles compatibles. Las coincidencias ambiguas o con diferencia de redondeo no se aplicarán automáticamente; se presentarán como candidatas de inspección.
