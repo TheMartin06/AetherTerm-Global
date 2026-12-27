@@ -214,3 +214,8 @@ Se corrige el rechazo de intervalos de más de un año natural: Trading 212 admi
 ### Auditoría de tarjeta y costes — 27-12-2026
 
 El extracto independiente de tarjeta confirma 7 compras por un total de 135,35 EUR, coincidentes por importe y fecha con las siete líneas `Compra de tarjeta` de Invest. La tarjeta usa financiación Just-in-Time y el resumen de tarjeta excluye sus movimientos de financiación desde/hacia Invest: el gasto se contará una sola vez. Se documenta también la separación de costes Invest 2025 entre 3,29 EUR de costes de producto y 2,41 EUR de servicio; los registros API FEE no se tratarán todos como FX.
+
+
+### Conciliación de transferencias Invest ↔ CFD/Crypto — 27-12-2026
+
+Se han emparejado las 56 transferencias de Invest con sus contrapartes: 50 CFD exactas y 6 Crypto (cinco exactas y una con un segundo de diferencia). En CFD, el neto hacia Invest es +8,41 EUR. En Crypto, Invest aporta neto 6,14 EUR y la cuenta Crypto refleja resultado cerrado de -6,14 EUR. Son movimientos internos para el consolidado, pero siguen siendo entradas/salidas al medir únicamente Invest.

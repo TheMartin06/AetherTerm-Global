@@ -684,7 +684,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 
 ## 63. Conciliación documental de movimientos — actualización 27-12-2026
 
-- Los dos extractos de actividad contienen 56 transferencias registradas en Invest: 50 con correspondencia en CFD y 6 con correspondencia en Crypto. 55 de las parejas comparten marca temporal exacta; una pareja Crypto tiene el mismo importe/opuesto signo con 1 segundo de diferencia. No se altera el cálculo de flujos hasta implementar la conciliación por ID/contraparte con evidencia.
+- El cotejo fila a fila de los extractos identifica 56 transferencias Invest: 50 tienen contraparte CFD y 6 contraparte Crypto. Las 50 parejas CFD comparten fecha, hora e importe opuesto. En Crypto hay cinco coincidencias exactas y una con el mismo importe opuesto y un segundo de diferencia.
 - Se identifican 7 compras con tarjeta en Invest, coherentes en fecha/importe con las 7 compras del extracto de tarjeta. El extracto explica financiación Just-in-Time y que su resumen no incluye las transferencias desde/hacia Invest. Debe contarse el gasto una sola vez; se investigará normalización horaria antes de emparejar por timestamp.
 - El CSV oficial es la mejor fuente para cerrar referencias de API con movimientos del extracto. La exportación manual desde la app de Trading 212 también está disponible, pero se facilita ahora la generación a través de la API para evitar trabajo manual.
 - La hipótesis de que los 106 DEPOSIT/WITHDRAW sin EUR sean patas de FX sigue sin estar probada uno-a-uno. No se excluyen del capital ni se convierten hasta vincular registros mediante fecha/hora/importe/divisa y referencias sin ambigüedad.
@@ -729,3 +729,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La explicación del informe identifica como costes de producto, entre otros, stamp duty, PTM levy, impuesto francés sobre transacciones, SEC/FINRA y retenciones; los costes de servicio Invest incluyen pagos por tarjeta/proveedor y tarifa FX.
 - Esto confirma que la categoría API `FEE` agrupa conceptos heterogéneos. No se clasificarán los 186 registros como FX. Para resolverlos se necesita cada componente `taxes[]`/fill o la coincidencia del movimiento en el extracto, evitando duplicar retenciones ya representadas en el desglose de dividendos.
 - El resumen anual del estado de cuenta muestra `Coste FX -2,41 EUR` y `Comisiones de terceros -0,46 EUR`; estos importes no se deben combinar sin reconciliación con los agregados `3,29 + 2,41 = 5,70 EUR` del informe de costes, ya que el alcance/categorización de cada documento no es idéntico.
+
+
+## 68. Conciliación de transferencias Invest ↔ CFD/Crypto — 27-12-2026
+
+- Se compararon las 56 filas Invest de `Transferencia entre cuentas` con las secciones de transacciones CFD y Crypto. Resultado: 50/50 pares CFD por misma fecha, hora e importe opuesto; las seis restantes aparecen en Crypto.
+- CFD: las entradas desde CFD a Invest suman `+498,27 EUR`; las salidas desde Invest a CFD suman `-489,86 EUR`. El flujo neto recibido por Invest es `+8,41 EUR`; la contraparte CFD totaliza exactamente `-8,41 EUR`. Las 50 marcas temporales coinciden al segundo.
+- Crypto: tres transferencias desde Invest por `10,00 EUR` cada una y una devolución de `24,67 EUR` en octubre de 2025; en abril de 2026, una transferencia de `10,00 EUR` y una devolución de `9,19 EUR`. El neto de Invest es `-6,14 EUR`, opuesto al neto de Crypto `+6,14 EUR`. Crypto declara un resultado cerrado acumulado de `-6,14 EUR`; la conciliación de efectivo entre cuentas cuadra con esa pérdida. Cinco pares coinciden al segundo y el sexto difiere un segundo (09:30:16 Invest frente a 09:30:17 Crypto).
+- Para rentabilidad individual de Invest, estas transferencias siguen siendo flujos que entran/salen de la cuenta y el código actual las mantiene como `internal_account_transfer`. Para una rentabilidad consolidada Invest+CFD+Crypto se neutralizan por parejas; no son aportaciones/retiros bancarios externos.
+- La correspondencia documental de importe, fecha y dirección queda cerrada. La referencia/ID del CSV/API todavía debe utilizarse como control de identidad técnica y deduplicación; no hace falta volver a inferir contrapartes a partir de texto libre.
