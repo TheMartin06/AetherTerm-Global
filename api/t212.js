@@ -826,7 +826,7 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
 
 const REPORT_RATE_LIMIT_SECONDS = 60;
 const MAX_REPORT_BYTES = 25 * 1024 * 1024;
-const TRUSTED_REPORT_HOST = "trading212-reports.s3.amazonaws.com";
+const TRUSTED_REPORT_BUCKET = "trading212-reports";
 
 function cleanIsoDate(value) {
   if (typeof value !== "string") return null;
@@ -865,8 +865,14 @@ export function normalizeT212ReportId(value) {
 export function isTrustedT212ReportUrl(value) {
   try {
     const url = new URL(String(value || ""));
+    const hostname = url.hostname.toLowerCase();
+    const bucket = TRUSTED_REPORT_BUCKET;
+    const virtualHosted = hostname === bucket + ".s3.amazonaws.com" ||
+      new RegExp("^" + bucket + "\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$").test(hostname);
+    const pathHosted = /^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(hostname) &&
+      url.pathname.startsWith("/" + bucket + "/");
     return url.protocol === "https:" &&
-      url.hostname.toLowerCase() === TRUSTED_REPORT_HOST &&
+      (virtualHosted || pathHosted) &&
       !url.username &&
       !url.password &&
       !url.port &&
@@ -875,7 +881,6 @@ export function isTrustedT212ReportUrl(value) {
     return false;
   }
 }
-
 function statusForExportUpstream(status) {
   if (status === 401) return 401;
   if (status === 403) return 403;
@@ -1010,10 +1015,16 @@ async function handleT212HistoryExport(req, res, baseUrl, headers) {
     }
 
     if (!isTrustedT212ReportUrl(report.downloadLink)) {
+      let downloadHost = null;
+      try {
+        downloadHost = new URL(String(report.downloadLink || "")).hostname.toLowerCase().slice(0, 253);
+      } catch {}
       return res.status(502).json({
         connected: false,
         reportId,
-        error: "Trading 212 devolvió una dirección de descarga no reconocida. Se ha bloqueado por seguridad."
+        downloadHost,
+        error: "Trading 212 devolvió una dirección de descarga no reconocida. Se ha bloqueado por seguridad." +
+          (downloadHost ? " Host recibido: " + downloadHost + "." : "")
       });
     }
     const fileResponse = await fetch(report.downloadLink, {

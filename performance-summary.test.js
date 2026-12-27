@@ -274,6 +274,34 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.reconciles, false);
   });
 
+  it("reconoce como cero realizado un BUY sin campo explícito y sigue exigiendo P&L a los SELL", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", side: "BUY", realizedProfitLoss: null, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", side: "BUY", realizedProfitLoss: 0, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", side: "SELL", realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
+    ], "EUR", true, -1.25);
+
+    assert.equal(result.value, -1.25);
+    assert.equal(result.validCount, 3);
+    assert.equal(result.missingCount, 0);
+    assert.equal(result.complete, true);
+    assert.equal(result.difference, 0);
+    assert.equal(result.reconciles, true);
+  });
+
+  it("no supone cero realizado para un SELL cuyo resultado está ausente", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", side: "SELL", realizedProfitLoss: null, realizedCurrency: "EUR" }
+    ], "EUR", true, 0);
+
+    assert.equal(result.value, null);
+    assert.equal(result.missingCount, 1);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+  });
+
   it("no compara el P&L de fills con el resumen mientras falte historial", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
@@ -385,9 +413,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev29"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev30"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-data-status-dev29/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev30/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);

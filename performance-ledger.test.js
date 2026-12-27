@@ -489,3 +489,61 @@ test("signed internal transfers preserve their direction and use the Invest-acco
   assert.equal(result.entries[1].portfolioCashFlow, -42.08);
   assert.equal(result.entries.every((entry) => entry.dataStatus === "complete"), true);
 });
+
+
+test("matches a FEE to a fill tax only when timestamp, currency and amount identify one unique execution", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "fee-1", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-06T09:30:00Z"
+    }],
+    orders: [{
+      id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+      ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+      realizedProfitLoss: 0, realizedCurrency: "EUR",
+      taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+      fillOccurredAt: "2026-01-06T09:30:00Z"
+    }]
+  });
+
+  const fee = result.entries.find((entry) => entry.kind === "fee");
+  assert.deepEqual(fee.feeReconciliation, {
+    status: "matched_fill_tax",
+    taxName: "STAMP_DUTY",
+    fillId: "fill-1",
+    ticker: "ABC_US_EQ"
+  });
+  assert.equal(result.summary.reconciledFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 0);
+});
+
+test("does not guess when multiple fill tax records could explain the same FEE", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "fee-ambiguous", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-06T09:30:00Z"
+    }],
+    orders: [
+      {
+        id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+        taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+        fillOccurredAt: "2026-01-06T09:30:00Z"
+      },
+      {
+        id: "fill-2", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        ticker: "XYZ_US_EQ", fillCost: -100, currency: "EUR",
+        taxes: [{ name: "SEC_FEE", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+        fillOccurredAt: "2026-01-06T09:30:00Z"
+      }
+    ]
+  });
+
+  const fee = result.entries.find((entry) => entry.kind === "fee");
+  assert.equal(fee.feeReconciliation.status, "ambiguous");
+  assert.equal(result.summary.reconciledFeeCount, 0);
+  assert.equal(result.summary.ambiguousFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 1);
+});

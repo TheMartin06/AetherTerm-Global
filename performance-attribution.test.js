@@ -1562,3 +1562,34 @@ test("allows period Modified Dietz when the first server snapshot is close to th
   assert.equal(result.modifiedDietz.status, "complete");
   assert.equal(result.modifiedDietz.intervalCount, 1);
 });
+
+
+test("does not count a uniquely fill-reconciled FEE as an unexplained component", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [{
+      id: "fee-1", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-01T15:00:00.000Z"
+    }],
+    orders: [{
+      id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+      ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+      realizedProfitLoss: 0, realizedCurrency: "EUR",
+      taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T15:00:00.000Z" }],
+      fillOccurredAt: "2026-01-01T15:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.reconciledFeeCount, 1);
+  assert.equal(result.unreconciledFeeCount, 0);
+  assert.equal(result.componentAttributionIncompleteEntryCount, 0);
+});

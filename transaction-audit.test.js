@@ -64,6 +64,26 @@ test("returns empty arrays without misrepresenting an unknown account currency",
   const result = buildTransactionAudit([], "EURO");
   assert.equal(result.accountCurrency, null);
   assert.deepEqual(result.summary, {
-    unresolvedCashFlowCount: 0, feeRecordCount: 0, transferCount: 0, unknownRecordCount: 0
+    unresolvedCashFlowCount: 0, feeRecordCount: 0, reconciledFeeRecordCount: 0,
+    unreconciledFeeRecordCount: 0, transferCount: 0, unknownRecordCount: 0
   });
+});
+
+
+test("separates FEE rows uniquely matched to fill taxes from unexplained FEE rows", () => {
+  const result = buildTransactionAudit([
+    { id: "fee-matched", type: "FEE", amount: -0.02, currency: "EUR", convertedAmount: -0.02, baseCurrency: "EUR", dateTime: "2026-01-06T09:30:00Z" },
+    { id: "fee-unmatched", type: "FEE", amount: -0.15, currency: "EUR", convertedAmount: -0.15, baseCurrency: "EUR", dateTime: "2026-01-07T09:30:00Z" }
+  ], "EUR", [{
+    id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+    ticker: "ABC_US_EQ", currency: "EUR", fillCost: -100,
+    taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+    fillOccurredAt: "2026-01-06T09:30:00Z"
+  }]);
+
+  assert.equal(result.summary.feeRecordCount, 2);
+  assert.equal(result.summary.reconciledFeeRecordCount, 1);
+  assert.equal(result.summary.unreconciledFeeRecordCount, 1);
+  assert.equal(result.records.reconciledFeeRecords[0].id, "fee-matched");
+  assert.equal(result.records.feeRecords[0].id, "fee-unmatched");
 });

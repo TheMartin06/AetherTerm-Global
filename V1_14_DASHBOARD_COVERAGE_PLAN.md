@@ -699,10 +699,10 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La exportación sigue siendo manual: el usuario solicita el informe y después consulta su estado/descarga; se respetan los 30 segundos entre solicitudes y 60 segundos entre consultas de estado.
 - La URL firmada de descarga solo se acepta si usa HTTPS y el host de informes permitido; no se reenvían credenciales, no se permiten redirecciones y se mantiene el límite de 25 MB.
 - El CSV descargado es evidencia para conciliación. No se importa automáticamente ni altera capital, P&L, dividendos, XIRR o Modified Dietz.
-- Build actualizado a `v1.14.0-dev29`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev30`; CI y Preview pendientes.
 
 
-## 65. Exportación multi-año por tramos naturales — dev29 (27-12-2026)
+## 65. Exportación multi-año por tramos naturales — dev30 (27-12-2026)
 
 - Causa del HTTP 400 observado en la interfaz: el intervalo 01/01/2025–26/12/2026 abarcaba dos años naturales. Trading 212 limita cada informe CSV a un año natural por archivo; la comunidad oficial confirma que los históricos de varios años se exportan como un archivo por año.
 - Referencias: [anuncio oficial de exportación, límite de un año natural](https://community.trading212.com/t/new-feature-export-your-investing-history/35612) y [confirmación posterior del límite](https://community.trading212.com/t/new-feature-export-your-investing-history/35612?page=7). La referencia API oficial documenta el flujo asíncrono y los límites de 1 solicitud cada 30 segundos y 1 consulta de estado por minuto.
@@ -711,7 +711,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El progreso y el identificador de informe activo se guardan solo en `sessionStorage`; los campos de fecha quedan bloqueados mientras el lote está activo y recuperan su estado al recargar la misma pestaña.
 - El servidor valida también que cada POST abarque un único año UTC, para impedir que una llamada directa eluda la segmentación visual.
 - Pruebas añadidas para rangos multi-año, año bisiesto, fecha imposible, rango invertido y coherencia de claves de caché. Los CSV descargados siguen sin importarse automáticamente ni modificar capital, P&L, dividendos, FX o rentabilidades.
-- Build actualizado a `v1.14.0-dev29`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev30`; CI y Preview pendientes.
 
 
 ## 66. Conciliación de la tarjeta Trading 212 — evidencia independiente (27-12-2026)
@@ -738,3 +738,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Crypto: tres transferencias desde Invest por `10,00 EUR` cada una y una devolución de `24,67 EUR` en octubre de 2025; en abril de 2026, una transferencia de `10,00 EUR` y una devolución de `9,19 EUR`. El neto de Invest es `-6,14 EUR`, opuesto al neto de Crypto `+6,14 EUR`. Crypto declara un resultado cerrado acumulado de `-6,14 EUR`; la conciliación de efectivo entre cuentas cuadra con esa pérdida. Cinco pares coinciden al segundo y el sexto difiere un segundo (09:30:16 Invest frente a 09:30:17 Crypto).
 - Para rentabilidad individual de Invest, estas transferencias siguen siendo flujos que entran/salen de la cuenta y el código actual las mantiene como `internal_account_transfer`. Para una rentabilidad consolidada Invest+CFD+Crypto se neutralizan por parejas; no son aportaciones/retiros bancarios externos.
 - La correspondencia documental de importe, fecha y dirección queda cerrada. La referencia/ID del CSV/API todavía debe utilizarse como control de identidad técnica y deduplicación; no hace falta volver a inferir contrapartes a partir de texto libre.
+
+
+## 69. Dev30 — descarga S3, fills BUY y conciliación FEE
+
+- La descarga de informes admitía solo el host global `trading212-reports.s3.amazonaws.com`; los enlaces firmados pueden utilizar endpoints regionales AWS S3. Se amplía la allowlist únicamente a endpoints virtual-hosted o path-style del bucket exacto `trading212-reports`. No se acepta ningún otro bucket ni dominio; se mantienen HTTPS, sin userinfo/puerto/hash y sin redirecciones. En un bloqueo se devuelve solo el hostname para depuración, nunca la URL firmada.
+- El P&L realizado por fills no cuenta como ausencia de dato un BUY de Invest sin campo `realisedProfitLoss`: una compra no realiza beneficio ni pérdida. Se interpreta como cero solo cuando la divisa del fill coincide con la divisa de cuenta. Un SELL sin resultado, un tipo desconocido o una divisa distinta continúan pendientes.
+- Se añade conciliación de `FEE` contra `taxes[]` de fills solo si fecha UTC, divisa e importe absoluto generan una correspondencia 1:1 única. Duplicados/candidatos múltiples siguen ambiguos. Las comisiones conciliadas dejan de figurar como costes genéricos pendientes, pero no se suman otra vez al resultado.
+- El inspector separa FEE conciliados de FEE no atribuidos y conserva la fila original; la tarjeta de resultado conocido usa el mismo recuento reconciliado.
+- Build actualizado a `v1.14.0-dev30`; CI y Preview pendientes.

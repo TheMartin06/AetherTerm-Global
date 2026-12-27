@@ -313,22 +313,27 @@
     let currencyMismatchCount = 0;
 
     for (const fill of tradeFills) {
-      const realized = fill?.realizedProfitLoss;
-      if (realized === null || realized === undefined ||
-          (typeof realized !== "number" && typeof realized !== "string") ||
-          (typeof realized === "string" && realized.trim() === "") ||
-          !Number.isFinite(Number(realized))) {
+      const rawRealized = fill?.realizedProfitLoss;
+      const side = String(fill?.side || "").trim().toUpperCase();
+      // An opening BUY in an Invest account cannot realise a gain or loss.
+      // Some API payloads omit this zero-valued field; a SELL without P&L
+      // remains unresolved and is never silently treated as zero.
+      const missingRealized = rawRealized === null || rawRealized === undefined ||
+        (typeof rawRealized !== "number" && typeof rawRealized !== "string") ||
+        (typeof rawRealized === "string" && rawRealized.trim() === "") ||
+        !Number.isFinite(Number(rawRealized));
+      if (missingRealized && side !== "BUY") {
         missingCount += 1;
         continue;
       }
 
-      const currency = String(fill?.realizedCurrency || "").trim().toUpperCase();
+      const currency = String(fill?.realizedCurrency || fill?.currency || "").trim().toUpperCase();
       if (!baseCurrency || !currency || currency !== baseCurrency) {
         currencyMismatchCount += 1;
         continue;
       }
 
-      value += Number(realized);
+      value += missingRealized ? 0 : Number(rawRealized);
       validCount += 1;
     }
 
