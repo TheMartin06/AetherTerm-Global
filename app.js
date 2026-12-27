@@ -2293,6 +2293,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const statusEl = document.getElementById("perf-transaction-audit-status");
       const summaryEl = document.getElementById("perf-transaction-audit-summary");
       const contentEl = document.getElementById("perf-transaction-audit-content");
+      // Setter local: renderPerformanceAttributionPanel tiene su propio helper
+      // privado y no puede compartirse con este panel de inspección.
+      const setText = (element, value) => { if (element) element.textContent = value; };
       const rows = Array.isArray(transactions) ? transactions : [];
       const sectionComplete = t212ActivityState.doneSections?.transactions === true;
       const configured = serverIntegrationStatus.trading212?.configured === true;
