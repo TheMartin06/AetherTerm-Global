@@ -402,11 +402,14 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   it("presenta la inspección de movimientos sin alterar los cálculos ni inventar contrapartes", () => {
     assert.match(htmlSource, /id="perf-transaction-audit"/);
     assert.match(htmlSource, /id="perf-transaction-audit-content"/);
-    assert.match(appSource, /async function renderTransactionAuditPanel\(accountCurrency, transactions, orders = \[\]\) \{[\s\S]*?const setText = \(element, value\) => \{ if \(element\) element\.textContent = value; \};/);
-    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency, orders\)/);
+    assert.match(appSource, /async function renderTransactionAuditPanel\(accountCurrency, transactions, orders = \[\], performanceLedger = null\) \{[\s\S]*?const setText = \(element, value\) => \{ if \(element\) element\.textContent = value; \};/);
+    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency, orders, performanceLedger\)/);
     assert.match(appSource, /La API no devuelve la cuenta contraparte/);
     assert.match(appSource, /no se aplica un tipo de cambio actual/i);
-    assert.match(appSource, /FEE conciliados con ejecuciones/);
+    assert.match(appSource, /FEE conciliados/);
+    assert.match(appSource, /Cambio de divisa · conciliado/);
+    assert.match(appSource, /currencyConversionIds\.has/);
+    assert.match(appSource, /currencyConversionIds = new Set/);
     assert.match(appSource, /FEE · pendientes de atribución/);
     assert.match(appSource, /FEE · conciliadas con ejecuciones/);
     assert.match(workerSource, /\.\/lib\/transaction-audit\.js/);
@@ -416,9 +419,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev31"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev32"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-data-status-dev31/);
+    assert.match(workerSource, /aetherterm-v1.14-data-status-dev32/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);

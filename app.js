@@ -417,7 +417,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incompleteCounters.some((key) => Number(integrity?.[key] || 0) > 0);
     }
 
-    function buildInvestAccountCashFlows(transactions, accountCurrency) {
+    function buildInvestAccountCashFlows(transactions, accountCurrency, currencyConversionIds = new Set()) {
       const result = {
         depositsSum: 0,
         withdrawalsSum: 0,
@@ -433,6 +433,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         undatedTransferCount: 0,
         unreliableTransferCount: 0,
         duplicateTransferCount: 0,
+        currencyConversionCount: 0,
         cashFlowSeries: []
       };
       const items = Array.isArray(transactions) ? transactions : [];
@@ -465,6 +466,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const transactionIdentity = [transaction?.id, transaction?.reference]
           .find((value) => value !== null && value !== undefined && String(value).trim() !== "");
+        if (transactionIdentity !== undefined &&
+            currencyConversionIds instanceof Set &&
+            currencyConversionIds.has(String(transactionIdentity).trim())) {
+          result.currencyConversionCount += 1;
+          continue;
+        }
         if (transactionIdentity === undefined) {
           if (isTransfer) result.unreliableTransferCount += 1;
           else result.unreliableExternalTxCount += 1;
@@ -2256,6 +2263,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }[reason] || "Sin detalle adicional");
       const noteFor = (row) => {
         if (group === "fees-matched") return "Impuesto " + (row.feeReconciliation?.taxName || "de ejecución") + " vinculado a fill " + (row.feeReconciliation?.fillId || "verificado");
+         if (group === "fees-fx") return "Coste FX conciliado con conversión " + (row.feeReconciliation?.pairId || "verificada");
          if (group === "fees") return "Tipo FEE genérico; naturaleza pendiente de atribución";
         if (group === "transfers") {
           if (row.originalAmount === null) return "Importe no disponible";
@@ -2288,7 +2296,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         '</tr></thead><tbody>' + body + '</tbody></table></div>';
     }
 
-    async function renderTransactionAuditPanel(accountCurrency, transactions, orders = []) {
+    async function renderTransactionAuditPanel(accountCurrency, transactions, orders = [], performanceLedger = null) {
       const panel = document.getElementById("perf-transaction-audit");
       if (!panel) return;
       const statusEl = document.getElementById("perf-transaction-audit-status");
@@ -2339,14 +2347,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!transactionAuditModulePromise) transactionAuditModulePromise = import("./lib/transaction-audit.js");
         const module = await transactionAuditModulePromise;
         if (sequence !== transactionAuditRenderSequence) return;
-        const audit = module.buildTransactionAudit(rows, accountCurrency, orders);
+        const audit = module.buildTransactionAudit(rows, accountCurrency, orders, performanceLedger);
         const summary = audit.summary;
         if (statusEl) setText(statusEl, sectionComplete
           ? "Trading 212 ha confirmado el final del historial descargado."
           : "Cobertura parcial: los registros visibles todavía no representan necesariamente todo el historial.");
         if (summaryEl) setText(summaryEl,
           summary.unresolvedCashFlowCount + " DEPOSIT/WITHDRAW sin EUR verificable · " +
-          summary.reconciledFeeRecordCount + " FEE conciliados con ejecuciones · " +
+          summary.reconciledFeeRecordCount + " FEE conciliados · " +
+          summary.currencyConversionPairCount + " conversiones de divisa conciliadas · " +
           summary.unreconciledFeeRecordCount + " FEE pendientes de atribución · " +
           summary.transferCount + " transferencias internas · " +
           summary.unknownRecordCount + " tipos no reconocidos"
@@ -2359,12 +2368,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             '<p class="text-[10px] text-slate-500">' + escapeHtml(note) + '</p>' +
             renderTransactionAuditTable(items, key) + '</details>';
           contentEl.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
+            group("Cambio de divisa · conciliado", audit.records.currencyConversionRecords,
+              "Dos apuntes DEPOSIT/WITHDRAW con misma fecha UTC, importes opuestos por divisa y una única pata en la moneda de cuenta. Se excluyen de aportaciones y retiradas externas.", "fx-paired") +
             group("DEPOSIT / WITHDRAW sin conversión EUR", audit.records.unresolvedCashFlows,
               "Se muestran los importes originales y el motivo de la falta de conversión. No se aplica un tipo de cambio actual ni se excluyen automáticamente del capital.", "cash") +
              group("FEE · pendientes de atribución", audit.records.feeRecords,
-               "No hay una coincidencia única por fecha UTC, importe, divisa e impuesto de una ejecución. No se asigna una naturaleza por aproximación.", "fees") +
-             group("FEE · conciliadas con ejecuciones", audit.records.reconciledFeeRecords,
+               "No hay una coincidencia única con taxes[] de una ejecución ni con una conversión FX por fecha UTC y divisa. No se asigna una naturaleza por aproximación.", "fees") +
+             group("FEE · conciliadas con ejecuciones", audit.records.reconciledFillTaxFeeRecords,
                "Coincidencia única entre la transacción FEE y taxes[] de una ejecución por fecha UTC, importe y divisa. Se conserva el registro original sin volver a sumar el coste.", "fees-matched") +
+             group("FEE · conciliadas con cambio de divisa", audit.records.reconciledFxFeeRecords,
+               "Coincidencia única con una conversión de divisa de la misma fecha UTC y divisa. El coste se convierte al tipo implícito de esa operación.", "fees-fx") +
             group("TRANSFER · movimientos internos", audit.records.transfers,
               "El signo indica entrada o salida desde Invest. La API no devuelve la cuenta contraparte y estos registros no se emparejan automáticamente con CFD.", "transfers") +
             group("Otros tipos de transacción", audit.records.unknownRecords,
@@ -2388,15 +2401,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
       const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
       void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
-      void renderTransactionAuditPanel(acc, transactions, orders);
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
       let unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
+      let performanceLedger = null;
       try {
         const ledgerModule = await import("./lib/performance-ledger.js");
-        const feeSummary = ledgerModule.buildPerformanceLedger({
+        performanceLedger = ledgerModule.buildPerformanceLedger({
           accountCurrency: acc, transactions, orders
-        }).summary;
+        });
+        const feeSummary = performanceLedger.summary || {};
         if (Number.isFinite(Number(feeSummary.unreconciledFeeCount))) {
           unreconciledFeeCount = Number(feeSummary.unreconciledFeeCount);
         }
@@ -2404,9 +2418,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         // Keep the conservative unclassified count if the reconciliation module cannot load.
       }
       const unclassifiedTransactionCount = transactions.filter((item) => classifyTransaction(item) === 'unclassified').length;
+      const currencyConversionIds = new Set((performanceLedger?.entries || [])
+        .filter((entry) => entry.kind === "currency_conversion")
+        .map((entry) => entry.sourceId));
+      void renderTransactionAuditPanel(acc, transactions, orders, performanceLedger);
 
       // 1. Flujos de efectivo de la cuenta Invest: depósitos/retiradas externas y transferencias internas firmadas.
-      const investCashFlows = buildInvestAccountCashFlows(transactions, acc);
+      const investCashFlows = buildInvestAccountCashFlows(transactions, acc, currencyConversionIds);
       const {
         depositsSum,
         withdrawalsSum,
@@ -2422,6 +2440,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         undatedTransferCount,
         unreliableTransferCount,
         duplicateTransferCount,
+        currencyConversionCount,
         netInvestCapital,
         cashFlowCount,
         cashFlowSeries
@@ -2647,7 +2666,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         } else if (cashFlowCount > 0) {
           depEl.textContent = `${netDeposits.toFixed(2)} ${safeAcc}`;
           depEl.className = 'text-base font-extrabold text-white mt-1';
-          depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc}`;
+          depDetEl.textContent = `Entradas DEPOSIT ${depositsSum.toFixed(2)} · Salidas WITHDRAW ${withdrawalsSum.toFixed(2)} · ${transferMatchedCount} transferencia(s) interna(s) +${transfersInSum.toFixed(2)}/-${transfersOutSum.toFixed(2)} ${safeAcc} · ${currencyConversionCount} apuntes de conversión interna excluidos`;
           if (hasFreshAccountValue) {
             const diff = currentTotal - netDeposits;
             const dSign = diff >= 0 ? '+' : '';

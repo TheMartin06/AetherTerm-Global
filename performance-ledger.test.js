@@ -578,3 +578,73 @@ test("treats omitted realised P&L on a BUY as zero only in the verified account 
   assert.equal(sell.realizedPnlAccountAmount, null);
   assert.equal(foreignBuy.realizedPnlAccountAmount, null);
 });
+
+
+test("reconciles opposite DEPOSIT/WITHDRAW legs as an internal currency conversion only at one exact UTC timestamp", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T16:31:32+02:00" },
+      { id: "bank-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ]
+  });
+
+  const fxEntries = result.entries.filter((entry) => entry.kind === "currency_conversion");
+  const bankDeposit = result.entries.find((entry) => entry.sourceId === "bank-deposit");
+  const fxOut = fxEntries.find((entry) => entry.sourceId === "fx-out");
+  const fxIn = fxEntries.find((entry) => entry.sourceId === "fx-in");
+
+  assert.equal(fxEntries.length, 2);
+  assert.equal(result.summary.currencyConversionPairCount, 1);
+  assert.equal(result.summary.currencyConversionRecordCount, 2);
+  assert.equal(fxOut.accountAmount, -1.71);
+  assert.equal(fxOut.fxRate, 1);
+  assert.equal(fxIn.accountAmount, 1.71);
+  assert.ok(Math.abs(fxIn.fxRate - (1.71 / 1.48)) < 1e-12);
+  assert.equal(fxIn.externalFlowDirection, null);
+  assert.equal(fxIn.investorCashFlow, null);
+  assert.equal(fxIn.dataStatus, "complete");
+  assert.equal(bankDeposit.kind, "external_contribution");
+});
+
+test("does not infer an FX conversion when timestamp group is duplicated or not a strict opposite-currency pair", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "ambiguous-deposit-a", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "ambiguous-deposit-b", type: "DEPOSIT", amount: 2.00, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "ambiguous-withdraw", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "same-currency-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" },
+      { id: "same-currency-withdraw", type: "WITHDRAW", amount: -10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.summary.currencyConversionPairCount, 0);
+  assert.equal(result.entries.some((entry) => entry.kind === "currency_conversion"), false);
+  assert.equal(result.entries.filter((entry) =>
+    entry.kind === "external_contribution" || entry.kind === "external_withdrawal"
+  ).length, 5);
+});
+
+test("reconciles an FX fee to a unique same-timestamp conversion and converts the fee with its executed rate", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -0.67, currency: "EUR", dateTime: "2026-04-10T17:35:56Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 272.54, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" },
+      { id: "fx-fee", type: "FEE", amount: -0.41, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" }
+    ]
+  });
+
+  const fee = result.entries.find((entry) => entry.sourceId === "fx-fee");
+  assert.equal(fee.feeReconciliation.status, "matched_fx_conversion");
+  assert.equal(fee.feeReconciliation.baseCurrency, "EUR");
+  assert.equal(fee.feeReconciliation.foreignCurrency, "HUF");
+  assert.equal(fee.fxFeeAccountAmount, Number((-0.41 * (0.67 / 272.54)).toFixed(8)));
+  assert.equal(fee.accountAmount, fee.fxFeeAccountAmount);
+  assert.equal(fee.accountCurrency, "EUR");
+  assert.equal(fee.conversionStatus, "converted");
+  assert.equal(result.summary.reconciledFxFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 0);
+});

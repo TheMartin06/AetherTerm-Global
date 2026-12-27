@@ -65,6 +65,8 @@ test("returns empty arrays without misrepresenting an unknown account currency",
   assert.equal(result.accountCurrency, null);
   assert.deepEqual(result.summary, {
     unresolvedCashFlowCount: 0, feeRecordCount: 0, reconciledFeeRecordCount: 0,
+    reconciledFillTaxFeeRecordCount: 0, reconciledFxFeeRecordCount: 0,
+    currencyConversionRecordCount: 0, currencyConversionPairCount: 0,
     unreconciledFeeRecordCount: 0, transferCount: 0, unknownRecordCount: 0
   });
 });
@@ -86,4 +88,37 @@ test("separates FEE rows uniquely matched to fill taxes from unexplained FEE row
   assert.equal(result.summary.unreconciledFeeRecordCount, 1);
   assert.equal(result.records.reconciledFeeRecords[0].id, "fee-matched");
   assert.equal(result.records.feeRecords[0].id, "fee-unmatched");
+});
+
+
+test("moves strictly matched DEPOSIT/WITHDRAW FX legs out of unresolved external cash flows", () => {
+  const result = buildTransactionAudit([
+    { id: "fx-out", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+    { id: "fx-in", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+    { id: "bank-in", type: "DEPOSIT", amount: 10, currency: "EUR", convertedAmount: 10, baseCurrency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+  ], "EUR");
+
+  assert.equal(result.summary.currencyConversionRecordCount, 2);
+  assert.equal(result.summary.currencyConversionPairCount, 1);
+  assert.equal(result.summary.unresolvedCashFlowCount, 0);
+  assert.equal(result.records.currencyConversionRecords.length, 2);
+  assert.equal(result.records.currencyConversionRecords[0].verifiedConversion, true);
+});
+
+test("reconciles FX fees separately from fill taxes in the transaction inspector", () => {
+  const result = buildTransactionAudit([
+    { id: "fx-out", type: "WITHDRAW", amount: -0.67, currency: "EUR", dateTime: "2026-04-10T17:35:56Z" },
+    { id: "fx-in", type: "DEPOSIT", amount: 272.54, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" },
+    { id: "fx-fee", type: "FEE", amount: -0.41, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" }
+  ], "EUR");
+
+  assert.equal(result.summary.reconciledFxFeeRecordCount, 1);
+  assert.equal(result.summary.unreconciledFeeRecordCount, 0);
+  assert.equal(result.records.reconciledFxFeeRecords[0].id, "fx-fee");
+  assert.equal(result.records.reconciledFxFeeRecords[0].verifiedConversion, true);
+  assert.equal(result.records.reconciledFxFeeRecords[0].mappedBaseCurrency, "EUR");
+  assert.equal(
+    result.records.reconciledFxFeeRecords[0].convertedAmount,
+    Number((-0.41 * (0.67 / 272.54)).toFixed(8))
+  );
 });

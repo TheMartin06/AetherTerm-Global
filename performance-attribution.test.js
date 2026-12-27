@@ -1593,3 +1593,29 @@ test("does not count a uniquely fill-reconciled FEE as an unexplained component"
   assert.equal(result.unreconciledFeeCount, 0);
   assert.equal(result.componentAttributionIncompleteEntryCount, 0);
 });
+
+test("excludes same-currency-account FX conversion legs from external cash flows and reconciles their FX fee", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-fee", type: "FEE", amount: 0, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "external-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", convertedAmount: 10, baseCurrency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ],
+    snapshots: [
+      snapshot("2026-04-09T00:00:00.000Z", 1000),
+      snapshot("2026-04-10T00:00:00.000Z", 1010)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.externalFlowCount, 1);
+  assert.equal(result.internalAccountTransferCount, 0);
+  assert.equal(result.unresolvedExternalFlowCount, 0);
+  assert.equal(result.flowHistoryComplete, true);
+});

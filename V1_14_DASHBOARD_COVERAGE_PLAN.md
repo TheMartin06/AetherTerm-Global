@@ -699,10 +699,10 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La exportación sigue siendo manual: el usuario solicita el informe y después consulta su estado/descarga; se respetan los 30 segundos entre solicitudes y 60 segundos entre consultas de estado.
 - La URL firmada de descarga solo se acepta si usa HTTPS y el host de informes permitido; no se reenvían credenciales, no se permiten redirecciones y se mantiene el límite de 25 MB.
 - El CSV descargado es evidencia para conciliación. No se importa automáticamente ni altera capital, P&L, dividendos, XIRR o Modified Dietz.
-- Build actualizado a `v1.14.0-dev31`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev32`; CI y Preview pendientes.
 
 
-## 65. Exportación multi-año por tramos naturales — dev31 (27-12-2026)
+## 65. Exportación multi-año por tramos naturales — dev32 (27-12-2026)
 
 - Causa del HTTP 400 observado en la interfaz: el intervalo 01/01/2025–26/12/2026 abarcaba dos años naturales. Trading 212 limita cada informe CSV a un año natural por archivo; la comunidad oficial confirma que los históricos de varios años se exportan como un archivo por año.
 - Referencias: [anuncio oficial de exportación, límite de un año natural](https://community.trading212.com/t/new-feature-export-your-investing-history/35612) y [confirmación posterior del límite](https://community.trading212.com/t/new-feature-export-your-investing-history/35612?page=7). La referencia API oficial documenta el flujo asíncrono y los límites de 1 solicitud cada 30 segundos y 1 consulta de estado por minuto.
@@ -711,7 +711,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El progreso y el identificador de informe activo se guardan solo en `sessionStorage`; los campos de fecha quedan bloqueados mientras el lote está activo y recuperan su estado al recargar la misma pestaña.
 - El servidor valida también que cada POST abarque un único año UTC, para impedir que una llamada directa eluda la segmentación visual.
 - Pruebas añadidas para rangos multi-año, año bisiesto, fecha imposible, rango invertido y coherencia de claves de caché. Los CSV descargados siguen sin importarse automáticamente ni modificar capital, P&L, dividendos, FX o rentabilidades.
-- Build actualizado a `v1.14.0-dev31`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev32`; CI y Preview pendientes.
 
 
 ## 66. Conciliación de la tarjeta Trading 212 — evidencia independiente (27-12-2026)
@@ -746,7 +746,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El P&L realizado por fills no cuenta como ausencia de dato un BUY de Invest sin campo `realisedProfitLoss`: una compra no realiza beneficio ni pérdida. Se interpreta como cero solo cuando la divisa del fill coincide con la divisa de cuenta. Un SELL sin resultado, un tipo desconocido o una divisa distinta continúan pendientes.
 - Se añade conciliación de `FEE` contra `taxes[]` de fills solo si fecha UTC, divisa e importe absoluto generan una correspondencia 1:1 única. Duplicados/candidatos múltiples siguen ambiguos. Las comisiones conciliadas dejan de figurar como costes genéricos pendientes, pero no se suman otra vez al resultado.
 - El inspector separa FEE conciliados de FEE no atribuidos y conserva la fila original; la tarjeta de resultado conocido usa el mismo recuento reconciliado.
-- Build actualizado a `v1.14.0-dev31`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev32`; CI y Preview pendientes.
 
 
 ## 70. Dev31 — desbloqueo seguro de exportación S3 aleatoria
@@ -754,4 +754,15 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El host recibido en el error de exportación del usuario fue `tzswiy3zk5dms05cfeo.s3.eu-central-1.amazonaws.com`. Es un endpoint virtual-hosted de Amazon S3 con nombre de bucket aleatorio, no el bucket fijo `trading212-reports` del ejemplo de documentación.
 - La API oficial de Trading 212 devuelve el `downloadLink` del informe cuando el estado es `Finished`; dicho enlace puede tener host S3 diferente por informe. La allowlist se amplía solo para nombres de bucket DNS válidos y endpoints virtual-hosted S3 con sufijo exacto `amazonaws.com`. No se permite cualquier subdominio ni path-style para buckets desconocidos.
 - Se mantienen HTTPS, sin credenciales embebidas, puerto, fragmento ni redirecciones; además siguen vigentes el límite de tamaño y la descarga de solo lectura.
-- El CSV queda pendiente de descarga por el usuario para terminar la conciliación histórica. Build `v1.14.0-dev31`; CI y Preview pendientes.
+- El CSV queda pendiente de descarga por el usuario para terminar la conciliación histórica. Build `v1.14.0-dev32`; CI y Preview pendientes.
+
+
+## 71. Dev32 — conciliación conservadora de conversiones internas y FEE FX
+
+- Los extractos de actividad de Trading 212 de 2025-01-01 a 2026-07-01 muestran 100 marcas temporales distintas de `Tasa de cambio de divisa`, cada una con dos patas `Cambio de divisa`: una en EUR y otra en divisa extranjera. Se observaron conversiones EUR/GBP, EUR/HUF y EUR/USD. Se incorpora una detección conservadora de esas conversiones en los registros API `DEPOSIT/WITHDRAW`.
+- Solo se emparejan dos registros con IDs originales, misma fecha UTC normalizada, exactamente una entrada DEPOSIT positiva y una salida WITHDRAW negativa, monedas distintas y exactamente una de las patas en la moneda de la cuenta. Cualquier grupo ambiguo, incompleto o sin identidad estable queda pendiente.
+- El importe de la pata de la moneda de cuenta determina la equivalencia histórica de la otra pata. No se consulta ni aplica el tipo de cambio actual.
+- Las dos patas emparejadas se muestran como cambio de divisa conciliado y se excluyen de depósitos/retiradas externas y de los flujos XIRR/Modified Dietz de Invest. Las transferencias Invest↔CFD/Crypto siguen siendo flujos de la cuenta Invest y no se alteran.
+- Una FEE puede conciliarse con una conversión solo si fecha UTC y divisa dejan exactamente un registro FEE y una conversión candidata. El coste se convierte al tipo implícito de esa conversión y se marca como conciliado; no se suma de nuevo al P&L hasta verificar si el P&L de Trading 212 ya refleja el coste.
+- El historial documental apunta a 100 conversiones; el CSV oficial aún debe confirmar que los IDs/timestamps del API coinciden con todos los pares. Los movimientos restantes no se presumen conversiones.
+- Tests añadidos para pares EUR/GBP y EUR/HUF, grupos ambiguos y comisiones FX. Build `v1.14.0-dev32`; CI y Preview pendientes.
