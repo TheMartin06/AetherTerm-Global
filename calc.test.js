@@ -1026,12 +1026,13 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
     assert.match(newsSrc, /rawQ\.length > 120 \|\| ticker\.length > 80/);
   });
 
-  it("marca los snapshots privados como no cacheables y limita el proxy T212 a GET", () => {
+  it("marca los snapshots privados como no cacheables y permite GET más exportación POST en T212", () => {
     const snapshotsSrc = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     const t212Src = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
     assert.match(snapshotsSrc, /Cache-Control", "private, no-store, max-age=0"/);
     assert.match(snapshotsSrc, /Pragma", "no-cache"/);
-    assert.match(t212Src, /if \(req\.method !== "GET"\)[\s\S]*?status\(405\)/);
+    assert.match(t212Src, /if \(req\.method !== "GET" && req\.method !== "POST"\)[\s\S]*?status\(405\)/);
+    assert.match(t212Src, /if \(req\.method === "POST"\)[\s\S]*?handleT212HistoryExport\(req, res, baseUrl, headers\)/);
   });
 
   it("acepta la divisa de cuenta en las llamadas de historial progresivo", () => {
