@@ -1,0 +1,332 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import t212ExportsHandler, {
+  isTrustedT212ReportUrl,
+  normalizeT212ReportId,
+  validateT212ExportRange
+} from "./api/t212-exports.js";
+import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
+
+const env = {
+  AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
+  AUTH0_CLIENT_ID: "test-client-id",
+  AUTH0_CLIENT_SECRET: "test-client-secret",
+  AUTH0_BASE_URL: "https://aetherterm-preview.example",
+  AUTH0_ALLOWED_EMAIL: "owner@example.com",
+  AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters"
+};
+
+async function withEnv(values, callback) {
+  const previous = {};
+  for (const [key, value] of Object.entries(values)) {
+    previous[key] = process.env[key];
+    if (value === null) delete process.env[key];
+    else process.env[key] = String(value);
+  }
+  try {
+    return await callback();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+function makeResponse() {
+  return {
+    statusCode: 0,
+    body: null,
+    headers: {},
+    sent: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    send(body) { this.sent = body; return this; },
+    setHeader(name, value) { this.headers[name] = value; }
+  };
+}
+
+function makeOwnerRequest(method, body = {}, extraHeaders = {}) {
+  const token = createSessionToken({
+    sub: "auth0|owner",
+    email: "owner@example.com"
+  }, env.AUTH_SESSION_SECRET);
+  return {
+    method,
+    headers: {
+      cookie: SESSION_COOKIE + "=" + token,
+      origin: env.AUTH0_BASE_URL,
+      ...extraHeaders
+    },
+    body
+  };
+}
+
+const t212Env = {
+  T212_ENV: "live",
+  T212_API_KEY: "private-api-key",
+  T212_API_SECRET: "private-api-secret"
+};
+
+test("normalizes positive report identifiers without accepting arbitrary text", () => {
+  assert.equal(normalizeT212ReportId(123), 123);
+  assert.equal(normalizeT212ReportId("123"), 123);
+  assert.equal(normalizeT212ReportId("0"), null);
+  assert.equal(normalizeT212ReportId("-1"), null);
+  assert.equal(normalizeT212ReportId("report-123"), null);
+});
+
+test("validates a UTC report range and rejects invalid or reversed intervals", () => {
+  const valid = validateT212ExportRange({
+    timeFrom: "2025-01-01T00:00:00Z",
+    timeTo: "2026-12-26T21:59:59Z"
+  });
+  assert.equal(valid.valid, true);
+  assert.equal(valid.timeFrom, "2025-01-01T00:00:00.000Z");
+  assert.equal(valid.timeTo, "2026-12-26T21:59:59.000Z");
+
+  assert.equal(validateT212ExportRange({ timeFrom: "2025-01-01", timeTo: "2026-01-01T00:00:00Z" }).valid, false);
+  assert.equal(validateT212ExportRange({ timeFrom: "2026-01-01T00:00:00Z", timeTo: "2025-01-01T00:00:00Z" }).valid, false);
+});
+
+test("only accepts HTTPS links from the official Trading 212 reports bucket", () => {
+  assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.amazonaws.com/report.csv?signature=x"), true);
+  assert.equal(isTrustedT212ReportUrl("http://trading212-reports.s3.amazonaws.com/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://evil.example/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.amazonaws.com.evil.example/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://user:pass@trading212-reports.s3.amazonaws.com/report.csv"), false);
+});
+
+test("rejects non-POST requests before making upstream calls", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
+  try {
+    const res = makeResponse();
+    await t212ExportsHandler({ method: "GET", headers: {}, query: {} }, res);
+    assert.equal(res.statusCode, 405);
+    assert.equal(res.headers.Allow, "POST");
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("requires the owner session before contacting Trading 212", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler({ method: "POST", headers: {}, body: { action: "request" } }, res);
+      assert.equal(res.statusCode, 401);
+      assert.equal(calls, 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("creates a read-only CSV export with all four documented data sections", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    let requested = null;
+    globalThis.fetch = async (url, options) => {
+      requested = { url: String(url), options };
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ reportId: 7351 })
+      };
+    };
+    try {
+      const req = makeOwnerRequest("POST", {
+        action: "request",
+        timeFrom: "2025-01-01T00:00:00Z",
+        timeTo: "2026-12-26T21:59:59Z"
+      });
+      const res = makeResponse();
+      await t212ExportsHandler(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.reportId, 7351);
+      assert.equal(res.body.status, "Queued");
+      assert.equal(requested.url, "https://live.trading212.com/api/v0/equity/history/exports");
+      assert.equal(requested.options.method, "POST");
+      assert.equal(requested.options.redirect, "error");
+      assert.match(requested.options.headers.Authorization, /^Basic /);
+      assert.doesNotMatch(requested.options.headers.Authorization, /private-api-key|private-api-secret/);
+      const payload = JSON.parse(requested.options.body);
+      assert.deepEqual(payload.dataIncluded, {
+        includeDividends: true,
+        includeInterest: true,
+        includeOrders: true,
+        includeTransactions: true
+      });
+      assert.equal(payload.timeFrom, "2025-01-01T00:00:00.000Z");
+      assert.equal(payload.timeTo, "2026-12-26T21:59:59.000Z");
+      assert.doesNotMatch(JSON.stringify(res.body), /private-api-key|private-api-secret/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("returns a clear permission error when Trading 212 denies CSV exports", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 403,
+      headers: { get: () => null }
+    });
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler(makeOwnerRequest("POST", {
+        action: "request",
+        timeFrom: "2025-01-01T00:00:00Z",
+        timeTo: "2026-12-26T21:59:59Z"
+      }), res);
+      assert.equal(res.statusCode, 403);
+      assert.match(res.body.error, /permiso.*exportaciones históricas/i);
+      assert.doesNotMatch(JSON.stringify(res.body), /private-api-key|private-api-secret/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("does not fetch a report file until Trading 212 marks the report as Finished", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: String(url), options });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => [{ reportId: 7351, status: "Processing" }]
+      };
+    };
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler(makeOwnerRequest("POST", {
+        action: "download",
+        reportId: 7351
+      }), res);
+
+      assert.equal(res.statusCode, 202);
+      assert.equal(res.body.status, "Processing");
+      assert.equal(res.headers["Retry-After"], "60");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, "https://live.trading212.com/api/v0/equity/history/exports");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("downloads the CSV only from the trusted Trading 212 reports host after completion", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    const csv = "Action,Time,ID\\r\\nDEPOSIT,2025-01-01T00:00:00Z,123\\r\\n";
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (String(url) === "https://live.trading212.com/api/v0/equity/history/exports") {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => [{
+            reportId: 7351,
+            status: "Finished",
+            downloadLink: "https://trading212-reports.s3.amazonaws.com/report.csv?signature=test"
+          }]
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => String(Buffer.byteLength(csv)) },
+        arrayBuffer: async () => Buffer.from(csv)
+      };
+    };
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler(makeOwnerRequest("POST", {
+        action: "download",
+        reportId: 7351
+      }), res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers["Content-Type"], "text/csv; charset=utf-8");
+      assert.match(res.headers["Content-Disposition"], /trading212-history-7351\.csv/);
+      assert.equal(Buffer.from(res.sent).toString("utf8"), csv);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1].url, "https://trading212-reports.s3.amazonaws.com/report.csv?signature=test");
+      assert.equal(calls[1].options.redirect, "error");
+      assert.equal(calls[1].options.headers.Authorization, undefined);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("blocks untrusted report URLs and does not make the second request", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => [{
+          reportId: 7351,
+          status: "Finished",
+          downloadLink: "https://evil.example/steal"
+        }]
+      };
+    };
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler(makeOwnerRequest("POST", {
+        action: "download",
+        reportId: 7351
+      }), res);
+
+      assert.equal(res.statusCode, 502);
+      assert.match(res.body.error, /bloqueado por seguridad/i);
+      assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("rejects browser-supplied Trading 212 credentials", async () => {
+  await withEnv({ ...env, ...t212Env }, async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; throw new Error("Unexpected upstream call"); };
+    try {
+      const res = makeResponse();
+      await t212ExportsHandler(makeOwnerRequest("POST", {
+        action: "request",
+        timeFrom: "2025-01-01T00:00:00Z",
+        timeTo: "2026-12-26T21:59:59Z"
+      }, { "x-t212-key": "client-secret" }), res);
+
+      assert.equal(res.statusCode, 400);
+      assert.equal(calls, 0);
+      assert.doesNotMatch(JSON.stringify(res.body), /client-secret/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
