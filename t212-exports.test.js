@@ -79,14 +79,15 @@ test("normalizes positive report identifiers without accepting arbitrary text", 
 test("validates a UTC report range and rejects invalid or reversed intervals", () => {
   const valid = validateT212ExportRange({
     timeFrom: "2025-01-01T00:00:00Z",
-    timeTo: "2026-12-26T21:59:59Z"
+    timeTo: "2025-12-31T23:59:59Z"
   });
   assert.equal(valid.valid, true);
   assert.equal(valid.timeFrom, "2025-01-01T00:00:00.000Z");
-  assert.equal(valid.timeTo, "2026-12-26T21:59:59.000Z");
+  assert.equal(valid.timeTo, "2025-12-31T23:59:59.000Z");
 
   assert.equal(validateT212ExportRange({ timeFrom: "2025-01-01", timeTo: "2026-01-01T00:00:00Z" }).valid, false);
   assert.equal(validateT212ExportRange({ timeFrom: "2026-01-01T00:00:00Z", timeTo: "2025-01-01T00:00:00Z" }).valid, false);
+  assert.equal(validateT212ExportRange({ timeFrom: "2025-12-31T00:00:00Z", timeTo: "2026-01-01T00:00:00Z" }).valid, false);
 });
 
 test("only accepts HTTPS links from the official Trading 212 reports bucket", () => {
@@ -145,7 +146,7 @@ test("creates a read-only CSV export with all four documented data sections", as
       const req = makeOwnerRequest("POST", {
         action: "request",
         timeFrom: "2025-01-01T00:00:00Z",
-        timeTo: "2026-12-26T21:59:59Z"
+        timeTo: "2025-12-31T23:59:59Z"
       });
       const res = makeResponse();
       await t212Handler(req, res);
@@ -166,7 +167,7 @@ test("creates a read-only CSV export with all four documented data sections", as
         includeTransactions: true
       });
       assert.equal(payload.timeFrom, "2025-01-01T00:00:00.000Z");
-      assert.equal(payload.timeTo, "2026-12-26T21:59:59.000Z");
+      assert.equal(payload.timeTo, "2025-12-31T23:59:59.000Z");
       assert.doesNotMatch(JSON.stringify(res.body), /private-api-key|private-api-secret/);
     } finally {
       globalThis.fetch = originalFetch;
@@ -187,7 +188,7 @@ test("returns a clear permission error when Trading 212 denies CSV exports", asy
       await t212Handler(makeOwnerRequest("POST", {
         action: "request",
         timeFrom: "2025-01-01T00:00:00Z",
-        timeTo: "2026-12-26T21:59:59Z"
+        timeTo: "2025-12-31T23:59:59Z"
       }), res);
       assert.equal(res.statusCode, 403);
       assert.match(res.body.error, /permiso.*exportaciones históricas/i);
@@ -319,7 +320,7 @@ test("rejects browser-supplied Trading 212 credentials", async () => {
       await t212Handler(makeOwnerRequest("POST", {
         action: "request",
         timeFrom: "2025-01-01T00:00:00Z",
-        timeTo: "2026-12-26T21:59:59Z"
+        timeTo: "2025-12-31T23:59:59Z"
       }, { "x-t212-key": "client-secret" }), res);
 
       assert.equal(res.statusCode, 400);

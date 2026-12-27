@@ -9730,8 +9730,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         // sin emitir toggle después de conectar los listeners.
         if (transactionAuditPanel.open) refreshTransactionAuditView();
       }
-      // Exportación oficial CSV de Trading 212. No sincroniza ni modifica la cuenta:
-      // el informe se solicita y se consulta solo tras una acción explícita del usuario.
+      // Exportación oficial CSV de Trading 212. No sincroniza ni modifica la cuenta.
+      // El histórico se divide por año natural; cada archivo se solicita y descarga por separado.
       const t212ExportPanel = document.getElementById('perf-t212-export');
       if (t212ExportPanel) {
         const requestButton = document.getElementById('perf-t212-export-request');
@@ -9739,32 +9739,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const fromInput = document.getElementById('perf-t212-export-from');
         const toInput = document.getElementById('perf-t212-export-to');
         const exportStatus = document.getElementById('perf-t212-export-status');
-        const exportStorageKey = 'aetherterm_t212_history_export_v1';
-        let exportReportId = null;
-        let nextRequestAt = 0;
-        let nextStatusAt = 0;
+        const exportHelper = window.AetherTermT212Export;
+        const exportStorageKey = 'aetherterm_t212_history_export_v2';
+        let exportState = {
+          from: '',
+          to: '',
+          segments: [],
+          segmentIndex: 0,
+          reportId: null,
+          nextRequestAt: 0,
+          nextStatusAt: 0
+        };
         let exportBusy = false;
         let cooldownTimer = null;
 
         try {
           const saved = JSON.parse(sessionStorage.getItem(exportStorageKey) || '{}');
-          const savedId = Number(saved.reportId);
-          exportReportId = Number.isSafeInteger(savedId) && savedId > 0 ? savedId : null;
-          nextRequestAt = Number.isFinite(Number(saved.nextRequestAt)) ? Number(saved.nextRequestAt) : 0;
-          nextStatusAt = Number.isFinite(Number(saved.nextStatusAt)) ? Number(saved.nextStatusAt) : 0;
+          const savedSegments = exportHelper?.splitDateRange?.(saved.from, saved.to) || [];
+          const savedIndex = Number(saved.segmentIndex);
+          const savedReportId = Number(saved.reportId);
+          if (savedSegments.length && Number.isInteger(savedIndex) && savedIndex >= 0 && savedIndex <= savedSegments.length) {
+            exportState = {
+              from: saved.from,
+              to: saved.to,
+              segments: savedSegments,
+              segmentIndex: savedIndex,
+              reportId: Number.isSafeInteger(savedReportId) && savedReportId > 0 ? savedReportId : null,
+              nextRequestAt: Number.isFinite(Number(saved.nextRequestAt)) ? Number(saved.nextRequestAt) : 0,
+              nextStatusAt: Number.isFinite(Number(saved.nextStatusAt)) ? Number(saved.nextStatusAt) : 0
+            };
+            if (fromInput) fromInput.value = exportState.from;
+            if (toInput) toInput.value = exportState.to;
+          }
         } catch (error) {
-          exportReportId = null;
-          nextRequestAt = 0;
-          nextStatusAt = 0;
+          exportState.reportId = null;
         }
 
         const persistExportState = () => {
           try {
-            if (exportReportId) {
+            if (exportState.segments.length) {
               sessionStorage.setItem(exportStorageKey, JSON.stringify({
-                reportId: exportReportId,
-                nextRequestAt,
-                nextStatusAt
+                from: exportState.from,
+                to: exportState.to,
+                segmentIndex: exportState.segmentIndex,
+                reportId: exportState.reportId,
+                nextRequestAt: exportState.nextRequestAt,
+                nextStatusAt: exportState.nextStatusAt
               }));
             } else {
               sessionStorage.removeItem(exportStorageKey);
@@ -9772,17 +9792,31 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           } catch (error) {}
         };
         const exportWaitSeconds = (timestamp) => Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
+        const hasActiveBatch = () => exportState.segments.length > 0 && exportState.segmentIndex < exportState.segments.length;
+        const currentSegment = () => hasActiveBatch() ? exportState.segments[exportState.segmentIndex] : null;
+        const formatDate = (value) => String(value || '').split('-').reverse().join('/');
         const updateExportControls = () => {
-          const requestWait = exportWaitSeconds(nextRequestAt);
-          const statusWait = exportWaitSeconds(nextStatusAt);
+          const requestWait = exportWaitSeconds(exportState.nextRequestAt);
+          const statusWait = exportWaitSeconds(exportState.nextStatusAt);
+          const active = hasActiveBatch();
+          if (fromInput) fromInput.disabled = exportBusy || active;
+          if (toInput) toInput.disabled = exportBusy || active;
           if (requestButton) {
-            requestButton.disabled = exportBusy || requestWait > 0;
-            requestButton.textContent = requestWait > 0
-              ? 'Solicitar en ' + requestWait + ' s'
-              : 'Solicitar informe CSV';
+            requestButton.disabled = exportBusy || requestWait > 0 || Boolean(exportState.reportId);
+            if (exportState.reportId) {
+              requestButton.textContent = 'Informe en generación';
+            } else if (requestWait > 0) {
+              requestButton.textContent = 'Solicitar en ' + requestWait + ' s';
+            } else if (active && exportState.segmentIndex > 0) {
+              requestButton.textContent = 'Solicitar siguiente CSV (' + (exportState.segmentIndex + 1) + '/' + exportState.segments.length + ')';
+            } else if (active) {
+              requestButton.textContent = 'Solicitar CSV (' + (exportState.segmentIndex + 1) + '/' + exportState.segments.length + ')';
+            } else {
+              requestButton.textContent = 'Solicitar informe CSV';
+            }
           }
           if (downloadButton) {
-            downloadButton.disabled = exportBusy || !exportReportId || statusWait > 0;
+            downloadButton.disabled = exportBusy || !exportState.reportId || statusWait > 0;
             downloadButton.textContent = statusWait > 0
               ? 'Consultar en ' + statusWait + ' s'
               : 'Consultar estado / Descargar';
@@ -9794,7 +9828,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         };
         const startExportCooldownTicker = () => {
           updateExportControls();
-          if (!cooldownTimer && (nextRequestAt > Date.now() || nextStatusAt > Date.now())) {
+          if (!cooldownTimer && (exportState.nextRequestAt > Date.now() || exportState.nextStatusAt > Date.now())) {
             cooldownTimer = setInterval(updateExportControls, 1000);
           }
         };
@@ -9810,47 +9844,71 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return 'No se pudo completar la exportación (HTTP ' + response.status + ').';
         };
 
-        if (exportReportId) {
-          setExportStatus('Hay un informe pendiente de consultar (ID ' + exportReportId + '). No se repetirá la solicitud de generación.');
+        if (exportState.reportId) {
+          const segment = currentSegment();
+          setExportStatus('Hay un informe pendiente de consultar (ID ' + exportState.reportId + ').' +
+            (segment ? ' Periodo ' + (exportState.segmentIndex + 1) + '/' + exportState.segments.length +
+              ': ' + formatDate(segment.dateFrom) + '–' + formatDate(segment.dateTo) + '.' : ''));
+        } else if (hasActiveBatch() && exportState.segmentIndex > 0) {
+          setExportStatus('Ya se han descargado ' + exportState.segmentIndex + ' de ' + exportState.segments.length +
+            ' archivos. El siguiente periodo está preparado.');
+        } else if (exportState.segments.length && !hasActiveBatch()) {
+          setExportStatus('Todos los archivos del intervalo guardado se han descargado correctamente.');
+        } else {
+          setExportStatus('Cada CSV admite un año natural como máximo. Los intervalos largos se separan por años y se solicitan uno a uno.');
         }
         startExportCooldownTicker();
 
         requestButton?.addEventListener('click', async () => {
-          if (exportBusy || Date.now() < nextRequestAt) return;
-          const fromValue = String(fromInput?.value || '').trim();
-          const toValue = String(toInput?.value || '').trim();
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(fromValue) || !/^\d{4}-\d{2}-\d{2}$/.test(toValue)) {
-            setExportStatus('Selecciona fechas válidas para el informe.');
-            return;
+          if (exportBusy || exportState.reportId || Date.now() < exportState.nextRequestAt) return;
+
+          if (!hasActiveBatch()) {
+            const fromValue = String(fromInput?.value || '').trim();
+            const toValue = String(toInput?.value || '').trim();
+            const segments = exportHelper?.splitDateRange?.(fromValue, toValue) || [];
+            if (!segments.length) {
+              setExportStatus('Selecciona fechas válidas y asegúrate de que la fecha inicial no sea posterior a la final.');
+              return;
+            }
+            exportState = {
+              from: fromValue,
+              to: toValue,
+              segments,
+              segmentIndex: 0,
+              reportId: null,
+              nextRequestAt: exportState.nextRequestAt,
+              nextStatusAt: 0
+            };
           }
-          if (fromValue > toValue) {
-            setExportStatus('La fecha inicial debe ser anterior o igual a la fecha final.');
-            return;
-          }
-          const timeFrom = fromValue + 'T00:00:00.000Z';
-          const timeTo = toValue + 'T23:59:59.000Z';
+
+          const segment = currentSegment();
+          if (!segment) return;
+          const periodLabel = 'Periodo ' + (exportState.segmentIndex + 1) + '/' + exportState.segments.length +
+            ' (' + formatDate(segment.dateFrom) + '–' + formatDate(segment.dateTo) + ')';
           exportBusy = true;
           updateExportControls();
-          setExportStatus('Solicitando a Trading 212 el informe CSV…');
+          setExportStatus('Solicitando ' + periodLabel + ' a Trading 212…');
           try {
             const response = await fetch('/api/t212', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
               cache: 'no-store',
-              body: JSON.stringify({ action: 'request', timeFrom, timeTo })
+              body: JSON.stringify({ action: 'request', timeFrom: segment.timeFrom, timeTo: segment.timeTo })
             });
             const data = await readExportJson(response);
             if (!response.ok || !data.reportId) {
               const retrySeconds = Number(response.headers.get('Retry-After') || 0);
-              if (retrySeconds > 0) nextRequestAt = Date.now() + retrySeconds * 1000;
+              if (retrySeconds > 0) exportState.nextRequestAt = Date.now() + retrySeconds * 1000;
               setExportStatus(exportErrorMessage(data, response));
+              persistExportState();
               return;
             }
-            exportReportId = Number(data.reportId);
-            nextRequestAt = Date.now() + 30000;
-            nextStatusAt = 0;
+            exportState.reportId = Number(data.reportId);
+            exportState.nextRequestAt = Date.now() + 30000;
+            exportState.nextStatusAt = 0;
             persistExportState();
-            setExportStatus('Solicitud aceptada por Trading 212 (informe ' + exportReportId + '). La generación se realiza en sus servidores; consulta el estado cuando quieras.');
+            setExportStatus(periodLabel + ' aceptado por Trading 212 (informe ' + exportState.reportId +
+              '). La generación es asíncrona; consulta el estado cuando quieras.');
           } catch (error) {
             setExportStatus('No se pudo conectar con el servicio de exportación. No se ha modificado la cuenta.');
           } finally {
@@ -9860,11 +9918,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         });
 
         downloadButton?.addEventListener('click', async () => {
-          if (exportBusy || !exportReportId || Date.now() < nextStatusAt) return;
-          const requestedReportId = exportReportId;
+          if (exportBusy || !exportState.reportId || Date.now() < exportState.nextStatusAt) return;
+          const requestedReportId = exportState.reportId;
+          const segment = currentSegment();
+          const periodLabel = segment
+            ? 'Periodo ' + (exportState.segmentIndex + 1) + '/' + exportState.segments.length
+            : 'Informe';
           exportBusy = true;
           updateExportControls();
-          setExportStatus('Consultando el estado del informe ' + requestedReportId + '…');
+          setExportStatus('Consultando ' + periodLabel.toLowerCase() + ' (' + requestedReportId + ')…');
           try {
             const response = await fetch('/api/t212', {
               method: 'POST',
@@ -9879,32 +9941,42 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               const objectUrl = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.href = objectUrl;
-              link.download = 'trading212-history-' + requestedReportId + '.csv';
+              link.download = 'trading212-history-' + (segment?.dateFrom || requestedReportId) + '-to-' + (segment?.dateTo || requestedReportId) + '.csv';
               document.body.appendChild(link);
               link.click();
               link.remove();
               setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-              exportReportId = null;
-              nextStatusAt = 0;
+
+              exportState.reportId = null;
+              exportState.segmentIndex += 1;
+              exportState.nextStatusAt = 0;
               persistExportState();
-              setExportStatus('CSV descargado correctamente. Conserva el archivo original para la conciliación; AetherTerm todavía no importa ni altera esos datos.');
+              if (hasActiveBatch()) {
+                const next = currentSegment();
+                setExportStatus('CSV ' + exportState.segmentIndex + '/' + exportState.segments.length +
+                  ' descargado. Siguiente periodo: ' + formatDate(next.dateFrom) + '–' + formatDate(next.dateTo) +
+                  '. Respeta el intervalo antes de solicitarlo.');
+              } else {
+                setExportStatus('Exportación completada: descargados ' + exportState.segments.length +
+                  ' archivos CSV. Conserva los originales para la conciliación; AetherTerm no ha importado ni modificado esos datos.');
+              }
               return;
             }
 
-            const data = await readExportJson(response);
+            const responseData = await readExportJson(response);
             if (response.status === 202 || response.status === 429) {
-              const retrySeconds = Math.max(60, Number(response.headers.get('Retry-After') || data.retryAfterSeconds || 60));
-              nextStatusAt = Date.now() + retrySeconds * 1000;
+              const retrySeconds = Math.max(60, Number(response.headers.get('Retry-After') || responseData.retryAfterSeconds || 60));
+              exportState.nextStatusAt = Date.now() + retrySeconds * 1000;
               persistExportState();
-              setExportStatus(data.message || 'El informe sigue generándose. Podrás volver a consultar el estado dentro de ' + retrySeconds + ' segundos.');
+              setExportStatus(responseData.message || 'El informe sigue generándose. Podrás volver a consultar el estado dentro de ' + retrySeconds + ' segundos.');
               return;
             }
             if (response.status === 409 || response.status === 404) {
-              exportReportId = null;
-              nextStatusAt = 0;
+              exportState.reportId = null;
+              exportState.nextStatusAt = 0;
               persistExportState();
             }
-            setExportStatus(exportErrorMessage(data, response));
+            setExportStatus(exportErrorMessage(responseData, response));
           } catch (error) {
             setExportStatus(error?.message || 'No se pudo descargar el informe. El identificador se conserva para volver a intentarlo.');
           } finally {
@@ -9912,6 +9984,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             startExportCooldownTicker();
           }
         });
+
+        updateExportControls();
       }
 
       loadTickerTapeConfig();

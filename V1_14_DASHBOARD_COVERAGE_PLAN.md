@@ -699,4 +699,16 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La exportación sigue siendo manual: el usuario solicita el informe y después consulta su estado/descarga; se respetan los 30 segundos entre solicitudes y 60 segundos entre consultas de estado.
 - La URL firmada de descarga solo se acepta si usa HTTPS y el host de informes permitido; no se reenvían credenciales, no se permiten redirecciones y se mantiene el límite de 25 MB.
 - El CSV descargado es evidencia para conciliación. No se importa automáticamente ni altera capital, P&L, dividendos, XIRR o Modified Dietz.
-- Build actualizado a `v1.14.0-dev28`; CI y Preview pendientes.
+- Build actualizado a `v1.14.0-dev29`; CI y Preview pendientes.
+
+
+## 65. Exportación multi-año por tramos naturales — dev29 (27-12-2026)
+
+- Causa del HTTP 400 observado en la interfaz: el intervalo 01/01/2025–26/12/2026 abarcaba dos años naturales. Trading 212 limita cada informe CSV a un año natural por archivo; la comunidad oficial confirma que los históricos de varios años se exportan como un archivo por año.
+- Referencias: [anuncio oficial de exportación, límite de un año natural](https://community.trading212.com/t/new-feature-export-your-investing-history/35612) y [confirmación posterior del límite](https://community.trading212.com/t/new-feature-export-your-investing-history/35612?page=7). La referencia API oficial documenta el flujo asíncrono y los límites de 1 solicitud cada 30 segundos y 1 consulta de estado por minuto.
+- Se añade `t212-export-browser.js`, que divide un intervalo en cortes UTC por año natural, validando fechas reales (incluidos años bisiestos). Ejemplo: 01/01/2025–26/12/2026 se convierte en dos periodos: 2025 completo y 01/01/2026–26/12/2026.
+- La interfaz procesa un informe cada vez: solicita el primer periodo, consulta/descarga el CSV, prepara el siguiente y repite. No lanza múltiples peticiones automáticamente ni supera los límites de Trading 212.
+- El progreso y el identificador de informe activo se guardan solo en `sessionStorage`; los campos de fecha quedan bloqueados mientras el lote está activo y recuperan su estado al recargar la misma pestaña.
+- El servidor valida también que cada POST abarque un único año UTC, para impedir que una llamada directa eluda la segmentación visual.
+- Pruebas añadidas para rangos multi-año, año bisiesto, fecha imposible, rango invertido y coherencia de claves de caché. Los CSV descargados siguen sin importarse automáticamente ni modificar capital, P&L, dividendos, FX o rentabilidades.
+- Build actualizado a `v1.14.0-dev29`; CI y Preview pendientes.

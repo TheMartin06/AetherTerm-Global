@@ -843,6 +843,14 @@ export function validateT212ExportRange(body = {}) {
   if (Date.parse(timeFrom) >= Date.parse(timeTo)) {
     return { valid: false, error: "La fecha inicial debe ser anterior a la final." };
   }
+  const fromYear = new Date(timeFrom).getUTCFullYear();
+  const toYear = new Date(timeTo).getUTCFullYear();
+  if (fromYear !== toYear) {
+    return {
+      valid: false,
+      error: "Trading 212 solo admite un año natural por archivo CSV. Divide el intervalo por años."
+    };
+  }
   if (Date.parse(timeTo) > Date.now() + 5 * 60 * 1000) {
     return { valid: false, error: "La fecha final no puede estar en el futuro." };
   }
