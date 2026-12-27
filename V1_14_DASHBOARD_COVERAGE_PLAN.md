@@ -1,6 +1,6 @@
 # AetherTerm GLOBAL v1.14 — Observabilidad y cobertura de datos
 
-**Estado:** planificación inicial y auditoría de la base v1.13.0  
+**Estado:** F0–F3 implementadas; F4 en auditoría de regresión y conciliación contable  
 **Base de trabajo:** `main` · `37f5f59349b79373490f399e3f028aa1b5613215`  
 **Release estable:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)  
 **Objetivo de la versión:** que ningún cuadrante o tarjeta del dashboard parezca vacío, bloqueado o «ciego» sin explicar qué ocurre, de dónde deberían llegar sus datos y qué puede hacer el usuario.
@@ -602,7 +602,7 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - En el primer extracto de actividad se localizaron 106 registros «Tasa de cambio de divisa» en 106 marcas temporales distintas y 212 registros «Cambio de divisa»: exactamente dos patas en cada marca temporal, una EUR y otra extranjera. La distribución de las divisas extranjeras es HUF 71, USD 21 y GBP 14.
 - La suma de los 106 importes de coste FX redondeados que aparecen en las líneas es aproximadamente -0,87 EUR. El resumen de Trading 212 declara -3,02 EUR como coste FX para el mismo periodo. La diferencia aproximada de -2,15 EUR sigue pendiente de atribución y podría incluir costes de ejecuciones; se debe comprobar en `taxes[]` y en los informes, no imputarla por suposición.
 - El recuento documental de 106 costes FX coincide con el de movimientos DEPOSIT/WITHDRAW que la aplicación no puede convertir históricamente a EUR. Es una pista de correlación, no prueba de correspondencia uno a uno: falta cotejar referencias y pares de la respuesta API. Hasta entonces esos movimientos siguen sin convertirse y no se excluyen del capital por heurística.
-- Se han comparado 56 transferencias de Invest con la sección CFD de los extractos: 46 coincidencias exactas por fecha, hora e importe en el primer periodo y cuatro más en el segundo. Quedan seis transferencias de Invest sin contraparte identificada; no se deben tratar automáticamente como movimientos externos.
+- La comparación actualizada de ambos extractos identifica 56 transferencias Invest: 50 con correspondencia en CFD y 6 en Crypto. 55 parejas comparten marca temporal exacta; una pareja Crypto tiene igual importe y signo opuesto con una diferencia de un segundo. Se conserva como candidata de alta confianza, pero no se aplica a los cálculos hasta confirmar el emparejamiento con referencias de origen.
 - Se corrigen los textos de interfaz que describían todos los registros `FEE` como «comisiones/costes FX». Ahora se presentan como registros FEE pendientes de clasificar y atribuir. No cambia el cálculo financiero ni se añaden conversiones.
 
 ## 55. Arquitectura multicartera Invest + CFD (25-12-2026)
@@ -669,3 +669,23 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El recuento 106 coincide con el número de DEPOSIT/WITHDRAW que el dashboard marca como sin conversión EUR histórica. Es una correlación estructural muy fuerte, pero todavía no se ha cotejado con las referencias exactas de cada fila API. Por tanto, aún no se eliminan del cálculo de flujos.
 - El mismo extracto incluye otra columna `Coste FX` en las ejecuciones de órdenes; su resumen declara -3,02 EUR de Coste FX y -0,71 EUR de comisiones de terceros. El informe anual 2025 declara -2,41 EUR de Coste FX y -0,46 EUR de comisiones de terceros. Esto demuestra que los 106 costes de cambio manuales no explican por sí solos todo el FX del periodo: las ejecuciones aportan costes adicionales y deben analizarse a través de `taxes[]`/costes de fill, evitando dobles contabilizaciones.
 - Regla provisional: emparejar conversiones solo cuando haya dos patas únicas (una EUR y otra extranjera) en la misma marca temporal, con identificadores válidos y roles compatibles. Las coincidencias ambiguas o con diferencia de redondeo no se aplicarán automáticamente; se presentarán como candidatas de inspección.
+
+
+## 62. Exportación directa de historial CSV — dev27 (27-12-2026)
+
+- La documentación oficial de Trading 212 confirma el flujo asíncrono `POST /api/v0/equity/history/exports` → `GET /api/v0/equity/history/exports` → `downloadLink` cuando el estado es `Finished`. Límites funcionales: 1 solicitud cada 30 segundos y 1 consulta de estado por minuto.
+- Se añade `api/t212-exports.js`, autenticado mediante sesión del propietario y usando exclusivamente las credenciales privadas de servidor. No acepta claves enviadas desde el navegador.
+- El servidor solo solicita `includeOrders`, `includeTransactions`, `includeDividends` e `includeInterest`; no ejecuta órdenes, no cambia posiciones ni escribe en Neon.
+- El enlace de descarga se valida contra HTTPS y el host de informes esperado, sin redirecciones ni reenvío de credenciales. Se limita el tamaño de respuesta a 25 MB y se entrega el CSV al navegador como descarga.
+- Se añade una interfaz bajo Rendimiento → Capital & Realizado para escoger fechas, solicitar el informe y comprobar/descargar manualmente. El identificador temporal queda en sessionStorage, no se guarda ningún secreto, y se respetan los tiempos de espera del endpoint.
+- El informe queda como evidencia de auditoría descargable; no se importa automáticamente ni modifica la clasificación contable. La conciliación sigue siendo una fase separada.
+- Build actualizado a `v1.14.0-dev27`. CI pendiente.
+
+
+## 63. Conciliación documental de movimientos — actualización 27-12-2026
+
+- Los dos extractos de actividad contienen 56 transferencias registradas en Invest: 50 con correspondencia en CFD y 6 con correspondencia en Crypto. 55 de las parejas comparten marca temporal exacta; una pareja Crypto tiene el mismo importe/opuesto signo con 1 segundo de diferencia. No se altera el cálculo de flujos hasta implementar la conciliación por ID/contraparte con evidencia.
+- Se identifican 7 compras con tarjeta en Invest, coherentes en fecha/importe con las 7 compras del extracto de tarjeta. El extracto explica financiación Just-in-Time y que su resumen no incluye las transferencias desde/hacia Invest. Debe contarse el gasto una sola vez; se investigará normalización horaria antes de emparejar por timestamp.
+- El CSV oficial es la mejor fuente para cerrar referencias de API con movimientos del extracto. La exportación manual desde la app de Trading 212 también está disponible, pero se facilita ahora la generación a través de la API para evitar trabajo manual.
+- La hipótesis de que los 106 DEPOSIT/WITHDRAW sin EUR sean patas de FX sigue sin estar probada uno-a-uno. No se excluyen del capital ni se convierten hasta vincular registros mediante fecha/hora/importe/divisa y referencias sin ambigüedad.
+- Los 186 FEE permanecen genéricos. La clasificación solo se hará cuando se empareje una fila con `taxes[]` del fill (nombre, cantidad, divisa y fecha) o con el registro del extracto; los agregados anuales sirven para control, no para asignar un tipo a cada movimiento.
