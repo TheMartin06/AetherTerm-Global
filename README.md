@@ -193,7 +193,7 @@ La inspección de movimientos no debe iniciar una sincronización al abrirse: el
 
 ### Corrección aislada del inspector — dev26 (27-12-2026)
 
-La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Build de prueba: v1.14.0-dev30, basado en el snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
+La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Build de prueba: v1.14.0-dev31, basado en el snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
 
 
 ### Exportación histórica CSV oficial — dev27 (27-12-2026)
@@ -206,7 +206,7 @@ Se añade un puente autenticado de solo lectura a los informes históricos ofici
 La exportación de informes oficiales de Trading 212 se integra como acción POST de la función privada existente `/api/t212`; el GET de cartera e historial conserva su comportamiento. Se evita añadir una Serverless Function independiente para mantener el despliegue dentro del límite del plan Hobby. La solicitud y consulta del informe son acciones manuales; el CSV se descarga como evidencia de auditoría y no se importa automáticamente ni cambia métricas financieras.
 
 
-### Exportación CSV por años naturales — dev30 (27-12-2026)
+### Exportación CSV por años naturales — dev31 (27-12-2026)
 
 Se corrige el rechazo de intervalos de más de un año natural: Trading 212 admite como máximo un año natural por archivo CSV. AetherTerm divide ahora un intervalo amplio en tramos anuales y permite solicitar/descargar cada informe de forma secuencial. El identificador y el progreso se guardan en la sesión del navegador, sin almacenar credenciales. Se respeta el mínimo de 30 segundos entre solicitudes y 60 segundos entre consultas de estado. Los CSV se conservan como evidencia y no se importan ni alteran cálculos automáticamente.
 
@@ -221,6 +221,11 @@ El extracto independiente de tarjeta confirma 7 compras por un total de 135,35 E
 Se han emparejado las 56 transferencias de Invest con sus contrapartes: 50 CFD exactas y 6 Crypto (cinco exactas y una con un segundo de diferencia). En CFD, el neto hacia Invest es +8,41 EUR. En Crypto, Invest aporta neto 6,14 EUR y la cuenta Crypto refleja resultado cerrado de -6,14 EUR. Son movimientos internos para el consolidado, pero siguen siendo entradas/salidas al medir únicamente Invest.
 
 
-### Ajustes de conciliación — dev30 (27-12-2026)
+### Ajustes de conciliación — dev31 (27-12-2026)
 
 Se amplía de forma estricta la validación del enlace de exportación Trading 212 a endpoints AWS S3 globales y regionales, manteniendo fijado el bucket `trading212-reports`. Los rechazos incluyen solo el host recibido como diagnóstico, nunca la URL firmada. En P&L por fills, un BUY sin campo de resultado se trata como cero realizado; un SELL ausente sigue pendiente. Los FEE se concilian con `taxes[]` únicamente si existe una coincidencia 1:1 única por fecha UTC, importe y divisa.
+
+
+### Exportación CSV Trading 212 — dev31 (27-12-2026)
+
+La descarga oficial devuelve un bucket S3 aleatorio por informe y región (por ejemplo, `<bucket>.s3.eu-central-1.amazonaws.com`). La validación ahora admite únicamente nombres de bucket DNS válidos en endpoints virtual-hosted S3 bajo el sufijo exacto `amazonaws.com`, conserva el endpoint path-style únicamente para el bucket documentado y mantiene HTTPS, sin userinfo, puerto, fragmento ni redirecciones. No se permite cualquier host ni cualquier dominio con apariencia de AWS.

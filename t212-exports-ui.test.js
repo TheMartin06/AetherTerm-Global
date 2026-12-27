@@ -46,8 +46,8 @@ test("la exportación CSV oficial se solicita y descarga por tramos, respetando 
   }
   assert.match(html, /value="2025-01-01"/);
   assert.match(html, /value="2026-12-26"/);
-  assert.match(html, /t212-export-browser\.js\?v=1\.14\.0-dev30/);
-  assert.match(html, /app\.js\?v=1\.14\.0-dev30/);
+  assert.match(html, /t212-export-browser\.js\?v=1\.14\.0-dev31/);
+  assert.match(html, /app\.js\?v=1\.14\.0-dev31/);
   assert.doesNotMatch(html, /\bonclick\s*=/i);
   assert.match(app, /AetherTermT212Export/);
   assert.match(app, /fetch\('\/api\/t212'/);
@@ -58,7 +58,7 @@ test("la exportación CSV oficial se solicita y descarga por tramos, respetando 
   assert.match(app, /segmentIndex/);
   assert.match(app, /Retry-After/);
   assert.match(app, /URL\.createObjectURL\(blob\)/);
-  assert.match(sw, /aetherterm-v1\.14-data-status-dev30/);
-  assert.match(sw, /t212-export-browser\.js\?v=1\.14\.0-dev30/);
-  assert.match(sw, /app\.js\?v=1\.14\.0-dev30/);
+  assert.match(sw, /aetherterm-v1\.14-data-status-dev31/);
+  assert.match(sw, /t212-export-browser\.js\?v=1\.14\.0-dev31/);
+  assert.match(sw, /app\.js\?v=1\.14\.0-dev31/);
 });

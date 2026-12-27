@@ -90,15 +90,21 @@ test("validates a UTC report range and rejects invalid or reversed intervals", (
   assert.equal(validateT212ExportRange({ timeFrom: "2025-12-31T00:00:00Z", timeTo: "2026-01-01T00:00:00Z" }).valid, false);
 });
 
-test("only accepts HTTPS links from the official Trading 212 reports bucket", () => {
+test("accepts Trading 212's random regional S3 report bucket without opening arbitrary hosts", () => {
   assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.amazonaws.com/report.csv?signature=x"), true);
   assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.eu-west-1.amazonaws.com/report.csv?X-Amz-Signature=x"), true);
   assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3-us-east-1.amazonaws.com/report.csv?signature=x"), true);
+  assert.equal(isTrustedT212ReportUrl("https://tzswiy3zk5dms05cfeo.s3.eu-central-1.amazonaws.com/report.csv?X-Amz-Signature=x"), true);
+  assert.equal(isTrustedT212ReportUrl("https://another-valid-bucket.s3.amazonaws.com/report.csv?signature=x"), true);
   assert.equal(isTrustedT212ReportUrl("https://s3.eu-west-1.amazonaws.com/trading212-reports/report.csv?signature=x"), true);
   assert.equal(isTrustedT212ReportUrl("http://trading212-reports.s3.amazonaws.com/report.csv"), false);
   assert.equal(isTrustedT212ReportUrl("https://evil.example/report.csv"), false);
-  assert.equal(isTrustedT212ReportUrl("https://other-bucket.s3.eu-west-1.amazonaws.com/report.csv"), false);
   assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.amazonaws.com.evil.example/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://trading212-reports.s3.eu-central-1.amazonaws.com.evil.example/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://bad_bucket.s3.eu-central-1.amazonaws.com/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://bad..bucket.s3.eu-central-1.amazonaws.com/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://1.2.3.4.s3.eu-central-1.amazonaws.com/report.csv"), false);
+  assert.equal(isTrustedT212ReportUrl("https://s3.eu-central-1.amazonaws.com/attacker-bucket/report.csv"), false);
   assert.equal(isTrustedT212ReportUrl("https://user:pass@trading212-reports.s3.amazonaws.com/report.csv"), false);
 });
 

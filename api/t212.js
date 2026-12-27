@@ -866,17 +866,28 @@ export function isTrustedT212ReportUrl(value) {
   try {
     const url = new URL(String(value || ""));
     const hostname = url.hostname.toLowerCase();
-    const bucket = TRUSTED_REPORT_BUCKET;
-    const virtualHosted = hostname === bucket + ".s3.amazonaws.com" ||
-      new RegExp("^" + bucket + "\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$").test(hostname);
-    const pathHosted = /^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(hostname) &&
-      url.pathname.startsWith("/" + bucket + "/");
-    return url.protocol === "https:" &&
-      (virtualHosted || pathHosted) &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      !url.hash;
+    const path = url.pathname;
+    const safeEnvelope = url.protocol === "https:" &&
+      !url.username && !url.password && !url.port && !url.hash && path.length > 1;
+    if (!safeEnvelope) return false;
+
+    // Trading 212 uses per-report S3 buckets and regional endpoints.
+    const virtualHosted = hostname.match(
+      /^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/
+    );
+    if (virtualHosted) {
+      const bucket = virtualHosted[1];
+      const looksLikeIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(bucket);
+      const invalidBucket = bucket.length < 3 || bucket.length > 63 ||
+        bucket.includes("..") || bucket.includes(".-") || bucket.includes("-.") ||
+        bucket.startsWith("xn--") || bucket.startsWith("sthree-") ||
+        bucket.startsWith("amzn-s3-demo-") || looksLikeIp;
+      return !invalidBucket;
+    }
+
+    // Keep path-style compatibility only for the documented fixed bucket.
+    const pathHosted = /^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(hostname);
+    return pathHosted && path.startsWith("/" + TRUSTED_REPORT_BUCKET + "/");
   } catch {
     return false;
   }
