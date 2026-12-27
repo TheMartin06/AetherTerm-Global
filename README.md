@@ -209,3 +209,8 @@ La exportación de informes oficiales de Trading 212 se integra como acción POS
 ### Exportación CSV por años naturales — dev29 (27-12-2026)
 
 Se corrige el rechazo de intervalos de más de un año natural: Trading 212 admite como máximo un año natural por archivo CSV. AetherTerm divide ahora un intervalo amplio en tramos anuales y permite solicitar/descargar cada informe de forma secuencial. El identificador y el progreso se guardan en la sesión del navegador, sin almacenar credenciales. Se respeta el mínimo de 30 segundos entre solicitudes y 60 segundos entre consultas de estado. Los CSV se conservan como evidencia y no se importan ni alteran cálculos automáticamente.
+
+
+### Auditoría de tarjeta y costes — 27-12-2026
+
+El extracto independiente de tarjeta confirma 7 compras por un total de 135,35 EUR, coincidentes por importe y fecha con las siete líneas `Compra de tarjeta` de Invest. La tarjeta usa financiación Just-in-Time y el resumen de tarjeta excluye sus movimientos de financiación desde/hacia Invest: el gasto se contará una sola vez. Se documenta también la separación de costes Invest 2025 entre 3,29 EUR de costes de producto y 2,41 EUR de servicio; los registros API FEE no se tratarán todos como FX.

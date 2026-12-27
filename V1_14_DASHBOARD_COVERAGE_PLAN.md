@@ -712,3 +712,20 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El servidor valida también que cada POST abarque un único año UTC, para impedir que una llamada directa eluda la segmentación visual.
 - Pruebas añadidas para rangos multi-año, año bisiesto, fecha imposible, rango invertido y coherencia de claves de caché. Los CSV descargados siguen sin importarse automáticamente ni modificar capital, P&L, dividendos, FX o rentabilidades.
 - Build actualizado a `v1.14.0-dev29`; CI y Preview pendientes.
+
+
+## 66. Conciliación de la tarjeta Trading 212 — evidencia independiente (27-12-2026)
+
+- Se localiza el extracto independiente de la tarjeta Paynetics para 01-01-2025 a 26-12-2026. Su resumen declara exactamente 7 compras y un volumen de débito total de `-135,35 EUR`; no hay retiradas de cajero, créditos, reembolsos ni pagos recibidos en la tarjeta.
+- Las siete compras son: Wallapop `-45,13 EUR` (09-09-2025), Steam `-4,87 EUR` (16-09-2025), Mercadona `-8,15 EUR` (29-01-2026), Repsol `-18,68 EUR` (30-01-2026), Steam `-3,67 EUR` (03-03-2026), Shopify `-1,00 EUR` (07-05-2026) e iFixit `-53,85 EUR` (27-08-2026). Los siete importes coinciden con siete líneas `Compra de tarjeta` del extracto de actividad Invest y suman `-135,35 EUR`.
+- El extracto de tarjeta explica que funciona con financiación Just-in-Time y que su resumen de compras no incluye transferencias desde/hacia Invest. Por tanto, las siete compras son el gasto económico y sus apuntes en Invest son su reflejo de financiación/liquidación: se contabilizan una sola vez. No se debe sumar el total de tarjeta una segunda vez como salida de cartera ni tratar el movimiento de financiación como un nuevo gasto.
+- Las marcas temporales impresas en ambos extractos no coinciden literalmente; la diferencia cambia entre 2 y 3 horas según la fecha. Esto apunta a convenciones de zona horaria distintas. No se fuerza un emparejamiento por timestamp; se conserva como conciliación por importe exacto, fecha y unicidad de la compra hasta normalizar la zona horaria o cotejar el ID en el CSV/API.
+- Los `Adyen` positivos y `Pago/Reembolso de Adyen` son movimientos del procesador/fondos, no evidencia suficiente de aportaciones bancarias externas. Deben conciliarse con la actividad de tarjeta y los registros de saldo; no se deben sumar como aportaciones externas por el mero texto del tipo.
+- Estado: importe y número de compras reconciliados con evidencia de un segundo extracto; falta validar el ID/contraparte y el desplazamiento horario en el CSV/API. No se modifica la elegibilidad de flujos hasta cerrar esa última parte.
+
+## 67. Costes Invest 2025 — marco de conciliación
+
+- El extracto anual de costes separa costes de producto de `3,29 EUR` (tasas, impuestos y costes de transacción de instrumentos) y costes de servicio de `2,41 EUR` (tarifa de cambio FX y pagos con tarjeta/proveedores). El total de costes y cargos es `5,70 EUR`; los retornos brutos de `104,14 EUR` pasan a retornos netos de `98,44 EUR`.
+- La explicación del informe identifica como costes de producto, entre otros, stamp duty, PTM levy, impuesto francés sobre transacciones, SEC/FINRA y retenciones; los costes de servicio Invest incluyen pagos por tarjeta/proveedor y tarifa FX.
+- Esto confirma que la categoría API `FEE` agrupa conceptos heterogéneos. No se clasificarán los 186 registros como FX. Para resolverlos se necesita cada componente `taxes[]`/fill o la coincidencia del movimiento en el extracto, evitando duplicar retenciones ya representadas en el desglose de dividendos.
+- El resumen anual del estado de cuenta muestra `Coste FX -2,41 EUR` y `Comisiones de terceros -0,46 EUR`; estos importes no se deben combinar sin reconciliación con los agregados `3,29 + 2,41 = 5,70 EUR` del informe de costes, ya que el alcance/categorización de cada documento no es idéntico.
