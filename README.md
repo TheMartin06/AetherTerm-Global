@@ -189,3 +189,8 @@ La inspección de movimientos ahora fuerza una lectura local del historial al ab
 ### Corrección de estado del inspector — dev24 (26-12-2026)
 
 La inspección de movimientos no debe iniciar una sincronización al abrirse: el listener delegado de Rendimiento ignora los clics dentro del inspector. Si el historial aún está descargándose, el estado del inspector lo indica expresamente. Los estados vacíos no quedan cacheados como resultado final, para que las siguientes páginas del historial permitan reintentar el render.
+
+
+### Corrección aislada del inspector — dev26 (27-12-2026)
+
+La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Dev26 parte del snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
