@@ -19,6 +19,7 @@ test("la exportación CSV oficial está integrada como acción manual y no inlin
   }
   assert.match(html, /value="2025-01-01"/);
   assert.match(html, /value="2026-12-26"/);
+  assert.match(html, /app\.js\?v=1\.14\.0-dev27/);
   assert.doesNotMatch(html, /\bonclick\s*=/i);
   assert.match(app, /fetch\('\/api\/t212-exports'/);
   assert.match(app, /action: 'request'/);
