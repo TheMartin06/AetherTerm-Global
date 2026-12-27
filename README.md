@@ -193,4 +193,4 @@ La inspección de movimientos no debe iniciar una sincronización al abrirse: el
 
 ### Corrección aislada del inspector — dev26 (27-12-2026)
 
-La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Dev26 parte del snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
+La vista de inspección utilizaba `setText` sin declararlo en su propio ámbito; la función homónima de atribución financiera es local a otra función y no se comparte. Se añade un setter local al inspector. No cambia la sincronización, el mapeo de transacciones ni ningún cálculo financiero. Build de prueba: v1.14.0-dev26, basado en el snapshot estable dev24; los experimentos que causaron el error de alcance de dev25 no se arrastran.
