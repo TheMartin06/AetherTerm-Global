@@ -719,7 +719,7 @@ test("does not extend Modified Dietz with a partial or wrong-currency current va
 });
 
 
-test("marks component attribution partial when a trade fill has no realized P&L value", () => {
+test("marks component attribution partial when a SELL fill has no realized P&L value", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
@@ -739,7 +739,7 @@ test("marks component attribution partial when a trade fill has no realized P&L 
       id: "trade-without-realized-pnl",
       hasFill: true,
       fillEventType: "TRADE",
-      side: "BUY",
+      side: "SELL",
       ticker: "ABC_US_EQ",
       fillCost: -50,
       currency: "EUR",
