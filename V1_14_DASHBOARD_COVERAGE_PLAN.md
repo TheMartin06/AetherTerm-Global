@@ -864,3 +864,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Modified Dietz ya no oculta un tramo válido por faltar snapshots cerca del inicio del periodo seleccionado. Si existe un único segmento continuo posterior, muestra su rentabilidad y las fechas reales cubiertas con estado `Parcial`. Las lagunas superiores a dos días siguen rompiendo la serie y no se enlazan a través de huecos.
 - Tests nuevos cubren allowlist/rangos BCE, parseo de CSV, conversión USD/GBP/HUF, protección de conversiones existentes, referencia demasiado antigua, estimación de flujos, periodos Dietz con apertura incompleta y marcadores de estimación en XIRR/atribución.
 - Los tipos BCE son referencia estadística diaria, no el tipo T212 ejecutado. Se conserva la distinción exacto/estimado y no se inventa una equivalencia para operaciones sin fecha o divisa fiable. No hay escrituras en Trading 212 o Neon.
+
+
+## 81. Dev36 — resultado Modified Dietz del segmento continuo válido (28-12-2026)
+
+- Cuando el periodo seleccionado contiene interrupciones pero queda exactamente un segmento continuo con al menos dos snapshots válidos, Modified Dietz publica el retorno de ese segmento junto con `coverageStartAt`, `coverageEndAt` y `coverageDays`. El estado sigue siendo `Parcial` y el resumen explica que no representa todo el periodo.
+- Esto permite aprovechar el tramo 21–28 dic, por ejemplo, sin fingir cobertura desde el inicio del mes. No se conectan snapshots a través de un registro parcial, un hueco largo ni una divisa distinta. Si hay más de un segmento independiente, el retorno agregado queda sin calcular.
+- Los tipos diarios BCE siguen siendo estimaciones identificadas y bloquean el estado `Completo`; se conservan los importes originales y el residual no conciliado no se fuerza a cero.
+- Las pruebas comprueban interrupción por snapshot parcial, movimiento sin conversión, cambio de divisa y hueco largo: se publica solo el segmento contiguo final y permanece `Parcial`.

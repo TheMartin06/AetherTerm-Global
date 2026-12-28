@@ -268,9 +268,11 @@ test("breaks the linked series at incomplete snapshots instead of bridging acros
     externalFlows: []
   });
 
-  assert.equal(result.ok, false);
+  assert.equal(result.ok, true);
   assert.equal(result.status, "partial");
-  assert.equal(result.overallReturnPct, null);
+  assert.ok(Math.abs(result.overallReturnPct - 10) < 1e-8);
+  assert.equal(result.coverageStartAt, "2026-01-21T00:00:00.000Z");
+  assert.equal(result.coverageEndAt, "2026-01-31T00:00:00.000Z");
   assert.equal(result.intervals[0].ok, false);
   assert.equal(result.intervals[1].ok, false);
   assert.equal(result.intervals[2].ok, true);
@@ -298,10 +300,12 @@ test("marks only the interval containing an unconverted external flow as not com
     }]
   });
 
+  assert.equal(result.ok, true);
   assert.equal(result.status, "partial");
   assert.equal(result.intervals[0].reason, "unavailable_external_flow_amount");
   assert.equal(result.intervals[1].ok, true);
-  assert.equal(result.overallReturnPct, null);
+  assert.ok(Math.abs(result.overallReturnPct - 9.090909090909083) < 1e-8);
+  assert.equal(result.coverageStartAt, "2026-01-11T00:00:00.000Z");
 });
 
 test("does not construct a series when one external flow has no valid date", () => {
@@ -332,11 +336,13 @@ test("does not bridge a base-currency change and starts a fresh segment only aft
     externalFlows: []
   });
 
+  assert.equal(result.ok, true);
   assert.equal(result.status, "partial");
   assert.equal(result.intervals[0].reason, "currency_mismatch");
   assert.equal(result.intervals[1].ok, true);
   assert.equal(result.intervals[1].currency, "USD");
-  assert.equal(result.overallReturnPct, null);
+  assert.ok(Math.abs(result.overallReturnPct - 10) < 1e-8);
+  assert.equal(result.currency, "USD");
 });
 
 test("rejects duplicated valuation timestamps rather than selecting one arbitrarily", () => {
@@ -381,12 +387,14 @@ test("breaks a chained return when snapshots are separated by a long gap", () =>
     maxIntervalDays: 2
   });
 
+  assert.equal(result.ok, true);
   assert.equal(result.status, "partial");
   assert.equal(result.intervals[0].reason, "snapshot_gap_too_large");
   assert.equal(result.intervals[0].maxIntervalDays, 2);
   assert.equal(result.intervals[1].ok, true);
   assert.equal(result.segments.length, 1);
-  assert.equal(result.overallReturnPct, null);
+  assert.ok(Math.abs(result.overallReturnPct - 10) < 1e-8);
+  assert.equal(result.coverageStartAt, "2026-01-10T00:00:00.000Z");
 });
 
 

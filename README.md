@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev35` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con conversión histórica estimada de flujos/intereses y cálculo Dietz sobre cobertura efectiva; CI y Preview pendientes de validación. No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev36` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con FX histórico estimado, XIRR/Modified Dietz sobre segmentos válidos y CI/Preview en validación. No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -302,3 +302,8 @@ El historial de transacciones de Trading 212 expone importe, divisa, fecha y ref
 La rentabilidad identificada puede mostrarse como `Estimado` cuando los componentes concilian numéricamente y la única aproximación remanente corresponde a tipos diarios BCE. Los registros sin fecha/tipo válido o sin serie histórica permanecen pendientes. Modified Dietz puede devolver el resultado del tramo de snapshots que sí tiene continuidad, indicando cobertura real y manteniendo estado `Parcial` si falta el inicio del periodo solicitado; los huecos grandes separan segmentos y no se agregan artificialmente. XIRR se marca como estimada si alguno de sus flujos depende del FX de referencia y como no calculable cuando no existe una raíz única.
 
 Estas conversiones son solo de lectura y se calculan en memoria en el navegador; no se modifican transacciones, balance, snapshots, Neon ni la cuenta de Trading 212.
+
+
+### v1.14.0-dev36 — Dietz parcial con tramo continuo demostrable (28-12-2026)
+
+Modified Dietz puede mostrar el rendimiento de un único segmento continuo que sí tenga dos valoraciones válidas en la misma divisa, aunque exista una interrupción anterior por snapshots parciales, huecos largos o cambio de divisa. La cifra se etiqueta `Cobertura parcial` y se acompaña de fechas reales de inicio/fin; nunca se enlaza el tramo a través del hueco ni se declara completo. Si existen varios segmentos separados, no se presenta un retorno agregado que pudiera ocultar el salto.
