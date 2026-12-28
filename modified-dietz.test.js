@@ -439,10 +439,14 @@ test("rejects a selected period whose first snapshot begins long after its reque
     externalFlows: []
   });
 
-  assert.equal(result.ok, false);
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "partial");
   assert.equal(result.reason, "snapshot_period_coverage_incomplete");
-  assert.equal(result.intervals.length, 0);
+  assert.equal(result.intervals.length, 1);
   assert.equal(result.openingLagMs > 80 * 24 * 60 * 60 * 1000, true);
+  assert.ok(Number.isFinite(result.overallReturnPct));
+  assert.equal(result.coverageStartAt, "2026-12-21T14:37:00.000Z");
+  assert.equal(result.coverageEndAt, "2026-12-23T14:28:00.000Z");
 });
 
 test("accepts a period opening snapshot inside the configured capture tolerance", () => {

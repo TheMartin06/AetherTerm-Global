@@ -1540,9 +1540,13 @@ test("does not label a short recent snapshot series as the selected three-month 
     computeXirr: () => 10
   });
 
-  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.equal(result.modifiedDietz.status, "partial");
+  assert.equal(result.modifiedDietz.ok, true);
   assert.equal(result.modifiedDietz.reason, "snapshot_period_coverage_incomplete");
   assert.equal(result.modifiedDietz.openingLagMs > 80 * 24 * 60 * 60 * 1000, true);
+  assert.ok(Number.isFinite(result.modifiedDietz.overallReturnPct));
+  assert.equal(result.modifiedDietz.coverageStartAt, "2026-12-21T14:37:00.000Z");
+  assert.equal(result.modifiedDietz.coverageEndAt, "2026-12-23T14:28:00.000Z");
 });
 
 test("allows period Modified Dietz when the first server snapshot is close to the requested opening", () => {
@@ -1618,4 +1622,52 @@ test("excludes same-currency-account FX conversion legs from external cash flows
   assert.equal(result.internalAccountTransferCount, 0);
   assert.equal(result.unresolvedExternalFlowCount, 0);
   assert.equal(result.flowHistoryComplete, true);
+});
+
+
+test("marks independently reconciled component and XIRR results as estimates when account flows use ECB reference FX", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    incomeComponentsReconciled: true,
+    transactions: [{
+      id: "estimated-deposit-usd",
+      type: "DEPOSIT",
+      amount: 117,
+      currency: "USD",
+      originalAmount: 117,
+      originalCurrency: "USD",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      fxRate: 100 / 117,
+      fxSource: "ecb_daily_reference_estimate",
+      fxEstimated: true,
+      fxMethod: "ECB_EXR_DAILY_REFERENCE",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000)
+    ],
+    terminalValuation: {
+      capturedAt: "2026-01-02T00:00:00.000Z",
+      total: 1200,
+      currency: "EUR",
+      dataStatus: "complete",
+      source: "trading212_live_account_summary"
+    },
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.estimatedFxFlowCount, 1);
+  assert.equal(result.estimatedFxComponentCount, 1);
+  assert.equal(result.componentAttributionStatus, "estimated");
+  assert.equal(result.xirrStatus, "estimated");
+  assert.equal(result.xirr, 10);
+  assert.equal(result.modifiedDietz.status, "partial");
+  assert.equal(result.modifiedDietz.estimatedFxFlowCount, 1);
+  assert.equal(result.modifiedDietz.ok, true);
 });

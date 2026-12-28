@@ -1,5 +1,6 @@
 import { requireOwnerSession } from "../lib/auth.js";
 import { createHash } from "node:crypto";
+import { buildEcbDailySeriesUrl, parseEcbDailyCsv, validateEcbFxRequest } from "../lib/ecb-fx.js";
 
 function buildAuthHeader(apiKey, apiSecret) {
   const key = (apiKey || "").trim();
@@ -1081,6 +1082,81 @@ async function handleT212HistoryExport(req, res, baseUrl, headers) {
   }
 }
 
+const ECB_FX_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const ecbDailySeriesCache = new Map();
+
+async function fetchEcbDailySeries(currency, from, to) {
+  const cacheKey = [currency, from, to].join("|");
+  const cached = ecbDailySeriesCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < ECB_FX_CACHE_TTL_MS) return cached.promise;
+
+  const promise = (async () => {
+    const url = buildEcbDailySeriesUrl(currency, from, to);
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "text/csv" },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("BCE HTTP " + response.status);
+    const rates = parseEcbDailyCsv(await response.text());
+    if (!rates.length) throw new Error("El BCE no devolvió observaciones diarias para " + currency + ".");
+    return rates;
+  })();
+
+  ecbDailySeriesCache.set(cacheKey, { cachedAt: Date.now(), promise });
+  try {
+    return await promise;
+  } catch (error) {
+    ecbDailySeriesCache.delete(cacheKey);
+    throw error;
+  }
+}
+
+async function handleHistoricalFxRequest(req, res) {
+  const validation = validateEcbFxRequest({
+    baseCurrency: req.query?.base,
+    currencies: req.query?.currencies,
+    from: req.query?.from,
+    to: req.query?.to
+  });
+  if (!validation.valid) {
+    return res.status(400).json({ ok: false, error: validation.error });
+  }
+
+  const rates = {};
+  const warnings = [];
+  const requestedForeignCurrencies = validation.currencies.filter((currency) => currency !== "EUR");
+  await Promise.all(requestedForeignCurrencies.map(async (currency) => {
+    try {
+      rates[currency] = await fetchEcbDailySeries(currency, validation.from, validation.to);
+    } catch (error) {
+      warnings.push(currency + ": " + String(error?.message || "no se pudo recuperar el tipo histórico").slice(0, 160));
+    }
+  }));
+
+  if (warnings.length && Object.keys(rates).length === 0) {
+    return res.status(502).json({
+      ok: false,
+      source: "ECB_EXR_DAILY_REFERENCE",
+      error: "No se pudieron recuperar los tipos históricos de referencia del BCE.",
+      warnings
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    source: "ECB_EXR_DAILY_REFERENCE",
+    rateConvention: "unidades de divisa por 1 EUR",
+    baseCurrency: validation.baseCurrency,
+    from: validation.from,
+    to: validation.to,
+    rates,
+    unavailableCurrencies: warnings
+  });
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   if (req.method !== "GET" && req.method !== "POST") {
@@ -1094,6 +1170,10 @@ export default async function handler(req, res) {
   // Rechazar cabeceras antiguas evita que el navegador vuelva a enviar secretos.
   if (req.headers["x-t212-key"] || req.headers["x-t212-secret"] || req.headers["x-t212-env"]) {
     return res.status(400).json({ connected: false, error: "No se aceptan credenciales Trading 212 desde el navegador. Configúralas en el servidor." });
+  }
+
+  if (req.method === "GET" && String(req.query?.section || "").toLowerCase() === "historical-fx") {
+    return handleHistoricalFxRequest(req, res);
   }
 
   const envMode = String(process.env.T212_ENV || "").trim().toLowerCase();

@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev34` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **587/587 pruebas correctas** y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev35` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con conversión histórica estimada de flujos/intereses y cálculo Dietz sobre cobertura efectiva; CI y Preview pendientes de validación. No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -293,3 +293,12 @@ El subtotal identificado (P&L realizado + no realizado + dividendos + intereses)
 ### Verificación desplegada de v1.14.0-dev34 (28-12-2026)
 
 GitHub Actions [run #52313381556](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52313381556) terminó con 587/587 pruebas aprobadas, 0 fallos y 69 suites. El Preview Vercel deployment `dpl_2bJUMcgV55jZgyV2ePNg6bBRGek8` está `READY` desde el mismo commit `fe60f273c40a7c5ab74717dad1e7240d5a7775ec`, y el alias estable `aetherterm-global-preview.vercel.app` apunta a él. Se verificó el inicio de Auth0 con cookie PKCE en el host canónico.
+
+
+### v1.14.0-dev35 — reconstrucción FX histórica y periodos parciales (28-12-2026)
+
+El historial de transacciones de Trading 212 expone importe, divisa, fecha y referencia, pero no siempre el tipo de conversión ejecutado por operación. Para los registros extranjeros sin conversión del broker, el Preview puede consultar las series diarias de referencia del Banco Central Europeo y reconstruir una conversión estimada usando el último día disponible en o antes de la fecha de la operación, con un máximo de siete días de arrastre. Se conservan importe/divisa originales y la fuente `ECB_EXR_DAILY_REFERENCE`; no se presenta esa conversión como el tipo realmente ejecutado por Trading 212. El endpoint usa la sesión de propietario y no necesita enviar credenciales T212 al navegador.
+
+La rentabilidad identificada puede mostrarse como `Estimado` cuando los componentes concilian numéricamente y la única aproximación remanente corresponde a tipos diarios BCE. Los registros sin fecha/tipo válido o sin serie histórica permanecen pendientes. Modified Dietz puede devolver el resultado del tramo de snapshots que sí tiene continuidad, indicando cobertura real y manteniendo estado `Parcial` si falta el inicio del periodo solicitado; los huecos grandes separan segmentos y no se agregan artificialmente. XIRR se marca como estimada si alguno de sus flujos depende del FX de referencia y como no calculable cuando no existe una raíz única.
+
+Estas conversiones son solo de lectura y se calculan en memoria en el navegador; no se modifican transacciones, balance, snapshots, Neon ni la cuenta de Trading 212.

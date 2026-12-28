@@ -359,3 +359,72 @@ test("rejects unknown export actions without contacting Trading 212", async () =
     }
   });
 });
+
+
+test("serves protected ECB daily reference rates without requiring or calling Trading 212", async () => {
+  await withEnv(env, async () => {
+    const originalFetch = globalThis.fetch;
+    const requestedCurrencies = [];
+    globalThis.fetch = async (url) => {
+      const parsed = new URL(String(url));
+      const match = parsed.pathname.match(/D\.([A-Z]{3})\.EUR\.SP00\.A$/);
+      assert.ok(match, "El endpoint debe consultar una serie ECB fija");
+      const currency = match[1];
+      requestedCurrencies.push(currency);
+      const units = currency === "USD" ? "1.17" : currency === "GBP" ? "0.86" : "365.2";
+      const csv = [
+        "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE",
+        `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-02,${units}`,
+        `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-05,${units}`
+      ].join("\\n");
+      return { ok: true, status: 200, text: async () => csv };
+    };
+    try {
+      const req = makeOwnerRequest("GET");
+      req.query = {
+        section: "historical-fx",
+        base: "EUR",
+        currencies: "USD,GBP,HUF",
+        from: "2026-01-01",
+        to: "2026-01-05"
+      };
+      const res = makeResponse();
+      await t212Handler(req, res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.ok, true);
+      assert.equal(res.body.source, "ECB_EXR_DAILY_REFERENCE");
+      assert.equal(res.body.rateConvention, "unidades de divisa por 1 EUR");
+      assert.equal(res.body.rates.USD[0].unitsPerEur, 1.17);
+      assert.equal(res.body.rates.GBP[1].unitsPerEur, 0.86);
+      assert.deepEqual(requestedCurrencies.sort(), ["GBP", "HUF", "USD"]);
+      assert.equal(res.body.rates.EUR, undefined);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("validates the historical FX request before contacting the ECB", async () => {
+  await withEnv(env, async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; throw new Error("No debe llamar al BCE"); };
+    try {
+      const req = makeOwnerRequest("GET");
+      req.query = {
+        section: "historical-fx",
+        base: "EUR",
+        currencies: "ABC",
+        from: "2026-01-01",
+        to: "2026-12-28"
+      };
+      const res = makeResponse();
+      await t212Handler(req, res);
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.body.ok, false);
+      assert.equal(calls, 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

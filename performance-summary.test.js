@@ -421,9 +421,9 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
   });
 
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev34"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev35"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.14-auth-origin-dev34/);
+    assert.match(workerSource, /aetherterm-v1.14-auth-origin-dev35/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
@@ -451,5 +451,72 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(htmlSource, /id="perf-realized-detail"/);
     assert.match(appSource, /realPnlEl\.textContent = `\$\{realizedSign\}\$\{apiRealized\.toFixed\(2\)\} \$\{safeAcc\}`/);
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
+  });
+});
+
+
+describe("Conversión histórica estimada de ingresos y flujos con tipos diarios BCE", () => {
+  it("convierte USD, GBP y HUF con el último tipo BCE disponible en o antes de la fecha", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "interest-usd", type: "INTEREST_ON_FREE_CASH", amount: 120, currency: "USD", dateTime: "2026-01-03T10:00:00Z" },
+      { id: "interest-gbp", type: "LENDING_INTEREST", amount: 80, currency: "GBP", dateTime: "2026-01-03T10:00:00Z" },
+      { id: "interest-huf", type: "INTEREST_ON_FREE_CASH", amount: 40000, currency: "HUF", dateTime: "2026-01-03T10:00:00Z" }
+    ];
+    const rates = {
+      USD: [{ date: "2026-01-02", unitsPerEur: 1.2 }],
+      GBP: [{ date: "2026-01-02", unitsPerEur: 0.8 }],
+      HUF: [{ date: "2026-01-02", unitsPerEur: 400 }]
+    };
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", rates);
+    assert.equal(enriched.estimatedCount, 3);
+    assert.equal(enriched.estimatedInterestCount, 3);
+    assert.equal(enriched.estimatedFlowCount, 0);
+    assert.equal(enriched.items[0].convertedAmount, 100);
+    assert.equal(enriched.items[1].convertedAmount, 100);
+    assert.equal(enriched.items[2].convertedAmount, 100);
+    assert.equal(enriched.items[0].fxSource, "ecb_daily_reference_estimate");
+    assert.equal(enriched.items[0].fxDate, "2026-01-02");
+    assert.equal(enriched.items[0].fxEstimated, true);
+
+    const summary = helpers.summarizeInterestIncome(enriched.items, "EUR");
+    assert.equal(summary.baseTotal, 300);
+    assert.equal(summary.unconvertedCount, 0);
+    assert.equal(summary.estimatedCount, 3);
+  });
+
+  it("no reutiliza tipos demasiado antiguos ni reemplaza conversiones verificadas del broker", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "old-usd", type: "INTEREST_ON_FREE_CASH", amount: 120, currency: "USD", dateTime: "2026-01-20T10:00:00Z" },
+      { id: "broker-gbp", type: "INTEREST_ON_FREE_CASH", amount: 80, currency: "GBP", convertedAmount: 92, baseCurrency: "EUR", fxSource: "broker_explicit", dateTime: "2026-01-03T10:00:00Z" }
+    ];
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", {
+      USD: [{ date: "2026-01-02", unitsPerEur: 1.2 }],
+      GBP: [{ date: "2026-01-02", unitsPerEur: 0.8 }]
+    });
+    assert.equal(enriched.estimatedCount, 0);
+    assert.equal(enriched.items[0].convertedAmount, undefined);
+    assert.equal(enriched.items[1].convertedAmount, 92);
+    assert.equal(enriched.items[1].fxSource, "broker_explicit");
+    assert.deepEqual(enriched.unresolvedByCurrency, [{ currency: "USD", count: 1 }]);
+  });
+
+  it("aplica el tipo de referencia diario también a depósitos y transferencias, sin tocar otros tipos", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "deposit-usd", type: "DEPOSIT", amount: 117, currency: "USD", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "transfer-gbp", type: "TRANSFER", amount: -85, currency: "GBP", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "unknown", type: "OTHER", amount: 10, currency: "USD", dateTime: "2026-01-05T10:00:00Z" }
+    ];
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", {
+      USD: [{ date: "2026-01-05", unitsPerEur: 1.17 }],
+      GBP: [{ date: "2026-01-05", unitsPerEur: 0.85 }]
+    });
+    assert.equal(enriched.estimatedCount, 2);
+    assert.equal(enriched.estimatedFlowCount, 2);
+    assert.equal(enriched.items[0].convertedAmount, 100);
+    assert.equal(enriched.items[1].convertedAmount, -100);
+    assert.equal(enriched.items[2].convertedAmount, undefined);
   });
 });

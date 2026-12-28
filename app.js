@@ -46,6 +46,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     const T212_POSITION_PRICE_MAX_AGE_MS = 60 * 60 * 1000;
     let performanceAttributionModulePromise = null;
     let performanceAttributionRenderSequence = 0;
+    let historicalFxEnrichmentCacheKey = "";
+    let historicalFxEnrichmentCacheResult = null;
+    let historicalFxEnrichmentCacheAt = 0;
+    let historicalFxEnrichmentPromise = null;
+    let historicalFxEnrichmentPromiseKey = "";
     let transactionAuditModulePromise = null;
     let transactionAuditRenderSequence = 0;
     let transactionAuditLastRenderKey = null;
@@ -76,6 +81,112 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? calculator(cashFlows, terminalValue, terminalDate)
         : null;
     }
+    async function getHistoricalFxEnrichedTransactions(transactions, accountCurrency) {
+      const sourceItems = Array.isArray(transactions) ? transactions : [];
+      const baseCurrency = normalizeCurrencyCode(accountCurrency || "");
+      const helpers = window.AetherTermPerformanceSummary;
+      if (!baseCurrency || !helpers?.applyHistoricalFxToTransactions || !sourceItems.length) {
+        return { items: sourceItems, estimatedCount: 0, estimatedInterestCount: 0, estimatedFlowCount: 0, estimatedFeeCount: 0, unresolvedByCurrency: [], error: null };
+      }
+
+      const eligibleTypes = new Set(["DEPOSIT", "WITHDRAW", "TRANSFER", "FEE", "INTEREST_ON_FREE_CASH", "LENDING_INTEREST"]);
+      const pending = sourceItems.filter((item) => {
+        const type = String(item?.type || "").trim().toUpperCase();
+        if (!eligibleTypes.has(type)) return false;
+        const currency = normalizeCurrencyCode(item?.originalCurrency || item?.currency || "");
+        const date = typeof item?.dateTime === "string" ? item.dateTime : "";
+        const alreadyConverted = item?.convertedAmount !== null && item?.convertedAmount !== undefined &&
+          Number.isFinite(Number(item.convertedAmount)) &&
+          normalizeCurrencyCode(item?.baseCurrency || "") === baseCurrency &&
+          item?.fxSource !== "missing_fx";
+        return Boolean(currency && currency !== baseCurrency && Number.isFinite(Date.parse(date)) && !alreadyConverted);
+      });
+      const currencies = [...new Set(pending.map((item) =>
+        normalizeCurrencyCode(item.originalCurrency || item.currency || "")
+      ))].filter(Boolean).sort();
+      if (!pending.length || !currencies.length) {
+        return { items: sourceItems, estimatedCount: 0, estimatedInterestCount: 0, estimatedFlowCount: 0, estimatedFeeCount: 0, unresolvedByCurrency: [], error: null };
+      }
+
+      const dates = pending.map((item) => new Date(item.dateTime).toISOString().slice(0, 10)).sort();
+      const from = dates[0];
+      const to = dates[dates.length - 1];
+      const fingerprint = pending.map((item) => [
+        item.id || item.reference || "",
+        item.type || "",
+        item.dateTime || "",
+        item.originalAmount ?? item.amount ?? "",
+        item.originalCurrency || item.currency || ""
+      ].join(":")).join("|");
+      const key = [baseCurrency, currencies.join(","), from, to, fingerprint].join("||");
+      const now = Date.now();
+      if (key === historicalFxEnrichmentCacheKey && historicalFxEnrichmentCacheResult &&
+          now - historicalFxEnrichmentCacheAt < (historicalFxEnrichmentCacheResult.error ? 5 * 60 * 1000 : 6 * 60 * 60 * 1000)) {
+        return historicalFxEnrichmentCacheResult;
+      }
+      if (key === historicalFxEnrichmentPromiseKey && historicalFxEnrichmentPromise) {
+        return historicalFxEnrichmentPromise;
+      }
+
+      historicalFxEnrichmentPromiseKey = key;
+      historicalFxEnrichmentPromise = (async () => {
+        try {
+          const query = new URLSearchParams({
+            section: "historical-fx",
+            base: baseCurrency,
+            currencies: currencies.join(","),
+            from,
+            to
+          });
+          const response = await fetch("/api/t212?" + query.toString(), {
+            method: "GET",
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+            credentials: "same-origin"
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok || payload?.ok !== true || !payload?.rates) {
+            throw new Error(payload?.error || "No se pudieron recuperar los tipos históricos diarios del BCE.");
+          }
+          const enriched = helpers.applyHistoricalFxToTransactions(
+            sourceItems,
+            baseCurrency,
+            payload.rates,
+            { maxCarryForwardDays: 7 }
+          );
+          return {
+            ...enriched,
+            error: null,
+            source: payload.source,
+            rateConvention: payload.rateConvention,
+            unavailableCurrencies: Array.isArray(payload.unavailableCurrencies) ? payload.unavailableCurrencies : [],
+            dateRange: { from: payload.from, to: payload.to }
+          };
+        } catch (error) {
+          return {
+            items: sourceItems,
+            estimatedCount: 0,
+            estimatedInterestCount: 0,
+            estimatedFlowCount: 0,
+            estimatedFeeCount: 0,
+            unresolvedByCurrency: currencies.map((currency) => ({
+              currency,
+              count: pending.filter((item) => normalizeCurrencyCode(item.originalCurrency || item.currency || "") === currency).length
+            })),
+            error: String(error?.message || "No se pudo completar la conversión histórica de referencia.").slice(0, 200)
+          };
+        }
+      })();
+
+      const result = await historicalFxEnrichmentPromise;
+      historicalFxEnrichmentCacheKey = key;
+      historicalFxEnrichmentCacheResult = result;
+      historicalFxEnrichmentCacheAt = Date.now();
+      historicalFxEnrichmentPromise = null;
+      historicalFxEnrichmentPromiseKey = "";
+      return result;
+    }
+
     function renderIntegrityIndicator(acc, totalsMeta) {
       const badgeEl = document.getElementById('perf-integrity-badge');
       const sumEl = document.getElementById('perf-integrity-summary');
@@ -434,6 +545,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unreliableTransferCount: 0,
         duplicateTransferCount: 0,
         currencyConversionCount: 0,
+        estimatedFxFlowCount: 0,
         cashFlowSeries: []
       };
       const items = Array.isArray(transactions) ? transactions : [];
@@ -493,6 +605,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           if (isTransfer) result.unconvertedTransferCount += 1;
           else result.unconvertedTxCount += 1;
           continue;
+        }
+
+        if (transaction?.fxEstimated === true || transaction?.fxSource === "ecb_daily_reference_estimate") {
+          result.estimatedFxFlowCount += 1;
         }
 
         const absoluteAmount = Math.abs(convertedAmount);
@@ -1462,6 +1578,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
       if (options.ordersTruncated) incompleteReasons.push('historial de órdenes incompleto');
 
+      const estimatedFxInterestCount = Math.max(0, Math.floor(Number(options.estimatedFxInterestCount || 0)));
+      const estimatedFxFlowCount = Math.max(0, Math.floor(Number(options.estimatedFxFlowCount || 0)));
+      const estimatedFxFeeCount = Math.max(0, Math.floor(Number(options.estimatedFxFeeCount || 0)));
+      const estimatedFxCount = estimatedFxInterestCount + estimatedFxFlowCount + estimatedFxFeeCount;
+      const estimatedReasons = [];
+      if (estimatedFxInterestCount > 0) estimatedReasons.push(`${estimatedFxInterestCount} abono(s) de intereses convertidos con tipo histórico diario BCE estimado`);
+      if (estimatedFxFlowCount > 0) estimatedReasons.push(`${estimatedFxFlowCount} flujo(s) de capital convertidos con tipo histórico diario BCE estimado`);
+      if (estimatedFxFeeCount > 0) estimatedReasons.push(`${estimatedFxFeeCount} comisión(es) convertidas con tipo histórico diario BCE estimado`);
+
       let reconciliation = null;
       if (options.requireReferenceReconciliation === true) {
         const referenceTotalReturn = parseOptionalFiniteNumber(options.referenceTotalReturn);
@@ -1496,10 +1621,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incompleteReasons.push('pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker');
       }
 
+      const complete = value !== null && incompleteReasons.length === 0 && estimatedFxCount === 0;
+      const estimated = value !== null && incompleteReasons.length === 0 && estimatedFxCount > 0;
       return {
         value,
-        complete: value !== null && incompleteReasons.length === 0,
-        reason: incompleteReasons.join(' · '),
+        complete,
+        estimated,
+        estimatedFxCount,
+        reason: [...incompleteReasons, ...estimatedReasons].join(' · '),
         reconciliation
       };
     }
@@ -2029,7 +2158,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return messages[reason] || "El cálculo no es comparable con los datos actuales.";
     }
 
-    async function renderPerformanceAttributionPanel(accountCurrency, transactions, dividends, orders) {
+    async function renderPerformanceAttributionPanel(accountCurrency, transactions, dividends, orders, incomeComponentsReconciled = false) {
       const panel = document.getElementById("perf-attribution-panel");
       if (!panel) return;
 
@@ -2141,7 +2270,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           snapshotsComplete,
           snapshotPeriodStartAt: new Date(getSnapshotPeriodStartMs(activeEvolutionPeriod)).toISOString(),
           snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
-          incomeComponentsReconciled: false,
+          incomeComponentsReconciled: incomeComponentsReconciled === true,
           computeXirr: window.AetherTermXirr?.computeMoneyWeightedXirr,
           maxIntervalDays: 2
         });
@@ -2150,12 +2279,29 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
         const fullStatus = result.status === "complete" &&
           result.componentAttributionStatus === "complete";
-        setStatus(statusEl, fullStatus ? "Completa" : "Parcial", fullStatus ? "success" : "warning", fullStatus ? 'ready' : 'partial', fullStatus ? "Atribución completa con los componentes disponibles." : "Hay componentes o secciones del historial pendientes de conciliación.");
+        const estimatedStatus = !fullStatus && result.flowHistoryComplete === true &&
+          result.componentAttributionStatus === "estimated";
+        const statusLabel = fullStatus ? "Completa" : (estimatedStatus ? "Estimada" : "Parcial");
+        const statusSummary = fullStatus
+          ? "Atribución completa con los componentes disponibles."
+          : (estimatedStatus
+            ? "Componentes conciliados; parte de las conversiones de divisa utiliza tipos diarios de referencia BCE, no el tipo ejecutado del broker."
+            : "Hay componentes, flujos o secciones del historial pendientes de conciliación.");
+        setStatus(statusEl, statusLabel, fullStatus ? "success" : "warning", fullStatus ? 'ready' : 'partial', statusSummary);
 
-        if (result.xirrStatus === "complete" && Number.isFinite(result.xirr)) {
+        if ((result.xirrStatus === "complete" || result.xirrStatus === "estimated") && Number.isFinite(result.xirr)) {
+          const isEstimatedXirr = result.xirrStatus === "estimated";
           const sign = result.xirr >= 0 ? "+" : "";
-          setStatus(xirrStatusEl, "Calculada", "success", 'ready', "XIRR calculada con flujos y valoración terminal comparables.");
-          setText(xirrEl, sign + result.xirr.toFixed(2) + "%");
+          setStatus(
+            xirrStatusEl,
+            isEstimatedXirr ? "Estimación" : "Calculada",
+            isEstimatedXirr ? "warning" : "success",
+            isEstimatedXirr ? 'partial' : 'ready',
+            isEstimatedXirr
+              ? "XIRR calculada con uno o más flujos convertidos usando tipos diarios de referencia BCE; no es el tipo de ejecución de Trading 212."
+              : "XIRR calculada con flujos y valoración terminal comparables."
+          );
+          setText(xirrEl, (isEstimatedXirr ? "≈" : "") + sign + result.xirr.toFixed(2) + "%");
           const terminalLabel = result.terminalSnapshotAt
             ? formatMadridTimestamp(result.terminalSnapshotAt)
             : "—";
@@ -2164,9 +2310,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             : "último snapshot histórico";
           setText(xirrDetailEl, "Anualizada · " + result.externalFlowCount + " movimiento(s) DEPOSIT/WITHDRAW + " +
             Number(result.internalAccountTransferCount || 0) + " transferencia(s) interna(s) de Invest · " +
-            terminalSource + " " + terminalLabel + ".");
+            terminalSource + " " + terminalLabel +
+            (isEstimatedXirr ? " · " + Number(result.estimatedFxFlowCount || 0) + " flujo(s) con tipo diario BCE estimado." : "."));
         } else {
-          setStatus(xirrStatusEl, result.xirrStatus === "not_comparable" ? "No comparable" : "Pendiente", "warning", result.xirrStatus === "not_comparable" ? 'not_comparable' : 'partial', performanceAttributionIssueMessage(result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied"));
+          const xirrNotComputable = result.xirrStatus === "not_computable";
+          const xirrNotComparable = result.xirrStatus === "not_comparable" || xirrNotComputable;
+          setStatus(
+            xirrStatusEl,
+            xirrNotComputable ? "No calculable" : (xirrNotComparable ? "No comparable" : "Pendiente"),
+            "warning",
+            xirrNotComparable ? 'not_comparable' : 'partial',
+            performanceAttributionIssueMessage(result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied")
+          );
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const flowDetails = performanceAttributionFlowIssueDetails(result);
@@ -2174,14 +2329,33 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
 
         const dietz = result.modifiedDietz || {};
-        if (dietz.status === "complete" && Number.isFinite(dietz.overallReturnPct)) {
+        if (dietz.ok === true && Number.isFinite(dietz.overallReturnPct)) {
+          const dietzComplete = dietz.status === "complete";
+          const estimatedDietz = Number(dietz.estimatedFxFlowCount || 0) > 0;
           const sign = dietz.overallReturnPct >= 0 ? "+" : "";
-          setStatus(dietzStatusEl, "Completa", "success", 'ready', "Modified Dietz calculado con intervalos y snapshots válidos.");
-          setText(dietzEl, sign + dietz.overallReturnPct.toFixed(2) + "%");
+          const dietzLabel = dietzComplete ? "Completa" : (estimatedDietz ? "Estimación" : "Cobertura parcial");
+          const dietzValuePrefix = estimatedDietz ? "≈" : "";
+          const dietzSummary = dietzComplete
+            ? "Modified Dietz calculado con cobertura completa e intervalos válidos."
+            : (estimatedDietz
+              ? "Modified Dietz usa flujos convertidos con tipos diarios de referencia BCE; el porcentaje es estimado."
+              : "Resultado calculado solo para el tramo histórico realmente cubierto; no representa todo el periodo seleccionado.");
+          setStatus(dietzStatusEl, dietzLabel, dietzComplete ? "success" : "warning", dietzComplete ? 'ready' : 'partial', dietzSummary);
+          setText(dietzEl, dietzValuePrefix + sign + dietz.overallReturnPct.toFixed(2) + "%");
+          const coverageRange = dietz.coverageStartAt && dietz.coverageEndAt
+            ? "Cobertura real " + formatMadridTimestamp(dietz.coverageStartAt) + " — " + formatMadridTimestamp(dietz.coverageEndAt)
+            : activeEvolutionPeriod;
+          const openingNote = dietz.reason === "snapshot_period_coverage_incomplete"
+            ? " · faltan capturas al inicio del periodo solicitado"
+            : "";
+          const fxNote = estimatedDietz
+            ? " · " + Number(dietz.estimatedFxFlowCount || 0) + " flujo(s) con FX de referencia BCE"
+            : "";
           setText(
             dietzDetailEl,
-            dietz.intervalCount + " intervalo(s) · " + currency + " · " + activeEvolutionPeriod +
-              (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual." : ".")
+            dietz.intervalCount + " intervalo(s) · " + currency + " · " + coverageRange +
+              (result.modifiedDietzUsesTerminalValuation ? " · incluye valoración actual" : "") +
+              openingNote + fxNote + "."
           );
         } else {
           setStatus(dietzStatusEl, dietz.ok ? "Parcial" : "No comparable", "warning", dietz.ok ? 'partial' : 'not_comparable', "Modified Dietz no dispone de cobertura comparable suficiente para todo el periodo.");
@@ -2393,6 +2567,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (sequence !== transactionAuditRenderSequence) return;
         const audit = module.buildTransactionAudit(rows, accountCurrency, orders, performanceLedger);
         const summary = audit.summary;
+        const estimatedFxRecords = (Array.isArray(rows) ? rows : []).filter((entry) =>
+          entry?.fxEstimated === true || entry?.fxSource === "ecb_daily_reference_estimate"
+        );
         if (statusEl) setText(statusEl, sectionComplete
           ? "Trading 212 ha confirmado el final del historial descargado."
           : "Cobertura parcial: los registros visibles todavía no representan necesariamente todo el historial.");
@@ -2402,7 +2579,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           summary.currencyConversionPairCount + " conversiones de divisa conciliadas · " +
           summary.unreconciledFeeRecordCount + " FEE pendientes de atribución · " +
           summary.transferCount + " transferencias internas · " +
-          summary.unknownRecordCount + " tipos no reconocidos"
+          summary.unknownRecordCount + " tipos no reconocidos · " +
+          estimatedFxRecords.length + " conversión(es) con referencia diaria BCE estimada"
         );
         if (contentEl) {
           const group = (label, items, note, key) =>
@@ -2414,6 +2592,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           contentEl.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
             group("Cambio de divisa · conciliado", audit.records.currencyConversionRecords,
               "Dos apuntes DEPOSIT/WITHDRAW con misma fecha UTC, importes opuestos por divisa y una única pata en la moneda de cuenta. Se excluyen de aportaciones y retiradas externas.", "fx-paired") +
+            group("FX de referencia BCE · estimadas", estimatedFxRecords,
+              "Conversión aproximada con el tipo diario de referencia BCE del día de la operación (último día hábil anterior, máximo siete días). No es el tipo de ejecución de Trading 212 y queda identificada como estimación.", "fx-estimated") +
             group("DEPOSIT / WITHDRAW sin conversión EUR", audit.records.unresolvedCashFlows,
               "Se muestran los importes originales y el motivo de la falta de conversión. No se aplica un tipo de cambio actual ni se excluyen automáticamente del capital.", "cash") +
              group("FEE · pendientes de atribución", audit.records.feeRecords,
@@ -2443,8 +2623,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const safeAcc = escapeHtml(acc || '—');
       const orders = Array.isArray(t212ActivityState.orders) ? t212ActivityState.orders : [];
       const dividends = Array.isArray(t212ActivityState.dividends) ? t212ActivityState.dividends : [];
-      const transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
-      void renderPerformanceAttributionPanel(acc, transactions, dividends, orders);
+      let transactions = Array.isArray(t212ActivityState.transactions) ? t212ActivityState.transactions : [];
+      let historicalFxResult = null;
+      if (t212ActivityState.doneSections?.transactions === true && transactions.length > 0) {
+        historicalFxResult = await getHistoricalFxEnrichedTransactions(transactions, acc);
+        if (Array.isArray(historicalFxResult.items)) transactions = historicalFxResult.items;
+      }
       const classifyTransaction = (transaction) =>
         window.AetherTermPerformanceSummary?.classifyTransactionEvent(transaction?.type) || 'unclassified';
       let unreconciledFeeCount = transactions.filter((item) => classifyTransaction(item) === 'unreconciled_fee').length;
@@ -2485,6 +2669,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         unreliableTransferCount,
         duplicateTransferCount,
         currencyConversionCount,
+        estimatedFxFlowCount,
         netInvestCapital,
         cashFlowCount,
         cashFlowSeries
@@ -2754,7 +2939,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.baseTotal !== null && cashInterestSummary?.baseTotal !== undefined) {
           const interestSign = cashInterestSummary.baseTotal >= 0 ? '+' : '';
           const interestValueLabel = `${interestSign}${cashInterestSummary.baseTotal.toFixed(2)} ${safeAcc}`;
-          cashInterestTotalEl.textContent = transactionsHistoryComplete ? interestValueLabel : 'Parcial · ' + interestValueLabel;
+          cashInterestTotalEl.textContent = cashInterestSummary?.estimatedCount > 0
+            ? 'Estimado · ' + interestValueLabel
+            : (transactionsHistoryComplete ? interestValueLabel : 'Parcial · ' + interestValueLabel);
         } else {
           cashInterestTotalEl.textContent = '—';
         }
@@ -2765,6 +2952,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.cashCount) detailParts.push(`${cashInterestSummary.cashCount} abono(s) de interés sobre efectivo`);
         if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de préstamo de acciones`);
         if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
+        if (cashInterestSummary?.estimatedCount) detailParts.push(`${cashInterestSummary.estimatedCount} convertido(s) con tipo diario de referencia BCE (estimación; no es el tipo ejecutado por Trading 212)`);
+        if (historicalFxResult?.error) detailParts.push('FX histórico no disponible: ' + historicalFxResult.error);
         if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);
         if (cashInterestSummary?.duplicateCount) detailParts.push(`${cashInterestSummary.duplicateCount} duplicado(s) omitido(s) por ID de origen`);
@@ -2978,6 +3167,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
+          estimatedFxInterestCount: Number(cashInterestSummary?.estimatedCount || 0),
+          estimatedFxFlowCount: Number(estimatedFxFlowCount || 0),
+          estimatedFxFeeCount: Number(historicalFxResult?.estimatedFeeCount || 0),
           transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || unconvertedTxCount > 0 || undatedExternalTxCount > 0 || unclassifiedTransactionCount > 0 || unreliableExternalTxCount > 0 || duplicateExternalTxCount > 0 || unconvertedTransferCount > 0 || undatedTransferCount > 0 || unreliableTransferCount > 0 || duplicateTransferCount > 0,
           ordersTruncated: !ordersComplete,
           requireReferenceReconciliation: true,
@@ -2986,13 +3178,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             : null,
           reconciliationTolerance: 0.02
         });
+        void renderPerformanceAttributionPanel(acc, transactions, dividends, orders, known.complete || known.estimated);
         if (known.value === null) {
           knownTotalEl.textContent = '—';
           knownTotalEl.className = 'text-base font-extrabold text-slate-400 mt-1';
           knownDetEl.textContent = known.reason;
         } else {
           const kSign = known.value >= 0 ? '+' : '';
-          knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
+          const knownPrefix = known.estimated ? 'Estimado · ' : (known.complete ? '' : 'Parcial · ');
+          knownTotalEl.textContent = `${knownPrefix}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
           const reconciliation = known.reconciliation;
           const referenceDetail = reconciliation?.referenceTotalReturn === null || !reconciliation
@@ -3003,7 +3197,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             : `Diferencia cuenta − componentes ${reconciliation.difference > 0 ? '+' : ''}${reconciliation.difference.toFixed(2)} ${safeAcc}`;
           const reconciliationLabel = known.complete
             ? 'Componentes conciliados'
-            : known.reason;
+            : (known.estimated ? 'Componentes conciliados con conversiones históricas BCE estimadas' : known.reason);
           knownDetEl.textContent = [
             `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}`,
             referenceDetail,
@@ -3027,7 +3221,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
               ? null
               : Number(row.value)
           }));
-          const contributionComparable = known.complete === true &&
+          const contributionComparable = (known.complete === true || known.estimated === true) &&
             contributionRows.every((row) => row.numeric !== null && Number.isFinite(row.numeric));
 
           if (!contributionComparable) {
@@ -3040,14 +3234,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             );
           } else {
             const maxMagnitude = Math.max(0, ...contributionRows.map((row) => Math.abs(row.numeric)));
-            contributionStatus.textContent = 'Completo · eje de equilibrio';
+            contributionStatus.textContent = known.estimated
+              ? 'Estimado · eje de equilibrio'
+              : 'Completo · eje de equilibrio';
             const accessibleRows = contributionRows.map((row) =>
               row.label + ': ' + (row.numeric >= 0 ? 'ganancia ' : 'pérdida ') +
               Math.abs(row.numeric).toFixed(2) + ' ' + safeAcc
             ).join('. ');
             contributionChart.setAttribute(
               'aria-label',
-              'Componentes completos del resultado conocido. El eje central representa cero; ' +
+              (known.estimated
+                ? 'Componentes estimados con tipos diarios de referencia BCE. El eje central representa cero; '
+                : 'Componentes completos del resultado conocido. El eje central representa cero; ') +
               'las pérdidas se extienden hacia la izquierda y las ganancias hacia la derecha. ' +
               accessibleRows + '. Las barras comparan magnitudes absolutas, no porcentajes del total.'
             );
