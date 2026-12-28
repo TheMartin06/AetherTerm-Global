@@ -378,12 +378,16 @@ it("manual dividend event uses a valid account currency when position currency i
 });
 
 
-it("keeps the known performance total partial only when income components are present and unreconciled", () => {
+it("conciliates known performance components against an independent account-return reference", () => {
   const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
   assert.match(appSource, /incomeDividendCount \+= 1/);
-  assert.match(appSource, /incomeComponentsReconciled: incomeDividendCount === 0 && Number\(cashInterestSummary\?\.count \|\| 0\) === 0/);
+  assert.match(appSource, /requireReferenceReconciliation: true/);
+  assert.match(appSource, /referenceTotalReturn: !isHistoryIncomplete && cashFlowCount > 0 && hasFreshAccountValue/);
+  assert.match(appSource, /reconciliationTolerance: 0\.02/);
   assert.match(appSource, /returnOfCapitalDistributions: returnOfCapitalCount/);
-  assert.match(appSource, /pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker/);
+  assert.match(appSource, /taxAdjustmentDistributions: taxAdjustmentDistributionCount/);
+  assert.match(appSource, /diferencia pendiente de atribuir/);
+  assert.match(appSource, /no se vuelve a sumar al P&L no realizado/);
 });
 
 
