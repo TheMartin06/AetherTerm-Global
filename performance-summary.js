@@ -164,6 +164,124 @@
     return { items, duplicateCount, unreliableIdentityCount };
   }
 
+  function dateOnlyUtc(value) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const milliseconds = Date.parse(value);
+    return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString().slice(0, 10) : null;
+  }
+
+  function findEcbRateForDate(series, requestedDate, maxCarryForwardDays = 7) {
+    if (!Array.isArray(series) || !requestedDate) return null;
+    const maxAge = Number.isFinite(Number(maxCarryForwardDays))
+      ? Math.max(0, Math.min(7, Math.floor(Number(maxCarryForwardDays))))
+      : 7;
+    const requestedMs = Date.parse(requestedDate + "T00:00:00.000Z");
+    if (!Number.isFinite(requestedMs)) return null;
+    let selected = null;
+    for (const row of series) {
+      const rowDate = dateOnlyUtc(String(row?.date || "") + "T00:00:00.000Z");
+      const unitsPerEur = Number(row?.unitsPerEur);
+      if (!rowDate || !Number.isFinite(unitsPerEur) || unitsPerEur <= 0) continue;
+      const rowMs = Date.parse(rowDate + "T00:00:00.000Z");
+      if (rowMs <= requestedMs && (!selected || rowMs > selected.ms)) {
+        selected = { date: rowDate, unitsPerEur, ms: rowMs };
+      }
+    }
+    if (!selected || requestedMs - selected.ms > maxAge * 86400000) return null;
+    return { date: selected.date, unitsPerEur: selected.unitsPerEur, ageDays: Math.floor((requestedMs - selected.ms) / 86400000) };
+  }
+
+  function applyHistoricalFxToTransactions(transactions, accountCurrency, ratesByCurrency = {}, options = {}) {
+    const baseCurrency = firstCurrencyCode(accountCurrency);
+    const items = Array.isArray(transactions) ? transactions : [];
+    if (!baseCurrency) return { items, estimatedCount: 0, estimatedInterestCount: 0, estimatedFlowCount: 0, estimatedFeeCount: 0, unresolvedByCurrency: [] };
+    const maxCarryForwardDays = options.maxCarryForwardDays ?? 7;
+    const unresolvedByCurrency = new Map();
+    let estimatedCount = 0;
+    let estimatedInterestCount = 0;
+    let estimatedFlowCount = 0;
+    let estimatedFeeCount = 0;
+
+    const enriched = items.map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const type = String(item.type || "").trim().toUpperCase();
+      if (!["DEPOSIT", "WITHDRAW", "TRANSFER", "FEE", "INTEREST_ON_FREE_CASH", "LENDING_INTEREST"].includes(type)) return item;
+
+      const alreadyConverted = firstFiniteNumber(item.convertedAmount) !== null &&
+        firstCurrencyCode(item.baseCurrency) === baseCurrency &&
+        String(item.fxSource || "") !== "missing_fx";
+      if (alreadyConverted) return item;
+
+      const amount = firstFiniteNumber(item.originalAmount, item.amount);
+      const sourceCurrency = firstCurrencyCode(item.originalCurrency, item.currency);
+      const transactionDate = dateOnlyUtc(item.dateTime);
+      if (amount === null || !sourceCurrency || !transactionDate) return item;
+      if (sourceCurrency === baseCurrency) {
+        return {
+          ...item,
+          originalAmount: amount,
+          originalCurrency: sourceCurrency,
+          convertedAmount: amount,
+          baseCurrency,
+          fxRate: 1,
+          fxDate: transactionDate,
+          fxSource: "account_base",
+          pendingConversion: false
+        };
+      }
+
+      const sourceRate = sourceCurrency === "EUR"
+        ? { date: transactionDate, unitsPerEur: 1, ageDays: 0 }
+        : findEcbRateForDate(ratesByCurrency[sourceCurrency], transactionDate, maxCarryForwardDays);
+      const baseRate = baseCurrency === "EUR"
+        ? { date: transactionDate, unitsPerEur: 1, ageDays: 0 }
+        : findEcbRateForDate(ratesByCurrency[baseCurrency], transactionDate, maxCarryForwardDays);
+      if (!sourceRate || !baseRate) {
+        unresolvedByCurrency.set(sourceCurrency, (unresolvedByCurrency.get(sourceCurrency) || 0) + 1);
+        return item;
+      }
+
+      // ECB series quote currency units per EUR. Convert source -> EUR -> account currency.
+      const fxRate = baseRate.unitsPerEur / sourceRate.unitsPerEur;
+      const convertedAmount = Number((amount * fxRate).toFixed(8));
+      if (!Number.isFinite(convertedAmount)) {
+        unresolvedByCurrency.set(sourceCurrency, (unresolvedByCurrency.get(sourceCurrency) || 0) + 1);
+        return item;
+      }
+
+      estimatedCount += 1;
+      if (type === "INTEREST_ON_FREE_CASH" || type === "LENDING_INTEREST") estimatedInterestCount += 1;
+      else if (type === "DEPOSIT" || type === "WITHDRAW" || type === "TRANSFER") estimatedFlowCount += 1;
+      else if (type === "FEE") estimatedFeeCount += 1;
+
+      return {
+        ...item,
+        originalAmount: amount,
+        originalCurrency: sourceCurrency,
+        convertedAmount,
+        baseCurrency,
+        fxRate,
+        fxDate: sourceRate.date,
+        fxBaseDate: baseRate.date,
+        fxSource: "ecb_daily_reference_estimate",
+        fxEstimated: true,
+        fxMethod: "ECB_EXR_DAILY_REFERENCE",
+        pendingConversion: false
+      };
+    });
+
+    return {
+      items: enriched,
+      estimatedCount,
+      estimatedInterestCount,
+      estimatedFlowCount,
+      estimatedFeeCount,
+      unresolvedByCurrency: Array.from(unresolvedByCurrency.entries())
+        .map(([currency, count]) => ({ currency, count }))
+        .sort((a, b) => a.currency.localeCompare(b.currency))
+    };
+  }
+
   function summarizeCashInterest(transactions, accountCurrency, options = {}) {
     const baseCurrency = firstCurrencyCode(accountCurrency);
     const rawItems = (Array.isArray(transactions) ? transactions : []).filter((item) =>
@@ -185,6 +303,7 @@
     let baseCount = 0;
     let unconvertedCount = 0;
     let missingCount = 0;
+    let estimatedCount = 0;
     const foreignByCurrency = new Map();
 
     for (const item of items) {
@@ -213,6 +332,7 @@
       if (converted !== null) {
         baseTotal += converted;
         baseCount += 1;
+        if (item?.fxEstimated === true || item?.fxSource === "ecb_daily_reference_estimate") estimatedCount += 1;
       } else {
         unconvertedCount += 1;
         foreignByCurrency.set(currency, (foreignByCurrency.get(currency) || 0) + amount);
@@ -229,6 +349,7 @@
       baseCount,
       unconvertedCount,
       missingCount,
+      estimatedCount,
       foreignByCurrency: Array.from(foreignByCurrency.entries())
         .map(([currency, amount]) => ({ currency, amount: Number(amount.toFixed(2)) }))
         .sort((a, b) => a.currency.localeCompare(b.currency))
@@ -268,6 +389,7 @@
       baseCount,
       unconvertedCount: cash.unconvertedCount + lending.unconvertedCount,
       missingCount: cash.missingCount + lending.missingCount,
+      estimatedCount: cash.estimatedCount + lending.estimatedCount,
       cashBaseTotal: cash.baseCount ? cash.baseTotal : null,
       lendingBaseTotal: lending.baseCount ? lending.baseTotal : null,
       cashCount: cashItems.length,
@@ -313,22 +435,27 @@
     let currencyMismatchCount = 0;
 
     for (const fill of tradeFills) {
-      const realized = fill?.realizedProfitLoss;
-      if (realized === null || realized === undefined ||
-          (typeof realized !== "number" && typeof realized !== "string") ||
-          (typeof realized === "string" && realized.trim() === "") ||
-          !Number.isFinite(Number(realized))) {
+      const rawRealized = fill?.realizedProfitLoss;
+      const side = String(fill?.side || "").trim().toUpperCase();
+      // An opening BUY in an Invest account cannot realise a gain or loss.
+      // Some API payloads omit this zero-valued field; a SELL without P&L
+      // remains unresolved and is never silently treated as zero.
+      const missingRealized = rawRealized === null || rawRealized === undefined ||
+        (typeof rawRealized !== "number" && typeof rawRealized !== "string") ||
+        (typeof rawRealized === "string" && rawRealized.trim() === "") ||
+        !Number.isFinite(Number(rawRealized));
+      if (missingRealized && side !== "BUY") {
         missingCount += 1;
         continue;
       }
 
-      const currency = String(fill?.realizedCurrency || "").trim().toUpperCase();
+      const currency = String(fill?.realizedCurrency || fill?.currency || "").trim().toUpperCase();
       if (!baseCurrency || !currency || currency !== baseCurrency) {
         currencyMismatchCount += 1;
         continue;
       }
 
-      value += Number(realized);
+      value += missingRealized ? 0 : Number(rawRealized);
       validCount += 1;
     }
 
@@ -365,6 +492,7 @@
     readRealizedPnl,
     classifyDividendEvent,
     classifyTransactionEvent,
+    applyHistoricalFxToTransactions,
     summarizeCashInterest,
     summarizeInterestIncome,
     summarizeExecutedOrders,

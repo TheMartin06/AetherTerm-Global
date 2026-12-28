@@ -489,3 +489,177 @@ test("signed internal transfers preserve their direction and use the Invest-acco
   assert.equal(result.entries[1].portfolioCashFlow, -42.08);
   assert.equal(result.entries.every((entry) => entry.dataStatus === "complete"), true);
 });
+
+
+test("matches a FEE to a fill tax only when timestamp, currency and amount identify one unique execution", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "fee-1", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-06T09:30:00Z"
+    }],
+    orders: [{
+      id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+      ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+      realizedProfitLoss: 0, realizedCurrency: "EUR",
+      taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+      fillOccurredAt: "2026-01-06T09:30:00Z"
+    }]
+  });
+
+  const fee = result.entries.find((entry) => entry.kind === "fee");
+  assert.deepEqual(fee.feeReconciliation, {
+    status: "matched_fill_tax",
+    taxName: "STAMP_DUTY",
+    fillId: "fill-1",
+    ticker: "ABC_US_EQ"
+  });
+  assert.equal(result.summary.reconciledFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 0);
+});
+
+test("does not guess when multiple fill tax records could explain the same FEE", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "fee-ambiguous", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-06T09:30:00Z"
+    }],
+    orders: [
+      {
+        id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+        taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+        fillOccurredAt: "2026-01-06T09:30:00Z"
+      },
+      {
+        id: "fill-2", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        ticker: "XYZ_US_EQ", fillCost: -100, currency: "EUR",
+        taxes: [{ name: "SEC_FEE", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+        fillOccurredAt: "2026-01-06T09:30:00Z"
+      }
+    ]
+  });
+
+  const fee = result.entries.find((entry) => entry.kind === "fee");
+  assert.equal(fee.feeReconciliation.status, "ambiguous");
+  assert.equal(result.summary.reconciledFeeCount, 0);
+  assert.equal(result.summary.ambiguousFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 1);
+});
+
+
+test("treats omitted realised P&L on a BUY as zero only in the verified account currency", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [
+      {
+        id: "buy-without-realised", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        fillCost: -100, currency: "EUR", realizedProfitLoss: null, realizedCurrency: "EUR",
+        fillOccurredAt: "2026-01-08T10:00:00Z"
+      },
+      {
+        id: "sell-without-realised", hasFill: true, fillEventType: "TRADE", side: "SELL",
+        fillCost: 110, currency: "EUR", realizedProfitLoss: null, realizedCurrency: "EUR",
+        fillOccurredAt: "2026-01-09T10:00:00Z"
+      },
+      {
+        id: "buy-foreign", hasFill: true, fillEventType: "TRADE", side: "BUY",
+        fillCost: -100, currency: "USD", realizedProfitLoss: null, realizedCurrency: "USD",
+        fillOccurredAt: "2026-01-10T10:00:00Z"
+      }
+    ]
+  });
+
+  const buy = result.entries.find((entry) => entry.id === "t212_fill:buy-without-realised");
+  const sell = result.entries.find((entry) => entry.id === "t212_fill:sell-without-realised");
+  const foreignBuy = result.entries.find((entry) => entry.id === "t212_fill:buy-foreign");
+  assert.equal(buy.realizedPnlAccountAmount, 0);
+  assert.equal(sell.realizedPnlAccountAmount, null);
+  assert.equal(foreignBuy.realizedPnlAccountAmount, null);
+});
+
+
+test("reconciles opposite DEPOSIT/WITHDRAW legs as an internal currency conversion only at one exact UTC timestamp", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T16:31:32+02:00" },
+      { id: "bank-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ]
+  });
+
+  const fxEntries = result.entries.filter((entry) => entry.kind === "currency_conversion");
+  const bankDeposit = result.entries.find((entry) => entry.sourceId === "bank-deposit");
+  const fxOut = fxEntries.find((entry) => entry.sourceId === "fx-out");
+  const fxIn = fxEntries.find((entry) => entry.sourceId === "fx-in");
+
+  assert.equal(fxEntries.length, 2);
+  assert.equal(result.summary.currencyConversionPairCount, 1);
+  assert.equal(result.summary.currencyConversionRecordCount, 2);
+  assert.equal(fxOut.accountAmount, -1.71);
+  assert.equal(fxOut.fxRate, 1);
+  assert.equal(fxIn.accountAmount, 1.71);
+  assert.ok(Math.abs(fxIn.fxRate - (1.71 / 1.48)) < 1e-12);
+  assert.equal(fxIn.externalFlowDirection, null);
+  assert.equal(fxIn.investorCashFlow, null);
+  assert.equal(fxIn.dataStatus, "complete");
+  assert.equal(bankDeposit.kind, "external_contribution");
+});
+
+test("does not infer an FX conversion when timestamp group is duplicated or not a strict opposite-currency pair", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "ambiguous-deposit-a", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "ambiguous-deposit-b", type: "DEPOSIT", amount: 2.00, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "ambiguous-withdraw", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "same-currency-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" },
+      { id: "same-currency-withdraw", type: "WITHDRAW", amount: -10, currency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.summary.currencyConversionPairCount, 0);
+  assert.equal(result.entries.some((entry) => entry.kind === "currency_conversion"), false);
+  assert.equal(result.entries.filter((entry) =>
+    entry.kind === "external_contribution" || entry.kind === "external_withdrawal"
+  ).length, 5);
+});
+
+test("reconciles an FX fee to a unique same-timestamp conversion and converts the fee with its executed rate", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -0.67, currency: "EUR", dateTime: "2026-04-10T17:35:56Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 272.54, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" },
+      { id: "fx-fee", type: "FEE", amount: -0.41, currency: "HUF", dateTime: "2026-04-10T17:35:56Z" }
+    ]
+  });
+
+  const fee = result.entries.find((entry) => entry.sourceId === "fx-fee");
+  assert.equal(fee.feeReconciliation.status, "matched_fx_conversion");
+  assert.equal(fee.feeReconciliation.baseCurrency, "EUR");
+  assert.equal(fee.feeReconciliation.foreignCurrency, "HUF");
+  assert.equal(fee.fxFeeAccountAmount, Number((-0.41 * (0.67 / 272.54)).toFixed(8)));
+  assert.equal(fee.accountAmount, fee.fxFeeAccountAmount);
+  assert.equal(fee.accountCurrency, "EUR");
+  assert.equal(fee.conversionStatus, "converted");
+  assert.equal(result.summary.reconciledFxFeeCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 0);
+});
+
+
+test("does not pair FX legs when their source identities are duplicated", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "duplicate-id", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-12T10:00:00Z" },
+      { id: "duplicate-id", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-12T10:00:00Z" }
+    ]
+  });
+
+  assert.equal(result.summary.currencyConversionPairCount, 0);
+  assert.equal(result.entries.some((entry) => entry.kind === "currency_conversion"), false);
+  assert.deepEqual(result.entries.map((entry) => entry.kind).sort(), ["external_contribution", "external_withdrawal"]);
+});

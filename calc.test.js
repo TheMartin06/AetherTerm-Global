@@ -293,6 +293,64 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.equal(result.reason, "");
   });
 
+  it("conciliates identified performance components against account value less net invested capital", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 170.37,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.referenceTotalReturn, 170.37);
+    assert.equal(result.reconciliation.difference, 0);
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, true);
+    assert.equal(result.reason, "");
+  });
+
+  it("keeps the identified subtotal partial and reports the unexplained residual", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 166.69,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.difference, -3.68);
+    assert.equal(result.reconciliation.reconciled, false);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /diferencia pendiente de atribuir: -3\.68/i);
+  });
+
+  it("does not mark identified components complete when the independent account return is unavailable", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: null
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.difference, null);
+    assert.equal(result.reconciliation.reconciled, false);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /rentabilidad independiente de la cuenta/i);
+  });
+
+  it("does not let numerical reconciliation hide incomplete source classifications", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      taxAdjustmentDistributions: 1,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 170.37
+    });
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /ajuste\(s\) fiscal\(es\)/i);
+  });
+
   it("mantiene parcial el total hasta conciliar dividendos e intereses frente al P&L de T212", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37 });
@@ -671,13 +729,32 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.equal(sameCurrency.withholding, 0.5);
   });
 
-  it("verifica la versión publicada v1.13.0 y ausencia de APP_TOKEN en frontend", () => {
+  it("dibuja la simulación anual a partir de las mismas filas que alimentan la tabla", () => {
+    const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+    const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+    const stylesSrc = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+
+    assert.match(htmlSrc, /id="dcalc-projection-chart" role="img"/);
+    assert.match(htmlSrc, /Evolución simulada por año/);
+    assert.match(appSrc, /const rows = Array\.isArray\(sim\.yearlyRows\) \? sim\.yearlyRows : \[\]/);
+    assert.match(appSrc, /pointsFor\('contributedCapital'\)/);
+    assert.match(appSrc, /pointsFor\('capitalNoReinv'\)/);
+    assert.match(appSrc, /pointsFor\('capitalReinv'\)/);
+    assert.match(appSrc, /projectionChart\.setAttribute\(\s*'aria-label'/);
+    assert.match(stylesSrc, /\.simulation-chart-line-reinvest/);
+  });
+
+  it("identifica el build v1.14 en desarrollo, conserva la release v1.13.0 y no expone APP_TOKEN", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.13.0"));
-    assert.ok(htmlSrc.includes("Cierre v1.12.0"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev39"));
+    assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
+    assert.ok(htmlSrc.includes("PR #6 · No publicada"));
+    assert.ok(readmeSrc.includes("v1.14.0-dev39"));
+    assert.ok(htmlSrc.includes(">Herramientas</span>"));
+    assert.ok(!htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
     const newsSrc = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
@@ -1008,12 +1085,13 @@ describe("Trading 212 — conversión y divisa base del historial", () => {
     assert.match(newsSrc, /rawQ\.length > 120 \|\| ticker\.length > 80/);
   });
 
-  it("marca los snapshots privados como no cacheables y limita el proxy T212 a GET", () => {
+  it("marca los snapshots privados como no cacheables y permite GET más exportación POST en T212", () => {
     const snapshotsSrc = fs.readFileSync(new URL("./api/snapshots.js", import.meta.url), "utf8");
     const t212Src = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
     assert.match(snapshotsSrc, /Cache-Control", "private, no-store, max-age=0"/);
     assert.match(snapshotsSrc, /Pragma", "no-cache"/);
-    assert.match(t212Src, /if \(req\.method !== "GET"\)[\s\S]*?status\(405\)/);
+    assert.match(t212Src, /if \(req\.method !== "GET" && req\.method !== "POST"\)[\s\S]*?status\(405\)/);
+    assert.match(t212Src, /if \(req\.method === "POST"\)[\s\S]*?handleT212HistoryExport\(req, res, baseUrl, headers\)/);
   });
 
   it("acepta la divisa de cuenta en las llamadas de historial progresivo", () => {
@@ -1380,7 +1458,7 @@ describe("Rentabilidad — tipos de transacción incompletos", () => {
     const result = computeKnownPerformanceTotal(120, 35, 10, { unreconciledFees: 2 });
     assert.equal(result.value, 165);
     assert.equal(result.complete, false);
-    assert.match(result.reason, /2 comisión\(es\)\/coste\(s\) FX/);
+    assert.match(result.reason, /2 registro\(s\) FEE sin atribución verificada/);
   });
 });
 

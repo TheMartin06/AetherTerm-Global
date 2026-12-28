@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildPositionSnapshotTrend } from "./lib/position-snapshot-trend.js";
+import {
+  buildPositionSnapshotTrend,
+  summarizePositionSnapshotTrend
+} from "./lib/position-snapshot-trend.js";
 
 function snapshot(snapshotDate, overrides = {}) {
   return {
@@ -113,6 +116,58 @@ describe("Histórico diario — curva de valoración sin datos inventados", () =
     const result = buildPositionSnapshotTrend([snapshot("2026-12-18")], "EUR");
     assert.equal(result.series.reportedInvestedValue[0][0].x, 300);
     assert.equal(result.series.positionsValueSum[0][0].x, 300);
+  });
+
+
+  it("resume el cambio del valor invertido solo con dos capturas completas de la misma divisa", () => {
+    const trend = buildPositionSnapshotTrend([
+      snapshot("2026-12-18", { reportedInvestedValue: 1250 }),
+      snapshot("2026-12-16", { reportedInvestedValue: 1000 }),
+      snapshot("2026-12-17", { dataStatus: "partial", reportedInvestedValue: 5000 }),
+      snapshot("2026-12-19", { baseCurrency: "USD", reportedInvestedValue: 9000 }),
+      snapshot("2026-12-20", { dataStatus: "error", reportedInvestedValue: 8000 })
+    ], "EUR");
+    const summary = summarizePositionSnapshotTrend(trend);
+
+    assert.equal(summary.available, true);
+    assert.equal(summary.currency, "EUR");
+    assert.equal(summary.completeSnapshotCount, 2);
+    assert.equal(summary.firstDate, "2026-12-16");
+    assert.equal(summary.lastDate, "2026-12-18");
+    assert.equal(summary.firstValue, 1000);
+    assert.equal(summary.lastValue, 1250);
+    assert.equal(summary.change, 250);
+    assert.equal(summary.changePct, 25);
+  });
+
+  it("no inventa cambio porcentual si la primera valoración completa es cero", () => {
+    const trend = buildPositionSnapshotTrend([
+      snapshot("2026-12-16", { reportedInvestedValue: 0 }),
+      snapshot("2026-12-17", { reportedInvestedValue: 100 })
+    ], "EUR");
+    const summary = summarizePositionSnapshotTrend(trend);
+
+    assert.equal(summary.available, true);
+    assert.equal(summary.change, 100);
+    assert.equal(summary.changePct, null);
+  });
+
+  it("no publica delta con una única captura completa o sin capturas completas", () => {
+    const one = summarizePositionSnapshotTrend(buildPositionSnapshotTrend([
+      snapshot("2026-12-16")
+    ], "EUR"));
+    assert.equal(one.available, true);
+    assert.equal(one.completeSnapshotCount, 1);
+    assert.equal(one.change, null);
+    assert.equal(one.changePct, null);
+
+    const none = summarizePositionSnapshotTrend(buildPositionSnapshotTrend([
+      snapshot("2026-12-16", { dataStatus: "partial" }),
+      snapshot("2026-12-17", { baseCurrency: "USD" })
+    ], "EUR"));
+    assert.equal(none.available, false);
+    assert.equal(none.completeSnapshotCount, 0);
+    assert.equal(none.change, null);
   });
 
   it("no genera una curva sin una divisa base válida", () => {

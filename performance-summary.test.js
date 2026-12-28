@@ -274,6 +274,34 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.equal(result.reconciles, false);
   });
 
+  it("reconoce como cero realizado un BUY sin campo explícito y sigue exigiendo P&L a los SELL", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", side: "BUY", realizedProfitLoss: null, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", side: "BUY", realizedProfitLoss: 0, realizedCurrency: "EUR" },
+      { hasFill: true, fillEventType: "TRADE", side: "SELL", realizedProfitLoss: -1.25, realizedCurrency: "EUR" }
+    ], "EUR", true, -1.25);
+
+    assert.equal(result.value, -1.25);
+    assert.equal(result.validCount, 3);
+    assert.equal(result.missingCount, 0);
+    assert.equal(result.complete, true);
+    assert.equal(result.difference, 0);
+    assert.equal(result.reconciles, true);
+  });
+
+  it("no supone cero realizado para un SELL cuyo resultado está ausente", () => {
+    const helpers = loadSummaryHelpers();
+    const result = helpers.summarizeRealizedFillPnl([
+      { hasFill: true, fillEventType: "TRADE", side: "SELL", realizedProfitLoss: null, realizedCurrency: "EUR" }
+    ], "EUR", true, 0);
+
+    assert.equal(result.value, null);
+    assert.equal(result.missingCount, 1);
+    assert.equal(result.complete, false);
+    assert.equal(result.difference, null);
+  });
+
   it("no compara el P&L de fills con el resumen mientras falte historial", () => {
     const helpers = loadSummaryHelpers();
     const result = helpers.summarizeRealizedFillPnl([
@@ -347,10 +375,55 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(partial.label, /historial parcial/i);
   });
 
+  it("dibuja el desglose del resultado solo cuando todos los componentes son comparables", () => {
+    assert.match(htmlSource, /id="perf-known-breakdown-chart" role="img"/);
+    assert.match(htmlSource, /id="perf-metric-definitions"/);
+    assert.match(appSource, /known\.complete === true/);
+    assert.match(appSource, /contributionRows\.every\(\(row\) => row\.numeric !== null && Number\.isFinite\(row\.numeric\)\)/);
+    assert.match(appSource, /Los componentes ausentes no se dibujan como cero/);
+    assert.match(appSource, /performance-contribution-fill/);
+    assert.match(appSource, /performance-contribution-zero/);
+    assert.match(appSource, /performance-contribution-to-right/);
+    assert.match(appSource, /performance-contribution-to-left/);
+    assert.ok(appSource.includes("Math.min(50, Math.round((magnitude / maxMagnitude) * 50)"));
+    assert.ok(appSource.includes("' bar-width-' + width + '"));
+    assert.match(htmlSource, /Las pérdidas se extienden a la izquierda de cero y las ganancias a la derecha/);
+    assert.match(appSource, /eje de equilibrio/i);
+    assert.match(appSource, /accessibleRows/);
+  });
+
+
+  it("describe los registros FEE como pendientes de atribución, sin asumir que todos sean costes FX", () => {
+    assert.match(appSource, /registro\(s\) FEE pendientes de clasificar y atribuir a ejecuciones o costes del broker/);
+    assert.match(appSource, /registro\(s\) FEE sin atribución verificada/);
+    assert.doesNotMatch(appSource, /comisi[oó]n\(es\)\/coste\(s\) FX pendiente\(s\) de conciliar/);
+  });
+
+  it("presenta la inspección de movimientos sin alterar los cálculos ni inventar contrapartes", () => {
+    assert.match(htmlSource, /id="perf-transaction-audit"/);
+    assert.match(htmlSource, /id="perf-transaction-audit-content"/);
+    assert.match(appSource, /async function renderTransactionAuditPanel\(accountCurrency, transactions, orders = \[\], performanceLedger = null\) \{[\s\S]*?const setText = \(element, value\) => \{ if \(element\) element\.textContent = value; \};/);
+    assert.match(appSource, /module\.buildTransactionAudit\(rows, accountCurrency, orders, performanceLedger\)/);
+    assert.match(appSource, /La API no devuelve la cuenta contraparte/);
+    assert.match(appSource, /no se aplica un tipo de cambio actual/i);
+    assert.match(appSource, /FEE conciliados/);
+    assert.match(appSource, /Cambio de divisa · conciliado/);
+    assert.match(appSource, /group === "fx-paired"/);
+    assert.match(appSource, /conversionRate/);
+    assert.match(appSource, /currencyConversionIds\.has/);
+    assert.match(appSource, /currencyConversionIds = new Set/);
+    assert.match(appSource, /FEE · pendientes de atribución/);
+    assert.match(appSource, /FEE · conciliadas con ejecuciones/);
+    assert.match(workerSource, /\.\/lib\/transaction-audit\.js/);
+    assert.match(appSource, /transactionAuditPanel\.addEventListener\([\'"]toggle[\'"]/);
+    assert.match(appSource, /event\.target\?\.closest\?\.\([\'"]#perf-transaction-audit[\'"]\)/);
+    assert.match(appSource, /Trading 212 está recuperando el historial/);
+  });
+
   it("conecta ambos indicadores a sus elementos y precarga el helper en la aplicación", () => {
-    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.13\.21"><\/script>/);
+    assert.match(htmlSource, /<script src="performance-summary\.js"><\/script>[\s\S]*?<script src="xirr\.js"><\/script>[\s\S]*?<script src="app\.js\?v=1\.14\.0-dev39"><\/script>/);
     assert.match(workerSource, /\.\/performance-summary\.js/);
-    assert.match(workerSource, /aetherterm-v1.13.21-release-labels/);
+    assert.match(workerSource, /aetherterm-v1.14-auth-origin-dev39/);
     assert.match(workerSource, /\.\/xirr\.js/);
     assert.match(appSource, /performanceSummary\?\.readRealizedPnl\(t212AccountState\?\.cash\)/);
     assert.match(appSource, /classifyDividendEvent\(d\.type\)/);
@@ -375,8 +448,85 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
     assert.match(appSource, /performanceSummary\?\.summarizeRealizedFillPnl/);
     assert.match(appSource, /fillAudit\.reconciles/);
+    assert.match(appSource, /fillAudit\.validCount}\/\$\{fillAudit\.tradeCount}/);
+    assert.match(appSource, /fillAudit\.missingCount > 0/);
+    assert.match(appSource, /fillAudit\.currencyMismatchCount > 0/);
+    assert.match(appSource, /interestRecordCount/);
+    assert.ok(appSource.includes("de ellos con tipo diario de referencia BCE"));
+    assert.match(appSource, /xirrNotComputable\s*\?\s*\[xirrPrimaryDetail, mathDetails/);
     assert.match(htmlSource, /id="perf-realized-detail"/);
     assert.match(appSource, /realPnlEl\.textContent = `\$\{realizedSign\}\$\{apiRealized\.toFixed\(2\)\} \$\{safeAcc\}`/);
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
+  });
+});
+
+
+describe("Conversión histórica estimada de ingresos y flujos con tipos diarios BCE", () => {
+  it("convierte USD, GBP y HUF con el último tipo BCE disponible en o antes de la fecha", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "interest-usd", type: "INTEREST_ON_FREE_CASH", amount: 120, currency: "USD", dateTime: "2026-01-03T10:00:00Z" },
+      { id: "interest-gbp", type: "LENDING_INTEREST", amount: 80, currency: "GBP", dateTime: "2026-01-03T10:00:00Z" },
+      { id: "interest-huf", type: "INTEREST_ON_FREE_CASH", amount: 40000, currency: "HUF", dateTime: "2026-01-03T10:00:00Z" }
+    ];
+    const rates = {
+      USD: [{ date: "2026-01-02", unitsPerEur: 1.2 }],
+      GBP: [{ date: "2026-01-02", unitsPerEur: 0.8 }],
+      HUF: [{ date: "2026-01-02", unitsPerEur: 400 }]
+    };
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", rates);
+    assert.equal(enriched.estimatedCount, 3);
+    assert.equal(enriched.estimatedInterestCount, 3);
+    assert.equal(enriched.estimatedFlowCount, 0);
+    assert.equal(enriched.items[0].convertedAmount, 100);
+    assert.equal(enriched.items[1].convertedAmount, 100);
+    assert.equal(enriched.items[2].convertedAmount, 100);
+    assert.equal(enriched.items[0].fxSource, "ecb_daily_reference_estimate");
+    assert.equal(enriched.items[0].fxDate, "2026-01-02");
+    assert.equal(enriched.items[0].fxEstimated, true);
+
+    const summary = helpers.summarizeInterestIncome(enriched.items, "EUR");
+    assert.equal(summary.baseTotal, 300);
+    assert.equal(summary.count, 3);
+    assert.equal(summary.baseCount, 3);
+    assert.equal(summary.unconvertedCount, 0);
+    assert.equal(summary.estimatedCount, 3);
+  });
+
+  it("no reutiliza tipos demasiado antiguos ni reemplaza conversiones verificadas del broker", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "old-usd", type: "INTEREST_ON_FREE_CASH", amount: 120, currency: "USD", dateTime: "2026-01-20T10:00:00Z" },
+      { id: "broker-gbp", type: "INTEREST_ON_FREE_CASH", amount: 80, currency: "GBP", convertedAmount: 92, baseCurrency: "EUR", fxSource: "broker_explicit", dateTime: "2026-01-03T10:00:00Z" }
+    ];
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", {
+      USD: [{ date: "2026-01-02", unitsPerEur: 1.2 }],
+      GBP: [{ date: "2026-01-02", unitsPerEur: 0.8 }]
+    });
+    assert.equal(enriched.estimatedCount, 0);
+    assert.equal(enriched.items[0].convertedAmount, undefined);
+    assert.equal(enriched.items[1].convertedAmount, 92);
+    assert.equal(enriched.items[1].fxSource, "broker_explicit");
+    assert.equal(enriched.unresolvedByCurrency.length, 1);
+    assert.equal(enriched.unresolvedByCurrency[0].currency, "USD");
+    assert.equal(enriched.unresolvedByCurrency[0].count, 1);
+  });
+
+  it("aplica el tipo de referencia diario también a depósitos y transferencias, sin tocar otros tipos", () => {
+    const helpers = loadSummaryHelpers();
+    const transactions = [
+      { id: "deposit-usd", type: "DEPOSIT", amount: 117, currency: "USD", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "transfer-gbp", type: "TRANSFER", amount: -85, currency: "GBP", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "unknown", type: "OTHER", amount: 10, currency: "USD", dateTime: "2026-01-05T10:00:00Z" }
+    ];
+    const enriched = helpers.applyHistoricalFxToTransactions(transactions, "EUR", {
+      USD: [{ date: "2026-01-05", unitsPerEur: 1.17 }],
+      GBP: [{ date: "2026-01-05", unitsPerEur: 0.85 }]
+    });
+    assert.equal(enriched.estimatedCount, 2);
+    assert.equal(enriched.estimatedFlowCount, 2);
+    assert.equal(enriched.items[0].convertedAmount, 100);
+    assert.equal(enriched.items[1].convertedAmount, -100);
+    assert.equal(enriched.items[2].convertedAmount, undefined);
   });
 });

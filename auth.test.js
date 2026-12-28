@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import authRouteHandler from "./api/auth/[action].js";
-import { logoutHandler } from "./lib/auth-routes.js";
+import { loginHandler, logoutHandler } from "./lib/auth-routes.js";
 import {
   AUTH_TTLS,
   SESSION_COOKIE,
@@ -102,6 +102,60 @@ describe("Auth0 — configuración y sesión privada", () => {
     const pair = createPkcePair();
     assert.ok(pair.verifier.length >= 43 && pair.verifier.length <= 128);
     assert.equal(pair.challenge, createHash("sha256").update(pair.verifier).digest("base64url"));
+  });
+
+  it("canonicaliza el host de Preview antes de firmar la cookie de autenticación", () => {
+    const keys = Object.keys(env);
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    for (const [key, value] of Object.entries(env)) process.env[key] = value;
+
+    const makeResponse = () => ({
+      statusCode: 0,
+      headers: {},
+      location: "",
+      setHeader(name, value) { this.headers[name] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+      redirect(code, location) { this.statusCode = code; this.location = location; return this; }
+    });
+
+    try {
+      const branchResponse = makeResponse();
+      loginHandler({
+        method: "GET",
+        headers: {
+          host: "aetherterm-branch-preview.vercel.app",
+          "x-forwarded-proto": "https"
+        }
+      }, branchResponse);
+
+      assert.equal(branchResponse.statusCode, 302);
+      assert.equal(branchResponse.location, env.AUTH0_BASE_URL + "/api/auth/login");
+      assert.equal(branchResponse.headers["Set-Cookie"], undefined);
+
+      const canonicalResponse = makeResponse();
+      loginHandler({
+        method: "GET",
+        headers: {
+          host: "aetherterm-preview.example",
+          "x-forwarded-proto": "https"
+        }
+      }, canonicalResponse);
+
+      assert.equal(canonicalResponse.statusCode, 302);
+      assert.match(canonicalResponse.location, /^https:\/\/aetherterm-test\.eu\.auth0\.com\/authorize\?/);
+      const authorizeUrl = new URL(canonicalResponse.location);
+      assert.equal(
+        authorizeUrl.searchParams.get("redirect_uri"),
+        env.AUTH0_BASE_URL + "/api/auth/callback"
+      );
+      assert.match(canonicalResponse.headers["Set-Cookie"], /__Host-aetherterm_auth_txn=/);
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
   });
 });
 
@@ -233,7 +287,7 @@ describe("Auth0 — protección de rutas y caché", () => {
     const sw = fs.readFileSync(new URL("./sw.js", import.meta.url), "utf8");
     assert.doesNotMatch(sw, /"\.\/index\.html"/);
     assert.doesNotMatch(sw, /"\.\/",/);
-    assert.match(sw, /aetherterm-v1.13.21-release-labels/);
+    assert.match(sw, /aetherterm-v1.14-auth-origin-dev39/);
     assert.match(sw, /request\.mode === "navigate"/);
     assert.match(sw, /request\.destination === "document"/);
     assert.match(sw, /!isCacheableStaticAsset\(req, url\)/);

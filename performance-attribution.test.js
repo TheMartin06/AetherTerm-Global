@@ -719,7 +719,7 @@ test("does not extend Modified Dietz with a partial or wrong-currency current va
 });
 
 
-test("marks component attribution partial when a trade fill has no realized P&L value", () => {
+test("marks component attribution partial when a SELL fill has no realized P&L value", () => {
   const result = buildPortfolioPerformanceAttribution({
     accountCurrency: "EUR",
     transactionsComplete: true,
@@ -739,7 +739,7 @@ test("marks component attribution partial when a trade fill has no realized P&L 
       id: "trade-without-realized-pnl",
       hasFill: true,
       fillEventType: "TRADE",
-      side: "BUY",
+      side: "SELL",
       ticker: "ABC_US_EQ",
       fillCost: -50,
       currency: "EUR",
@@ -1540,9 +1540,13 @@ test("does not label a short recent snapshot series as the selected three-month 
     computeXirr: () => 10
   });
 
-  assert.equal(result.modifiedDietz.status, "not_comparable");
+  assert.equal(result.modifiedDietz.status, "partial");
+  assert.equal(result.modifiedDietz.ok, true);
   assert.equal(result.modifiedDietz.reason, "snapshot_period_coverage_incomplete");
   assert.equal(result.modifiedDietz.openingLagMs > 80 * 24 * 60 * 60 * 1000, true);
+  assert.ok(Number.isFinite(result.modifiedDietz.overallReturnPct));
+  assert.equal(result.modifiedDietz.coverageStartAt, "2026-12-21T14:37:00.000Z");
+  assert.equal(result.modifiedDietz.coverageEndAt, "2026-12-23T14:28:00.000Z");
 });
 
 test("allows period Modified Dietz when the first server snapshot is close to the requested opening", () => {
@@ -1561,4 +1565,181 @@ test("allows period Modified Dietz when the first server snapshot is close to th
 
   assert.equal(result.modifiedDietz.status, "complete");
   assert.equal(result.modifiedDietz.intervalCount, 1);
+});
+
+
+test("does not count a uniquely fill-reconciled FEE as an unexplained component", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [{
+      id: "fee-1", type: "FEE", amount: -0.02, currency: "EUR",
+      dateTime: "2026-01-01T15:00:00.000Z"
+    }],
+    orders: [{
+      id: "fill-1", hasFill: true, fillEventType: "TRADE", side: "BUY",
+      ticker: "ABC_US_EQ", fillCost: -100, currency: "EUR",
+      realizedProfitLoss: null, realizedCurrency: "EUR",
+      taxes: [{ name: "STAMP_DUTY", quantity: 0.02, currency: "EUR", chargedAt: "2026-01-01T15:00:00.000Z" }],
+      fillOccurredAt: "2026-01-01T15:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-02T00:00:00.000Z", 1100)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.reconciledFeeCount, 1);
+  assert.equal(result.unreconciledFeeCount, 0);
+  assert.equal(result.componentAttributionIncompleteEntryCount, 0);
+});
+
+test("excludes same-currency-account FX conversion legs from external cash flows and reconciles their FX fee", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -1.71, currency: "EUR", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 1.48, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "fx-fee", type: "FEE", amount: 0, currency: "GBP", dateTime: "2026-04-09T14:31:32Z" },
+      { id: "external-deposit", type: "DEPOSIT", amount: 10, currency: "EUR", convertedAmount: 10, baseCurrency: "EUR", dateTime: "2026-04-10T10:00:00Z" }
+    ],
+    snapshots: [
+      snapshot("2026-04-09T00:00:00.000Z", 1000),
+      snapshot("2026-04-10T00:00:00.000Z", 1010)
+    ],
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.externalFlowCount, 1);
+  assert.equal(result.internalAccountTransferCount, 0);
+  assert.equal(result.unresolvedExternalFlowCount, 0);
+  assert.equal(result.flowHistoryComplete, true);
+});
+
+
+test("marks independently reconciled component and XIRR results as estimates when account flows use ECB reference FX", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    incomeComponentsReconciled: true,
+    transactions: [{
+      id: "estimated-deposit-usd",
+      type: "DEPOSIT",
+      amount: 117,
+      currency: "USD",
+      originalAmount: 117,
+      originalCurrency: "USD",
+      convertedAmount: 100,
+      baseCurrency: "EUR",
+      fxRate: 100 / 117,
+      fxSource: "ecb_daily_reference_estimate",
+      fxEstimated: true,
+      fxMethod: "ECB_EXR_DAILY_REFERENCE",
+      dateTime: "2026-01-01T12:00:00.000Z"
+    }],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000)
+    ],
+    terminalValuation: {
+      capturedAt: "2026-01-02T00:00:00.000Z",
+      total: 1200,
+      currency: "EUR",
+      dataStatus: "complete",
+      source: "trading212_live_account_summary"
+    },
+    computeXirr: () => 10
+  });
+
+  assert.equal(result.flowHistoryComplete, true);
+  assert.equal(result.estimatedFxFlowCount, 1);
+  assert.equal(result.estimatedFxComponentCount, 1);
+  assert.equal(result.componentAttributionStatus, "estimated");
+  assert.equal(result.xirrStatus, "estimated");
+  assert.equal(result.xirr, 10);
+  assert.equal(result.modifiedDietz.status, "partial");
+  assert.equal(result.modifiedDietz.estimatedFxFlowCount, 1);
+  assert.equal(result.modifiedDietz.ok, true);
+});
+
+
+test("preserves the detailed mathematical XIRR diagnosis returned by the calculator", () => {
+  let computeFallbackCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [
+      {
+        id: "deposit-1",
+        type: "DEPOSIT",
+        amount: 100,
+        currency: "EUR",
+        convertedAmount: 100,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-01T00:00:00.000Z"
+      },
+      {
+        id: "withdraw-1",
+        type: "WITHDRAW",
+        amount: -30,
+        currency: "EUR",
+        convertedAmount: -30,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-05T00:00:00.000Z"
+      },
+      {
+        id: "deposit-2",
+        type: "DEPOSIT",
+        amount: 10,
+        currency: "EUR",
+        convertedAmount: 10,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-10T00:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    evaluateXirr: (flows, terminalValue, terminalDate) => {
+      assert.deepEqual(flows.map((flow) => flow.amount), [-100, 30, -10]);
+      assert.equal(terminalValue, 1200);
+      assert.equal(terminalDate, "2026-01-21T00:00:00.000Z");
+      return {
+        value: null,
+        reason: "multiple_cash_flow_sign_changes",
+        diagnostics: {
+          flowCount: 3,
+          groupedFlowCount: 4,
+          signChanges: 3,
+          candidateRootCount: 0,
+          minRate: -0.8,
+          maxRate: 2,
+          maxYears: 20 / 365.25
+        }
+      };
+    },
+    computeXirr: () => {
+      computeFallbackCalled = true;
+      return 7;
+    }
+  });
+
+  assert.equal(computeFallbackCalled, false);
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_computable");
+  assert.equal(result.xirrReason, "multiple_cash_flow_sign_changes");
+  assert.equal(result.xirrDiagnostics.signChanges, 3);
+  assert.equal(result.xirrDiagnostics.flowCount, 3);
 });

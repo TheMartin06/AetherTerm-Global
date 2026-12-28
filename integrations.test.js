@@ -308,7 +308,9 @@ describe("Integraciones — credenciales solo en servidor", () => {
     assert.match(analyze, /respuesta vacía o JSON no válido/);
     assert.match(news, /geminiErrorNotice/);
     assert.match(news, /serverRes\.status/);
-    assert.match(app, /label\.textContent = 'IA Config\.'/);
+    assert.match(app, /label\.textContent = keyConfigured \? 'IA Config\.' : 'IA sin config\.'/);
+    assert.match(app, /state: keyConfigured \? 'not_requested' : 'not_configured'/);
+    assert.match(app, /btn\.setAttribute\('aria-label', 'Gemini: '/);
     assert.doesNotMatch(app, /label\.textContent = 'IA Activa'/);
   });
 
