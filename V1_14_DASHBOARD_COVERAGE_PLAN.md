@@ -897,3 +897,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - GitHub Actions [run #52326053702](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326053702), HEAD `6f642acecb618e5b682caabe12454665beb1bb63`: 601/601 pruebas correctas, 0 fallos, 70 suites. Tailwind reproducible, `npm audit` y `node --check` correctos.
 - Se corrige el límite máximo de ocho pares de divisas incluyendo la divisa base en la validación previa. No hay observaciones sintéticas ni fallback a tipos de otro proveedor.
 - Despliegue Preview pendiente; Production sigue en v1.13.0 y PR #6 permanece en Draft.
+
+
+## 85. Dev37 Preview desplegado (28-12-2026)
+
+- GitHub Actions [run #52326247396](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326247396), HEAD `57e90f292a4d76b62d33c54a5975c102927fc273`: 601/601 pruebas correctas, 0 fallos, 70 suites.
+- Vercel Preview deployment `dpl_2xKfnXERm2CGjE3kLiehCLh5FZ8V` está `READY` desde el mismo HEAD, región `fra1`; alias `aetherterm-global-preview.vercel.app` reasignado y comprobado. El commit posterior `57e90f...` incluye cambios de documentación únicamente; no altera el código desplegado.
+- La vista de Rendimiento del usuario (captura dev36) muestra: historial de transacciones actualizado, 2.877 movimientos, cero duplicados de carga, capital neto Invest 1.548,01 EUR (completo), rentabilidad independiente +253,77 EUR, distribuciones +80,23 EUR, intereses comparables +0,23 EUR, P&L realizado -12,88 EUR, P&L no realizado +189,59 EUR y efecto FX +74,04 EUR. El total identificado +257,17 EUR conserva `Parcial` por un residual de -3,40 EUR frente a la referencia de cuenta; no se fuerza a conciliado.
+- La captura también verifica Modified Dietz +0,25% sobre el único tramo disponible 28-12 14:55 a 16:17, con estado `Cobertura parcial`; no se presenta como retorno de todo el periodo. XIRR aparece `No calculable` y el desglose de P&L realizado sigue indicando historial parcial pese a 168/168 fills: estos dos estados quedan como puntos independientes de diagnóstico.
+- La causa visible del FX pendiente era que el transporte directo del BCE no suministraba los tipos; dev37 cambia a una consulta agrupada con el endpoint específico del proveedor ECB, conserva exactas las series BCE y mantiene los resultados marcados como estimación. No se precisa CSV manual.
+- El usuario debe revisar funcionalmente el nuevo Preview tras `Ctrl+F5`: comprobar que la tarjeta de intereses ya no muestra el error genérico FX y que el importe estimado solo se incrementa con registros con fecha/divisa/tipo válidos. El residual -3,40 EUR sigue sin cerrar hasta explicar su origen.
+- No se ha fusionado PR #6, ni modificado Production, Neon o datos de Trading 212.

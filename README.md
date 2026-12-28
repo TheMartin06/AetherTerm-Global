@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev37` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **601/601 pruebas correctas**; Preview pendiente de actualización funcional. No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev37` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **601/601 pruebas correctas** y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -324,3 +324,8 @@ La llamada agrupa todas las divisas en una petición, conserva el rango y la cac
 ### Validación CI de v1.14.0-dev37 (28-12-2026)
 
 GitHub Actions [run #52326053702](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326053702), HEAD `6f642acecb618e5b682caabe12454665beb1bb63`: 601/601 pruebas aprobadas, 0 fallos y 70 suites. Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript correctas. Preview Vercel todavía pendiente de publicar este HEAD.
+
+
+### Preview dev37 desplegado (28-12-2026)
+
+Vercel Preview deployment `dpl_2xKfnXERm2CGjE3kLiehCLh5FZ8V` quedó `READY` desde el commit `57e90f292a4d76b62d33c54a5975c102927fc273`, región `fra1`; el alias estable `aetherterm-global-preview.vercel.app` se reasignó a ese deployment. GitHub Actions [run #52326247396](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326247396) terminó con 601/601 pruebas, 0 fallos, 70 suites. El código de la app coincide con el HEAD desplegado; el commit posterior solo actualiza documentación. Production continúa en v1.13.0 y PR #6 sigue en Draft.
