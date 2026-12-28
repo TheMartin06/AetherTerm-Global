@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev32` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con CI correcto y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev33` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con 583/583 pruebas correctas y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -249,3 +249,13 @@ Se incorpora una identificación conservadora de conversiones internas cuando ex
 ### Corrección del flujo Auth0 en dominios Preview — dev33 (28-12-2026)
 
 Se ha localizado un fallo de origen cruzado en la autenticación de Preview: el enlace directo de una rama Vercel podía iniciar el login en un hostname, mientras que `AUTH0_BASE_URL` devolvía el callback al dominio estable de Preview. Las cookies `__Host-` son host-only, por lo que la cookie PKCE creada en el primer hostname no llega al callback del segundo. El endpoint de login ahora redirige primero al origen canónico configurado y solo después crea la transacción y su cookie. Se mantiene una URI de callback fija, sin permitir destinos proporcionados por el usuario. Build actualizado a `v1.14.0-dev33`; CI y nuevo Preview pendientes.
+
+
+### Verificación de autenticación y Preview — dev33 (28-12-2026)
+
+Se corrigió el fallo que se veía al volver de Auth0: la cookie temporal PKCE es host-only (`__Host-`), así que iniciar el login en el dominio de Preview por rama y devolver el callback al dominio canónico hacía que el navegador no enviase la cookie. El endpoint de inicio ahora redirige primero al origen canónico configurado y solo allí crea la cookie y la transacción.
+
+- GitHub Actions [run #52292473289](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52292473289), HEAD `2192c9808b374d07c5a0f0115a399ade37d0d38e`: **583/583 pruebas**, cero fallos; Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript correctas.
+- Vercel Preview: [URL por rama](https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/) y [dominio canónico](https://aetherterm-global-preview.vercel.app/). Deployment `dpl_4CVPFkDUEADR9SLBzt28xnztQafr` en estado `READY`; el alias canónico apunta a este deployment.
+- Verificación HTTP: desde la URL por rama, `/api/auth/login` redirige al endpoint de login canónico sin emitir cookie temporal; desde el dominio canónico, el login emite la cookie y usa el callback canónico de Auth0. La ruta de sesión devuelve `authenticated: false` antes de iniciar sesión, que es el estado esperado.
+- La corrección no cambia credenciales Auth0 ni relaja las protecciones de cookies. Production sigue en v1.13.0; no se ha fusionado PR #6, modificado Neon ni ejecutado escrituras en Trading 212.
