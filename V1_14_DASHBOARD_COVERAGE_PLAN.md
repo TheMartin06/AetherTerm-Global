@@ -948,3 +948,32 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El build incorpora el diagnóstico explícito de XIRR y la invalidación de caché dev39. El usuario considera dev38 correcto en su revisión preliminar; falta la comprobación funcional de dev39 y la revisión responsive.
 - El residual de `−4,48 EUR` permanece sin atribución. No se altera ni se fuerza el subtotal, ni se cambian datos del broker para obtener una coincidencia artificial.
 - No se ha fusionado PR #6 ni se han modificado Production, Neon o las operaciones de Trading 212.
+
+
+## 90. Cierre funcional de v1.14 — alcance congelado (28-12-2026)
+
+Se congela el alcance funcional de v1.14 en `v1.14.0-dev39`. No se incorporarán más cambios de producto ni correcciones adicionales a esta versión; los asuntos técnicos no resueltos se trasladan al backlog de la siguiente versión.
+
+### Estado de entrega
+- Código y documentación subidos a GitHub en `feat/v1-14-data-observability`; PR #6 abierta en Draft hacia `main`.
+- CI del HEAD documental actual `3d90d70e234a0e2cbacd042cd76972d1d9e403fa`: 606/606 pruebas, 0 fallos, 70 suites (run #52350835434).
+- Preview dev39 desplegada y READY desde el commit de código `a5fae845067b0a93cb51ac5aea270bcd428d506a`; no se ha tocado Production.
+- La revisión visual preliminar de dev38 fue aceptada por el usuario. No se exige otra iteración visual para cerrar el alcance de v1.14.
+
+### Pendiente administrativo para publicar v1.14.0
+1. Revisión final del diff completo de PR #6 y confirmar que solo contiene el alcance acordado.
+2. Sacar PR #6 de Draft y fusionarla a `main` cuando el usuario autorice la publicación.
+3. Verificar CI sobre el merge commit de `main`.
+4. Crear y subir el tag anotado `v1.14.0` apuntando al merge commit correcto.
+5. Crear GitHub Release `AetherTerm GLOBAL v1.14.0`, con notas de novedades, validación y limitaciones conocidas.
+6. Desplegar `main`/tag a Vercel Production de forma controlada y comprobar autenticación, carga del dashboard y endpoints principales.
+7. Confirmar que Production sigue usando las variables y la base Neon de producción; no aplicar migraciones ni tocar datos de cuenta salvo que una comprobación lo requiera y se autorice.
+8. Comprobar el tag, release, URL de producción y versión visible en la aplicación; actualizar README y cerrar el checklist de publicación.
+
+### Backlog trasladado a la siguiente versión
+- Investigar el residual de rendimiento de −4,48 EUR sin atribuirlo artificialmente.
+- Confirmar ejecución automática recurrente de snapshots y persistencia aislada en Neon Preview.
+- Completar una revisión responsive exhaustiva en escritorio y móvil.
+- Revisar con datos reales el motivo matemático XIRR mostrado en dev39 y mejorar el modelo de flujos solo si aparece evidencia verificable.
+
+**Decisión de alcance:** estos pendientes no bloquean el cierre funcional de v1.14; sí deben mantenerse documentados como limitaciones conocidas y trabajo futuro. Merge, tag, GitHub Release y Production son pasos de publicación separados y no se ejecutan sin autorización expresa.
