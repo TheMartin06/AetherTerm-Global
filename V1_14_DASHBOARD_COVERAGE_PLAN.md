@@ -928,3 +928,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Dev38 es un cambio solo de diagnóstico/UI: FX histórico ECB queda funcionando con estimación; el contador de intereses aclara que las conversiones estimadas forman parte del total comparable; el P&L realizado expone los motivos de cobertura incompleta por tipo TRADE; XIRR muestra primero la causa matemática y después el contexto de transferencias.
 - El usuario aún debe validar visualmente dev38 tras `Ctrl+F5`. La conciliación −4,48 EUR, XIRR no calculable y Modified Dietz parcial continúan como cuestiones financieras abiertas, sin falsear su estado.
 - No se ha fusionado PR #6, ni cambiado Production, Neon o la cuenta Trading 212. La siguiente puerta es validación funcional/responsive y confirmación de snapshots automáticos en Preview.
+
+
+## 88. Dev39 — diagnóstico matemático explícito de XIRR (28-12-2026)
+
+- El usuario indica que la interfaz dev38 parece correcta; se conserva como validación visual preliminar, sin dar por cerradas la revisión responsive ni la conciliación financiera.
+- El cálculo XIRR conserva su API numérica y añade un resultado de diagnóstico: flujos no nulos, cambios de signo, raíces detectadas y rango anualizado evaluado.
+- Cuando no se puede calcular, la interfaz diferencia ausencia de flujos, ausencia de cambio de signo, cambios de signo múltiples, intervalo temporal insuficiente, raíz fuera del rango admitido e inestabilidad numérica. No selecciona una raíz arbitraria ni modifica los flujos.
+- Las pruebas de XIRR y atribución cubren la nueva salida diagnóstica y la compatibilidad con los consumidores anteriores.
+- GitHub Actions run #52349988922: 606/606 pruebas correctas, 0 fallos, 70 suites. La versión de desarrollo y la caché del service worker pasan a dev39 para evitar que el navegador conserve el JavaScript anterior.
+- La diferencia entre resultado conocido y referencia independiente de cuenta sigue sin atribuirse. No se convierte en un componente inventado ni se incorporan datos personales a fixtures.
+- El cambio permanece en la PR #6; no se ha fusionado, ni se ha modificado Production, Neon o la cuenta Trading 212.
