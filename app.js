@@ -146,7 +146,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           });
           const payload = await response.json().catch(() => null);
           if (!response.ok || payload?.ok !== true || !payload?.rates) {
-            throw new Error(payload?.error || "No se pudieron recuperar los tipos históricos diarios del BCE.");
+            const providerDiagnostics = [
+              payload?.error,
+              ...(Array.isArray(payload?.warnings) ? payload.warnings : [])
+            ].filter((value) => typeof value === "string" && value.trim()).join(" · ");
+            throw new Error(providerDiagnostics || "No se pudieron recuperar los tipos históricos diarios del BCE.");
           }
           const enriched = helpers.applyHistoricalFxToTransactions(
             sourceItems,
@@ -158,8 +162,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             ...enriched,
             error: null,
             source: payload.source,
+            transport: payload.transport,
             rateConvention: payload.rateConvention,
             unavailableCurrencies: Array.isArray(payload.unavailableCurrencies) ? payload.unavailableCurrencies : [],
+            observationCount: Number(payload.observationCount || 0),
             dateRange: { from: payload.from, to: payload.to }
           };
         } catch (error) {
@@ -2953,6 +2959,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de préstamo de acciones`);
         if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
         if (cashInterestSummary?.estimatedCount) detailParts.push(`${cashInterestSummary.estimatedCount} convertido(s) con tipo diario de referencia BCE (estimación; no es el tipo ejecutado por Trading 212)`);
+        const unavailableFxCurrencies = Array.from(new Set([
+          ...(historicalFxResult?.unavailableCurrencies || []).map((item) => String(item).split(":")[0].trim()),
+          ...(historicalFxResult?.unresolvedByCurrency || []).map((item) => normalizeCurrencyCode(item?.currency || ""))
+        ])).filter(Boolean);
+        if (unavailableFxCurrencies.length) detailParts.push('Sin observaciones BCE válidas para ' + unavailableFxCurrencies.join(', '));
         if (historicalFxResult?.error) detailParts.push('FX histórico no disponible: ' + historicalFxResult.error);
         if (foreignInterest) detailParts.push(`${foreignInterest} sin convertir`);
         if (cashInterestSummary?.missingCount) detailParts.push(`${cashInterestSummary.missingCount} sin importe/divisa válida`);

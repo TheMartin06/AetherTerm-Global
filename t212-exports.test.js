@@ -361,23 +361,32 @@ test("rejects unknown export actions without contacting Trading 212", async () =
 });
 
 
-test("serves protected ECB daily reference rates without requiring or calling Trading 212", async () => {
+test("serves protected ECB daily reference rates through the ECB-pinned provider endpoint", async () => {
   await withEnv(env, async () => {
     const originalFetch = globalThis.fetch;
-    const requestedCurrencies = [];
-    globalThis.fetch = async (url) => {
+    let calls = 0;
+    globalThis.fetch = async (url, options) => {
+      calls += 1;
       const parsed = new URL(String(url));
-      const match = parsed.pathname.match(/D\.([A-Z]{3})\.EUR\.SP00\.A$/);
-      assert.ok(match, "El endpoint debe consultar una serie ECB fija");
-      const currency = match[1];
-      requestedCurrencies.push(currency);
-      const units = currency === "USD" ? "1.17" : currency === "GBP" ? "0.86" : "365.2";
-      const csv = [
-        "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE",
-        `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-02,${units}`,
-        `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-05,${units}`
-      ].join("\n");
-      return { ok: true, status: 200, text: async () => csv };
+      assert.equal(parsed.origin, "https://api.frankfurter.dev");
+      assert.equal(parsed.pathname, "/v2/providers/ecb/rates");
+      assert.equal(parsed.searchParams.get("base"), "EUR");
+      assert.equal(parsed.searchParams.get("quotes"), "GBP,HUF,USD");
+      assert.equal(parsed.searchParams.get("from"), "2026-01-01");
+      assert.equal(parsed.searchParams.get("to"), "2026-01-05");
+      assert.equal(options?.headers?.Accept, "application/json");
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          { date: "2026-01-02", base: "EUR", quote: "USD", rate: 1.17 },
+          { date: "2026-01-05", base: "EUR", quote: "USD", rate: 1.16 },
+          { date: "2026-01-02", base: "EUR", quote: "GBP", rate: 0.86 },
+          { date: "2026-01-05", base: "EUR", quote: "GBP", rate: 0.85 },
+          { date: "2026-01-02", base: "EUR", quote: "HUF", rate: 365.2 },
+          { date: "2026-01-05", base: "EUR", quote: "HUF", rate: 366.1 }
+        ]
+      };
     };
     try {
       const req = makeOwnerRequest("GET");
@@ -393,11 +402,76 @@ test("serves protected ECB daily reference rates without requiring or calling Tr
       assert.equal(res.statusCode, 200);
       assert.equal(res.body.ok, true);
       assert.equal(res.body.source, "ECB_EXR_DAILY_REFERENCE");
+      assert.equal(res.body.transport, "FRANKFURTER_ECB_PROVIDER");
       assert.equal(res.body.rateConvention, "unidades de divisa por 1 EUR");
       assert.equal(res.body.rates.USD[0].unitsPerEur, 1.17);
-      assert.equal(res.body.rates.GBP[1].unitsPerEur, 0.86);
-      assert.deepEqual(requestedCurrencies.sort(), ["GBP", "HUF", "USD"]);
-      assert.equal(res.body.rates.EUR, undefined);
+      assert.equal(res.body.rates.GBP[1].unitsPerEur, 0.85);
+      assert.equal(res.body.rates.HUF[0].unitsPerEur, 365.2);
+      assert.deepEqual(res.body.unavailableCurrencies, []);
+      assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("keeps currencies without ECB observations explicitly unavailable instead of inventing rates", async () => {
+  await withEnv(env, async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [
+        { date: "2026-01-02", base: "EUR", quote: "USD", rate: 1.17 }
+      ]
+    });
+    try {
+      const req = makeOwnerRequest("GET");
+      req.query = {
+        section: "historical-fx",
+        base: "EUR",
+        currencies: "USD,GBP",
+        from: "2026-01-01",
+        to: "2026-01-05"
+      };
+      const res = makeResponse();
+      await t212Handler(req, res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.rates.USD[0].unitsPerEur, 1.17);
+      assert.equal(res.body.rates.GBP, undefined);
+      assert.deepEqual(res.body.unavailableCurrencies, [
+        "GBP: el BCE no publicó observaciones dentro del rango solicitado"
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+test("returns actionable provider diagnostics when the ECB reference service cannot be reached", async () => {
+  await withEnv(env, async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ message: "service temporarily unavailable" })
+    });
+    try {
+      const req = makeOwnerRequest("GET");
+      req.query = {
+        section: "historical-fx",
+        base: "EUR",
+        currencies: "USD",
+        from: "2026-01-01",
+        to: "2026-01-05"
+      };
+      const res = makeResponse();
+      await t212Handler(req, res);
+      assert.equal(res.statusCode, 502);
+      assert.equal(res.body.ok, false);
+      assert.equal(res.body.source, "ECB_EXR_DAILY_REFERENCE");
+      assert.match(res.body.warnings[0], /HTTP 503/);
+      assert.match(res.body.warnings[0], /temporarily unavailable/);
     } finally {
       globalThis.fetch = originalFetch;
     }

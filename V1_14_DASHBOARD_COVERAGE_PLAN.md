@@ -880,3 +880,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Vercel Preview deployment `dpl_4W5WQ8C1MmEN62kN8kTzHqEQgHX1` está `READY` desde ese HEAD; alias canónico `aetherterm-global-preview.vercel.app` reasignado y verificado.
 - Production sigue en v1.13.0. PR #6 sigue abierta como Draft. No se ha fusionado, modificado Neon/Production ni realizado operaciones de escritura en Trading 212.
 - Validación funcional final pendiente de usuario: refrescar Preview, comprobar el subtotal de intereses con conversiones históricas BCE identificadas como estimadas, la cifra residual de componentes y el retorno Modified Dietz sobre el segmento continuo con sus fechas reales. Los resultados parciales no deben presentarse como completos.
+
+
+## 83. Dev37 — corregir recuperación de FX histórico que falló en la prueba visual (28-12-2026)
+
+- La captura del usuario de dev36 mostró `FX histórico no disponible`; GBP, HUF y USD seguían apareciendo como no convertidos. No se considera cerrada la conversión histórica hasta validar este comportamiento visualmente.
+- Se reemplaza la descarga de tres series CSV directas del BCE por una única consulta de rango a `api.frankfurter.dev/v2/providers/ecb/rates` con `base=EUR` y `quotes` limitadas a las divisas solicitadas. El endpoint selecciona el proveedor `ecb` expresamente, por lo que no consume el valor combinado/blended por defecto. El BCE continúa siendo el proveedor de datos; Frankfurter es solo el transporte/proxy.
+- La nueva función valida cada fila, ordena observaciones por fecha, rechaza bases/divisas/fechas inválidas y devuelve una lista explícita de divisas sin observaciones. Mantiene la tolerancia de siete días en el cálculo downstream y la caché en memoria de seis horas.
+- El servidor devuelve `transport=FRANKFURTER_ECB_PROVIDER` por separado de `source=ECB_EXR_DAILY_REFERENCE`; los errores incluyen estado HTTP y detalle del proveedor. El navegador muestra los diagnósticos del endpoint en vez de un error genérico y lista divisas sin tipos BCE válidos.
+- Tests nuevos cubren construcción de URL con proveedor ECB fijado, parseo JSON por fecha/divisa, rechazo de registros mal formados, currencies faltantes, petición agrupada, error de proveedor y validación previa a la llamada. CI y despliegue pendientes.
+- No se alteran movimientos, valores de cuenta, cotizaciones, transacciones ni snapshots. La conversión sigue identificada como estimación de referencia y nunca como tipo de ejecución de T212.
