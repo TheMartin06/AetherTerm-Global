@@ -276,3 +276,10 @@ Pendientes de producto antes de cerrar v1.14:
 - Las alertas de precio no configuradas son un estado esperado mientras el propietario no defina reglas.
 - Se ha sustituido una etiqueta visual heredada de v1.12.0 por el rótulo neutral Herramientas.
 No se incluyen valores ni extractos financieros personales en esta documentación pública.
+
+
+### Conciliación del rendimiento por componentes
+
+El subtotal identificado suma P&L realizado, P&L no realizado, dividendos cobrados e intereses convertidos. No se etiqueta como resultado completo hasta compararlo con una referencia independiente: **valor actual de la cuenta − capital neto aportado a Invest**. La diferencia se muestra como pendiente de atribuir y no se asigna automáticamente a FX, comisiones o impuestos.
+
+El desglose FX por posición es informativo y no se añade de nuevo al P&L no realizado agregado. Trading 212 define el P&L no realizado de posición como `walletImpact.currentValue - walletImpact.totalCost` en divisa de wallet y expone `walletImpact.fxImpact` como campo de impacto de cambio separado; el efecto FX se trata como explicación del valor, no como una suma adicional ([API de posiciones](https://docs.trading212.com/api/positions/getpositions)). El total de cuenta y el MWRR incluyen además dividendos, intereses, FX fees, impuestos y otros componentes ([definiciones de rendimiento de Trading 212](https://helpcentre.trading212.com/hc/en-us/articles/22435640547613-Portfolio-Charts)).

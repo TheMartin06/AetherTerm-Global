@@ -293,6 +293,64 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.equal(result.reason, "");
   });
 
+  it("conciliates identified performance components against account value less net invested capital", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 170.37,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.referenceTotalReturn, 170.37);
+    assert.equal(result.reconciliation.difference, 0);
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, true);
+    assert.equal(result.reason, "");
+  });
+
+  it("keeps the identified subtotal partial and reports the unexplained residual", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 166.69,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.difference, -3.68);
+    assert.equal(result.reconciliation.reconciled, false);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /diferencia pendiente de atribuir: -3\.68/i);
+  });
+
+  it("does not mark identified components complete when the independent account return is unavailable", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: null
+    });
+    assert.equal(result.value, 170.37);
+    assert.equal(result.reconciliation.difference, null);
+    assert.equal(result.reconciliation.reconciled, false);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /rentabilidad independiente de la cuenta/i);
+  });
+
+  it("does not let numerical reconciliation hide incomplete source classifications", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(120, 35, 15, {
+      interestIncome: 0.37,
+      taxAdjustmentDistributions: 1,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: 170.37
+    });
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, false);
+    assert.match(result.reason, /ajuste\(s\) fiscal\(es\)/i);
+  });
+
   it("mantiene parcial el total hasta conciliar dividendos e intereses frente al P&L de T212", () => {
     const { computeKnownPerformanceTotal } = loadAppHelpers();
     const result = computeKnownPerformanceTotal(120, 35, 15, { interestIncome: 0.37 });

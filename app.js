@@ -1435,36 +1435,72 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const realizedValue = parseOptionalFiniteNumber(realized);
       const unrealizedValue = parseOptionalFiniteNumber(unrealized);
       if (realizedValue === null || unrealizedValue === null) {
-        return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.' };
+        return { value: null, complete: false, reason: 'Faltan datos de P&L realizado o no realizado de Trading 212.', reconciliation: null };
       }
       const dividendValue = parseOptionalFiniteNumber(dividends);
       if (dividendValue === null) {
-        return { value: null, complete: false, reason: 'El total de dividendos no es válido.' };
+        return { value: null, complete: false, reason: 'El total de dividendos no es válido.', reconciliation: null };
       }
-      const incompleteReasons = [];
-      if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
-      if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
-      if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
-      if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
-      if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) fiscales o sin clasificar`);
-      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} registro(s) FEE sin atribución verificada a ejecuciones o costes del broker`);
+
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
-      if (interestValue === null) {
-        incompleteReasons.push('el total de intereses no es válido');
-      }
+      const value = interestValue === null
+        ? null
+        : Number((realizedValue + unrealizedValue + dividendValue + interestValue).toFixed(2));
+      const incompleteReasons = [];
+
+      if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
+      if (options.dividendsTruncated) incompleteReasons.push('historial de dividendos incompleto');
+      if (Number(options.returnOfCapitalDistributions || 0) > 0) incompleteReasons.push(`${Number(options.returnOfCapitalDistributions)} devolución(es) de capital excluida(s) del total y pendiente(s) de conciliación`);
+      if (Number(options.taxAdjustmentDistributions || 0) > 0) incompleteReasons.push(`${Number(options.taxAdjustmentDistributions)} ajuste(s) fiscal(es) excluido(s) del subtotal y pendiente(s) de conciliación`);
+      if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
+      if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) sin clasificar`);
+      if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} registro(s) FEE sin atribución verificada a ejecuciones o costes del broker`);
+      if (interestValue === null) incompleteReasons.push('el total de intereses no es válido');
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
-      // Aunque los importes estén disponibles, no declararlos definitivos sin conciliar
-      // dividendos e intereses frente al P&L reportado por Trading 212.
-      if (options.incomeComponentsReconciled !== true) {
+      if (options.ordersTruncated) incompleteReasons.push('historial de órdenes incompleto');
+
+      let reconciliation = null;
+      if (options.requireReferenceReconciliation === true) {
+        const referenceTotalReturn = parseOptionalFiniteNumber(options.referenceTotalReturn);
+        const requestedTolerance = parseOptionalFiniteNumber(options.reconciliationTolerance);
+        const tolerance = requestedTolerance !== null && requestedTolerance >= 0
+          ? Math.min(requestedTolerance, 1)
+          : 0.02;
+
+        reconciliation = {
+          referenceTotalReturn,
+          difference: referenceTotalReturn !== null && value !== null
+            ? Number((referenceTotalReturn - value).toFixed(2))
+            : null,
+          tolerance,
+          reconciled: false
+        };
+
+        if (referenceTotalReturn === null) {
+          incompleteReasons.push('falta una rentabilidad independiente de la cuenta para conciliar los componentes');
+        } else if (value === null) {
+          incompleteReasons.push('no se puede comparar el subtotal con la rentabilidad independiente de la cuenta');
+        } else {
+          reconciliation.reconciled = Math.abs(reconciliation.difference) <= tolerance;
+          if (!reconciliation.reconciled) {
+            const diffSign = reconciliation.difference > 0 ? '+' : '';
+            incompleteReasons.push(`diferencia pendiente de atribuir: ${diffSign}${reconciliation.difference.toFixed(2)} frente al resultado independiente de la cuenta`);
+          }
+        }
+      } else if (options.incomeComponentsReconciled !== true) {
+        // Compatibilidad con los consumidores antiguos del helper. El dashboard
+        // actual exige una conciliación contra valor de cuenta menos capital neto.
         incompleteReasons.push('pendiente de confirmar la conciliación anti-duplicidad de dividendos e intereses con el P&L del broker');
       }
+
       return {
-        value: interestValue === null ? null : realizedValue + unrealizedValue + dividendValue + interestValue,
-        complete: interestValue !== null && incompleteReasons.length === 0,
-        reason: incompleteReasons.join(' · ')
+        value,
+        complete: value !== null && incompleteReasons.length === 0,
+        reason: incompleteReasons.join(' · '),
+        reconciliation
       };
     }
 
@@ -2916,7 +2952,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const fSign = fxSum >= 0 ? '+' : '';
           fxEffEl.textContent = `${fSign}${fxSum.toFixed(2)} ${safeAcc}`;
           fxEffEl.className = fxSum >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-          fxDetEl.textContent = `Calculado en ${fxCount} posición(es) con dato FX`;
+          // Trading 212 documents position unrealised P&L as currentValue - totalCost
+          // in wallet currency; fxImpact is a diagnostic part of that valuation, not
+          // an additional return component to add to the account-level unrealised P&L.
+          fxDetEl.textContent = `Calculado en ${fxCount} posición(es); desglose incluido en el valor/P&L de cuenta`;
         } else {
           fxEffEl.textContent = '—';
           fxEffEl.className = 'text-base font-extrabold text-slate-400 mt-1';
@@ -2934,12 +2973,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
           returnOfCapitalDistributions: returnOfCapitalCount,
+          taxAdjustmentDistributions: taxAdjustmentDistributionCount,
           duplicateDividends: duplicateDividendCount,
           unreconciledFees: unreconciledFeeCount,
           dividendsTruncated: !Boolean(t212ActivityState.doneSections?.dividends),
           unconvertedInterest: Number(cashInterestSummary?.unconvertedCount || 0) + Number(cashInterestSummary?.missingCount || 0),
-          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || unclassifiedTransactionCount > 0 || unconvertedTransferCount > 0 || undatedTransferCount > 0 || unreliableTransferCount > 0 || duplicateTransferCount > 0,
-          incomeComponentsReconciled: incomeDividendCount === 0 && Number(cashInterestSummary?.count || 0) === 0
+          transactionsTruncated: !Boolean(t212ActivityState.doneSections?.transactions) || unconvertedTxCount > 0 || undatedExternalTxCount > 0 || unclassifiedTransactionCount > 0 || unreliableExternalTxCount > 0 || duplicateExternalTxCount > 0 || unconvertedTransferCount > 0 || undatedTransferCount > 0 || unreliableTransferCount > 0 || duplicateTransferCount > 0,
+          ordersTruncated: !ordersComplete,
+          requireReferenceReconciliation: true,
+          referenceTotalReturn: !isHistoryIncomplete && cashFlowCount > 0 && hasFreshAccountValue
+            ? currentTotal - netDeposits
+            : null,
+          reconciliationTolerance: 0.02
         });
         if (known.value === null) {
           knownTotalEl.textContent = '—';
@@ -2949,7 +2994,23 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const kSign = known.value >= 0 ? '+' : '';
           knownTotalEl.textContent = `${known.complete ? '' : 'Parcial · '}${kSign}${known.value.toFixed(2)} ${safeAcc}`;
           knownTotalEl.className = known.value >= 0 ? 'text-base font-extrabold text-emerald-400 mt-1' : 'text-base font-extrabold text-rose-400 mt-1';
-          knownDetEl.textContent = `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}${known.complete ? '' : ` · ${known.reason}`}`;
+          const reconciliation = known.reconciliation;
+          const referenceDetail = reconciliation?.referenceTotalReturn === null || !reconciliation
+            ? 'Referencia independiente de cuenta pendiente'
+            : `Referencia cuenta ${reconciliation.referenceTotalReturn >= 0 ? '+' : ''}${reconciliation.referenceTotalReturn.toFixed(2)} ${safeAcc}`;
+          const differenceDetail = reconciliation?.difference === null || !reconciliation
+            ? ''
+            : `Diferencia cuenta − componentes ${reconciliation.difference > 0 ? '+' : ''}${reconciliation.difference.toFixed(2)} ${safeAcc}`;
+          const reconciliationLabel = known.complete
+            ? 'Componentes conciliados'
+            : known.reason;
+          knownDetEl.textContent = [
+            `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}`,
+            referenceDetail,
+            differenceDetail,
+            reconciliationLabel,
+            'El desglose FX se muestra aparte y no se vuelve a sumar al P&L no realizado.'
+          ].filter(Boolean).join(' · ');
         }
 
         const contributionChart = document.getElementById('perf-known-breakdown-chart');
