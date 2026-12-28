@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev37` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **601/601 pruebas correctas** y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev38` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con diagnóstico más preciso de intereses, XIRR y P&L realizado. CI/Preview pendientes de validación. No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -329,3 +329,14 @@ GitHub Actions [run #52326053702](https://github.com/TheMartin06/AetherTerm-Glob
 ### Preview dev37 desplegado (28-12-2026)
 
 Vercel Preview deployment `dpl_2xKfnXERm2CGjE3kLiehCLh5FZ8V` quedó `READY` desde el commit `57e90f292a4d76b62d33c54a5975c102927fc273`, región `fra1`; el alias estable `aetherterm-global-preview.vercel.app` se reasignó a ese deployment. GitHub Actions [run #52326247396](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326247396) terminó con 601/601 pruebas, 0 fallos, 70 suites. El código de la app coincide con el HEAD desplegado; el commit posterior solo actualiza documentación. Production continúa en v1.13.0 y PR #6 sigue en Draft.
+
+
+### v1.14.0-dev38 — diagnóstico de conciliación y estados de rentabilidad (28-12-2026)
+
+La captura del usuario tras desplegar dev37 confirma que el transporte histórico ya recupera tipos del proveedor BCE: intereses por efectivo y préstamo muestran `Estimado · +1,03 EUR`. Se aclara la contabilidad del contador: los abonos convertidos con tipo diario de referencia BCE son un subconjunto del total comparable en EUR, no un número adicional. Se muestran explícitamente los abonos que siguen sin convertir.
+
+El panel de P&L realizado ahora divide el número de resultados comparables entre operaciones `TRADE`, no entre todos los eventos fill, y expone cuántos carecen de P&L, cuántos están en otra divisa, cuántos tipos son desconocidos y si el historial de órdenes aún no está completo. Los eventos corporativos se indican aparte y no se confunden con compraventas.
+
+Cuando XIRR no tiene una solución única o calculable, el panel muestra primero la causa matemática y después el contexto de flujos (incluidas las transferencias internas de Invest), en lugar de ocultar el motivo bajo el mero recuento de transferencias.
+
+La captura dev37 presenta un subtotal conocido de +260,16 EUR frente a rentabilidad independiente de cuenta de +255,68 EUR: residual de −4,48 EUR que permanece sin atribuir y, por tanto, mantiene el estado `Parcial`. Modified Dietz muestra +0,35% sobre siete intervalos del 21 al 28 de diciembre, incluyendo la valoración actual, pero sigue etiquetado como cobertura parcial porque faltan capturas al inicio del periodo solicitado. No se convierte en un retorno mensual completo.

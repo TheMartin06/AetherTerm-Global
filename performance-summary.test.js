@@ -448,6 +448,12 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /performanceSummary\.summarizeExecutedOrders\(orders, ordersComplete\)/);
     assert.match(appSource, /performanceSummary\?\.summarizeRealizedFillPnl/);
     assert.match(appSource, /fillAudit\.reconciles/);
+    assert.match(appSource, /fillAudit\.validCount}\/\$\{fillAudit\.tradeCount}/);
+    assert.match(appSource, /fillAudit\.missingCount > 0/);
+    assert.match(appSource, /fillAudit\.currencyMismatchCount > 0/);
+    assert.match(appSource, /interestRecordCount/);
+    assert.match(appSource, /cashInterestSummary\?\.estimatedCount} de ellos/);
+    assert.match(appSource, /xirrNotComputable\s*\?\s*\[xirrPrimaryDetail, flowDetails\]/);
     assert.match(htmlSource, /id="perf-realized-detail"/);
     assert.match(appSource, /realPnlEl\.textContent = `\$\{realizedSign\}\$\{apiRealized\.toFixed\(2\)\} \$\{safeAcc\}`/);
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
@@ -481,6 +487,8 @@ describe("Conversión histórica estimada de ingresos y flujos con tipos diarios
 
     const summary = helpers.summarizeInterestIncome(enriched.items, "EUR");
     assert.equal(summary.baseTotal, 300);
+    assert.equal(summary.count, 3);
+    assert.equal(summary.baseCount, 3);
     assert.equal(summary.unconvertedCount, 0);
     assert.equal(summary.estimatedCount, 3);
   });

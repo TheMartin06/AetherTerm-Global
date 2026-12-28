@@ -908,3 +908,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - La causa visible del FX pendiente era que el transporte directo del BCE no suministraba los tipos; dev37 cambia a una consulta agrupada con el endpoint específico del proveedor ECB, conserva exactas las series BCE y mantiene los resultados marcados como estimación. No se precisa CSV manual.
 - El usuario debe revisar funcionalmente el nuevo Preview tras `Ctrl+F5`: comprobar que la tarjeta de intereses ya no muestra el error genérico FX y que el importe estimado solo se incrementa con registros con fecha/divisa/tipo válidos. El residual -3,40 EUR sigue sin cerrar hasta explicar su origen.
 - No se ha fusionado PR #6, ni modificado Production, Neon o datos de Trading 212.
+
+
+## 86. Dev38 — precisión de diagnósticos tras validar la conversión FX (28-12-2026)
+
+- La captura del usuario tras dev37 confirma recuperación de los tipos históricos: el subtotal de intereses sobre efectivo y préstamo aparece como `Estimado · +1,03 EUR`. Las tasas se siguen etiquetando como estimaciones de referencia BCE, no como conversiones ejecutadas por el broker.
+- Se aclara el contador de intereses: `baseCount/total` muestra cuántos abonos son comparables en EUR, mientras que los convertidos con FX BCE se indican como subconjunto (`de ellos`), no como filas adicionales. Se visualizan también abonos sin convertir.
+- El P&L por fills muestra ahora el denominador de operaciones TRADE, separado de los fills corporativos/no comerciales. Si queda parcial, señala explícitamente las operaciones sin P&L, las que no coinciden con la divisa de cuenta, los tipos desconocidos y el estado de integridad del histórico de órdenes.
+- XIRR no calculable muestra la causa matemática antes del contexto de flujos; las transferencias internas de Invest se siguen tratando como entradas/salidas del perímetro Invest, no como aportaciones bancarias externas. No se atribuye el fallo a una transferencia concreta sin evidencia de la secuencia completa de flujos.
+- En la captura dev37, componentes conocidos +260,16 EUR frente a referencia de cuenta +255,68 EUR deja una diferencia de −4,48 EUR pendiente de atribución. No se fuerza la conciliación.
+- Modified Dietz muestra +0,35% en siete intervalos, con cobertura real 21-12 14:55–28-12 16:40 y valoración actual; sigue siendo cobertura parcial porque faltan capturas al inicio del periodo solicitado. No representa todo el periodo.
+- CI y Preview de dev38 pendientes. Production continúa en v1.13.0; la PR #6 sigue en Draft. No se modifican Neon ni datos del broker.

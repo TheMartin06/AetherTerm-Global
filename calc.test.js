@@ -749,10 +749,10 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev37"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev38"));
     assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
     assert.ok(htmlSrc.includes("PR #6 · No publicada"));
-    assert.ok(readmeSrc.includes("v1.14.0-dev37"));
+    assert.ok(readmeSrc.includes("v1.14.0-dev38"));
     assert.ok(htmlSrc.includes(">Herramientas</span>"));
     assert.ok(!htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));

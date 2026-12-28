@@ -2157,7 +2157,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_terminal_snapshot: "La valoración final es parcial.",
         invalid_terminal_snapshot: "No hay una valoración final fechada disponible.",
         invalid_terminal_value: "El valor final de cartera no es válido.",
-        no_unique_xirr_root_or_insufficient_flows: "No existe una XIRR única o faltan flujos para resolverla.",
+        no_unique_xirr_root_or_insufficient_flows: "Los flujos disponibles no permiten obtener una XIRR única y verificable; no se elige una raíz arbitraria.",
         xirr_calculator_not_supplied: "El cálculo XIRR no está disponible.",
         invalid_account_currency: "No se conoce una divisa base válida para la cuenta."
       };
@@ -2330,8 +2330,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           );
           setText(xirrEl, "—");
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
+          const xirrPrimaryDetail = performanceAttributionIssueMessage(xirrReason);
           const flowDetails = performanceAttributionFlowIssueDetails(result);
-          setText(xirrDetailEl, flowDetails || performanceAttributionIssueMessage(xirrReason));
+          // Keep the mathematical reason visible even when the flow ledger also
+          // has contextual information such as internal Invest transfers.
+          setText(xirrDetailEl, xirrNotComputable
+            ? [xirrPrimaryDetail, flowDetails].filter(Boolean).join(" · ")
+            : (flowDetails || xirrPrimaryDetail));
         }
 
         const dietz = result.modifiedDietz || {};
@@ -2957,8 +2962,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const detailParts = [];
         if (cashInterestSummary?.cashCount) detailParts.push(`${cashInterestSummary.cashCount} abono(s) de interés sobre efectivo`);
         if (cashInterestSummary?.lendingCount) detailParts.push(`${cashInterestSummary.lendingCount} abono(s) de préstamo de acciones`);
-        if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount} comparable(s) en ${safeAcc}`);
-        if (cashInterestSummary?.estimatedCount) detailParts.push(`${cashInterestSummary.estimatedCount} convertido(s) con tipo diario de referencia BCE (estimación; no es el tipo ejecutado por Trading 212)`);
+        const interestRecordCount = Number(cashInterestSummary?.cashCount || 0) + Number(cashInterestSummary?.lendingCount || 0);
+        if (cashInterestSummary?.baseCount) detailParts.push(`${cashInterestSummary.baseCount}/${interestRecordCount} abono(s) comparables en ${safeAcc}`);
+        if (cashInterestSummary?.estimatedCount) detailParts.push(`${cashInterestSummary.estimatedCount} de ellos con tipo diario de referencia BCE (estimación; no es el tipo ejecutado por Trading 212)`);
+        if (cashInterestSummary?.unconvertedCount) detailParts.push(`${cashInterestSummary.unconvertedCount} abono(s) sin convertir`);
         const unavailableFxCurrencies = Array.from(new Set([
           ...(historicalFxResult?.unavailableCurrencies || []).map((item) => String(item).split(":")[0].trim()),
           ...(historicalFxResult?.unresolvedByCurrency || []).map((item) => normalizeCurrencyCode(item?.currency || ""))
@@ -3116,7 +3123,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const fillSign = fillAudit.value >= 0 ? '+' : '';
           const fillValue = `${fillSign}${fillAudit.value.toFixed(2)} ${safeAcc}`;
           if (!fillAudit.complete) {
-            realizedDetailEl.textContent = `P&L disponible en ${fillAudit.validCount}/${fillAudit.count} fills: ${fillValue} · historial parcial.`;
+            const fillIssues = [];
+            if (fillAudit.missingCount > 0) fillIssues.push(`${fillAudit.missingCount} operación(es) TRADE sin P&L informado`);
+            if (fillAudit.currencyMismatchCount > 0) fillIssues.push(`${fillAudit.currencyMismatchCount} operación(es) TRADE en divisa distinta de ${safeAcc}`);
+            if (fillAudit.unclassifiedFillCount > 0) fillIssues.push(`${fillAudit.unclassifiedFillCount} fill(s) sin tipo reconocido`);
+            if (!ordersComplete) fillIssues.push("historial de órdenes aún incompleto");
+            if (fillAudit.nonTradeCount > 0) fillIssues.push(`${fillAudit.nonTradeCount} evento(s) corporativo(s) excluido(s) de las compraventas`);
+            const tradeProgress = fillAudit.tradeCount > 0
+              ? `${fillAudit.validCount}/${fillAudit.tradeCount} operaciones TRADE con resultado en ${safeAcc}`
+              : "sin operaciones TRADE con P&L comparable";
+            realizedDetailEl.textContent = `P&L de compraventas: ${tradeProgress}: ${fillValue} · ${fillIssues.join(" · ") || "conciliación pendiente"}.`;
           } else if (fillAudit.reconciles) {
             realizedDetailEl.textContent = `P&L por fills: ${fillValue} · conciliado con el resumen T212.`;
           } else if (fillAudit.difference !== null) {
