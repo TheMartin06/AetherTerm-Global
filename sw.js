@@ -2,8 +2,8 @@ const CACHE_NAME = "aetherterm-v1.14-auth-origin-dev35";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
   "./styles.css",
-  "./t212-export-browser.js?v=1.14.0-dev34",
-  "./app.js?v=1.14.0-dev34",
+  "./t212-export-browser.js?v=1.14.0-dev35",
+  "./app.js?v=1.14.0-dev35",
   "./performance-summary.js",
   "./xirr.js",
   "./lib/performance-ledger.js",

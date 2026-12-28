@@ -397,7 +397,7 @@ it("explains incomplete transaction history in the performance attribution panel
   assert.ok(appSource.includes("incomplete_dividend_history:"));
   assert.ok(appSource.includes("incomplete_order_history:"));
   assert.ok(appSource.includes("unreconciled_income_components:"));
-  assert.ok(appSource.includes("incomeComponentsReconciled: false"));
+  assert.ok(appSource.includes("incomeComponentsReconciled: incomeComponentsReconciled === true"));
 });
 
 
@@ -667,8 +667,10 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(app, /badgeEl\.dataset\.coverageStatus = coverage\.state/);
     assert.match(app, /metaEl\.title = formatDashboardDataStatusMetadata\(coverage\)/);
     assert.match(app, /const setStatus = \(element, label, tone, state = null, summary = ''\)/);
-    assert.match(app, /result\.xirrStatus === "not_comparable" \? 'not_comparable' : 'partial'/);
-    assert.match(app, /dietz\.ok \? 'partial' : 'not_comparable'/);
+    assert.match(app, /const xirrNotComputable = result\.xirrStatus === "not_computable"/);
+    assert.match(app, /const xirrNotComparable = result\.xirrStatus === "not_comparable" \|\| xirrNotComputable/);
+    assert.match(app, /if \(dietz\.ok === true && Number\.isFinite\(dietz\.overallReturnPct\)\)/);
+    assert.match(app, /dietz\.reason === "snapshot_period_coverage_incomplete"/);
     assert.match(app, /setStatus\(statusEl, "No disponible", "warning", 'error'/);
   });
 
@@ -688,7 +690,7 @@ it("exposes dividend and order section coverage and does not invent a zero befor
   assert.match(appSource, /Historial de dividendos pendiente de completar/);
   assert.match(appSource, /historial de transacciones parcial; el importe es un subtotal/);
   const interestCoveragePosition = appSource.indexOf("const transactionsHistoryComplete = t212ActivityState.doneSections?.transactions === true");
-  const interestValuePosition = appSource.indexOf("cashInterestTotalEl.textContent = transactionsHistoryComplete");
+  const interestValuePosition = appSource.indexOf("cashInterestTotalEl.textContent = cashInterestSummary?.estimatedCount > 0");
   assert.ok(interestCoveragePosition >= 0 && interestValuePosition > interestCoveragePosition);
 });
 

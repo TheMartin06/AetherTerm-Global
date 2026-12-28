@@ -499,7 +499,9 @@ describe("Conversión histórica estimada de ingresos y flujos con tipos diarios
     assert.equal(enriched.items[0].convertedAmount, undefined);
     assert.equal(enriched.items[1].convertedAmount, 92);
     assert.equal(enriched.items[1].fxSource, "broker_explicit");
-    assert.deepEqual(enriched.unresolvedByCurrency, [{ currency: "USD", count: 1 }]);
+    assert.equal(enriched.unresolvedByCurrency.length, 1);
+    assert.equal(enriched.unresolvedByCurrency[0].currency, "USD");
+    assert.equal(enriched.unresolvedByCurrency[0].count, 1);
   });
 
   it("aplica el tipo de referencia diario también a depósitos y transferencias, sin tocar otros tipos", () => {

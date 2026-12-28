@@ -2137,7 +2137,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ambiguous_transaction_types: "Hay movimientos con tipos no reconocidos pendientes de clasificar.",
         incomplete_snapshot_history: "La paginación del histórico de snapshots no ha terminado.",
         insufficient_snapshots: "No hay suficientes valoraciones guardadas en Neon para calcular este periodo.",
-        snapshot_period_coverage_incomplete: "El histórico disponible empieza demasiado tarde: faltan capturas cerca del inicio del periodo seleccionado. No se calcula una rentabilidad de 3M, 6M o 1Y usando solo unos días de datos.",
+        snapshot_period_coverage_incomplete: "El resultado muestra únicamente el tramo continuo realmente cubierto; faltan capturas al inicio del periodo seleccionado y no representa todo el periodo.",
         snapshot_gap_too_large: "Hay un hueco de más de dos días entre valoraciones.",
         incomplete_snapshot: "Uno de los snapshots del periodo es parcial.",
         currency_mismatch: "Los snapshots no comparten una misma divisa de cuenta.",

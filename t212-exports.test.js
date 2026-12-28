@@ -376,7 +376,7 @@ test("serves protected ECB daily reference rates without requiring or calling Tr
         "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE",
         `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-02,${units}`,
         `EXR.D.${currency}.EUR.SP00.A,D,${currency},EUR,SP00,A,2026-01-05,${units}`
-      ].join("\\n");
+      ].join("\n");
       return { ok: true, status: 200, text: async () => csv };
     };
     try {
