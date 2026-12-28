@@ -268,7 +268,7 @@ test("breaks the linked series at incomplete snapshots instead of bridging acros
     externalFlows: []
   });
 
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false);
   assert.equal(result.status, "partial");
   assert.equal(result.overallReturnPct, null);
   assert.equal(result.intervals[0].ok, false);
