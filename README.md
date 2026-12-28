@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **v1.14.0 — alcance congelado:** `dev39` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6). Código ya subido a GitHub en la rama de trabajo; **606/606 pruebas correctas** (70 suites) y [Preview Vercel READY](https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/). Pendiente de merge a `main`, tag `v1.14.0`, GitHub Release y despliegue controlado a Production. (28-12-2026).
+- **v1.14.0 — alcance congelado:** `v1.14.0-dev39` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6). Código ya subido a GitHub en la rama de trabajo; **606/606 pruebas correctas** (70 suites) y [Preview Vercel READY](https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/). Pendiente de merge a `main`, tag `v1.14.0`, GitHub Release y despliegue controlado a Production. (28-12-2026).
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
