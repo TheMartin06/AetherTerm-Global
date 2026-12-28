@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev34` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con conciliación independiente de componentes de rendimiento; CI y Preview en verificación. No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev34` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **587/587 pruebas correctas** y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -288,3 +288,8 @@ El desglose FX por posición es informativo y no se añade de nuevo al P&L no re
 ### v1.14.0-dev34 — conciliación financiera (28-12-2026)
 
 El subtotal identificado (P&L realizado + no realizado + dividendos + intereses) se contrasta con una referencia independiente: valor actual de la cuenta menos capital neto aportado a Invest. La diferencia se muestra sin atribuir por defecto a FX, comisiones o impuestos. El subtotal solo se marca como conciliado cuando el desfase está dentro de 0,02 en divisa de cuenta y las fuentes están completas. El desglose FX por posición se mantiene informativo y no se suma de nuevo al P&L no realizado.
+
+
+### Verificación desplegada de v1.14.0-dev34 (28-12-2026)
+
+GitHub Actions [run #52313381556](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52313381556) terminó con 587/587 pruebas aprobadas, 0 fallos y 69 suites. El Preview Vercel deployment `dpl_2bJUMcgV55jZgyV2ePNg6bBRGek8` está `READY` desde el mismo commit `fe60f273c40a7c5ab74717dad1e7240d5a7775ec`, y el alias estable `aetherterm-global-preview.vercel.app` apunta a él. Se verificó el inicio de Auth0 con cookie PKCE en el host canónico.

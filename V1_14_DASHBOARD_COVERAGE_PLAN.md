@@ -841,3 +841,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Los ajustes fiscales y devoluciones de capital se marcan como componentes fuera del subtotal hasta que exista una conciliación explícita. Los registros FEE sin atribución también impiden el estado completo.
 - El efecto FX se conserva como desglose informativo y no se añade de nuevo al P&L no realizado agregado, según las definiciones de `walletImpact.currentValue`, `totalCost`, `unrealizedProfitLoss` y `fxImpact` de la API de Trading 212.
 - Pruebas añadidas para coincidencia exacta, residual no conciliado, falta de referencia y datos de origen incompletos. No se modifica la contabilidad del usuario ni se escribe en Trading 212 o Neon.
+
+
+## 79. Validación final de dev34 y estado posterior del Preview (28-12-2026)
+
+- GitHub Actions [run #52313381556](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52313381556), HEAD `fe60f273c40a7c5ab74717dad1e7240d5a7775ec`: 587/587 tests, 0 fallos, 69 suites. Tailwind reproducible, `npm audit` y `node --check` correctos.
+- Vercel Preview deployment `dpl_2bJUMcgV55jZgyV2ePNg6bBRGek8` está `READY` desde ese mismo HEAD. El alias canónico `aetherterm-global-preview.vercel.app` fue asignado y verificado contra ese deployment.
+- Auth0: `/api/auth/login` emite la cookie temporal PKCE con `Secure`, `HttpOnly`, `SameSite=Lax` en el dominio Preview canónico y devuelve a la URI callback canónica. El endpoint de sesión sin cookie permanece no autenticado, que es el estado esperado.
+- El usuario ejecutó manualmente `portfolio-snapshots-weekdays` en Preview; Vercel marcó la ejecución como completada en 1,95 segundos y el usuario revisó el resultado y confirmó que era correcto. Después indicó que activó ambos Schedules de Preview (laborables y fin de semana).
+- Como el deployment dev34 es posterior a esa activación, queda por revisar visualmente en `Observability → Schedules` que ambas tareas sigan en estado Active y que exista al menos una ejecución automática posterior con escritura en la identidad Neon propia de Preview. No copiar datos ni secretos de Production.
+- Production sigue en v1.13.0; PR #6 sigue abierta como Draft. No se ha fusionado, cambiado `main`, realizado migraciones Neon ni ejecutado escrituras de Trading 212.
