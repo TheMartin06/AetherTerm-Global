@@ -939,3 +939,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - GitHub Actions run #52349988922: 606/606 pruebas correctas, 0 fallos, 70 suites. La versión de desarrollo y la caché del service worker pasan a dev39 para evitar que el navegador conserve el JavaScript anterior.
 - La diferencia entre resultado conocido y referencia independiente de cuenta sigue sin atribuirse. No se convierte en un componente inventado ni se incorporan datos personales a fixtures.
 - El cambio permanece en la PR #6; no se ha fusionado, ni se ha modificado Production, Neon o la cuenta Trading 212.
+
+
+## 89. Dev39 desplegado en Preview y validado por CI (28-12-2026)
+
+- GitHub Actions [run #52350481851](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52350481851), HEAD `a5fae845067b0a93cb51ac5aea270bcd428d506a`: **606/606 pruebas**, 0 fallos, 70 suites; compilación Tailwind reproducible, auditoría de dependencias y comprobación de sintaxis JavaScript correctas.
+- Vercel Preview deployment [dpl_6nAgU55GNB9QhRhvnAohEKwe1pCx](https://vercel.com/aether-term-global/aetherterm-global/6nAgU55GNB9QhRhvnAohEKwe1pCx): **READY**, branch `feat/v1-14-data-observability`, HEAD `a5fae845067b0a93cb51ac5aea270bcd428d506a`, región `fra1`. [Abrir Preview dev39](https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/).
+- El build incorpora el diagnóstico explícito de XIRR y la invalidación de caché dev39. El usuario considera dev38 correcto en su revisión preliminar; falta la comprobación funcional de dev39 y la revisión responsive.
+- El residual de `−4,48 EUR` permanece sin atribución. No se altera ni se fuerza el subtotal, ni se cambian datos del broker para obtener una coincidencia artificial.
+- No se ha fusionado PR #6 ni se han modificado Production, Neon o las operaciones de Trading 212.
