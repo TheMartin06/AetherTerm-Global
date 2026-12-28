@@ -115,7 +115,7 @@ test("explains multiple cash-flow sign changes instead of returning an opaque nu
   assert.equal(result.value, null);
   assert.equal(result.reason, "multiple_cash_flow_sign_changes");
   assert.equal(result.diagnostics.flowCount, 3);
-  assert.equal(result.diagnostics.signChanges, 3);
+  assert.equal(result.diagnostics.signChanges, 2);
   assert.equal(result.diagnostics.candidateRootCount, 0);
 });
 
