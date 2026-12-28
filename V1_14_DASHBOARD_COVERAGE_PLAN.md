@@ -777,3 +777,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Pendientes para el cierre técnico: revisión visual en escritorio/móvil; validar el flujo completo de exportación multi-año en la cuenta Demo/Live autorizada; comprobar los CSV descargados con sus referencias/IDs originales; y ejecutar de nuevo CI tras las correcciones que resulten de esa revisión.
 - La conciliación financiera personal no se considera cerrada solo porque el código pase CI. Los 106 movimientos candidatos a conversión FX deben confirmarse contra IDs y referencias oficiales; los registros ambiguos, los FEE sin atribución inequívoca y cualquier movimiento sin conversión histórica verificable deben seguir etiquetados como pendientes. No se usa FX actual ni se imputan costes dos veces.
 - Los CSV y extractos personales no se incorporan al repositorio ni a fixtures públicos. Para la revisión pueden anonimizarse localmente, conservando IDs/referencias necesarias para deduplicar y emparejar. No se deben compartir claves API, secretos ni credenciales.
+
+
+## 73. Corrección del origen de autenticación Auth0 en Preview — dev33 (28-12-2026)
+
+- Diagnóstico confirmado: la URL de Preview por rama y `AUTH0_BASE_URL` no coincidían. El inicio de sesión desde el hostname de la rama creaba una cookie PKCE `__Host-` asociada exclusivamente a ese host; Auth0 devolvía el callback al dominio estable configurado, donde el navegador no envía esa cookie. El callback rechazaba correctamente la transacción.
+- `loginHandler` compara el host/protocolo de la petición con el origen canónico `AUTH0_BASE_URL`. Si difieren, responde con una redirección fija al endpoint de login canónico **antes de crear la cookie**. No acepta una URL de retorno controlada por el cliente, no debilita `SameSite`, `Secure` ni el prefijo `__Host-`, y mantiene PKCE y la comprobación de `state`.
+- Prueba añadida: un login iniciado desde un dominio Vercel de rama debe redirigir al origen canónico sin emitir cookie; la segunda petición, ya en el origen canónico, genera la cookie y solicita a Auth0 exactamente el callback canónico.
+- Build actualizado a `v1.14.0-dev33`; caché estática del service worker separada como `aetherterm-v1.14-auth-origin-dev33`.
+- Pendiente: CI del nuevo commit y verificación manual de login/logout desde la URL de Preview por rama y desde el dominio estable. No se modifican credenciales Auth0, Production ni datos de Neon.

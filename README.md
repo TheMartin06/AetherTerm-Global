@@ -244,3 +244,8 @@ Se incorpora una identificación conservadora de conversiones internas cuando ex
 - Production continúa en v1.13.0. No se ha fusionado PR #6, modificado Neon ni ejecutado escrituras en Trading 212.
 - Para cerrar la conciliación histórica de la cuenta falta descargar los informes CSV oficiales por año y verificar las referencias/IDs originales de movimientos, conversiones FX y FEE. Los archivos personales se deben revisar localmente y no subir al repositorio.
 - Criterios de cierre: revisión visual de Preview en escritorio y móvil; conciliación de los CSV con identidad de origen (sin emparejar solo por importe/fecha); CI completa tras cualquier corrección; y publicación solo después de revisión expresa.
+
+
+### Corrección del flujo Auth0 en dominios Preview — dev33 (28-12-2026)
+
+Se ha localizado un fallo de origen cruzado en la autenticación de Preview: el enlace directo de una rama Vercel podía iniciar el login en un hostname, mientras que `AUTH0_BASE_URL` devolvía el callback al dominio estable de Preview. Las cookies `__Host-` son host-only, por lo que la cookie PKCE creada en el primer hostname no llega al callback del segundo. El endpoint de login ahora redirige primero al origen canónico configurado y solo después crea la transacción y su cookie. Se mantiene una URI de callback fija, sin permitir destinos proporcionados por el usuario. Build actualizado a `v1.14.0-dev33`; CI y nuevo Preview pendientes.
