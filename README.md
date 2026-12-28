@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev24` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), sin despliegue ni publicación.
+- **Desarrollo en curso:** `v1.14.0-dev32` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con CI correcto y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -61,7 +61,7 @@ La primera entrega de la infraestructura de atribución se considera candidata a
 
 La v1.14 deberá mejorar los estados vacíos, parciales y no comparables de todos los cuadrantes para que ningún panel parezca «ciego» sin explicar qué falta y cómo recuperarlo. DEGIRO y Trade Republic siguen en evaluación; no se anuncian como integraciones disponibles.
 
-El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). PR #3 permanece abierta; esta rama no está fusionada ni publicada.
+El alcance y las limitaciones están documentados en [V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md](V1_13_PERFORMANCE_ATTRIBUTION_PLAN.md). La PR #3 se fusionó el 23-12-2026 y su trabajo forma parte de v1.13.0.
 
 ## Desarrollo de v1.14 — observabilidad y cobertura de datos
 
@@ -234,3 +234,13 @@ La descarga oficial devuelve un bucket S3 aleatorio por informe y región (por e
 ### Conciliación de conversiones FX — dev32 (27-12-2026)
 
 Se incorpora una identificación conservadora de conversiones internas cuando existen exactamente dos movimientos DEPOSIT/WITHDRAW con ID de origen, misma fecha UTC, importes de signo opuesto, monedas distintas y una única pata en la divisa base. El importe de la pata EUR se utiliza para obtener la conversión histórica de la otra pata; nunca se usa el FX actual. Los costes FEE solo se asocian a FX cuando la fecha y divisa encuentran una única conversión candidata. Las patas emparejadas dejan de contarse como aportaciones/retiros externos y continúan visibles en la inspección.
+
+
+### Estado integrado de v1.14.0-dev32 y pendientes reales de cierre (28-12-2026)
+
+- Build visible en index.html: v1.14.0-dev32; el service worker utiliza la caché aetherterm-v1.14-data-status-dev32.
+- GitHub Actions run #52129921439, sobre HEAD 3686611d496a06d5bd357cbc809db5b8b8a48df8: Tests — success.
+- Vercel Preview de la PR: https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/, estado READY comunicado el 28-12-2026. La revisión visual funcional/responsive sigue pendiente.
+- Production continúa en v1.13.0. No se ha fusionado PR #6, modificado Neon ni ejecutado escrituras en Trading 212.
+- Para cerrar la conciliación histórica de la cuenta falta descargar los informes CSV oficiales por año y verificar las referencias/IDs originales de movimientos, conversiones FX y FEE. Los archivos personales se deben revisar localmente y no subir al repositorio.
+- Criterios de cierre: revisión visual de Preview en escritorio y móvil; conciliación de los CSV con identidad de origen (sin emparejar solo por importe/fecha); CI completa tras cualquier corrección; y publicación solo después de revisión expresa.

@@ -766,3 +766,14 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Una FEE puede conciliarse con una conversión solo si fecha UTC y divisa dejan exactamente un registro FEE y una conversión candidata. El coste se convierte al tipo implícito de esa conversión y se marca como conciliado; no se suma de nuevo al P&L hasta verificar si el P&L de Trading 212 ya refleja el coste.
 - El extracto 2025-01-01 a 2026-07-01 contiene exactamente 106 tasas FX, cada una con dos patas de conversión (212 patas en total); el extracto 2026-07-01 a 2026-12-26 no contiene eventos FX de ese tipo. La coincidencia numérica con los 106 DEPOSIT/WITHDRAW pendientes del panel es exacta, pero el CSV/API debe confirmar que las referencias y fechas identifican los mismos registros. Los movimientos restantes no se presumen conversiones.
 - Tests añadidos para pares EUR/GBP y EUR/HUF, grupos ambiguos y comisiones FX. Build `v1.14.0-dev32`; CI y Preview pendientes.
+
+
+## 72. Validación integrada de dev32 y puertas de cierre (28-12-2026)
+
+- El código del HEAD 3686611d496a06d5bd357cbc809db5b8b8a48df8 muestra v1.14.0-dev32 en la interfaz y usa la caché estática aetherterm-v1.14-data-status-dev32.
+- GitHub Actions run #52129921439, ejecutado sobre ese HEAD el 27-12-2026, terminó con resultado success. Esta validación posterior sustituye las notas de CI pendiente incluidas durante el trabajo de los apartados 69–71.
+- La integración Vercel comunicó el 28-12-2026 que el Preview de la rama estaba READY: https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/. Esto confirma el despliegue técnico del Preview, no una revisión visual ni la aceptación funcional.
+- Production sigue en v1.13.0; PR #6 permanece abierta como Draft. No se ha fusionado, no se ha cambiado main, no se han aplicado migraciones Neon y no se han realizado escrituras en Trading 212.
+- Pendientes para el cierre técnico: revisión visual en escritorio/móvil; validar el flujo completo de exportación multi-año en la cuenta Demo/Live autorizada; comprobar los CSV descargados con sus referencias/IDs originales; y ejecutar de nuevo CI tras las correcciones que resulten de esa revisión.
+- La conciliación financiera personal no se considera cerrada solo porque el código pase CI. Los 106 movimientos candidatos a conversión FX deben confirmarse contra IDs y referencias oficiales; los registros ambiguos, los FEE sin atribución inequívoca y cualquier movimiento sin conversión histórica verificable deben seguir etiquetados como pendientes. No se usa FX actual ni se imputan costes dos veces.
+- Los CSV y extractos personales no se incorporan al repositorio ni a fixtures públicos. Para la revisión pueden anonimizarse localmente, conservando IDs/referencias necesarias para deduplicar y emparejar. No se deben compartir claves API, secretos ni credenciales.
