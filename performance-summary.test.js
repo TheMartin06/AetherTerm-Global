@@ -453,7 +453,7 @@ describe("Resumen de rendimiento — P&L realizado y órdenes", () => {
     assert.match(appSource, /fillAudit\.currencyMismatchCount > 0/);
     assert.match(appSource, /interestRecordCount/);
     assert.ok(appSource.includes("de ellos con tipo diario de referencia BCE"));
-    assert.match(appSource, /xirrNotComputable\s*\?\s*\[xirrPrimaryDetail, flowDetails\]/);
+    assert.match(appSource, /xirrNotComputable\s*\?\s*\[xirrPrimaryDetail, mathDetails/);
     assert.match(htmlSource, /id="perf-realized-detail"/);
     assert.match(appSource, /realPnlEl\.textContent = `\$\{realizedSign\}\$\{apiRealized\.toFixed\(2\)\} \$\{safeAcc\}`/);
     assert.match(appSource, /ordCntEl\.textContent = executionSummary\.label/);
