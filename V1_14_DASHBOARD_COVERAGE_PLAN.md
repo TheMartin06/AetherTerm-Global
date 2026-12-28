@@ -918,4 +918,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - XIRR no calculable muestra la causa matemática antes del contexto de flujos; las transferencias internas de Invest se siguen tratando como entradas/salidas del perímetro Invest, no como aportaciones bancarias externas. No se atribuye el fallo a una transferencia concreta sin evidencia de la secuencia completa de flujos.
 - En la captura dev37, componentes conocidos +260,16 EUR frente a referencia de cuenta +255,68 EUR deja una diferencia de −4,48 EUR pendiente de atribución. No se fuerza la conciliación.
 - Modified Dietz muestra +0,35% en siete intervalos, con cobertura real 21-12 14:55–28-12 16:40 y valoración actual; sigue siendo cobertura parcial porque faltan capturas al inicio del periodo solicitado. No representa todo el periodo.
-- CI y Preview de dev38 pendientes. Production continúa en v1.13.0; la PR #6 sigue en Draft. No se modifican Neon ni datos del broker.
+- GitHub Actions [run #52330337362](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52330337362): 601/601 pruebas correctas, 0 fallos, 70 suites; Tailwind reproducible, `npm audit` y `node --check` correctos. Vercel Preview deployment `dpl_C8JiqxRTUCS6uJxNLsXmMhYvGyPB` está `READY` desde HEAD `8a4452a2d91b7579ffc18e6830490f16c509b1a2`, región `fra1`, con alias canónico reasignado. Production continúa en v1.13.0; la PR #6 sigue en Draft. No se modifican Neon ni datos del broker.
+
+
+## 87. Validación desplegada de dev38 (28-12-2026)
+
+- GitHub Actions [run #52330337362](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52330337362), HEAD `8a4452a2d91b7579ffc18e6830490f16c509b1a2`: **601/601 pruebas**, 0 fallos, 70 suites. Tailwind reproducible, auditoría de dependencias y sintaxis JavaScript correctas.
+- Vercel Preview deployment `dpl_C8JiqxRTUCS6uJxNLsXmMhYvGyPB` está `READY` desde el mismo HEAD, región `fra1`; el alias `aetherterm-global-preview.vercel.app` apunta a este deployment.
+- Dev38 es un cambio solo de diagnóstico/UI: FX histórico ECB queda funcionando con estimación; el contador de intereses aclara que las conversiones estimadas forman parte del total comparable; el P&L realizado expone los motivos de cobertura incompleta por tipo TRADE; XIRR muestra primero la causa matemática y después el contexto de transferencias.
+- El usuario aún debe validar visualmente dev38 tras `Ctrl+F5`. La conciliación −4,48 EUR, XIRR no calculable y Modified Dietz parcial continúan como cuestiones financieras abiertas, sin falsear su estado.
+- No se ha fusionado PR #6, ni cambiado Production, Neon o la cuenta Trading 212. La siguiente puerta es validación funcional/responsive y confirmación de snapshots automáticos en Preview.

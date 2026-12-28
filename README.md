@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev38` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con diagnóstico más preciso de intereses, XIRR y P&L realizado. CI/Preview pendientes de validación. No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev38` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **601/601 pruebas correctas** (70 suites) y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -340,3 +340,8 @@ El panel de P&L realizado ahora divide el número de resultados comparables entr
 Cuando XIRR no tiene una solución única o calculable, el panel muestra primero la causa matemática y después el contexto de flujos (incluidas las transferencias internas de Invest), en lugar de ocultar el motivo bajo el mero recuento de transferencias.
 
 La captura dev37 presenta un subtotal conocido de +260,16 EUR frente a rentabilidad independiente de cuenta de +255,68 EUR: residual de −4,48 EUR que permanece sin atribuir y, por tanto, mantiene el estado `Parcial`. Modified Dietz muestra +0,35% sobre siete intervalos del 21 al 28 de diciembre, incluyendo la valoración actual, pero sigue etiquetado como cobertura parcial porque faltan capturas al inicio del periodo solicitado. No se convierte en un retorno mensual completo.
+
+
+### Preview dev38 desplegado (28-12-2026)
+
+GitHub Actions [run #52330337362](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52330337362), HEAD de código `8a4452a2d91b7579ffc18e6830490f16c509b1a2`: 601/601 pruebas aprobadas, 0 fallos, 70 suites. Vercel Preview deployment `dpl_C8JiqxRTUCS6uJxNLsXmMhYvGyPB` quedó `READY` en `fra1` desde ese mismo HEAD y el alias estable `aetherterm-global-preview.vercel.app` se reasignó a él. Production sigue en v1.13.0; la PR #6 permanece en Draft.
