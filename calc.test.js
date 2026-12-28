@@ -695,7 +695,8 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
     assert.ok(htmlSrc.includes("PR #6 · No publicada"));
     assert.ok(readmeSrc.includes("v1.14.0-dev33"));
-    assert.ok(htmlSrc.includes("Cierre v1.12.0"));
+    assert.ok(htmlSrc.includes(">Herramientas</span>"));
+    assert.ok(!htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));
     assert.ok(!appSrc.includes("APP_TOKEN_STORAGE"));
     const newsSrc = fs.readFileSync(new URL("./news.js", import.meta.url), "utf8");
