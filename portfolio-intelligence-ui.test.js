@@ -246,14 +246,14 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.doesNotMatch(app, /position-snapshot-trend-swatch[^\n]*style=/);
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
-    assert.match(serviceWorker, /aetherterm-v1.14-auth-origin-dev33/);
+    assert.match(serviceWorker, /aetherterm-v1.14-auth-origin-dev34/);
     assert.match(html, /app\.js\?v=1\.14\.0-dev33/);
     assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev33/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
     assert.match(serviceWorker, /\.\/lib\/backup-import\.js/);
-    assert.match(serviceWorker, /aetherterm-v1.14-auth-origin-dev33/);
+    assert.match(serviceWorker, /aetherterm-v1.14-auth-origin-dev34/);
     const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(htmlIds).size, htmlIds.length, "El HTML no debe repetir identificadores de elementos.");
     assert.match(app, /function renderPositionSnapshotAnalytics\(selected, positions\)/);
@@ -632,7 +632,7 @@ describe("UI — cobertura explícita de cartera y Trading 212", () => {
     assert.match(dashboardDataStatusBrowser, /normalizeDashboardDataStatus/);
     assert.match(dashboardDataStatusBrowser, /summarizeDashboardDataStatuses/);
     assert.match(dashboardDataStatusBrowser, /window\.AetherTermDashboardDataStatus/);
-    assert.match(serviceWorker, /aetherterm-v1\.14-auth-origin-dev33/);
+    assert.match(serviceWorker, /aetherterm-v1\.14-auth-origin-dev34/);
     assert.match(serviceWorker, /\.\/dashboard-data-status-browser\.js/);
     assert.match(serviceWorker, /\.\/lib\/dashboard-data-status\.js/);
   });

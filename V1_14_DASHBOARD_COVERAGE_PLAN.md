@@ -831,3 +831,13 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - El rendimiento de cartera de Trading 212 incluye actividad de inversión, dividendos, intereses, FX fees, impuestos y otros conceptos ([Portfolio Charts](https://helpcentre.trading212.com/hc/en-us/articles/22435640547613-Portfolio-Charts)). Por ello el residual no conciliado permanece sin atribuir hasta disponer de referencias verificables.
 - Tests nuevos: conciliación exacta, residual no conciliado, falta de referencia independiente y fuentes incompletas pese a coincidencia numérica. El desglose visual muestra valor de cuenta, diferencia y nota anti-doble-conteo de FX.
 - No se importan extractos personales ni se modifica Production, Neon ni Trading 212.
+
+
+## 78. Dev34 — conciliación del rendimiento y caché del service worker (28-12-2026)
+
+- Build elevado a `v1.14.0-dev34`; la caché estática se renombra a `aetherterm-v1.14-auth-origin-dev34` para evitar que el navegador reutilice scripts de dev33.
+- El subtotal de componentes de rendimiento se compara ahora con `valor actual de cuenta − capital neto aportado a Invest`. La diferencia queda visible como residual sin atribuir; no se asigna automáticamente a FX, FEE, impuestos ni dividendos.
+- La conciliación solo marca completo el subtotal cuando el valor de referencia está disponible, los historiales de transacciones/dividendos/órdenes están completos, los movimientos y distribuciones son clasificables y el residual no supera 0,02 en divisa de cuenta.
+- Los ajustes fiscales y devoluciones de capital se marcan como componentes fuera del subtotal hasta que exista una conciliación explícita. Los registros FEE sin atribución también impiden el estado completo.
+- El efecto FX se conserva como desglose informativo y no se añade de nuevo al P&L no realizado agregado, según las definiciones de `walletImpact.currentValue`, `totalCost`, `unrealizedProfitLoss` y `fxImpact` de la API de Trading 212.
+- Pruebas añadidas para coincidencia exacta, residual no conciliado, falta de referencia y datos de origen incompletos. No se modifica la contabilidad del usuario ni se escribe en Trading 212 o Neon.

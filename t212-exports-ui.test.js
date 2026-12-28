@@ -58,7 +58,7 @@ test("la exportación CSV oficial se solicita y descarga por tramos, respetando 
   assert.match(app, /segmentIndex/);
   assert.match(app, /Retry-After/);
   assert.match(app, /URL\.createObjectURL\(blob\)/);
-  assert.match(sw, /aetherterm-v1\.14-auth-origin-dev33/);
+  assert.match(sw, /aetherterm-v1\.14-auth-origin-dev34/);
   assert.match(sw, /t212-export-browser\.js\?v=1\.14\.0-dev33/);
   assert.match(sw, /app\.js\?v=1\.14\.0-dev33/);
 });
