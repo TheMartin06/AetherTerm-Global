@@ -28,7 +28,11 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 
 ### Persistencia de snapshots
 
-La migración `migrations/001_portfolio_position_snapshots.sql` crea las tablas `portfolio_position_snapshots` y `portfolio_position_snapshot_items`. En el cierre de v1.12 se verificaron las tablas y su índice en Neon; estaban vacías al inicializarse, como se esperaba.
+La migración `migrations/001_portfolio_position_snapshots.sql` crea las tablas `portfolio_position_snapshots` y `portfolio_position_snapshot_items`.
+
+**Aislamiento de entornos:** Production y Preview usan identidades estables de snapshots diferentes mediante `SNAPSHOTS_ACCOUNT_ID` y `SNAPSHOTS_ACCOUNT_SALT`, y sus variables de conexión/ejecución se configuran por separado. Por diseño, el Preview no hereda ni muestra el histórico Neon de Production. No copies el ID, salt ni secretos de Production a Preview. El Preview debe generar su propio histórico con sus propias ejecuciones de Vercel Schedules.
+
+Vercel Schedules admite entornos Production y Preview y ofrece historial de ejecución por tarea. Para validar la persistencia de Preview, revisa `Observability → Schedules`, comprueba que las tareas estén activas y que sus ejecuciones terminen correctamente. La ausencia de filas de Production en Preview no es una regresión de código. Referencias: [Vercel Schedules](https://vercel.com/docs/schedules) y [entornos de despliegue](https://vercel.com/docs/deployments/environments).
 
 ## Variables de entorno
 
