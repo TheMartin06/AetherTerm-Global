@@ -5,7 +5,7 @@ Terminal web de análisis financiero y cartera. La versión publicada integra Tr
 ## Estado
 
 - **Versión publicada:** [v1.13.0](https://github.com/TheMartin06/AetherTerm-Global/releases/tag/v1.13.0)
-- **Desarrollo en curso:** `v1.14.0-dev36` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con FX histórico estimado, XIRR/Modified Dietz sobre segmentos válidos y CI/Preview en validación. No está fusionada ni publicada.
+- **Desarrollo en curso:** `v1.14.0-dev36` en [PR #6](https://github.com/TheMartin06/AetherTerm-Global/pull/6), con **598/598 pruebas correctas** y Preview Vercel `READY` (28-12-2026). No está fusionada ni publicada.
 - **Producción:** [aetherterm-global.vercel.app](https://aetherterm-global.vercel.app/)
 - **Repositorio:** [TheMartin06/AetherTerm-Global](https://github.com/TheMartin06/AetherTerm-Global)
 - **v1.13.0:** publicada y desplegada en [Vercel Production](https://aetherterm-global.vercel.app/), desde el commit `9845f58493db1b9f7e73a094294f728bad4bd8d5`. CI pasó **460/460 pruebas** y `npm audit` no encontró vulnerabilidades. La conciliación contable de la cuenta sigue pendiente: algunos movimientos externos no tienen importe/conversión histórica verificable en EUR y Modified Dietz necesita snapshots persistidos suficientes; la aplicación mantiene XIRR y Modified Dietz como no comparables cuando falta evidencia.
@@ -307,3 +307,8 @@ Estas conversiones son solo de lectura y se calculan en memoria en el navegador;
 ### v1.14.0-dev36 — Dietz parcial con tramo continuo demostrable (28-12-2026)
 
 Modified Dietz puede mostrar el rendimiento de un único segmento continuo que sí tenga dos valoraciones válidas en la misma divisa, aunque exista una interrupción anterior por snapshots parciales, huecos largos o cambio de divisa. La cifra se etiqueta `Cobertura parcial` y se acompaña de fechas reales de inicio/fin; nunca se enlaza el tramo a través del hueco ni se declara completo. Si existen varios segmentos separados, no se presenta un retorno agregado que pudiera ocultar el salto.
+
+
+### Verificación desplegada de v1.14.0-dev36 (28-12-2026)
+
+GitHub Actions [run #52320795972](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52320795972) terminó con 598/598 pruebas aprobadas, 0 fallos y 70 suites. El Preview Vercel deployment `dpl_4W5WQ8C1MmEN62kN8kTzHqEQgHX1` está `READY` desde HEAD `2eb4c8511755ce859867dd5daa56885bc25cfa78`, y el alias estable `aetherterm-global-preview.vercel.app` apunta a ese deployment. Production permanece en v1.13.0; la PR #6 sigue en Draft.

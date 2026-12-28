@@ -872,3 +872,11 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Esto permite aprovechar el tramo 21–28 dic, por ejemplo, sin fingir cobertura desde el inicio del mes. No se conectan snapshots a través de un registro parcial, un hueco largo ni una divisa distinta. Si hay más de un segmento independiente, el retorno agregado queda sin calcular.
 - Los tipos diarios BCE siguen siendo estimaciones identificadas y bloquean el estado `Completo`; se conservan los importes originales y el residual no conciliado no se fuerza a cero.
 - Las pruebas comprueban interrupción por snapshot parcial, movimiento sin conversión, cambio de divisa y hueco largo: se publica solo el segmento contiguo final y permanece `Parcial`.
+
+
+## 82. Validación desplegada de dev36 (28-12-2026)
+
+- GitHub Actions [run #52320795972](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52320795972), HEAD `2eb4c8511755ce859867dd5daa56885bc25cfa78`: 598/598 pruebas, 0 fallos, 70 suites. Tailwind reproducible, `npm audit` y `node --check` correctos.
+- Vercel Preview deployment `dpl_4W5WQ8C1MmEN62kN8kTzHqEQgHX1` está `READY` desde ese HEAD; alias canónico `aetherterm-global-preview.vercel.app` reasignado y verificado.
+- Production sigue en v1.13.0. PR #6 sigue abierta como Draft. No se ha fusionado, modificado Neon/Production ni realizado operaciones de escritura en Trading 212.
+- Validación funcional final pendiente de usuario: refrescar Preview, comprobar el subtotal de intereses con conversiones históricas BCE identificadas como estimadas, la cifra residual de componentes y el retorno Modified Dietz sobre el segmento continuo con sus fechas reales. Los resultados parciales no deben presentarse como completos.
