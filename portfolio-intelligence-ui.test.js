@@ -22,6 +22,8 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /version: 'v1\.13\.0'/);
     assert.doesNotMatch(html, /<span>v1\.12\.0<\/span>/);
     assert.doesNotMatch(app, /version: 'v1\.12\.0'/);
+    assert.match(html, /<span[^>]*>Herramientas<\/span>/);
+    assert.doesNotMatch(html, /Cierre v1\.12\.0/);
   });
 
   it("usa el normalizador puro compartido para restaurar backups legacy", () => {

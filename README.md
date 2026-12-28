@@ -259,3 +259,16 @@ Se corrigió el fallo que se veía al volver de Auth0: la cookie temporal PKCE e
 - Vercel Preview: [URL por rama](https://aetherterm-global-git-feat-v1-14-data-c4ff30-aether-term-global.vercel.app/) y [dominio canónico](https://aetherterm-global-preview.vercel.app/). Deployment `dpl_4CVPFkDUEADR9SLBzt28xnztQafr` en estado `READY`; el alias canónico apunta a este deployment.
 - Verificación HTTP: desde la URL por rama, `/api/auth/login` redirige al endpoint de login canónico sin emitir cookie temporal; desde el dominio canónico, el login emite la cookie y usa el callback canónico de Auth0. La ruta de sesión devuelve `authenticated: false` antes de iniciar sesión, que es el estado esperado.
 - La corrección no cambia credenciales Auth0 ni relaja las protecciones de cookies. Production sigue en v1.13.0; no se ha fusionado PR #6, modificado Neon ni ejecutado escrituras en Trading 212.
+
+
+### Revisión visual del Preview dev33 (28-12-2026)
+
+Las capturas del usuario confirman que el login funciona y que la interfaz principal, globo, gráfico de mercado, noticias, composición de cartera, posiciones, dividendos, calendario y órdenes se renderizan. Las posiciones pasan a cobertura completa tras cargar los precios, y la conciliación inicial de composición queda verificada en la captura posterior.
+
+Pendientes de producto antes de cerrar v1.14:
+- La evolución histórica sigue marcada como parcial: la captura muestra 8 muestras locales y 0 procedentes de Neon, con huecos amplios. Debe verificarse la ejecución efectiva de Vercel Schedules y la persistencia en Neon; no se considera cerrada la automatización solo porque existan capturas locales.
+- Revisar la consistencia del resumen superior y del panel de rendimiento con la misma marca temporal y explicar cualquier diferencia de conciliación entre retorno total y componentes.
+- Desglosar qué fuentes explican los estados globales de atención y pendientes.
+- Las alertas de precio no configuradas son un estado esperado mientras el propietario no defina reglas.
+- Se ha sustituido una etiqueta visual heredada de v1.12.0 por el rótulo neutral Herramientas.
+No se incluyen valores ni extractos financieros personales en esta documentación pública.
