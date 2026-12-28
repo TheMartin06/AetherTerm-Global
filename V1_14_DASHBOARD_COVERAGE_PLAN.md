@@ -888,5 +888,12 @@ La primera revisión visual debe concentrarse en tres zonas: la cabecera de cone
 - Se reemplaza la descarga de tres series CSV directas del BCE por una única consulta de rango a `api.frankfurter.dev/v2/providers/ecb/rates` con `base=EUR` y `quotes` limitadas a las divisas solicitadas. El endpoint selecciona el proveedor `ecb` expresamente, por lo que no consume el valor combinado/blended por defecto. El BCE continúa siendo el proveedor de datos; Frankfurter es solo el transporte/proxy.
 - La nueva función valida cada fila, ordena observaciones por fecha, rechaza bases/divisas/fechas inválidas y devuelve una lista explícita de divisas sin observaciones. Mantiene la tolerancia de siete días en el cálculo downstream y la caché en memoria de seis horas.
 - El servidor devuelve `transport=FRANKFURTER_ECB_PROVIDER` por separado de `source=ECB_EXR_DAILY_REFERENCE`; los errores incluyen estado HTTP y detalle del proveedor. El navegador muestra los diagnósticos del endpoint en vez de un error genérico y lista divisas sin tipos BCE válidos.
-- Tests nuevos cubren construcción de URL con proveedor ECB fijado, parseo JSON por fecha/divisa, rechazo de registros mal formados, currencies faltantes, petición agrupada, error de proveedor y validación previa a la llamada. CI y despliegue pendientes.
+- Tests nuevos cubren construcción de URL con proveedor ECB fijado, parseo JSON por fecha/divisa, rechazo de registros mal formados, currencies faltantes, petición agrupada, error de proveedor y validación previa a la llamada. GitHub Actions [run #52326053702](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326053702): 601/601 pruebas, 0 fallos, 70 suites. Preview Vercel pendiente.
 - No se alteran movimientos, valores de cuenta, cotizaciones, transacciones ni snapshots. La conversión sigue identificada como estimación de referencia y nunca como tipo de ejecución de T212.
+
+
+## 84. Validación CI dev37 (28-12-2026)
+
+- GitHub Actions [run #52326053702](https://github.com/TheMartin06/AetherTerm-Global/actions/runs/52326053702), HEAD `6f642acecb618e5b682caabe12454665beb1bb63`: 601/601 pruebas correctas, 0 fallos, 70 suites. Tailwind reproducible, `npm audit` y `node --check` correctos.
+- Se corrige el límite máximo de ocho pares de divisas incluyendo la divisa base en la validación previa. No hay observaciones sintéticas ni fallback a tipos de otro proveedor.
+- Despliegue Preview pendiente; Production sigue en v1.13.0 y PR #6 permanece en Draft.
