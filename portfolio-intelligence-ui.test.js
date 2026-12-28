@@ -13,9 +13,9 @@ const dashboardDataStatusBrowser = fs.readFileSync(new URL("./dashboard-data-sta
 
 describe("UI — identidad de versión y regresiones de cartera", () => {
   it("identifica la compilación v1.14 en desarrollo y preserva la versión de esquema de backup", () => {
-    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev33/);
-    assert.match(html, /<span>v1\.14\.0-dev33<\/span>/);
-    assert.match(html, /v1\.14\.0-dev33 · En desarrollo/);
+    assert.match(html, /<title>AetherTerm Global v1\.14\.0-dev34/);
+    assert.match(html, /<span>v1\.14\.0-dev34<\/span>/);
+    assert.match(html, /v1\.14\.0-dev34 · En desarrollo/);
     assert.match(html, /PR #6 · No publicada/);
     assert.match(html, /La release publicada sigue siendo v1\.13\.0/);
     assert.match(html, /v1\.13\.0 · Atribución de rendimiento/);
@@ -247,8 +247,8 @@ describe("UI — identidad de versión y regresiones de cartera", () => {
     assert.match(app, /No hay capturas comparables suficientes/);
     assert.match(html, /type="module" src="position-snapshot-trend-browser\.js"/);
     assert.match(serviceWorker, /aetherterm-v1.14-auth-origin-dev34/);
-    assert.match(html, /app\.js\?v=1\.14\.0-dev33/);
-    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev33/);
+    assert.match(html, /app\.js\?v=1\.14\.0-dev34/);
+    assert.match(serviceWorker, /\.\/app\.js\?v=1\.14\.0-dev34/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-trend\.js/);
     assert.match(serviceWorker, /\.\/lib\/position-snapshot-comparison\.js/);
     assert.match(serviceWorker, /\.\/lib\/portfolio-analytics\.js/);
