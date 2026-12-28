@@ -2157,6 +2157,18 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         incomplete_terminal_snapshot: "La valoración final es parcial.",
         invalid_terminal_snapshot: "No hay una valoración final fechada disponible.",
         invalid_terminal_value: "El valor final de cartera no es válido.",
+        no_cash_flows: "No hay movimientos de capital para calcular una XIRR.",
+        no_nonzero_cash_flows: "No hay flujos no nulos que permitan calcular una XIRR.",
+        invalid_cash_flow_amount: "Al menos un movimiento no tiene un importe numérico válido.",
+        invalid_cash_flow_date: "Al menos un movimiento no tiene una fecha válida.",
+        invalid_terminal_date: "La fecha de la valoración final no es válida.",
+        cash_flow_after_terminal_date: "Hay un movimiento posterior a la valoración final.",
+        insufficient_time_span: "El tiempo entre el primer movimiento y la valoración final es demasiado corto para anualizarlo.",
+        no_cash_flow_sign_change: "Los flujos y el valor final no presentan un cambio de signo; no existe una XIRR válida.",
+        multiple_cash_flow_sign_changes: "La secuencia alterna entre entradas y salidas varias veces; puede producir varias soluciones XIRR y no se elige una arbitrariamente.",
+        no_root_in_supported_range: "No se ha detectado una solución dentro del rango anualizado admitido (−80% a +200%).",
+        multiple_roots_in_supported_range: "Se han detectado varias soluciones dentro del rango admitido; la XIRR no es única.",
+        numerical_instability: "El cálculo encontró inestabilidad numérica con los importes y fechas disponibles.",
         no_unique_xirr_root_or_insufficient_flows: "Los flujos disponibles no permiten obtener una XIRR única y verificable; no se elige una raíz arbitraria.",
         xirr_calculator_not_supplied: "El cálculo XIRR no está disponible.",
         invalid_account_currency: "No se conoce una divisa base válida para la cuenta."
@@ -2278,6 +2290,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           snapshotOpeningToleranceMs: 3 * 60 * 60 * 1000,
           incomeComponentsReconciled: incomeComponentsReconciled === true,
           computeXirr: window.AetherTermXirr?.computeMoneyWeightedXirr,
+          evaluateXirr: window.AetherTermXirr?.evaluateMoneyWeightedXirr,
           maxIntervalDays: 2
         });
 
@@ -2332,10 +2345,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const xirrReason = result.xirrReason || result.flowIssues?.[0] || "xirr_calculator_not_supplied";
           const xirrPrimaryDetail = performanceAttributionIssueMessage(xirrReason);
           const flowDetails = performanceAttributionFlowIssueDetails(result);
-          // Keep the mathematical reason visible even when the flow ledger also
-          // has contextual information such as internal Invest transfers.
+          const xirrDiagnostics = result.xirrDiagnostics || {};
+          const mathDetails = [];
+          if (Number.isFinite(xirrDiagnostics.flowCount)) {
+            mathDetails.push(xirrDiagnostics.flowCount + " flujo(s) no nulo(s)");
+          }
+          if (Number.isFinite(xirrDiagnostics.signChanges)) {
+            mathDetails.push(xirrDiagnostics.signChanges + " cambio(s) de signo");
+          }
+          if (Number.isFinite(xirrDiagnostics.candidateRootCount)) {
+            mathDetails.push(xirrDiagnostics.candidateRootCount + " raíz/raíces detectada(s)");
+          }
+          // Keep the exact mathematical cause and its counters visible alongside
+          // contextual information such as internal Invest transfers.
           setText(xirrDetailEl, xirrNotComputable
-            ? [xirrPrimaryDetail, flowDetails].filter(Boolean).join(" · ")
+            ? [xirrPrimaryDetail, mathDetails.length ? "Diagnóstico: " + mathDetails.join(" · ") : "", flowDetails].filter(Boolean).join(" · ")
             : (flowDetails || xirrPrimaryDetail));
         }
 

@@ -1671,3 +1671,75 @@ test("marks independently reconciled component and XIRR results as estimates whe
   assert.equal(result.modifiedDietz.estimatedFxFlowCount, 1);
   assert.equal(result.modifiedDietz.ok, true);
 });
+
+
+test("preserves the detailed mathematical XIRR diagnosis returned by the calculator", () => {
+  let computeFallbackCalled = false;
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    transactions: [
+      {
+        id: "deposit-1",
+        type: "DEPOSIT",
+        amount: 100,
+        currency: "EUR",
+        convertedAmount: 100,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-01T00:00:00.000Z"
+      },
+      {
+        id: "withdraw-1",
+        type: "WITHDRAW",
+        amount: -30,
+        currency: "EUR",
+        convertedAmount: -30,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-05T00:00:00.000Z"
+      },
+      {
+        id: "deposit-2",
+        type: "DEPOSIT",
+        amount: 10,
+        currency: "EUR",
+        convertedAmount: 10,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-10T00:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 1000),
+      snapshot("2026-01-21T00:00:00.000Z", 1200)
+    ],
+    evaluateXirr: (flows, terminalValue, terminalDate) => {
+      assert.deepEqual(flows.map((flow) => flow.amount), [-100, 30, -10]);
+      assert.equal(terminalValue, 1200);
+      assert.equal(terminalDate, "2026-01-21T00:00:00.000Z");
+      return {
+        value: null,
+        reason: "multiple_cash_flow_sign_changes",
+        diagnostics: {
+          flowCount: 3,
+          groupedFlowCount: 4,
+          signChanges: 3,
+          candidateRootCount: 0,
+          minRate: -0.8,
+          maxRate: 2,
+          maxYears: 20 / 365.25
+        }
+      };
+    },
+    computeXirr: () => {
+      computeFallbackCalled = true;
+      return 7;
+    }
+  });
+
+  assert.equal(computeFallbackCalled, false);
+  assert.equal(result.xirr, null);
+  assert.equal(result.xirrStatus, "not_computable");
+  assert.equal(result.xirrReason, "multiple_cash_flow_sign_changes");
+  assert.equal(result.xirrDiagnostics.signChanges, 3);
+  assert.equal(result.xirrDiagnostics.flowCount, 3);
+});
