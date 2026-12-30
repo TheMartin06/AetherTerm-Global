@@ -21,6 +21,20 @@ function decodeEntities(str) {
   return out.replace(/\s+/g, " ").trim();
 }
 
+export function sanitizeNewsUrl(rawUrl) {
+  const text = String(rawUrl ?? "").trim();
+  if (!text) return "#";
+  try {
+    const parsed = new URL(text);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+      return "#";
+    }
+    return parsed.href;
+  } catch {
+    return "#";
+  }
+}
+
 function parseRssXml(xml) {
   const itemBlocks = String(xml || "").match(/<item>[\s\S]*?<\/item>/gi) || [];
   const extractTag = (block, tag) => {
@@ -39,7 +53,7 @@ function parseRssXml(xml) {
       return {
         title: cleanTitle,
         publisher,
-        link: extractTag(block, "link") || "#",
+        link: sanitizeNewsUrl(extractTag(block, "link")),
         pubDate: extractTag(block, "pubDate"),
         description: descClean
       };
@@ -64,7 +78,8 @@ async function fetchRssUrl(rssUrl, diagnostics = null) {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
         "Accept": "application/rss+xml, application/xml, text/xml, */*"
       },
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) {
       recordNewsProviderAttempt(diagnostics, "Google News RSS", "error", 0, response.status);
@@ -87,7 +102,8 @@ async function fetchYahooFinanceNews(queryOrTicker, limit = 8, diagnostics = nul
     const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=2&newsCount=${limit}`;
     const res = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000)
     });
     if (!res.ok) {
       recordNewsProviderAttempt(diagnostics, "Yahoo Finance", "error", 0, res.status);
@@ -98,7 +114,7 @@ async function fetchYahooFinanceNews(queryOrTicker, limit = 8, diagnostics = nul
     const items = newsArr.map((n) => ({
       title: decodeEntities(n.title || ""),
       publisher: decodeEntities(n.publisher || "Yahoo Finance"),
-      link: n.link || "#",
+      link: sanitizeNewsUrl(n.link),
       pubDate: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : "",
       description: ""
     })).filter((it) => it.title);
@@ -127,7 +143,7 @@ const NOISE_EXCLUSION_TERMS = [
   "campeonato argentino",
   "long beach poly",
   "campeonato estatal cif",
-  "f煤tbol americano"
+  "fútbol americano"
 ];
 
 function isNoiseHeadline(title, description = "") {
@@ -215,7 +231,7 @@ export default async function handler(req, res) {
     if (mode !== "mix") {
       const cleanTicker = ticker.replace(/^[A-Z]+:/i, "").replace(/\.[A-Z]+$/i, "").trim().toLowerCase();
       const rawTerms = [
-        rawQ.replace(/ (?:acciones|bolsa|cotizaci贸n|cotizacion|mercado|precio del|precio de la) /gi, "").trim().toLowerCase(),
+        rawQ.replace(/ (?:acciones|bolsa|cotización|cotizacion|mercado|precio del|precio de la) /gi, "").trim().toLowerCase(),
         cleanTicker
       ].filter((t) => t && t.length >= 2);
 

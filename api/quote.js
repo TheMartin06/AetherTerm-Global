@@ -24,7 +24,19 @@ const VALID_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo", "ytd", "1y", "2y"
 const VALID_INTERVALS = new Set(["5m", "15m", "30m", "60m", "1h", "1d", "1wk", "1mo"]);
 
 const FX_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+const FX_CACHE_MAX_ENTRIES = 32;
 const fxCache = new Map();
+
+function pruneFxCache(now) {
+  for (const [key, entry] of fxCache) {
+    if (now - entry.ts >= FX_CACHE_TTL_MS) fxCache.delete(key);
+  }
+  while (fxCache.size >= FX_CACHE_MAX_ENTRIES) {
+    const oldestKey = fxCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    fxCache.delete(oldestKey);
+  }
+}
 
 function tvSymbolToYahooTicker(tvSymbol) {
   const s = (tvSymbol || "").trim().toUpperCase();
@@ -64,7 +76,8 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${encodeURIComponent(safeInterval)}&range=${encodeURIComponent(safeRange)}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-    cache: "no-store"
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000)
   });
   if (!res.ok) return null;
   const data = await res.json();
@@ -134,6 +147,7 @@ export async function getFxToEur(currency) {
     const gbpEur = await fetchYahooChart("GBPEUR=X", "1d", "15m");
     if (gbpEur && gbpEur.price > 0) {
       const rate = ccy === "GBX" ? gbpEur.price / 100 : gbpEur.price;
+      pruneFxCache(now);
       fxCache.set(ccy, { rate, ts: now });
       return { rate, fxFallback: false };
     }
@@ -143,6 +157,7 @@ export async function getFxToEur(currency) {
   const pair = `${ccy}EUR=X`;
   const fxData = await fetchYahooChart(pair, "1d", "15m");
   if (fxData && fxData.price > 0) {
+    pruneFxCache(now);
     fxCache.set(ccy, { rate: fxData.price, ts: now });
     return { rate: fxData.price, fxFallback: false };
   }

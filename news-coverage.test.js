@@ -155,6 +155,54 @@ describe("API privada de noticias — cobertura de proveedores", () => {
       assert.equal(failed.body.diagnostics.failedCount, failed.body.diagnostics.requestedCount);
     });
   });
+
+  it("filtra ruido con acentos en español (fútbol americano) y neutraliza enlaces no HTTP(S)", async () => {
+    await withAuthEnv(async () => {
+      const response = await invokeWithFetch(async (url) => {
+        if (String(url).startsWith("https://news.google.com/")) {
+          return {
+            ok: true,
+            status: 200,
+            async text() {
+              return [
+                "<rss><channel>",
+                "<item><title>Partido de fútbol americano en Oro - Deportes</title>",
+                "<link>https://example.com/noise</link>",
+                "<pubDate>Tue, 24 Dec 2026 10:00:00 GMT</pubDate>",
+                "<description>Liga universitaria.</description></item>",
+                "<item><title>Apple presenta resultados récord - Reuters</title>",
+                "<link>javascript:alert(1)</link>",
+                "<pubDate>Tue, 24 Dec 2026 11:00:00 GMT</pubDate>",
+                "<description>Apple supera previsiones.</description></item>",
+                "</channel></rss>"
+              ].join("");
+            }
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              news: [{
+                title: "Apple cotización en máximos históricos",
+                publisher: "Yahoo Finance",
+                link: "https://user:pass@evil.example/phish",
+                providerPublishTime: 1798106400
+              }]
+            };
+          }
+        };
+      }, { q: "Apple cotización bolsa", ticker: "AAPL", when: "7d", mode: "single" });
+
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.body.items.some((it) => /fútbol americano/i.test(it.title)), false);
+      assert.ok(response.body.items.length >= 2);
+      for (const item of response.body.items) {
+        assert.equal(item.link, "#", "Los enlaces javascript: o con credenciales deben neutralizarse a '#'.");
+      }
+    });
+  });
 });
 
 describe("UI — cobertura de noticias y mapa mundial", () => {
