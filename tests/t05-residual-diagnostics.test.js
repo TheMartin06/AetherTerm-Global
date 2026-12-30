@@ -149,3 +149,108 @@ test("synthetic T-05 case 4: foreign-currency FX fee converts using exact execut
   assert.equal(ledger.summary.reconciledFxFeeCount, 1);
   assert.equal(ledger.summary.fxFeeAccountAmount, -1);
 });
+
+test("synthetic T-05 case 5: foreign dividend without verified FX ignores amountInEuro and forces partial attribution", () => {
+  const attribution = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    incomeComponentsReconciled: true,
+    transactions: [
+      { id: "dep-1", type: "DEPOSIT", amount: 1000, currency: "EUR", dateTime: "2026-01-01T09:00:00Z" }
+    ],
+    dividends: [{
+      id: "div-usd-unconverted",
+      type: "ORDINARY",
+      ticker: "MSFT",
+      amount: 12.00,
+      currency: "USD",
+      convertedAmount: null,
+      baseCurrency: "EUR",
+      amountInEuro: 999.99,
+      paidOn: "2026-02-15T10:00:00Z"
+    }]
+  });
+
+  const divEntry = attribution.ledger.entries.find((e) => e.sourceId === "div-usd-unconverted");
+  assert.equal(divEntry.accountAmount, null);
+  assert.equal(divEntry.rawAmountInEuro, 999.99);
+  assert.equal(divEntry.conversionStatus, "missing");
+  assert.equal(attribution.componentAttributionStatus, "partial");
+});
+
+test("synthetic T-05 case 6: composite synthetic residual (FX fee + foreign tax + unmatched FEE + tax adjustment) never forces zero", () => {
+  // Strictly synthetic fixture illustrating how multiple distinct mechanisms can combine
+  // into a multi-euro negative gap without claiming any attribution for the real −4,48 EUR.
+  const attribution = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    snapshotsComplete: true,
+    incomeComponentsReconciled: true,
+    transactions: [
+      { id: "dep-1", type: "DEPOSIT", amount: 1500, currency: "EUR", dateTime: "2026-01-01T09:00:00Z" },
+      { id: "fx-out", type: "WITHDRAW", amount: -400, currency: "EUR", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 440, currency: "USD", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "fx-fee-1", type: "FEE", amount: -1.10, currency: "EUR", dateTime: "2026-01-05T10:00:00Z" },
+      { id: "fee-unmatched", type: "FEE", amount: -0.95, currency: "EUR", dateTime: "2026-01-08T10:00:00Z" }
+    ],
+    dividends: [{
+      id: "tax-1446f",
+      type: "TAX_EVENT_1446F_FOR_PUBLICLY_TRADED_SECURITIES",
+      ticker: "MLP",
+      amount: -1.43,
+      currency: "EUR",
+      convertedAmount: -1.43,
+      baseCurrency: "EUR",
+      paidOn: "2026-01-20T09:00:00Z"
+    }],
+    orders: [{
+      id: "buy-1",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "AAPL_US_EQ",
+      fillCost: -300,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      taxes: [
+        { name: "STAMP_DUTY", quantity: 0.60, currency: "EUR", chargedAt: "2026-01-10T10:00:00Z" },
+        { name: "SEC_FEE", quantity: 1.00, currency: "USD", chargedAt: "2026-01-10T10:00:00Z" }
+      ],
+      fillOccurredAt: "2026-01-10T10:00:00Z"
+    }]
+  });
+
+  assert.equal(attribution.executionCosts.executionTaxAccountAmount, -0.6);
+  assert.equal(attribution.executionCosts.fxConversionFeeAccountAmount, -1.1);
+  assert.equal(attribution.executionCosts.executionTaxForeignCount, 1);
+  assert.equal(attribution.unreconciledFeeCount, 1);
+  assert.equal(attribution.ledger.summary.taxAdjustmentDistributions, 1);
+  assert.equal(attribution.componentAttributionStatus, "partial");
+});
+
+test("synthetic T-05 case 7: sanitized network error in fetchPaginatedBatch never leaks internal messages", async () => {
+  const { fetchPaginatedBatch } = await import("../api/t212.js");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error("ETIMEDOUT secret-proxy-host.internal:8443");
+  };
+  try {
+    const batch = await fetchPaginatedBatch(
+      "https://live.trading212.com",
+      "/api/v0/equity/history/transactions",
+      { Authorization: "Basic synthetic" }
+    );
+    assert.equal(batch.done, false);
+    assert.equal(batch.retryable, true);
+    assert.equal(batch.error, "Error de red consultando historial de Trading 212.");
+    assert.equal(batch.error.includes("secret-proxy-host"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
