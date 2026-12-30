@@ -273,22 +273,26 @@ describe("Auth0 — protección de rutas y caché", () => {
       logoutHandler({ method: "GET", headers: {} }, getRes);
       assert.equal(getRes.statusCode, 405);
       assert.equal(getRes.headers.Allow, "POST");
+      assert.equal(getRes.headers["Cache-Control"], "private, no-store, max-age=0");
       assert.equal(getRes.headers["Set-Cookie"], undefined);
 
       const csrfRes = makeRes();
       logoutHandler({ method: "POST", headers: { origin: "https://evil.example" } }, csrfRes);
       assert.equal(csrfRes.statusCode, 403);
+      assert.equal(csrfRes.headers["Cache-Control"], "private, no-store, max-age=0");
       assert.equal(csrfRes.headers["Set-Cookie"], undefined);
 
       const noOriginRes = makeRes();
       logoutHandler({ method: "POST", headers: {} }, noOriginRes);
       assert.equal(noOriginRes.statusCode, 403);
+      assert.equal(noOriginRes.headers["Cache-Control"], "private, no-store, max-age=0");
       assert.equal(noOriginRes.headers["Set-Cookie"], undefined);
 
       const redirectRes = makeRes();
       logoutHandler({ method: "POST", headers: { origin: env.AUTH0_BASE_URL } }, redirectRes);
       const target = new URL(redirectRes.location);
       assert.equal(redirectRes.statusCode, 302);
+      assert.equal(redirectRes.headers["Cache-Control"], "private, no-store, max-age=0");
       assert.equal(target.pathname, "/v2/logout");
       assert.equal(target.searchParams.get("returnTo"), env.AUTH0_BASE_URL + "/logged-out.html");
       assert.ok(Array.isArray(redirectRes.headers["Set-Cookie"]));
@@ -296,6 +300,7 @@ describe("Auth0 — protección de rutas y caché", () => {
       const jsonRes = makeRes();
       logoutHandler({ method: "POST", headers: { origin: env.AUTH0_BASE_URL, accept: "application/json" } }, jsonRes);
       assert.equal(jsonRes.statusCode, 200);
+      assert.equal(jsonRes.headers["Cache-Control"], "private, no-store, max-age=0");
       assert.equal(jsonRes.body.ok, true);
       assert.equal(new URL(jsonRes.body.logoutUrl).searchParams.get("returnTo"), env.AUTH0_BASE_URL + "/logged-out.html");
       assert.ok(Array.isArray(jsonRes.headers["Set-Cookie"]));
