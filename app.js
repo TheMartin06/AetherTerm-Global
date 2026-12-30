@@ -6,9 +6,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       localStorage.removeItem('aetherterm_app_token_v1');
     } catch (e) {}
     let serverIntegrationStatus = {
+      deployment: { environment: 'unknown', isPreview: false },
       gemini: { configured: false },
-      trading212: { configured: false, environment: null }
+      trading212: { configured: false, environment: null, exportsEnabled: true }
     };
+
+    function isPreviewDeployment() {
+      return serverIntegrationStatus.deployment?.isPreview === true;
+    }
+
+    function clearSensitiveFinancialLocalStorage(storage) {
+      const target = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!target || typeof target.removeItem !== 'function') return;
+      for (const key of ['aetherterm_t212_history_progress_v1', 'aetherterm_daily_snapshots_v1']) {
+        try {
+          target.removeItem(key);
+        } catch (e) {}
+      }
+    }
+
+    function updatePreviewEnvironmentUI() {
+      const banner = document.getElementById('preview-env-banner');
+      const bannerText = document.getElementById('preview-env-banner-text');
+      const autoBadge = document.getElementById('strip-auto-badge');
+      const preview = isPreviewDeployment();
+
+      if (banner) {
+        banner.classList.toggle('hidden', !preview);
+      }
+      if (bannerText && preview) {
+        const t212Env = serverIntegrationStatus.trading212?.environment;
+        bannerText.textContent = t212Env === 'demo'
+          ? 'PREVIEW · T212 DEMO (SOLO LECTURA)'
+          : (t212Env === 'live'
+            ? 'PREVIEW · T212 LIVE (SOLO LECTURA)'
+            : 'PREVIEW · ENTORNO DE PRUEBAS');
+      }
+      if (autoBadge) {
+        autoBadge.textContent = preview ? 'Manual' : 'Auto';
+      }
+    }
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
     // APP_TOKEN no se guarda en localStorage del navegador para evitar exponer secretos en cliente.
@@ -4036,9 +4073,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!response.ok) return false;
         const data = await response.json();
         serverIntegrationStatus = {
+          deployment: data.deployment || { environment: 'unknown', isPreview: false },
           gemini: data.gemini || { configured: false },
-          trading212: data.trading212 || { configured: false, environment: null }
+          trading212: data.trading212 || { configured: false, environment: null, exportsEnabled: true }
         };
+        updatePreviewEnvironmentUI();
         updateApiKeyStatusUI();
         updateT212StatusUI(Boolean(t212AccountState), lastDedupedPositions.length);
         if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
@@ -8631,7 +8670,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return false;
         }
 
-        const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
+        const t212Endpoint = notify
+          ? '/api/t212?section=portfolio&history=0&refresh=1'
+          : '/api/t212?section=portfolio&history=0';
+        const res = await fetch(t212Endpoint, { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
@@ -8642,6 +8684,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           updateReadStatus(errorState, errorMessage, res.status === 429 || res.status >= 500);
           if (notify) showToast(errorMessage, 'info');
           return false;
+        }
+        if (notify && data.refreshDeferred) {
+          showToast('Datos servidos desde caché reciente; espera unos segundos antes de volver a consultar Trading 212.', 'info');
         }
 
         const accountCurrency = normalizeCurrencyCode(data.currency);
@@ -10393,14 +10438,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
-      refreshServerIntegrationStatus();
+      await refreshServerIntegrationStatus();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
 
       renderQuickAssetsBar();
       initGlobe3D();
 
-      const synced = await syncTrading212Account(false);
+      const synced = Boolean(t212AccountState) || await syncTrading212Account(false);
       if (!synced) {
         selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD');
       } else if (quickAssetsList.length > 0) {
@@ -10416,6 +10461,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           quoteIntervalId = setInterval(() => {
             if (!document.hidden) refreshLiveQuoteForActiveAsset(false);
           }, 12000);
+        }
+        // En Preview se desactiva el polling automático de Trading 212 cada 60 s
+        // para no competir por los rate-limits de la cuenta Live; el refresco
+        // queda bajo demanda mediante el botón manual "Actualizar".
+        if (isPreviewDeployment()) {
+          if (t212IntervalId) {
+            clearInterval(t212IntervalId);
+            t212IntervalId = null;
+          }
+          return;
         }
         if (!t212IntervalId) {
           t212IntervalId = setInterval(() => {
@@ -10442,7 +10497,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           stopPollingIntervals();
         } else {
           refreshLiveQuoteForActiveAsset(false);
-          if (serverIntegrationStatus.trading212?.configured || t212AccountState) {
+          if (!isPreviewDeployment() && (serverIntegrationStatus.trading212?.configured || t212AccountState)) {
             syncTrading212Account(false);
           }
           startPollingIntervals();

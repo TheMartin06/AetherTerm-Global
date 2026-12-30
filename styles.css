@@ -1739,3 +1739,35 @@ html {
 @media (max-width: 640px) {
   .position-history-concentration-grid { grid-template-columns: 1fr; }
 }
+
+/* Preview environment identification banner (hidden in Production) */
+.preview-env-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(120, 53, 15, 0.92);
+  color: #fef3c7;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.preview-env-banner.hidden {
+  display: none;
+}
+
+.preview-env-dot {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+}

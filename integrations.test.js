@@ -8,7 +8,8 @@ import t212Handler, {
   mapT212AccountSummary,
   fetchPaginatedBatch,
   T212_HISTORY_BURST_PAGE_LIMIT,
-  toOptionalFiniteNumber
+  toOptionalFiniteNumber,
+  resetT212PortfolioCacheForTests
 } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
@@ -247,6 +248,7 @@ describe("Integraciones — credenciales solo en servidor", () => {
         }
       } finally {
         globalThis.fetch = originalFetch;
+        resetT212PortfolioCacheForTests();
       }
     });
   });

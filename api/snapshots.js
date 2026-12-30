@@ -374,6 +374,16 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Fecha de captura inválida." });
       }
 
+      const rawSource = body.source === undefined || body.source === null
+        ? ""
+        : String(body.source).trim().toLowerCase();
+      if (rawSource && rawSource !== "manual" && rawSource !== "sync") {
+        return res.status(400).json({
+          error: "El origen de captura solo admite 'manual' o 'sync'; 'schedule' está reservado al cron del servidor."
+        });
+      }
+      const source = rawSource === "sync" ? "sync" : "manual";
+
       // Inicialización de tabla y aliases únicamente en operaciones de escritura validadas.
       await ensureSnapshotsTable(dbUrl);
       await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
@@ -399,7 +409,6 @@ export default async function handler(req, res) {
       } = normalizedOptionalFields;
       const requestedDataStatus = ["complete", "partial", "error"].includes(String(body.dataStatus)) ? String(body.dataStatus) : "complete";
       const dataStatus = requestedDataStatus === "complete" && missingSnapshotFields.length ? "partial" : requestedDataStatus;
-      const source = ["schedule", "manual", "sync"].includes(String(body.source)) ? String(body.source) : "manual";
       const missingFieldsMessage = missingSnapshotFields.length
         ? `Datos incompletos: ${missingSnapshotFields.join(", ")}`
         : null;

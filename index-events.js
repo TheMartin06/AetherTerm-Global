@@ -42,6 +42,14 @@
         .then(async (res) => {
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error("logout_failed");
+          if (typeof clearSensitiveFinancialLocalStorage === "function") {
+            clearSensitiveFinancialLocalStorage();
+          } else {
+            try {
+              localStorage.removeItem("aetherterm_t212_history_progress_v1");
+              localStorage.removeItem("aetherterm_daily_snapshots_v1");
+            } catch {}
+          }
           const target = typeof data.logoutUrl === "string" ? data.logoutUrl : "/logged-out.html";
           const parsed = new URL(target, window.location.origin);
           if (parsed.protocol === "https:" || parsed.origin === window.location.origin) {
