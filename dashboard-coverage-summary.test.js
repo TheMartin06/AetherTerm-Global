@@ -2,9 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const app = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
-const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
-const styles = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+const readText = (relPath) => fs.readFileSync(new URL(relPath, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const app = readText("./app.js");
+const html = readText("./index.html");
+const styles = readText("./styles.css");
 
 describe("UI — resumen transversal de cobertura del dashboard", () => {
   it("coloca un estado accesible en la parte superior de la vista", () => {

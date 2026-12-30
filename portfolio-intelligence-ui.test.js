@@ -429,7 +429,7 @@ it("does not display capital returns or tax adjustments as dividend income", () 
 
 
 it("marks unidentified external transactions as incomplete in the integrity indicator", () => {
-  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.ok(appSource.includes("unreliableExternalTxCount: 0"));
   assert.ok(appSource.includes("totalsMeta.unreliableExternalTxCount || 0"));
   assert.ok(appSource.includes("movimiento(s) DEPOSIT/WITHDRAW sin ID original fiable"));
@@ -495,7 +495,7 @@ it("separates downloaded transaction history from pending financial reconciliati
 
 
 it("does not use the undocumented amountInEuro field as transaction FX", () => {
-  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+  const apiSource = fs.readFileSync(new URL("./api/t212.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const mapperStart = apiSource.indexOf("export function mapTransactions(");
   const mapperEnd = apiSource.indexOf("\n}\n\nfunction mapPendingOrders", mapperStart);
   assert.ok(mapperStart >= 0 && mapperEnd > mapperStart);
@@ -507,11 +507,11 @@ it("does not use the undocumented amountInEuro field as transaction FX", () => {
 
 
 it("treats TRANSFER as an internal Invest-account cash flow, not an external deposit or unknown movement", () => {
-  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
-  const summarySource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8");
-  const ledgerSource = fs.readFileSync(new URL("./lib/performance-ledger.js", import.meta.url), "utf8");
-  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8");
-  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const appSource = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const summarySource = fs.readFileSync(new URL("./performance-summary.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const ledgerSource = fs.readFileSync(new URL("./lib/performance-ledger.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const attributionSource = fs.readFileSync(new URL("./lib/performance-attribution.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const htmlSource = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
   assert.ok(summarySource.includes('if (type === "TRANSFER") return "internal_account_transfer"'));
   assert.ok(ledgerSource.includes('TRANSFER: "internal_account_transfer"'));
