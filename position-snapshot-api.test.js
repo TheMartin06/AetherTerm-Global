@@ -533,6 +533,33 @@ describe("API privada — historial diario de posiciones", () => {
       assert.equal(res.headers.Allow, "GET");
     });
   });
+
+  it("sanea errores 500 internos sin filtrar detalles de Neon ni credenciales", async () => {
+    await withEnv({
+      T212_API_KEY: "unit-test-err-key",
+      T212_ENV: "live",
+      DATABASE_URL: "postgresql://user:supersecret@ep-example.neon.tech/db",
+      POSTGRES_URL: null,
+      NEON_DATABASE_URL: null,
+      SNAPSHOTS_ACCOUNT_ID: null,
+      SNAPSHOTS_ACCOUNT_SALT: null
+    }, async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () => {
+        throw new Error("internal socket failure postgresql://user:supersecret@ep-example.neon.tech/db");
+      };
+      try {
+        const res = makeResponse();
+        await positionSnapshotsHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 500);
+        assert.equal(res.body.error, "Error leyendo el historial diario de posiciones.");
+        assert.equal(JSON.stringify(res.body).includes("supersecret"), false);
+        assert.equal(JSON.stringify(res.body).includes("socket failure"), false);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
 });
 
 
