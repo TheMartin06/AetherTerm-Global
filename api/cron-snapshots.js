@@ -123,7 +123,8 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
       "Content-Type": "application/json",
       "Neon-Connection-String": dbUrl
     },
-    body: JSON.stringify({ query: queryText, params })
+    body: JSON.stringify({ query: queryText, params }),
+    signal: AbortSignal.timeout(10000)
   });
   if (!res.ok) {
     throw new Error(`Neon SQL HTTP ${res.status}`);
@@ -235,7 +236,8 @@ async function captureDailyPositionSnapshot({
 
     const positionsRes = await fetch(`${host}/api/v0/equity/positions`, {
       headers: t212Headers,
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
     });
     if (!positionsRes.ok) {
       return await persistError(`Trading 212 positions HTTP ${positionsRes.status}`);
@@ -280,14 +282,14 @@ async function captureDailyPositionSnapshot({
       positionCount: parsed.positionCount,
       snapshotDate
     };
-  } catch (error) {
+  } catch {
     // La captura detallada nunca debe interrumpir el snapshot agregado existente.
     return {
       attempted: true,
       stored: false,
       dataStatus: "error",
       snapshotDate,
-      error: error?.message || "Error guardando la captura diaria de posiciones."
+      error: "Error guardando la captura diaria de posiciones."
     };
   }
 }
@@ -398,7 +400,11 @@ export default async function handler(req, res) {
 
     await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
-    const sumRes = await fetch(`${host}/api/v0/equity/account/summary`, { headers: t212Headers, cache: "no-store" });
+    const sumRes = await fetch(`${host}/api/v0/equity/account/summary`, {
+      headers: t212Headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
+    });
     if (!sumRes.ok) {
       // No fabricar ceros ante fallo o 429; registrar estado de error sin pisar último dato bueno.
       await queryNeonHttp(

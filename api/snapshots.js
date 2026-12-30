@@ -74,7 +74,8 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
       "Content-Type": "application/json",
       "Neon-Connection-String": dbUrl
     },
-    body: JSON.stringify({ query: queryText, params })
+    body: JSON.stringify({ query: queryText, params }),
+    signal: AbortSignal.timeout(10000)
   });
   if (!res.ok) {
     throw new Error(`Neon SQL HTTP ${res.status}`);

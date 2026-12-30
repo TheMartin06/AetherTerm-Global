@@ -36,7 +36,11 @@ async function getInstrumentMetadataMap(baseUrl, headers) {
 
   lastInstrumentAttemptAt = now;
   try {
-    const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, { headers, cache: "no-store" });
+    const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
+    });
     if (instRes.status === 429) {
       // Servir caché aunque esté caducada si la API devuelve 429
       return cachedInstrumentMap;
@@ -307,6 +311,11 @@ async function waitForHistoryRequestSlot(host, path, headers) {
       : HISTORY_REQUEST_MIN_INTERVAL_MS - (Date.now() - last);
     if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
     historyLastRequestAt.set(key, Date.now());
+    while (historyLastRequestAt.size > 40) {
+      const oldestKey = historyLastRequestAt.keys().next().value;
+      if (oldestKey === undefined) break;
+      historyLastRequestAt.delete(oldestKey);
+    }
   } finally {
     release();
     if (historyRequestQueues.get(key) === queued) historyRequestQueues.delete(key);
@@ -426,9 +435,9 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     let res;
     try {
       await waitForHistoryRequestSlot(host, path, headers);
-      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
-    } catch (e) {
-      error = e?.message || "red";
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+    } catch {
+      error = "Error de red consultando historial de Trading 212.";
       retryable = true;
       break;
     }
@@ -553,9 +562,9 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     let res;
     try {
       await waitForHistoryRequestSlot(host, path, headers);
-      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
-    } catch (e) {
-      error = e?.message || "red";
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+    } catch {
+      error = "Error de red consultando historial de Trading 212.";
       truncated = true;
       break;
     }
@@ -604,6 +613,14 @@ async function getCachedSection(fp, name, ttl, loader) {
   }
   if (fresh.items.length || !fresh.error || !hit) {
     sectionCache.set(key, { ts: now, data: fresh });
+    for (const [entryKey, entryVal] of sectionCache) {
+      if ((now - entryVal.ts) >= HISTORY_TTL_MS) sectionCache.delete(entryKey);
+    }
+    while (sectionCache.size > 30) {
+      const oldestKey = sectionCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      sectionCache.delete(oldestKey);
+    }
     return fresh;
   }
   return hit.data;
@@ -865,12 +882,16 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
   const [pendingSec, ordersSec, divsSec, txSec] = await Promise.all([
     getCachedSection(fp, "pending", PENDING_TTL_MS, async () => {
       try {
-        const r = await fetch(`${host}/api/v0/equity/orders`, { headers, cache: "no-store" });
+        const r = await fetch(`${host}/api/v0/equity/orders`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000)
+        });
         if (!r.ok) return { items: [], truncated: false, error: `HTTP ${r.status}` };
         const j = await r.json();
         return { items: Array.isArray(j) ? j : [], truncated: false, error: null };
-      } catch (e) {
-        return { items: [], truncated: false, error: e?.message || "red" };
+      } catch {
+        return { items: [], truncated: false, error: "Error de red consultando órdenes pendientes." };
       }
     }),
     ...Object.entries(HISTORY_SECTIONS).map(([name, cfg]) =>
@@ -1227,7 +1248,16 @@ async function fetchEcbProviderRates(currencies, from, to) {
     return parsed;
   })();
 
-  ecbProviderRatesCache.set(cacheKey, { cachedAt: Date.now(), promise });
+  const now = Date.now();
+  for (const [entryKey, entryVal] of ecbProviderRatesCache) {
+    if (now - entryVal.cachedAt >= ECB_FX_CACHE_TTL_MS) ecbProviderRatesCache.delete(entryKey);
+  }
+  while (ecbProviderRatesCache.size >= 30) {
+    const oldestKey = ecbProviderRatesCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    ecbProviderRatesCache.delete(oldestKey);
+  }
+  ecbProviderRatesCache.set(cacheKey, { cachedAt: now, promise });
   try {
     return await promise;
   } catch (error) {
@@ -1258,7 +1288,10 @@ async function handleHistoricalFxRequest(req, res) {
     try {
       result = await fetchEcbProviderRates(requestedForeignCurrencies, validation.from, validation.to);
     } catch (error) {
-      const detail = String(error?.message || "no se pudieron recuperar los tipos históricos").slice(0, 180);
+      const rawMessage = String(error?.message || "");
+      const detail = (rawMessage.startsWith("Proveedor ECB") || rawMessage.startsWith("El proveedor ECB"))
+        ? rawMessage.slice(0, 180)
+        : "Error de red consultando el proveedor BCE.";
       return res.status(502).json({
         ok: false,
         source: "ECB_EXR_DAILY_REFERENCE",
@@ -1400,9 +1433,9 @@ export default async function handler(req, res) {
         } else {
           try {
             extra = await loadHistoryBundle(host, headers, fp, coreData.currency);
-          } catch (histErr) {
+          } catch {
             // Un fallo en el historial nunca debe tumbar la cartera
-            extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+            extra.history.errors = ["Error leyendo historial."];
             extra.history.truncated = true;
             extra.history.transactionsTruncated = true;
           }
@@ -1468,8 +1501,8 @@ export default async function handler(req, res) {
 
     const loadUpstreamPortfolio = async () => {
       const [summaryRes, portfolioRes] = await Promise.all([
-        fetch(`${baseUrl}/equity/account/summary`, { headers, cache: "no-store" }),
-        fetch(`${baseUrl}/equity/portfolio`, { headers, cache: "no-store" })
+        fetch(`${baseUrl}/equity/account/summary`, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) }),
+        fetch(`${baseUrl}/equity/portfolio`, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) })
       ]);
 
       if (summaryRes.status === 401 || summaryRes.status === 403 || portfolioRes.status === 401 || portfolioRes.status === 403) {
@@ -1507,7 +1540,11 @@ export default async function handler(req, res) {
             recordPortfolioRateLimit(fp, summaryRes.headers, Date.now());
           }
         }
-        const cashFallback = await fetch(`${baseUrl}/equity/account/cash`, { headers, cache: "no-store" });
+        const cashFallback = await fetch(`${baseUrl}/equity/account/cash`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000)
+        });
         if (!cashFallback.ok) {
           const fallbackRateLimited = cashFallback.status === 429;
           const retryAfterSeconds = fallbackRateLimited
