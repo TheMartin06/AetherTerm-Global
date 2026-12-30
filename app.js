@@ -3734,7 +3734,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return;
       }
 
-      const vals = history.map(p => Number(p.c)).filter(Number.isFinite);
+      const validPoints = history
+        .filter((p) => p && typeof p === 'object' && Number.isFinite(Number(p.c)))
+        .map((p) => ({ t: p.t, c: Number(p.c) }));
+      if (validPoints.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px JetBrains Mono, monospace';
+        ctx.fillText('Serie histórica no disponible', 20, h / 2);
+        return;
+      }
+
+      const vals = validPoints.map((p) => p.c);
       const minVal = Math.min(...vals);
       const maxVal = Math.max(...vals);
       const pad = (maxVal - minVal) * 0.1 || 1;
@@ -3790,13 +3800,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // Etiquetas de fecha/hora en el eje inferior
       ctx.fillStyle = '#94a3b8';
       ctx.font = '9px JetBrains Mono, monospace';
-      const firstDate = new Date(history[0].t);
-      const midDate = new Date(history[Math.floor(history.length / 2)].t);
-      const lastDate = new Date(history[history.length - 1].t);
+      const firstDate = new Date(validPoints[0].t);
+      const midDate = new Date(validPoints[Math.floor(validPoints.length / 2)].t);
+      const lastDate = new Date(validPoints[validPoints.length - 1].t);
       const isIntraday = ['5', '15', '60'].includes(String(appState.timeframe));
-      const fmt = (d) => isIntraday
-        ? d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-        : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' });
+      const fmt = (d) => !Number.isFinite(d.getTime())
+        ? '—'
+        : isIntraday
+          ? d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' });
 
       ctx.fillText(fmt(firstDate), leftPad, h - 6);
       ctx.fillText(fmt(midDate), leftPad + plotW * 0.42, h - 6);
@@ -6331,8 +6343,38 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return detectPositionCurrencyAndScale(pos, accountCcy).valAccount;
     }
 
+    function refreshPositionsCoverageStatus(rawPositions = lastDedupedPositions, currency = lastAccountCurrency) {
+      const positions = Array.isArray(rawPositions) ? rawPositions : [];
+      const accCcy = String(currency || lastAccountCurrency || '').trim();
+      const unvaluedPositionCount = positions.filter((position) =>
+        detectPositionMetricsSafeVal(position, accCcy) === null
+      ).length;
+      const positionsCoverageState = positions.length === 0
+        ? 'empty'
+        : unvaluedPositionCount > 0
+          ? 'partial'
+          : 'ready';
+      const positionsCoverageMessage = positions.length === 0
+        ? 'Trading 212 confirmó que no hay posiciones abiertas.'
+        : unvaluedPositionCount > 0
+          ? unvaluedPositionCount + ' de ' + positions.length + ' posiciones no tienen una valoración comparable en la divisa de la cuenta.'
+          : 'Trading 212 ha devuelto las posiciones abiertas con valoración disponible.';
+      updateT212StatusUI(Boolean(t212AccountState || positions.length), positions.length, {
+        state: positionsCoverageState,
+        source: 'Trading 212',
+        updatedAt: lastT212SummaryAt,
+        recordCount: positions.length,
+        currency: accCcy || null,
+        requestedPeriod: 'Cartera actual',
+        summary: positionsCoverageMessage
+      });
+    }
+
     function rerenderPortfolioFromState() {
       renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
+      if (t212AccountState || lastDedupedPositions.length) {
+        refreshPositionsCoverageStatus(lastDedupedPositions, lastAccountCurrency);
+      }
     }
 
 
@@ -8639,28 +8681,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         const positions = Array.from(dedupMap.values());
 
-        const unvaluedPositionCount = positions.filter((position) =>
-          detectPositionMetricsSafeVal(position, data.currency) === null
-        ).length;
-        const positionsCoverageState = positions.length === 0
-          ? 'empty'
-          : unvaluedPositionCount > 0
-            ? 'partial'
-            : 'ready';
-        const positionsCoverageMessage = positions.length === 0
-          ? 'Trading 212 confirmó que no hay posiciones abiertas.'
-          : unvaluedPositionCount > 0
-            ? unvaluedPositionCount + ' de ' + positions.length + ' posiciones no tienen una valoración comparable en la divisa de la cuenta.'
-            : 'Trading 212 ha devuelto las posiciones abiertas con valoración disponible.';
-        updateT212StatusUI(true, positions.length, {
-          state: positionsCoverageState,
-          source: 'Trading 212',
-          updatedAt: lastT212SummaryAt,
-          recordCount: positions.length,
-          currency: data.currency,
-          requestedPeriod: 'Cartera actual',
-          summary: positionsCoverageMessage
-        });
+        refreshPositionsCoverageStatus(positions, data.currency);
 
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');

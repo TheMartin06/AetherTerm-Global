@@ -104,6 +104,46 @@ input[type="number"],
   .mobile-hidden-pane {
     display: none !important;
   }
+
+  /* Avoid sticky header consuming ~44% of mobile viewport height while scrolling. */
+  header.editorial-header-bar {
+    position: relative;
+    top: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .editorial-header-bar > div {
+    gap: 0.625rem;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+  }
+
+  .header-actions-row {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #dynamic-ticker-tape-host {
+    padding-left: 0.25rem;
+  }
+}
+
+.ticker-tape-bar {
+  position: relative;
+}
+
+#dynamic-ticker-tape-host .tradingview-widget-container {
+  overflow: hidden;
+  border-radius: 0.375rem;
+}
+
+.globe-overlay-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 
