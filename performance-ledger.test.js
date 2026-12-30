@@ -816,3 +816,56 @@ test("marks executionTaxStatus as not_available when fills omit the taxes field"
   assert.equal(result.summary.executionTaxAccountAmount, null);
   assert.equal(result.summary.executionTaxFillsWithoutTaxesFieldCount, 1);
 });
+
+test("deduplicates a FEE row matching an unnamed fill tax (UNSPECIFIED) to avoid double counting", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [{
+      id: "fee-unnamed-tax",
+      type: "FEE",
+      amount: -0.25,
+      currency: "EUR",
+      dateTime: "2026-02-01T10:00:00Z"
+    }],
+    orders: [{
+      id: "fill-unnamed-tax",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "ABC_EQ",
+      fillCost: -50.25,
+      currency: "EUR",
+      realizedProfitLoss: 0,
+      realizedCurrency: "EUR",
+      taxes: [{ name: null, quantity: 0.25, currency: "EUR", chargedAt: "2026-02-01T10:00:00Z" }],
+      fillOccurredAt: "2026-02-01T10:00:00Z"
+    }]
+  });
+
+  const fee = result.entries.find((entry) => entry.kind === "fee");
+  assert.equal(fee.feeReconciliation.status, "matched_fill_tax");
+  assert.equal(fee.feeReconciliation.taxName, "UNSPECIFIED");
+  assert.equal(result.summary.reconciledFillTaxCount, 1);
+  assert.equal(result.summary.unreconciledFeeCount, 0);
+  assert.equal(result.summary.executionTaxAccountAmount, -0.25);
+  assert.deepEqual(result.summary.executionTaxByName, { UNSPECIFIED: -0.25 });
+});
+
+test("marks ambiguous FX conversion fees when multiple FEE rows share the same conversion timestamp and currency", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fx-out", type: "WITHDRAW", amount: -100, currency: "EUR", dateTime: "2026-03-01T12:00:00Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 110, currency: "USD", dateTime: "2026-03-01T12:00:00Z" },
+      { id: "fx-fee-1", type: "FEE", amount: -0.15, currency: "EUR", dateTime: "2026-03-01T12:00:00Z" },
+      { id: "fx-fee-2", type: "FEE", amount: -0.15, currency: "EUR", dateTime: "2026-03-01T12:00:00Z" }
+    ]
+  });
+
+  const fees = result.entries.filter((entry) => entry.kind === "fee");
+  assert.equal(fees.every((f) => f.feeReconciliation.status === "ambiguous"), true);
+  assert.equal(result.summary.reconciledFxFeeCount, 0);
+  assert.equal(result.summary.fxFeeAccountAmount, 0);
+  assert.equal(result.summary.ambiguousFeeCount, 2);
+  assert.equal(result.summary.unreconciledFeeCount, 2);
+});
