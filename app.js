@@ -2172,7 +2172,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         insufficient_time_span: "El tiempo entre el primer movimiento y la valoración final es demasiado corto para anualizarlo.",
         no_cash_flow_sign_change: "Los flujos y el valor final no presentan un cambio de signo; no existe una XIRR válida.",
         multiple_cash_flow_sign_changes: "La secuencia alterna entre entradas y salidas varias veces; puede producir varias soluciones XIRR y no se elige una arbitrariamente.",
-        no_root_in_supported_range: "No se ha detectado una solución dentro del rango anualizado admitido (−80% a +200%).",
+        no_root_in_supported_range: "No se ha detectado una solución dentro del rango anualizado admitido (−99% a +1.000%).",
         multiple_roots_in_supported_range: "Se han detectado varias soluciones dentro del rango admitido; la XIRR no es única.",
         numerical_instability: "El cálculo encontró inestabilidad numérica con los importes y fechas disponibles.",
         no_unique_xirr_root_or_insufficient_flows: "Los flujos disponibles no permiten obtener una XIRR única y verificable; no se elige una raíz arbitraria.",
