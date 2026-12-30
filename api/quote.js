@@ -41,19 +41,20 @@ function tvSymbolToYahooTicker(tvSymbol) {
 }
 
 export function normalizeYahooQuoteCurrency(meta = {}, ticker = "") {
-  const rawCurrency = typeof meta?.currency === "string"
-    ? meta.currency.trim().toUpperCase()
+  const raw = typeof meta?.currency === "string"
+    ? meta.currency.trim()
     : "";
-  if (!/^[A-Z]{3}$/.test(rawCurrency)) return null;
+  if (!raw) return null;
 
-  const regularPrice = Number(meta?.regularMarketPrice ?? meta?.previousClose);
-  if (rawCurrency === "GBP" &&
-      String(ticker || "").trim().toUpperCase().endsWith(".L") &&
-      Number.isFinite(regularPrice) &&
-      regularPrice > 50) {
+  // Yahoo Finance distinguishes British pence ("GBp") from pounds ("GBP") by case.
+  // Check raw case before uppercasing and never infer quote unit from price magnitude.
+  if (raw === "GBp" || raw.toUpperCase() === "GBX") {
     return "GBX";
   }
-  return rawCurrency;
+
+  const upper = raw.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(upper)) return null;
+  return upper;
 }
 
 async function fetchYahooChart(ticker, range = "5d", interval = "1h") {

@@ -436,6 +436,40 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.equal(blankDividends.value, null);
     assert.equal(blankDividends.complete, false);
   });
+
+  it("T-04: reconcilia Result + costes de ejecución separados frente al cash_pnl sin restarlos dos veces de Result", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      interestIncome: 0,
+      executionCosts: -1.35,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: -71.50,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, -71.50);
+    assert.equal(result.reconciliation.difference, 0);
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, true);
+    assert.equal(result.reason, "");
+
+    const invalidCosts = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      executionCosts: "",
+      incomeComponentsReconciled: true
+    });
+    assert.equal(invalidCosts.value, null);
+    assert.equal(invalidCosts.complete, false);
+    assert.match(invalidCosts.reason, /costes e impuestos de ejecución/i);
+
+    const partialTaxes = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      executionCosts: -1.35,
+      unconvertedExecutionTaxes: 1,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: -71.50
+    });
+    assert.equal(partialTaxes.reconciliation.reconciled, true);
+    assert.equal(partialTaxes.complete, false);
+    assert.match(partialTaxes.reason, /1 impuesto\(s\)\/comisión\(es\) de ejecución/i);
+  });
 });
 
 describe("Rentabilidad — cálculo XIRR", () => {

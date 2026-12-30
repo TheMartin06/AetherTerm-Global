@@ -1567,9 +1567,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
-      const value = interestValue === null
+      const hasExecutionCosts = options.executionCosts !== undefined && options.executionCosts !== null;
+      const executionCostsValue = hasExecutionCosts
+        ? parseOptionalFiniteNumber(options.executionCosts)
+        : 0;
+      const value = interestValue === null || executionCostsValue === null
         ? null
-        : Number((realizedValue + unrealizedValue + dividendValue + interestValue).toFixed(2));
+        : Number((realizedValue + unrealizedValue + dividendValue + interestValue + executionCostsValue).toFixed(2));
       const incompleteReasons = [];
 
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
@@ -1579,6 +1583,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) sin clasificar`);
       if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} registro(s) FEE sin atribución verificada a ejecuciones o costes del broker`);
+      if (executionCostsValue === null) incompleteReasons.push('el total de costes e impuestos de ejecución no es válido');
+      if (Number(options.unconvertedExecutionTaxes || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedExecutionTaxes)} impuesto(s)/comisión(es) de ejecución sin convertir o incompletos`);
       if (interestValue === null) incompleteReasons.push('el total de intereses no es válido');
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
@@ -3208,8 +3214,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (knownTotalEl && knownDetEl) {
         const divVal = dividends.length ? totalDivBase : 0;
         const interestVal = Number(cashInterestSummary?.baseTotal || 0);
+        const ledgerSummary = performanceLedger?.summary || {};
+        const executionCostsVal = Number(ledgerSummary.executionTaxBaseCurrencyRecordCount || 0) > 0 &&
+          Number.isFinite(Number(ledgerSummary.executionTaxAccountAmount))
+          ? Number(ledgerSummary.executionTaxAccountAmount)
+          : null;
+        const unconvertedExecutionTaxes = Number(ledgerSummary.executionTaxForeignCount || 0) +
+          Number(ledgerSummary.executionTaxMissingCount || 0);
         const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
           interestIncome: interestVal,
+          ...(executionCostsVal !== null ? { executionCosts: executionCostsVal } : {}),
+          unconvertedExecutionTaxes,
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
           returnOfCapitalDistributions: returnOfCapitalCount,
@@ -3249,8 +3264,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const reconciliationLabel = known.complete
             ? 'Componentes conciliados'
             : (known.estimated ? 'Componentes conciliados con conversiones históricas BCE estimadas' : known.reason);
+          const executionCostsText = executionCostsVal !== null
+            ? ` + Costes ejec. ${executionCostsVal.toFixed(2)}`
+            : '';
           knownDetEl.textContent = [
-            `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}`,
+            `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)}${executionCostsText} ${safeAcc}`,
             referenceDetail,
             differenceDetail,
             reconciliationLabel,
@@ -3265,7 +3283,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             { label: 'P&L realizado', value: apiRealized },
             { label: 'P&L no realizado', value: apiUnrealized },
             { label: 'Dividendos', value: divVal },
-            { label: 'Intereses', value: interestVal }
+            { label: 'Intereses', value: interestVal },
+            ...(executionCostsVal !== null
+              ? [{ label: 'Costes e impuestos ejec.', value: executionCostsVal }]
+              : [])
           ].map((row) => ({
             ...row,
             numeric: row.value === null || row.value === undefined || row.value === ''

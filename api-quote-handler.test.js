@@ -217,4 +217,38 @@ describe("API privada de cotizaciones — contrato de frescura y divisa", () => 
       assert.equal(calls, 0);
     });
   });
+
+  it("aplica escala FX correcta (factor 100) para GBP a £85 frente a GBp a 45p", async () => {
+    await withEnv(async () => {
+      const gbpRes = await invokeWithFetch(async (url) => {
+        const parsed = new URL(String(url));
+        if (decodeURIComponent(parsed.pathname).endsWith("/GBPEUR=X")) {
+          return chartResponse({ currency: "EUR", price: 1.2, previousClose: 1.2 });
+        }
+        return chartResponse({ currency: "GBP", price: 85, previousClose: 84 });
+      }, makeRequest({
+        query: { symbol: "LSE:VUSA", ticker: "VUSA.L", range: "5d", interval: "1d" }
+      }));
+
+      assert.equal(gbpRes.statusCode, 200);
+      assert.equal(gbpRes.body.currency, "GBP");
+      assert.equal(gbpRes.body.fxToEur, 1.2);
+      assert.equal(gbpRes.body.fxFallback, false);
+
+      const gbpPenceRes = await invokeWithFetch(async (url) => {
+        const parsed = new URL(String(url));
+        if (decodeURIComponent(parsed.pathname).endsWith("/GBPEUR=X")) {
+          return chartResponse({ currency: "EUR", price: 1.2, previousClose: 1.2 });
+        }
+        return chartResponse({ currency: "GBp", price: 45, previousClose: 44 });
+      }, makeRequest({
+        query: { symbol: "LSE:XYZ", ticker: "XYZ.L", range: "5d", interval: "1d" }
+      }));
+
+      assert.equal(gbpPenceRes.statusCode, 200);
+      assert.equal(gbpPenceRes.body.currency, "GBX");
+      assert.equal(gbpPenceRes.body.fxToEur, 0.012);
+      assert.equal(gbpPenceRes.body.fxFallback, false);
+    });
+  });
 });

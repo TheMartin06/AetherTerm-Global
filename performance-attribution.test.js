@@ -1743,3 +1743,111 @@ test("preserves the detailed mathematical XIRR diagnosis returned by the calcula
   assert.equal(result.xirrDiagnostics.signChanges, 3);
   assert.equal(result.xirrDiagnostics.flowCount, 3);
 });
+
+test("T-04: exposes execution taxes separately from Result without double-counting matched FEE rows or FX conversion fees", () => {
+  const result = buildPortfolioPerformanceAttribution({
+    accountCurrency: "EUR",
+    transactionsComplete: true,
+    snapshotsComplete: true,
+    dividendsComplete: true,
+    ordersComplete: true,
+    transactions: [
+      {
+        id: "deposit-1",
+        type: "DEPOSIT",
+        amount: 200,
+        currency: "EUR",
+        convertedAmount: 200,
+        baseCurrency: "EUR",
+        dateTime: "2026-01-01T09:00:00.000Z"
+      },
+      {
+        id: "fee-stamp-dup",
+        type: "FEE",
+        amount: -0.36,
+        currency: "EUR",
+        dateTime: "2026-01-02T10:00:00.000Z"
+      },
+      {
+        id: "fx-out",
+        type: "WITHDRAW",
+        amount: -10,
+        currency: "EUR",
+        dateTime: "2026-01-03T10:00:00.000Z"
+      },
+      {
+        id: "fx-in",
+        type: "DEPOSIT",
+        amount: 11.5,
+        currency: "USD",
+        dateTime: "2026-01-03T10:00:00.000Z"
+      },
+      {
+        id: "fx-conv-fee",
+        type: "FEE",
+        amount: -0.11,
+        currency: "EUR",
+        dateTime: "2026-01-03T10:00:00.000Z"
+      }
+    ],
+    orders: [
+      {
+        id: "buy-1",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "BUY",
+        ticker: "LGEN_L_EQ",
+        fillCost: -100.36,
+        currency: "EUR",
+        realizedProfitLoss: 0,
+        realizedCurrency: "EUR",
+        taxes: [
+          { name: "STAMP_DUTY", quantity: 0.36, currency: "EUR", chargedAt: "2026-01-02T10:00:00.000Z" },
+          { name: "FRENCH_TRANSACTION_TAX", quantity: 0.10, currency: "EUR", chargedAt: "2026-01-02T10:00:05.000Z" }
+        ],
+        fillOccurredAt: "2026-01-02T10:00:00.000Z"
+      },
+      {
+        id: "sell-1",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "SELL",
+        ticker: "ABR_US_EQ",
+        fillCost: 28.86,
+        currency: "EUR",
+        realizedProfitLoss: -70.15,
+        realizedCurrency: "EUR",
+        taxes: [
+          { name: "CURRENCY_CONVERSION_FEE", quantity: 0.89, currency: "EUR", chargedAt: "2026-01-04T10:00:00.000Z" }
+        ],
+        fillOccurredAt: "2026-01-04T10:00:00.000Z"
+      }
+    ],
+    snapshots: [
+      snapshot("2026-01-01T00:00:00.000Z", 200),
+      snapshot("2026-01-05T00:00:00.000Z", 128.50)
+    ],
+    computeXirr: () => null
+  });
+
+  const realizedTotal = result.ledger.entries
+    .filter((entry) => entry.kind === "trade_execution")
+    .reduce((sum, entry) => sum + (entry.realizedPnlAccountAmount ?? 0), 0);
+
+  // Result remains gross of taxes (-70.15); executionCosts carries -1.35 separately.
+  assert.equal(Number(realizedTotal.toFixed(2)), -70.15);
+  assert.equal(result.reconciledFeeCount, 2);
+  assert.equal(result.unreconciledFeeCount, 0);
+  assert.equal(result.executionCosts.status, "complete");
+  assert.equal(result.executionCosts.executionTaxAccountAmount, -1.35);
+  assert.equal(result.executionCosts.deduplicatedFeeRowCount, 1);
+  assert.equal(result.executionCosts.fxConversionFeeAccountAmount, -0.11);
+  assert.equal(result.executionCosts.reconciledFxFeeCount, 1);
+  assert.deepEqual(result.executionCosts.executionTaxByName, {
+    STAMP_DUTY: -0.36,
+    FRENCH_TRANSACTION_TAX: -0.10,
+    CURRENCY_CONVERSION_FEE: -0.89
+  });
+  // cash_pnl (-71.50) === Result (-70.15) + executionCosts (-1.35)
+  assert.equal(Number((realizedTotal + result.executionCosts.executionTaxAccountAmount).toFixed(2)), -71.50);
+});

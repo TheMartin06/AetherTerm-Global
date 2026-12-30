@@ -663,3 +663,156 @@ test("does not pair FX legs when their source identities are duplicated", () => 
   assert.equal(result.entries.some((entry) => entry.kind === "currency_conversion"), false);
   assert.deepEqual(result.entries.map((entry) => entry.kind).sort(), ["external_contribution", "external_withdrawal"]);
 });
+
+test("T-03: does not resurrect rejected amountInEuro on a pending foreign-currency dividend", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    dividends: [{
+      id: "div-gbp-pending",
+      type: "DIVIDEND",
+      ticker: "LGEN",
+      amount: 2,
+      currency: "GBP",
+      baseCurrency: "EUR",
+      convertedAmount: null,
+      amountInEuro: 105,
+      pendingConversion: true,
+      paidOn: "2026-02-10T09:00:00Z"
+    }]
+  });
+
+  const [entry] = result.entries;
+  assert.equal(entry.kind, "dividend_income");
+  assert.equal(entry.originalAmount, 2);
+  assert.equal(entry.originalCurrency, "GBP");
+  assert.equal(entry.accountAmount, null);
+  assert.equal(entry.accountCurrency, null);
+  assert.equal(entry.conversionStatus, "missing");
+  assert.equal(entry.fxSource, "missing_fx");
+  assert.equal(entry.rawAmountInEuro, 105);
+  assert.equal(result.summary.unconvertedEntries, 1);
+});
+
+test("aggregates execution taxes from fill.taxes[] without double-counting matched FEE rows", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    transactions: [
+      { id: "fee-stamp", type: "FEE", amount: -0.36, currency: "EUR", dateTime: "2026-01-06T09:30:00Z" },
+      { id: "fx-out", type: "WITHDRAW", amount: -1.00, currency: "EUR", dateTime: "2026-01-07T10:00:00Z" },
+      { id: "fx-in", type: "DEPOSIT", amount: 1.15, currency: "USD", dateTime: "2026-01-07T10:00:00Z" },
+      { id: "fx-conv-fee", type: "FEE", amount: -0.11, currency: "EUR", dateTime: "2026-01-07T10:00:00Z" }
+    ],
+    orders: [
+      {
+        id: "buy-uk",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "BUY",
+        ticker: "LGEN_L_EQ",
+        fillCost: -100.36,
+        currency: "EUR",
+        realizedProfitLoss: 0,
+        realizedCurrency: "EUR",
+        taxes: [{ name: "STAMP_DUTY", quantity: 0.36, currency: "EUR", chargedAt: "2026-01-06T09:30:00Z" }],
+        fillOccurredAt: "2026-01-06T09:30:00Z"
+      },
+      {
+        id: "buy-fr",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "BUY",
+        ticker: "SAN_PA_EQ",
+        fillCost: -50.10,
+        currency: "EUR",
+        realizedProfitLoss: 0,
+        realizedCurrency: "EUR",
+        taxes: [{ name: "FRENCH_TRANSACTION_TAX", quantity: 0.10, currency: "EUR", chargedAt: "2026-01-06T11:00:00Z" }],
+        fillOccurredAt: "2026-01-06T11:00:00Z"
+      },
+      {
+        id: "sell-us",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "SELL",
+        ticker: "AAPL_US_EQ",
+        fillCost: 119.11,
+        currency: "EUR",
+        realizedProfitLoss: -70.15,
+        realizedCurrency: "EUR",
+        taxes: [{ name: "CURRENCY_CONVERSION_FEE", quantity: 0.89, currency: "EUR", chargedAt: "2026-01-06T12:00:00Z" }],
+        fillOccurredAt: "2026-01-06T12:00:00Z"
+      }
+    ]
+  });
+
+  const sellEntry = result.entries.find((entry) => entry.sourceId === "sell-us");
+  assert.equal(sellEntry.realizedPnlAccountAmount, -70.15);
+  assert.equal(result.summary.reconciledFillTaxCount, 1);
+  assert.equal(result.summary.reconciledFxFeeCount, 1);
+  assert.equal(result.summary.fxFeeAccountAmount, -0.11);
+  assert.equal(result.summary.executionTaxStatus, "complete");
+  assert.equal(result.summary.executionTaxRecordCount, 3);
+  assert.equal(result.summary.executionTaxAccountAmount, -1.35);
+  assert.equal(result.summary.executionTaxDeduplicatedFeeCount, 1);
+  assert.deepEqual(result.summary.executionTaxByName, {
+    STAMP_DUTY: -0.36,
+    FRENCH_TRANSACTION_TAX: -0.10,
+    CURRENCY_CONVERSION_FEE: -0.89
+  });
+});
+
+test("keeps foreign-currency and missing fill.taxes[] entries explicit instead of coercing them to zero", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [
+      {
+        id: "fill-foreign-tax",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "BUY",
+        ticker: "SOGP_US_EQ",
+        fillCost: -51.17,
+        currency: "USD",
+        taxes: [{ name: "CURRENCY_CONVERSION_FEE", quantity: 0.08, currency: "USD", chargedAt: "2025-09-12T15:00:00Z" }],
+        fillOccurredAt: "2025-09-12T15:00:00Z"
+      },
+      {
+        id: "fill-missing-tax-amount",
+        hasFill: true,
+        fillEventType: "TRADE",
+        side: "BUY",
+        ticker: "ABC_EQ",
+        fillCost: -10,
+        currency: "EUR",
+        taxes: [{ name: "STAMP_DUTY", quantity: null, currency: "EUR", chargedAt: "2025-09-12T16:00:00Z" }],
+        fillOccurredAt: "2025-09-12T16:00:00Z"
+      }
+    ]
+  });
+
+  assert.equal(result.summary.executionTaxStatus, "partial");
+  assert.equal(result.summary.executionTaxAccountAmount, null);
+  assert.equal(result.summary.executionTaxForeignCount, 1);
+  assert.deepEqual(result.summary.executionTaxForeignByCurrency, [{ currency: "USD", amount: -0.08, count: 1 }]);
+  assert.equal(result.summary.executionTaxMissingCount, 1);
+});
+
+test("marks executionTaxStatus as not_available when fills omit the taxes field", () => {
+  const result = buildPerformanceLedger({
+    accountCurrency: "EUR",
+    orders: [{
+      id: "fill-no-taxes-field",
+      hasFill: true,
+      fillEventType: "TRADE",
+      side: "BUY",
+      ticker: "ABC_EQ",
+      fillCost: -20,
+      currency: "EUR",
+      fillOccurredAt: "2026-01-10T10:00:00Z"
+    }]
+  });
+
+  assert.equal(result.summary.executionTaxStatus, "not_available");
+  assert.equal(result.summary.executionTaxAccountAmount, null);
+  assert.equal(result.summary.executionTaxFillsWithoutTaxesFieldCount, 1);
+});
