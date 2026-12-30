@@ -1,12 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
+import snapshotsHandler, {
   formatPortfolioSnapshotRow,
   isValidPortfolioSnapshotTotal,
   normalizeSnapshotOptionalFields,
   normalizeSnapshotHistoryQuery,
   normalizeSnapshotCurrency
 } from "./api/snapshots.js";
+import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
 
 function snapshot(overrides = {}) {
   return {
@@ -212,5 +213,195 @@ describe("API de snapshots agregados — preservación de campos ausentes", () =
     assert.equal(result.invested, null);
     assert.equal(result.ppl, null);
     assert.equal(result.dataStatus, "error");
+  });
+});
+
+describe("API de snapshots agregados — GET estrictamente solo lectura", () => {
+  const baseEnv = {
+    AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
+    AUTH0_CLIENT_ID: "test-client-id",
+    AUTH0_CLIENT_SECRET: "test-client-secret",
+    AUTH0_BASE_URL: "https://aetherterm-preview.example",
+    AUTH0_ALLOWED_EMAIL: "owner@example.com",
+    AUTH_SESSION_SECRET: "a-long-random-test-secret-with-at-least-32-characters",
+    DATABASE_URL: "postgres://reader:pass@neon-test.example/neondb",
+    T212_API_KEY: "test-t212-demo-key",
+    T212_ENV: "demo",
+    SNAPSHOTS_ACCOUNT_ID: "acct_preview_demo_0001",
+    SNAPSHOTS_ACCOUNT_SALT: "synthetic-salt-for-testing-at-least-32-characters"
+  };
+
+  async function withMockedEnvAndFetch(envOverrides, fetchHandler, fn) {
+    const merged = { ...baseEnv, ...envOverrides };
+    const previousEnv = Object.fromEntries(
+      Object.keys(merged).map((key) => [key, process.env[key]])
+    );
+    const previousFetch = globalThis.fetch;
+    for (const [key, value] of Object.entries(merged)) {
+      if (value === null || value === undefined) delete process.env[key];
+      else process.env[key] = String(value);
+    }
+    globalThis.fetch = fetchHandler;
+    try {
+      await fn();
+    } finally {
+      globalThis.fetch = previousFetch;
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  function makeReq(method, { query = {}, body } = {}) {
+    const token = createSessionToken(
+      { sub: "auth0|owner", email: "owner@example.com" },
+      baseEnv.AUTH_SESSION_SECRET
+    );
+    return {
+      method,
+      headers: {
+        cookie: `${SESSION_COOKIE}=${token}`,
+        ...(method === "POST" ? { origin: baseEnv.AUTH0_BASE_URL } : {})
+      },
+      query,
+      ...(body !== undefined ? { body } : {})
+    };
+  }
+
+  function makeRes() {
+    return {
+      statusCode: 0,
+      body: null,
+      headers: {},
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; return this; },
+      setHeader(name, value) { this.headers[name] = value; }
+    };
+  }
+
+  const WRITE_SQL_RE = /\b(CREATE\s+TABLE|CREATE\s+INDEX|ALTER\s+TABLE|DROP\s+TABLE|INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|TRUNCATE\s+)/i;
+
+  it("GET no ejecuta DDL ni escrituras cuando portfolio_snapshots no existe", async () => {
+    const executed = [];
+    await withMockedEnvAndFetch({}, async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      executed.push(payload);
+      return new Response(JSON.stringify({ rows: [{ snapshots_table: null }] }), { status: 200 });
+    }, async () => {
+      const res = makeRes();
+      await snapshotsHandler(makeReq("GET", { query: { period: "1M" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.configured, true);
+      assert.equal(res.body.ready, false);
+      assert.equal(res.body.migrationRequired, true);
+      assert.deepEqual(res.body.snapshots, []);
+      assert.equal(executed.length, 1);
+      assert.match(executed[0].query, /to_regclass\('public\.portfolio_snapshots'\)/);
+      assert.equal(executed.some((q) => WRITE_SQL_RE.test(q.query)), false);
+    });
+  });
+
+  it("GET en modo stable solo lee cuando la tabla de aliases no existe", async () => {
+    const executed = [];
+    await withMockedEnvAndFetch({}, async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      executed.push(payload);
+      if (payload.query.includes("portfolio_snapshots') AS snapshots_table")) {
+        return new Response(JSON.stringify({ rows: [{ snapshots_table: "portfolio_snapshots" }] }), { status: 200 });
+      }
+      if (payload.query.includes("portfolio_snapshot_account_aliases') AS alias_table")) {
+        return new Response(JSON.stringify({ rows: [{ alias_table: null }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ rows: [snapshot({ id: 9 })] }), { status: 200 });
+    }, async () => {
+      const res = makeRes();
+      await snapshotsHandler(makeReq("GET", { query: { period: "1M" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.configured, true);
+      assert.equal(res.body.snapshots.length, 1);
+      assert.equal(res.body.snapshots[0].id, 9);
+      assert.equal(executed.length, 3);
+      assert.equal(executed.some((q) => WRITE_SQL_RE.test(q.query)), false);
+    });
+  });
+
+  it("GET en modo stable lee aliases existentes sin ejecutar CREATE TABLE ni INSERT", async () => {
+    const executed = [];
+    await withMockedEnvAndFetch({}, async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      executed.push(payload);
+      if (payload.query.includes("snapshots_table")) {
+        return new Response(JSON.stringify({ rows: [{ snapshots_table: "portfolio_snapshots" }] }), { status: 200 });
+      }
+      if (payload.query.includes("alias_table")) {
+        return new Response(JSON.stringify({ rows: [{ alias_table: "portfolio_snapshot_account_aliases" }] }), { status: 200 });
+      }
+      if (payload.query.includes("SELECT legacy_account_id FROM portfolio_snapshot_account_aliases")) {
+        return new Response(JSON.stringify({ rows: [{ legacy_account_id: "legacy_id_abc123" }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ rows: [snapshot({ id: 12 })] }), { status: 200 });
+    }, async () => {
+      const res = makeRes();
+      await snapshotsHandler(makeReq("GET", { query: { period: "1M" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.snapshots.length, 1);
+      assert.equal(executed.some((q) => WRITE_SQL_RE.test(q.query)), false);
+      const dataQuery = executed.find((q) => q.query.includes("FROM portfolio_snapshots"));
+      assert.ok(dataQuery.params.includes("legacy_id_abc123"));
+      assert.match(dataQuery.query, /account_id IN \(\$1, \$2\)/);
+    });
+  });
+
+  it("POST inválido devuelve 400 sin ejecutar DDL ni escrituras en Neon", async () => {
+    const executed = [];
+    await withMockedEnvAndFetch({}, async (_url, options) => {
+      executed.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({ rows: [] }), { status: 200 });
+    }, async () => {
+      const res = makeRes();
+      await snapshotsHandler(makeReq("POST", { body: { total: -5, currency: "EUR" } }), res);
+      assert.equal(res.statusCode, 400);
+      assert.equal(executed.length, 0);
+    });
+  });
+
+  it("POST válido conserva la inicialización idempotente y el upsert en Neon", async () => {
+    const executed = [];
+    await withMockedEnvAndFetch({}, async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      executed.push(payload);
+      if (payload.query.includes("RETURNING legacy_account_id")) {
+        const legacyCount = payload.params.length - 1;
+        const canonical = payload.params[legacyCount];
+        return new Response(
+          JSON.stringify({
+            rows: payload.params.slice(0, legacyCount).map((id) => ({
+              legacy_account_id: id,
+              canonical_account_id: canonical
+            }))
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ rows: [] }), { status: 200 });
+    }, async () => {
+      const res = makeRes();
+      await snapshotsHandler(makeReq("POST", {
+        body: {
+          total: 100,
+          currency: "EUR",
+          cashBalance: 20,
+          investedValue: 80,
+          unrealizedPnl: 5,
+          capturedAt: "2026-12-30T09:00:00.000Z"
+        }
+      }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.ok, true);
+      assert.ok(executed.some((q) => /CREATE TABLE IF NOT EXISTS portfolio_snapshots/i.test(q.query)));
+      assert.ok(executed.some((q) => /CREATE INDEX IF NOT EXISTS idx_portfolio_snapshots_account_captured/i.test(q.query)));
+      assert.ok(executed.some((q) => /INSERT INTO portfolio_snapshots/i.test(q.query)));
+    });
   });
 });

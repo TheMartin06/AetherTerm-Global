@@ -314,6 +314,16 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "No autorizado para tarea programada." });
   }
 
+  // Bloquea ejecuciones automáticas fuera de Producción en Vercel salvo opt-in explícito.
+  const vercelEnv = String(process.env.VERCEL_ENV || "").trim().toLowerCase();
+  if (vercelEnv === "preview" && process.env.ALLOW_PREVIEW_CRON !== "true") {
+    return res.status(200).json({
+      ok: true,
+      skipped: true,
+      reason: "Cron de snapshots deshabilitado en entorno Preview."
+    });
+  }
+
   const dbUrl = getDatabaseUrl();
   const t212Key = (process.env.T212_API_KEY || "").trim();
   const t212Secret = (process.env.T212_API_SECRET || "").trim();

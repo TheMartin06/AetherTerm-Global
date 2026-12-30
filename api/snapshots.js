@@ -204,6 +204,29 @@ async function ensureSnapshotsTable(dbUrl) {
   `);
 }
 
+async function resolveReadableSnapshotAccountIds(queryFn, dbUrl, identity) {
+  const accountIds = [identity.canonicalAccountId];
+  if (!identity || identity.mode !== "stable") return accountIds;
+
+  const tableRows = await queryFn(
+    dbUrl,
+    "SELECT to_regclass('public.portfolio_snapshot_account_aliases') AS alias_table"
+  );
+  if (!tableRows[0]?.alias_table) return accountIds;
+
+  const aliases = await queryFn(
+    dbUrl,
+    "SELECT legacy_account_id FROM portfolio_snapshot_account_aliases WHERE canonical_account_id = $1",
+    [identity.canonicalAccountId]
+  );
+
+  for (const row of aliases) {
+    const legacyId = String(row.legacy_account_id || "").trim();
+    if (legacyId && !accountIds.includes(legacyId)) accountIds.push(legacyId);
+  }
+  return accountIds;
+}
+
 export default async function handler(req, res) {
   // El histórico de cartera es información financiera privada: nunca debe almacenarse en caché.
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
@@ -248,11 +271,29 @@ export default async function handler(req, res) {
   const accountId = identity.canonicalAccountId;
 
   try {
-    await ensureSnapshotsTable(dbUrl);
-    const accountIds = await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
-
     if (req.method === "GET") {
+      // La ruta GET solo consulta tablas existentes; nunca ejecuta CREATE TABLE, CREATE INDEX, INSERT ni UPDATE.
       const { period, limit: safeLimit, offset: safeOffset } = normalizeSnapshotHistoryQuery(req.query || {});
+      const tableRows = await queryNeonHttp(
+        dbUrl,
+        "SELECT to_regclass('public.portfolio_snapshots') AS snapshots_table"
+      );
+      if (!tableRows[0]?.snapshots_table) {
+        return res.status(200).json({
+          configured: true,
+          ready: false,
+          migrationRequired: true,
+          identityMode: identity.mode,
+          stableIdentityConfigured: identity.mode === "stable",
+          period,
+          limit: safeLimit,
+          offset: safeOffset,
+          hasMore: false,
+          snapshots: []
+        });
+      }
+
+      const accountIds = await resolveReadableSnapshotAccountIds(queryNeonHttp, dbUrl, identity);
       const sinceIso = getPeriodStartIso(period);
 
       const accountIdPlaceholders = accountIds.map((_, index) => `$${index + 1}`).join(", ");
@@ -332,6 +373,10 @@ export default async function handler(req, res) {
       if (Number.isNaN(nowDate.getTime())) {
         return res.status(400).json({ error: "Fecha de captura inválida." });
       }
+
+      // Inicialización de tabla y aliases únicamente en operaciones de escritura validadas.
+      await ensureSnapshotsTable(dbUrl);
+      await ensureSnapshotAccountAliases(queryNeonHttp, dbUrl, identity);
 
       const cadenceMode = ["weekday_15m", "weekend_2h", "intraday_30m"].includes(String(body.cadenceMode))
         ? String(body.cadenceMode)
