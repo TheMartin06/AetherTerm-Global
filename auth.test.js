@@ -252,28 +252,53 @@ describe("Auth0 — protección de rutas y caché", () => {
   });
 
 
-  it("finaliza el logout en una página pública en lugar de volver a iniciar sesión automáticamente", () => {
+  it("protege el logout contra CSRF exigiendo POST y Origin autorizado, y finaliza en logged-out.html", () => {
     const keys = ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET", "AUTH0_BASE_URL", "AUTH0_ALLOWED_EMAIL", "AUTH_SESSION_SECRET"];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     for (const [key, value] of Object.entries(env)) process.env[key] = value;
 
-    const response = {
+    const makeRes = () => ({
       headers: {},
       statusCode: 0,
       location: "",
+      body: null,
       setHeader(name, value) { this.headers[name] = value; },
       status(code) { this.statusCode = code; return this; },
       json(body) { this.body = body; return this; },
       redirect(code, location) { this.statusCode = code; this.location = location; return this; }
-    };
+    });
 
     try {
-      logoutHandler({ method: "GET" }, response);
-      const target = new URL(response.location);
-      assert.equal(response.statusCode, 302);
+      const getRes = makeRes();
+      logoutHandler({ method: "GET", headers: {} }, getRes);
+      assert.equal(getRes.statusCode, 405);
+      assert.equal(getRes.headers.Allow, "POST");
+      assert.equal(getRes.headers["Set-Cookie"], undefined);
+
+      const csrfRes = makeRes();
+      logoutHandler({ method: "POST", headers: { origin: "https://evil.example" } }, csrfRes);
+      assert.equal(csrfRes.statusCode, 403);
+      assert.equal(csrfRes.headers["Set-Cookie"], undefined);
+
+      const noOriginRes = makeRes();
+      logoutHandler({ method: "POST", headers: {} }, noOriginRes);
+      assert.equal(noOriginRes.statusCode, 403);
+      assert.equal(noOriginRes.headers["Set-Cookie"], undefined);
+
+      const redirectRes = makeRes();
+      logoutHandler({ method: "POST", headers: { origin: env.AUTH0_BASE_URL } }, redirectRes);
+      const target = new URL(redirectRes.location);
+      assert.equal(redirectRes.statusCode, 302);
       assert.equal(target.pathname, "/v2/logout");
       assert.equal(target.searchParams.get("returnTo"), env.AUTH0_BASE_URL + "/logged-out.html");
-      assert.ok(Array.isArray(response.headers["Set-Cookie"]));
+      assert.ok(Array.isArray(redirectRes.headers["Set-Cookie"]));
+
+      const jsonRes = makeRes();
+      logoutHandler({ method: "POST", headers: { origin: env.AUTH0_BASE_URL, accept: "application/json" } }, jsonRes);
+      assert.equal(jsonRes.statusCode, 200);
+      assert.equal(jsonRes.body.ok, true);
+      assert.equal(new URL(jsonRes.body.logoutUrl).searchParams.get("returnTo"), env.AUTH0_BASE_URL + "/logged-out.html");
+      assert.ok(Array.isArray(jsonRes.headers["Set-Cookie"]));
     } finally {
       for (const key of keys) {
         if (previous[key] === undefined) delete process.env[key];

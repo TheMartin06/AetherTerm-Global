@@ -1377,7 +1377,7 @@ export default async function handler(req, res) {
       history: extra.history,
       syncedAt: new Date().toISOString()
     });
-  } catch (err) {
-    return res.status(500).json({ connected: false, error: err.message || "Error conectando con Trading 212" });
+  } catch {
+    return res.status(500).json({ connected: false, error: "Error conectando con Trading 212." });
   }
 }

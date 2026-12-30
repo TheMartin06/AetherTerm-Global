@@ -478,7 +478,7 @@ export default async function handler(req, res) {
     }
 
     return res.status(405).json({ error: "Método no permitido." });
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Error de persistencia en Neon." });
+  } catch {
+    return res.status(500).json({ error: "Error de persistencia en Neon." });
   }
 }

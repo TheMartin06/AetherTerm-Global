@@ -211,7 +211,7 @@ export default async function handler(req, res) {
       sourceUpdatedAt: quote.sourceUpdatedAt,
       history: quote.history
     });
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Error consultando cotización" });
+  } catch {
+    return res.status(500).json({ error: "Error consultando cotización." });
   }
 }

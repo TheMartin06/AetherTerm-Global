@@ -274,9 +274,9 @@ export default async function handler(req, res) {
         failedCount
       }
     });
-  } catch (err) {
+  } catch {
     return res.status(500).json({
-      error: err.message || "Error obteniendo noticias",
+      error: "Error obteniendo noticias.",
       items: [],
       coverage: {
         state: "error",

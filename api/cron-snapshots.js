@@ -508,7 +508,7 @@ export default async function handler(req, res) {
       currency,
       dailyPositionsSnapshot
     });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message || "Error en ejecución programada." });
+  } catch {
+    return res.status(500).json({ ok: false, error: "Error en ejecución programada." });
   }
 }
