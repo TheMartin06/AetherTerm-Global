@@ -17,6 +17,22 @@
   ];
 
   function jumpToSection(sectionId, mobileTab) {
+    if (window.AetherWorkspace && window.AetherWorkspace.getShellMode?.() === "workspace") {
+      const wsMap = {
+        "pane-center-col": "overview",
+        "portfolio-section": "portfolio",
+        "portfolio-intelligence-section": "analytics",
+        "performance-section": "dividends",
+        "pane-globe-col": "markets",
+        "closing-section": "tools",
+        "vigilance-section": "history",
+        "pane-news-col": "settings"
+      };
+      if (wsMap[sectionId]) {
+        window.AetherWorkspace.navigate(wsMap[sectionId]);
+        return;
+      }
+    }
     if (mobileTab && typeof window.setMobileTab === "function" && window.innerWidth < 1024) {
       try { window.setMobileTab(mobileTab); } catch {}
     }
@@ -158,6 +174,7 @@
     const links = document.querySelectorAll("#v116-sidebar [data-side-target]");
     if (!links.length) return;
     const obs = new IntersectionObserver((entries) => {
+      if (window.AetherWorkspace && window.AetherWorkspace.getShellMode?.() === "workspace") return;
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         const id = entry.target.id;

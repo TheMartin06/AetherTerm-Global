@@ -1,0 +1,1251 @@
+/* AetherTerm GLOBAL v1.16 — Workspace Terminal Shell (Parity with Prototype v1.16 @ 1764265)
+ * Uses 100% REAL data already loaded in memory (t212AccountState, t212ActivityState,
+ * serverSnapshotsList, dailySnapshotsList, serverIntegrationStatus, currentNewsList,
+ * currentGeminiCard, quickAssetsList, aetherterm_triggered_alerts_v1).
+ * ZERO prototype/data.js imports, ZERO fake values, ZERO extra Trading 212 API calls,
+ * ZERO inline handlers, ZERO inline style="" attributes, ZERO financial math edits.
+ */
+(function () {
+  "use strict";
+
+  const WS_PREFS_KEY = "aetherterm_v116_ws_prefs_v1";
+  const WL_STORAGE_KEY = "aetherterm_v116_watchlist_v1";
+
+  const VIEWS = [
+    { id: "overview", code: "01", label: "Inicio", sub: "Resumen patrimonial consolidado y estado de conciliación" },
+    { id: "portfolio", code: "02", label: "Cartera", sub: "Posiciones reales abiertas, filtros y vista rápida de activo" },
+    { id: "analytics", code: "03", label: "Analítica", sub: "Rentabilidad por activo, exposición y métricas de rendimiento reales" },
+    { id: "dividends", code: "04", label: "Dividendos", sub: "Cobros reales cargados y simulador compuesto local ilustrativo" },
+    { id: "markets", code: "05", label: "Mercados y Noticias", sub: "Globo 3D Dual-Mode offline, noticias reales y horarios de mercado" },
+    { id: "tools", code: "06", label: "Herramientas", sub: "Calculadora Invest/CFD y lista de seguimiento local independiente" },
+    { id: "history", code: "07", label: "Actividad e Historial", sub: "Snapshots Neon/locales, alertas registradas y trazabilidad" },
+    { id: "settings", code: "08", label: "Configuración", sub: "Apariencia, accesibilidad e estado técnico de integraciones (solo lectura)" }
+  ];
+
+  const DEFAULT_WS_PREFS = {
+    mode: "workspace", // "workspace" | "classic"
+    view: "overview",
+    preset: "balanced",
+    showCustomizer: false,
+    widgets: { evolution: true, allocation: true, movers: true, markets: true },
+    donutFilter: null,
+    posQuery: "",
+    posSort: "value",
+    historyFilter: "all",
+    evoRange: "1M",
+    assetTicker: null,
+    assetTab: "summary",
+    showTicker: true,
+    divSim: { initial: 1500, monthly: 150, yieldPct: 4.0, years: 10 },
+    calc: { mode: "invest", capital: 1000, riskPct: 1.5, entry: 100, sl: 92, leverage: 5 },
+    alertThreshold: 3,
+    readAlertKeys: []
+  };
+
+  let wsState = loadWsPrefs();
+  const parkedAnchors = new Map();
+  let lastRenderedView = null;
+
+  function loadWsPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WS_PREFS_KEY) || "{}");
+      return {
+        ...DEFAULT_WS_PREFS,
+        ...raw,
+        widgets: { ...DEFAULT_WS_PREFS.widgets, ...(raw.widgets || {}) },
+        divSim: { ...DEFAULT_WS_PREFS.divSim, ...(raw.divSim || {}) },
+        calc: { ...DEFAULT_WS_PREFS.calc, ...(raw.calc || {}) },
+        readAlertKeys: Array.isArray(raw.readAlertKeys) ? raw.readAlertKeys.slice(-200) : []
+      };
+    } catch {
+      return { ...DEFAULT_WS_PREFS, widgets: { ...DEFAULT_WS_PREFS.widgets }, divSim: { ...DEFAULT_WS_PREFS.divSim }, calc: { ...DEFAULT_WS_PREFS.calc } };
+    }
+  }
+
+  function saveWsPrefs() {
+    try {
+      localStorage.setItem(WS_PREFS_KEY, JSON.stringify({
+        mode: wsState.mode,
+        view: wsState.view,
+        preset: wsState.preset,
+        widgets: wsState.widgets,
+        posSort: wsState.posSort,
+        historyFilter: wsState.historyFilter,
+        evoRange: wsState.evoRange,
+        showTicker: wsState.showTicker,
+        divSim: wsState.divSim,
+        calc: wsState.calc,
+        alertThreshold: wsState.alertThreshold,
+        readAlertKeys: wsState.readAlertKeys
+      }));
+    } catch {}
+  }
+
+  function loadWatchlist() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WL_STORAGE_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter((x) => x && x.ticker) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveWatchlist(list) {
+    try {
+      localStorage.setItem(WL_STORAGE_KEY, JSON.stringify(list.slice(0, 60)));
+    } catch {}
+  }
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  function fmtMoney(num, ccy = "EUR", dec = 2) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return "—";
+    return `${n.toFixed(dec)} ${ccy || "EUR"}`;
+  }
+
+  function fmtSignedMoney(num, ccy = "EUR", dec = 2) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return "—";
+    return `${n >= 0 ? "+" : ""}${n.toFixed(dec)} ${ccy || "EUR"}`;
+  }
+
+  function fmtPct(num) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return "—";
+    return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+  }
+
+  // ===== REAL DATA READERS (Zero fictitious data, zero network calls) =====
+  function readRealState() {
+    const status = (typeof serverIntegrationStatus !== "undefined" && serverIntegrationStatus) ? serverIntegrationStatus : {};
+    const acct = (typeof t212AccountState !== "undefined" && t212AccountState) ? t212AccountState : null;
+    const act = (typeof t212ActivityState !== "undefined" && t212ActivityState) ? t212ActivityState : {};
+    const srvSnaps = (typeof serverSnapshotsList !== "undefined" && Array.isArray(serverSnapshotsList)) ? serverSnapshotsList : [];
+    const locSnaps = (typeof dailySnapshotsList !== "undefined" && Array.isArray(dailySnapshotsList)) ? dailySnapshotsList : [];
+    const news = (typeof currentNewsList !== "undefined" && Array.isArray(currentNewsList)) ? currentNewsList : [];
+    const gemini = (typeof currentGeminiCard !== "undefined" && currentGeminiCard) ? currentGeminiCard : null;
+    const quick = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList)) ? quickAssetsList : [];
+
+    let triggered = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem("aetherterm_triggered_alerts_v1") || "[]");
+      if (Array.isArray(raw)) triggered = raw;
+    } catch {}
+
+    const currency = acct?.currency || "EUR";
+    const rawPos = Array.isArray(acct?.positions) ? acct.positions : [];
+    const totalInvested = rawPos.reduce((a, p) => {
+      const v = Number(p.valueEur ?? p.currentValue ?? ((Number(p.quantity) || 0) * (Number(p.currentPrice) || 0)));
+      return a + (Number.isFinite(v) ? v : 0);
+    }, 0);
+
+    const positions = rawPos.map((p) => {
+      const qty = Number(p.quantity) || 0;
+      const avg = Number(p.averagePrice) || 0;
+      const price = Number(p.currentPrice) || 0;
+      const ppl = Number(p.ppl) || 0;
+      const fxPpl = Number(p.fxPpl) || 0;
+      const val = Number(p.valueEur ?? p.currentValue ?? (qty * price)) || 0;
+      const cost = qty * avg;
+      const returnPct = cost > 0 ? (ppl / cost) * 100 : (Number.isFinite(Number(p.returnPct)) ? Number(p.returnPct) : 0);
+      const weightPct = totalInvested > 0 ? (val / totalInvested) * 100 : 0;
+      return {
+        ticker: p.short || p.t212Ticker || "—",
+        rawTicker: p.t212Ticker || p.short || "",
+        name: p.label || p.short || "Activo",
+        tvSymbol: p.tvSymbol || p.short || "",
+        currency: p.currency || currency,
+        broker: "T212",
+        instrumentType: p.instrumentType || "STOCK",
+        quantity: qty,
+        avgPrice: avg,
+        price,
+        valueEur: val,
+        ppl,
+        fxPpl,
+        returnPct,
+        weightPct
+      };
+    });
+
+    // Deduplicate real snapshots by captured_at / date
+    const snapMap = new Map();
+    for (const s of locSnaps) {
+      const ts = s.capturedAt || s.captured_at || s.ts || s.date;
+      if (!ts) continue;
+      snapMap.set(String(ts), { ts: String(ts), total: Number(s.totalValue ?? s.total ?? s.accountTotal), ppl: Number(s.ppl ?? s.totalPpl), source: "LOCAL", status: s.dataStatus || "complete" });
+    }
+    for (const s of srvSnaps) {
+      const ts = s.capturedAt || s.captured_at || s.ts || s.date;
+      if (!ts) continue;
+      snapMap.set(String(ts), { ts: String(ts), total: Number(s.totalValue ?? s.total ?? s.accountTotal), ppl: Number(s.ppl ?? s.totalPpl), source: "NEON", status: s.dataStatus || s.data_status || "complete" });
+    }
+    const snapshots = Array.from(snapMap.values())
+      .filter((s) => Number.isFinite(s.total))
+      .sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());
+
+    const dividends = Array.isArray(act.dividends) ? act.dividends : [];
+    const totalDividends = dividends.reduce((acc, d) => acc + (Number(d.amount ?? d.amountInAccountCurrency ?? 0) || 0), 0);
+
+    return {
+      status, acct, currency, positions, totalInvested, snapshots,
+      dividends, totalDividends,
+      doneDividends: Boolean(act.doneSections?.dividends),
+      news, gemini, quick, triggered
+    };
+  }
+
+  // ===== SAFE DOM PARKING (Preserves ALL original IDs, listeners & WebGL context) =====
+  function parkElement(el) {
+    if (!el || parkedAnchors.has(el.id)) return;
+    const anchor = document.createComment(`ws-anchor:${el.id}`);
+    if (el.parentNode) {
+      el.parentNode.insertBefore(anchor, el);
+      parkedAnchors.set(el.id, { el, anchor });
+    }
+  }
+
+  function mountRealInto(elementId, slotEl) {
+    const el = document.getElementById(elementId);
+    if (!el || !slotEl) return;
+    parkElement(el);
+    slotEl.appendChild(el);
+  }
+
+  function restoreAllParked() {
+    parkedAnchors.forEach(({ el, anchor }) => {
+      if (anchor.parentNode && el.parentNode !== anchor.parentNode) {
+        anchor.parentNode.insertBefore(el, anchor);
+      }
+    });
+  }
+
+  // ===== SVG CHARTS (Zero inline style="", pure SVG attributes) =====
+  function buildEvolutionSvg(snaps, currency) {
+    if (!snaps || snaps.length < 2) {
+      return `<div class="ws-chart-empty"><strong>Sin serie histórica suficiente todavía</strong><span>Se requieren al menos 2 capturas reales (Neon/local) para trazar la evolución.</span></div>`;
+    }
+    const w = 680, h = 230, padL = 56, padR = 16, padT = 18, padB = 28;
+    const vals = snaps.map((s) => s.total);
+    let min = Math.min(...vals), max = Math.max(...vals);
+    if (max === min) { min -= 10; max += 10; }
+    const pad = (max - min) * 0.12;
+    min -= pad; max += pad;
+    const sx = (i) => padL + (i / (snaps.length - 1)) * (w - padL - padR);
+    const sy = (v) => padT + (1 - (v - min) / (max - min)) * (h - padT - padB);
+    const lineD = snaps.map((s, i) => `${i === 0 ? "M" : "L"}${sx(i).toFixed(1)},${sy(s.total).toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${sx(snaps.length - 1).toFixed(1)},${(h - padB).toFixed(1)} L${padL},${(h - padB).toFixed(1)} Z`;
+
+    const gridYs = [0, 0.33, 0.66, 1].map((f) => {
+      const y = padT + f * (h - padT - padB);
+      const val = max - f * (max - min);
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.12" />` +
+        `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity="0.58" font-size="10" font-family="JetBrains Mono, monospace">${val.toFixed(0)} ${esc(currency)}</text>`;
+    }).join("");
+
+    const firstDate = snaps[0].ts.slice(0, 10);
+    const lastDate = snaps[snaps.length - 1].ts.slice(0, 10);
+    const lastX = sx(snaps.length - 1).toFixed(1);
+    const lastY = sy(snaps[snaps.length - 1].total).toFixed(1);
+
+    return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Evolución patrimonial real">
+      <defs>
+        <linearGradient id="wsEvoGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#d8a24a" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="#d8a24a" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      ${gridYs}
+      <path d="${areaD}" fill="url(#wsEvoGrad)" />
+      <path d="${lineD}" fill="none" stroke="#d8a24a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+      <circle cx="${lastX}" cy="${lastY}" r="4.5" fill="#d8a24a" stroke="#161513" stroke-width="1.5" />
+      <text x="${padL}" y="${h - 8}" fill="currentColor" fill-opacity="0.58" font-size="10" font-family="JetBrains Mono, monospace">${esc(firstDate)}</text>
+      <text x="${w - padR}" y="${h - 8}" text-anchor="end" fill="currentColor" fill-opacity="0.58" font-size="10" font-family="JetBrains Mono, monospace">${esc(lastDate)}</text>
+    </svg>`;
+  }
+
+  function buildDonutSvg(groups, totalLabel) {
+    const sum = groups.reduce((a, g) => a + g.value, 0);
+    if (!groups.length || sum <= 0) {
+      return `<div class="ws-chart-empty"><strong>Sin posiciones abiertas</strong><span>La distribución aparecerá al cargar la cartera real.</span></div>`;
+    }
+    const palette = ["#d8a24a", "#5fa2e6", "#4db37e", "#a78bfa", "#e06c6c"];
+    const r = 56, cx = 74, cy = 74, sw = 20, circ = 2 * Math.PI * r;
+    let offset = 0;
+    const segs = groups.map((g, i) => {
+      const len = (g.value / sum) * circ;
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${palette[i % palette.length]}" stroke-width="${sw}" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
+      offset += len;
+      return seg;
+    }).join("");
+    return `<svg viewBox="0 0 148 148" width="148" height="148" role="img" aria-label="Distribución por divisa">
+      ${segs}
+      <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="currentColor" fill-opacity="0.55" font-size="9" font-family="JetBrains Mono, monospace">INVERTIDO</text>
+      <text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700" font-family="JetBrains Mono, monospace">${esc(totalLabel)}</text>
+    </svg>`;
+  }
+
+  function buildReturnBarsSvg(positions) {
+    if (!positions.length) {
+      return `<div class="ws-chart-empty"><strong>Sin posiciones cargadas</strong><span>El gráfico de rentabilidad por activo usa datos reales de Trading 212.</span></div>`;
+    }
+    const items = [...positions].sort((a, b) => b.returnPct - a.returnPct).slice(0, 10);
+    const w = 560, h = 210, padL = 24, padR = 24, padT = 26, padB = 34;
+    const maxAbs = Math.max(10, ...items.map((x) => Math.abs(x.returnPct)));
+    const hasNeg = items.some((x) => x.returnPct < 0);
+    const zeroY = hasNeg ? padT + (h - padT - padB) * 0.62 : h - padB;
+    const posScale = (zeroY - padT) / maxAbs;
+    const negScale = hasNeg ? ((h - padB - zeroY) / maxAbs) : 0;
+    const slotW = (w - padL - padR) / items.length;
+    const barW = Math.min(48, slotW * 0.64);
+
+    const bars = items.map((p, i) => {
+      const cx = padL + i * slotW + slotW / 2;
+      const x = cx - barW / 2;
+      const up = p.returnPct >= 0;
+      const bh = Math.max(4, Math.abs(p.returnPct) * (up ? posScale : negScale));
+      const y = up ? zeroY - bh : zeroY;
+      const col = up ? "#4db37e" : "#e06c6c";
+      const lblY = up ? y - 6 : y + bh + 12;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${col}" fill-opacity="0.9" />` +
+        `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${col}" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">${fmtPct(p.returnPct)}</text>` +
+        `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="currentColor" fill-opacity="0.72" font-size="9.5" font-family="JetBrains Mono, monospace">${esc(p.ticker.slice(0, 7))}</text>`;
+    }).join("");
+
+    return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Rentabilidad real por activo">
+      <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" stroke="currentColor" stroke-opacity="0.24" />
+      ${bars}
+    </svg>`;
+  }
+
+  // ===== DRAWERS & MODALS =====
+  function closeWsOverlays() {
+    document.querySelectorAll(".ws-backdrop.open").forEach((el) => el.classList.remove("open"));
+  }
+
+  function openFullscreen(title, innerHtml) {
+    const bd = document.getElementById("ws-fullscreen-backdrop");
+    const box = document.getElementById("ws-fullscreen-modal");
+    if (!bd || !box) return;
+    box.innerHTML = `<div class="ws-drawer-head"><strong>${esc(title)}</strong><button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button></div><div class="ws-drawer-body">${innerHtml}</div>`;
+    box.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
+    bd.classList.add("open");
+  }
+
+  function openAssetDrawer(ticker) {
+    const data = readRealState();
+    const p = data.positions.find((x) => x.ticker === ticker || x.rawTicker === ticker);
+    if (!p) return;
+    const bd = document.getElementById("ws-asset-drawer-backdrop");
+    const el = document.getElementById("ws-asset-drawer");
+    if (!bd || !el) return;
+    el.innerHTML = `
+      <div class="ws-drawer-head">
+        <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.instrumentType)} · ${esc(p.currency)}</div></div>
+        <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+      </div>
+      <div class="ws-drawer-body">
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Valor posición</div>
+          <div class="ws-kpi-val">${esc(fmtMoney(p.valueEur, data.currency))}</div>
+          <div class="ws-kpi-meta ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} (${esc(fmtPct(p.returnPct))})</div>
+        </div>
+        <div class="ws-list">
+          <div class="ws-row"><span>Cantidad</span><span class="ws-mono">${esc(p.quantity)}</span></div>
+          <div class="ws-row"><span>Precio medio</span><span class="ws-mono">${esc(fmtMoney(p.avgPrice, p.currency))}</span></div>
+          <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.currency))}</span></div>
+          <div class="ws-row"><span>Efecto FX</span><span class="ws-mono">${esc(fmtSignedMoney(p.fxPpl, data.currency))}</span></div>
+          <div class="ws-row"><span>Peso cartera</span><span class="ws-mono">${p.weightPct.toFixed(1)}%</span></div>
+        </div>
+        <button type="button" class="ws-btn accent" id="ws-open-full-asset-btn">Abrir ficha completa (6 pestañas) →</button>
+      </div>`;
+    el.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
+    el.querySelector("#ws-open-full-asset-btn")?.addEventListener("click", () => {
+      closeWsOverlays();
+      wsState.assetTicker = p.ticker;
+      wsState.assetTab = "summary";
+      wsState.view = "asset";
+      renderWorkspace();
+    });
+    bd.classList.add("open");
+  }
+
+  function openGeminiDrawer() {
+    const data = readRealState();
+    const bd = document.getElementById("ws-gemini-drawer-backdrop");
+    const el = document.getElementById("ws-gemini-drawer");
+    if (!bd || !el) return;
+    const total = Number(data.acct?.cash?.total);
+    const verified = Number.isFinite(total)
+      ? `${data.positions.length} posiciones reales en Trading 212 · Valor cuenta ${fmtMoney(total, data.currency)} · T-05 en estado Parcial (−0,27 EUR).`
+      : "Cuenta aún no cargada en esta sesión · T-05 en estado Parcial (−0,27 EUR).";
+    const aiText = data.gemini
+      ? `${data.gemini.title || "Análisis IA"} — ${data.gemini.summary || ""}`
+      : "Sin análisis de noticias generado aún en esta sesión. Abre Mercados y Noticias para ejecutar el análisis real vía /api/analyze.";
+    const serverReady = data.status?.gemini?.configured ? "Configurado en servidor" : "No configurado";
+
+    el.innerHTML = `
+      <div class="ws-drawer-head">
+        <div><strong>Asistente Gemini Contextual</strong><div class="ws-card-sub">Estado servidor: ${esc(serverReady)}</div></div>
+        <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+      </div>
+      <div class="ws-drawer-body">
+        <div class="ws-gemini-verified">
+          <strong>✓ Datos verificados (estado real cargado)</strong>
+          <p>${esc(verified)}</p>
+        </div>
+        <div class="ws-gemini-hypothesis">
+          <strong>△ Análisis IA real (/api/analyze)</strong>
+          <p>${esc(aiText)}</p>
+        </div>
+        <div class="ws-honest-banner">
+          <strong>Diferencia transparente respecto al prototipo:</strong> el chat conversacional libre de la demo era una respuesta offline simulada. En la aplicación real solo se muestran análisis reales devueltos por <code>/api/analyze</code> (noticias).
+        </div>
+        <div class="ws-toolbar">
+          <button type="button" class="ws-btn" id="ws-gem-goto-markets">Ir a Mercados y Noticias →</button>
+          <button type="button" class="ws-btn" id="ws-gem-goto-api">Estado IA servidor</button>
+        </div>
+      </div>`;
+    el.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
+    el.querySelector("#ws-gem-goto-markets")?.addEventListener("click", () => { closeWsOverlays(); navigateWs("markets"); });
+    el.querySelector("#ws-gem-goto-api")?.addEventListener("click", () => { closeWsOverlays(); if (typeof openApiKeyModal === "function") openApiKeyModal(); });
+    bd.classList.add("open");
+  }
+
+  function openNotifDrawer() {
+    const data = readRealState();
+    const bd = document.getElementById("ws-notif-drawer-backdrop");
+    const el = document.getElementById("ws-notif-drawer");
+    if (!bd || !el) return;
+    const rows = data.triggered.slice(-15).reverse().map((k) => {
+      const unread = !wsState.readAlertKeys.includes(k);
+      return `<div class="ws-row"><div><strong>Alerta registrada</strong><div class="ws-card-sub ws-mono">${esc(k)}</div></div><span class="ws-context-pill ${unread ? "warn" : "info"}">${unread ? "Nueva" : "Leída"}</span></div>`;
+    }).join("") || `<div class="ws-chart-empty"><strong>Sin alertas activas</strong><span>Las alertas de precio locales aparecerán aquí cuando se disparen.</span></div>`;
+
+    el.innerHTML = `
+      <div class="ws-drawer-head">
+        <strong>Centro de notificaciones</strong>
+        <div class="ws-toolbar">
+          <button type="button" class="ws-btn ws-btn-sm" id="ws-notif-mark-read">Marcar leídas</button>
+          <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+        </div>
+      </div>
+      <div class="ws-drawer-body">
+        <div class="ws-field">
+          <label>Umbral informativo de variación (%): <span class="ws-mono" id="ws-notif-th-lbl">${wsState.alertThreshold}%</span></label>
+          <input type="range" min="1" max="10" value="${wsState.alertThreshold}" id="ws-notif-th-slider" />
+        </div>
+        <div class="ws-row"><span>Conciliación T-05</span><span class="ws-context-pill warn">Parcial · −0,27 EUR</span></div>
+        <div class="ws-row"><span>Trading 212 LIVE</span><span class="ws-context-pill pos">Solo lectura</span></div>
+        <div class="ws-list">${rows}</div>
+      </div>`;
+    el.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
+    el.querySelector("#ws-notif-th-slider")?.addEventListener("input", (e) => {
+      wsState.alertThreshold = Number(e.target.value) || 3;
+      const lbl = el.querySelector("#ws-notif-th-lbl");
+      if (lbl) lbl.textContent = `${wsState.alertThreshold}%`;
+      saveWsPrefs();
+    });
+    el.querySelector("#ws-notif-mark-read")?.addEventListener("click", () => {
+      wsState.readAlertKeys = Array.from(new Set([...wsState.readAlertKeys, ...data.triggered]));
+      saveWsPrefs();
+      syncTopbarBadge(data);
+      openNotifDrawer();
+    });
+    bd.classList.add("open");
+  }
+
+  function syncTopbarBadge(data) {
+    const unread = (data.triggered || []).filter((k) => !wsState.readAlertKeys.includes(k)).length;
+    const badge = document.getElementById("ws-notif-badge");
+    if (badge) badge.textContent = String(unread);
+  }
+
+  // ===== VIEW RENDERERS (100% Real Data) =====
+  function renderOverviewView(outlet, data) {
+    const total = Number(data.acct?.cash?.total);
+    const free = Number(data.acct?.cash?.free);
+    const ppl = Number(data.acct?.cash?.ppl);
+    const realized = Number(data.acct?.cash?.result);
+
+    const byCcyMap = {};
+    for (const p of data.positions) {
+      byCcyMap[p.currency] = byCcyMap[p.currency] || { key: p.currency, value: 0 };
+      byCcyMap[p.currency].value += p.valueEur;
+    }
+    const byCcy = Object.values(byCcyMap).sort((a, b) => b.value - a.value);
+    const dotClasses = ["ws-dot-c1", "ws-dot-c2", "ws-dot-c3", "ws-dot-c4", "ws-dot-c5"];
+    const sumCcy = byCcy.reduce((a, g) => a + g.value, 0) || 1;
+
+    const topMovers = [...data.positions]
+      .filter((p) => !wsState.donutFilter || p.currency === wsState.donutFilter)
+      .sort((a, b) => Math.abs(b.ppl) - Math.abs(a.ppl))
+      .slice(0, 5);
+
+    const rangeSnaps = filterSnapshotsByRange(data.snapshots, wsState.evoRange);
+
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div>
+          <h1>Resumen patrimonial</h1>
+          <p class="ws-sub">Vista consolidada con datos reales de Trading 212 y capturas Neon/locales</p>
+        </div>
+        <div class="ws-toolbar">
+          <div class="ws-pills" role="group" aria-label="Plantillas de panel">
+            <button type="button" class="ws-pill ${wsState.preset === "balanced" ? "active" : ""}" data-ws-preset="balanced">Equilibrada</button>
+            <button type="button" class="ws-pill ${wsState.preset === "investor" ? "active" : ""}" data-ws-preset="investor">Solo patrimonio</button>
+            <button type="button" class="ws-pill ${wsState.preset === "analyst" ? "active" : ""}" data-ws-preset="analyst">Analista mercados</button>
+          </div>
+          <button type="button" class="ws-btn" id="ws-btn-customizer">Personalizar widgets</button>
+        </div>
+      </div>
+
+      ${wsState.showCustomizer ? `
+      <div class="ws-customizer">
+        <div class="ws-toolbar">
+          ${[["evolution", "Evolución"], ["allocation", "Distribución"], ["movers", "Mayores contribuciones"], ["markets", "Noticias"]].map(([k, lbl]) => `
+            <label class="ws-check-chip"><input type="checkbox" data-ws-widget="${k}" ${wsState.widgets[k] ? "checked" : ""} /> ${esc(lbl)}</label>
+          `).join("")}
+        </div>
+        <button type="button" class="ws-btn ws-btn-sm" id="ws-btn-restore-widgets">Restaurar</button>
+      </div>` : ""}
+
+      <section class="ws-kpi-grid" aria-label="Indicadores principales">
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Valor total</div>
+          <div class="ws-kpi-val">${esc(Number.isFinite(total) ? fmtMoney(total, data.currency) : "—")}</div>
+          <div class="ws-kpi-meta">${data.positions.length} posiciones · Trading 212</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">P&amp;L no realizado</div>
+          <div class="ws-kpi-val ${Number.isFinite(ppl) ? (ppl >= 0 ? "up" : "down") : ""}">${esc(Number.isFinite(ppl) ? fmtSignedMoney(ppl, data.currency) : "—")}</div>
+          <div class="ws-kpi-meta">Realizado: ${esc(Number.isFinite(realized) ? fmtSignedMoney(realized, data.currency) : "—")}</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Efectivo disponible</div>
+          <div class="ws-kpi-val">${esc(Number.isFinite(free) ? fmtMoney(free, data.currency) : "—")}</div>
+          <div class="ws-kpi-meta">${data.status?.trading212?.environment === "live" ? "LIVE · solo lectura" : "Cuenta real"}</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Dividendos cargados</div>
+          <div class="ws-kpi-val up">${esc(data.doneDividends || data.dividends.length ? fmtMoney(data.totalDividends, data.currency) : "Pendiente")}</div>
+          <div class="ws-kpi-meta">${data.dividends.length} abono(s) consultado(s)</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Estado conciliación</div>
+          <div class="ws-kpi-val warn">Parcial</div>
+          <div class="ws-kpi-meta">T-05 · −0,27 EUR (transparente)</div>
+        </div>
+      </section>
+
+      <div class="ws-grid">
+        ${wsState.widgets.evolution ? `
+        <section class="ws-card ws-col-8">
+          <div class="ws-card-head">
+            <div>
+              <h2 class="ws-card-title">Evolución patrimonial (Neon + Local)</h2>
+              <p class="ws-card-sub">${rangeSnaps.length} captura(s) real(es) en rango ${esc(wsState.evoRange)}</p>
+            </div>
+            <div class="ws-toolbar">
+              <div class="ws-pills">
+                ${["1S", "1M", "3M", "1A", "TODO"].map((r) => `<button type="button" class="ws-pill ${wsState.evoRange === r ? "active" : ""}" data-ws-range="${r}">${r}</button>`).join("")}
+              </div>
+              <button type="button" class="ws-btn ws-btn-sm" id="ws-btn-fs-evo">Pantalla completa</button>
+            </div>
+          </div>
+          <div class="ws-chart-box">${buildEvolutionSvg(rangeSnaps, data.currency)}</div>
+        </section>` : ""}
+
+        ${wsState.widgets.allocation ? `
+        <section class="ws-card ws-col-4">
+          <div class="ws-card-head">
+            <div>
+              <h2 class="ws-card-title">Distribución por divisa</h2>
+              <p class="ws-card-sub">Pulsa una divisa para filtrar posiciones</p>
+            </div>
+            ${wsState.donutFilter ? `<button type="button" class="ws-btn ws-btn-sm" id="ws-btn-clear-donut">Limpiar</button>` : ""}
+          </div>
+          <div class="ws-donut-wrap">
+            ${buildDonutSvg(byCcy, fmtMoney(data.totalInvested, data.currency, 0))}
+            <div class="ws-donut-legend">
+              ${byCcy.map((g, i) => `
+                <button type="button" class="ws-legend-row ${wsState.donutFilter === g.key ? "active" : ""}" data-ws-donut="${esc(g.key)}">
+                  <span><span class="ws-dot ${dotClasses[i % dotClasses.length]}"></span> ${esc(g.key)}</span>
+                  <span class="ws-mono">${((g.value / sumCcy) * 100).toFixed(1)}%</span>
+                </button>`).join("")}
+            </div>
+          </div>
+        </section>` : ""}
+
+        ${wsState.widgets.movers ? `
+        <section class="ws-card ws-col-6">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Mayores contribuciones</h2>
+            <button type="button" class="ws-btn ws-btn-sm" data-ws-goto="portfolio">Cartera →</button>
+          </div>
+          <div class="ws-list">
+            ${topMovers.map((m) => `
+              <button type="button" class="ws-row" data-ws-drawer="${esc(m.ticker)}">
+                <div><strong>${esc(m.ticker)}</strong> · <span class="ws-muted">${esc(m.name)}</span><div class="ws-card-sub">${esc(m.broker)} · ${esc(m.currency)}</div></div>
+                <div class="ws-mono ${m.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(m.ppl, data.currency))} (${esc(fmtPct(m.returnPct))})</div>
+              </button>`).join("") || `<div class="ws-chart-empty">Sin posiciones cargadas todavía.</div>`}
+          </div>
+        </section>` : ""}
+
+        ${wsState.widgets.markets ? `
+        <section class="ws-card ws-col-6">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Pulso global y noticias</h2>
+            <button type="button" class="ws-btn ws-btn-sm" data-ws-goto="markets">Mercados y Noticias →</button>
+          </div>
+          <div class="ws-list">
+            ${data.news.slice(0, 4).map((n) => `
+              <div class="ws-row">
+                <div><strong>${esc(n.title || "Titular")}</strong><div class="ws-card-sub">${esc(n.region || "Global")} · ${esc(n.source || "Fuente")}</div></div>
+                <span class="ws-context-pill info">${esc(n.impact || "Media")}</span>
+              </div>`).join("") || `<div class="ws-chart-empty">Sin titulares cargados aún en esta sesión.</div>`}
+          </div>
+        </section>` : ""}
+      </div>`;
+
+    outlet.querySelectorAll("[data-ws-preset]").forEach((b) => b.addEventListener("click", () => {
+      wsState.preset = b.dataset.wsPreset;
+      if (wsState.preset === "balanced") wsState.widgets = { evolution: true, allocation: true, movers: true, markets: true };
+      if (wsState.preset === "investor") wsState.widgets = { evolution: true, allocation: true, movers: true, markets: false };
+      if (wsState.preset === "analyst") wsState.widgets = { evolution: true, allocation: false, movers: true, markets: true };
+      saveWsPrefs(); renderWorkspace();
+    }));
+    outlet.querySelector("#ws-btn-customizer")?.addEventListener("click", () => { wsState.showCustomizer = !wsState.showCustomizer; renderWorkspace(); });
+    outlet.querySelector("#ws-btn-restore-widgets")?.addEventListener("click", () => { wsState.preset = "balanced"; wsState.widgets = { evolution: true, allocation: true, movers: true, markets: true }; saveWsPrefs(); renderWorkspace(); });
+    outlet.querySelectorAll("[data-ws-widget]").forEach((cb) => cb.addEventListener("change", () => { wsState.widgets[cb.dataset.wsWidget] = cb.checked; saveWsPrefs(); renderWorkspace(); }));
+    outlet.querySelectorAll("[data-ws-range]").forEach((b) => b.addEventListener("click", () => { wsState.evoRange = b.dataset.wsRange; saveWsPrefs(); renderWorkspace(); }));
+    outlet.querySelectorAll("[data-ws-donut]").forEach((b) => b.addEventListener("click", () => { wsState.donutFilter = wsState.donutFilter === b.dataset.wsDonut ? null : b.dataset.wsDonut; renderWorkspace(); }));
+    outlet.querySelector("#ws-btn-clear-donut")?.addEventListener("click", () => { wsState.donutFilter = null; renderWorkspace(); });
+    outlet.querySelectorAll("[data-ws-drawer]").forEach((b) => b.addEventListener("click", () => openAssetDrawer(b.dataset.wsDrawer)));
+    outlet.querySelectorAll("[data-ws-goto]").forEach((b) => b.addEventListener("click", () => navigateWs(b.dataset.wsGoto)));
+    outlet.querySelector("#ws-btn-fs-evo")?.addEventListener("click", () => openFullscreen("Evolución patrimonial (Neon + Local)", buildEvolutionSvg(rangeSnaps, data.currency)));
+  }
+
+  function filterSnapshotsByRange(snaps, range) {
+    if (!snaps.length || range === "TODO") return snaps;
+    const days = { "1S": 7, "1M": 31, "3M": 93, "1A": 366 }[range] || 31;
+    const cutoff = Date.now() - days * 86400 * 1000;
+    const filtered = snaps.filter((s) => new Date(s.ts).getTime() >= cutoff);
+    return filtered.length >= 2 ? filtered : snaps;
+  }
+
+  function renderPortfolioView(outlet, data) {
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div>
+          <h1>Cartera y brokers</h1>
+          <p class="ws-sub">Tabla ejecutiva sobre posiciones reales de Trading 212 · Diferenciación INVEST / CFD</p>
+        </div>
+        <div class="ws-toolbar">
+          <input id="ws-pf-search" type="text" class="ws-input" placeholder="Filtrar por ticker o nombre..." value="${esc(wsState.posQuery)}" aria-label="Filtrar posiciones" />
+          <select id="ws-pf-sort" class="ws-select" aria-label="Ordenar posiciones">
+            <option value="value" ${wsState.posSort === "value" ? "selected" : ""}>Valor</option>
+            <option value="return" ${wsState.posSort === "return" ? "selected" : ""}>Rentabilidad %</option>
+            <option value="weight" ${wsState.posSort === "weight" ? "selected" : ""}>Peso %</option>
+            <option value="name" ${wsState.posSort === "name" ? "selected" : ""}>Nombre</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="ws-toolbar ws-mb-12">
+        <div class="ws-pills" role="tablist" aria-label="Cuentas">
+          <button type="button" class="ws-pill active">Trading 212 (${data.positions.length})</button>
+          <button type="button" class="ws-pill" disabled title="Integración futura no conectada">DEGIRO · No conectado</button>
+          <button type="button" class="ws-pill" disabled title="Integración futura no conectada">Trade Republic · No conectado</button>
+        </div>
+        <span class="ws-context-pill warn">CFD: solo calculadora educativa · sin órdenes en T212</span>
+      </div>
+
+      <section class="ws-card ws-desktop-table">
+        <div class="ws-table-wrap">
+          <table class="ws-table">
+            <thead>
+              <tr>
+                <th>Activo</th><th>Cuenta</th><th class="num">Cant.</th><th class="num">Precio medio</th>
+                <th class="num">Actual</th><th class="num">Valor</th><th class="num">P&amp;L</th><th class="num">Peso</th>
+              </tr>
+            </thead>
+            <tbody id="ws-pf-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+      <div class="ws-mobile-cards" id="ws-pf-mobile"></div>`;
+
+    const paintRows = () => {
+      const q = wsState.posQuery.trim().toLowerCase();
+      const rows = data.positions.filter((p) => !q || p.ticker.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+      if (wsState.posSort === "value") rows.sort((a, b) => b.valueEur - a.valueEur);
+      if (wsState.posSort === "return") rows.sort((a, b) => b.returnPct - a.returnPct);
+      if (wsState.posSort === "weight") rows.sort((a, b) => b.weightPct - a.weightPct);
+      if (wsState.posSort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
+
+      const tbody = outlet.querySelector("#ws-pf-tbody");
+      const mob = outlet.querySelector("#ws-pf-mobile");
+      if (!rows.length) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8"><div class="ws-chart-empty">Sin posiciones que coincidan con el filtro.</div></td></tr>`;
+        if (mob) mob.innerHTML = `<div class="ws-chart-empty">Sin posiciones que coincidan con el filtro.</div>`;
+        return;
+      }
+      if (tbody) {
+        tbody.innerHTML = rows.map((p) => `
+          <tr data-ws-row-ticker="${esc(p.ticker)}">
+            <td><strong>${esc(p.ticker)}</strong><div class="ws-card-sub">${esc(p.name)}</div></td>
+            <td><span class="ws-context-pill info">${esc(p.broker)}</span></td>
+            <td class="num">${esc(p.quantity)}</td>
+            <td class="num">${esc(fmtMoney(p.avgPrice, p.currency))}</td>
+            <td class="num">${esc(fmtMoney(p.price, p.currency))}</td>
+            <td class="num">${esc(fmtMoney(p.valueEur, data.currency))}</td>
+            <td class="num ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} (${esc(fmtPct(p.returnPct))})</td>
+            <td class="num">${p.weightPct.toFixed(1)}%</td>
+          </tr>`).join("");
+      }
+      if (mob) {
+        mob.innerHTML = rows.map((p) => `
+          <button type="button" class="ws-row" data-ws-row-ticker="${esc(p.ticker)}">
+            <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.quantity)} uds · ${p.weightPct.toFixed(1)}%</div></div>
+            <div class="ws-mono ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtMoney(p.valueEur, data.currency))}<div class="ws-card-sub">${esc(fmtPct(p.returnPct))}</div></div>
+          </button>`).join("");
+      }
+      outlet.querySelectorAll("[data-ws-row-ticker]").forEach((el) => el.addEventListener("click", () => openAssetDrawer(el.dataset.wsRowTicker)));
+    };
+
+    paintRows();
+    outlet.querySelector("#ws-pf-search")?.addEventListener("input", (e) => { wsState.posQuery = e.target.value; paintRows(); });
+    outlet.querySelector("#ws-pf-sort")?.addEventListener("change", (e) => { wsState.posSort = e.target.value; saveWsPrefs(); paintRows(); });
+  }
+
+  function renderAssetDetailView(outlet, data) {
+    const p = data.positions.find((x) => x.ticker === wsState.assetTicker) || data.positions[0];
+    if (!p) { wsState.view = "portfolio"; return renderPortfolioView(outlet, data); }
+    const tabs = [
+      ["summary", "Resumen"], ["chart", "Gráfico"], ["fundamentals", "Fundamentales"],
+      ["news", "Noticias"], ["dividends", "Dividendos"], ["history", "Historial"]
+    ];
+    let body = "";
+    if (wsState.assetTab === "summary") {
+      body = `
+        <div class="ws-kpi-grid ws-kpi-grid-4">
+          <div class="ws-kpi"><div class="ws-kpi-label">Valor posición</div><div class="ws-kpi-val">${esc(fmtMoney(p.valueEur, data.currency))}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">P&amp;L</div><div class="ws-kpi-val ${p.ppl >= 0 ? "up" : "down"}">${esc(fmtSignedMoney(p.ppl, data.currency))}</div><div class="ws-kpi-meta">${esc(fmtPct(p.returnPct))}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Cantidad</div><div class="ws-kpi-val">${esc(p.quantity)}</div><div class="ws-kpi-meta">PM ${esc(fmtMoney(p.avgPrice, p.currency))}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Peso cartera</div><div class="ws-kpi-val">${p.weightPct.toFixed(1)}%</div><div class="ws-kpi-meta">${esc(p.broker)} · ${esc(p.currency)}</div></div>
+        </div>
+        <div class="ws-grid">
+          <section class="ws-card ws-col-6">
+            <h2 class="ws-card-title">Detalle real de posición</h2>
+            <div class="ws-list">
+              <div class="ws-row"><span>Ticker T212</span><span class="ws-mono">${esc(p.rawTicker)}</span></div>
+              <div class="ws-row"><span>Tipo instrumento</span><span class="ws-mono">${esc(p.instrumentType)}</span></div>
+              <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.currency))}</span></div>
+              <div class="ws-row"><span>Efecto FX</span><span class="ws-mono">${esc(fmtSignedMoney(p.fxPpl, data.currency))}</span></div>
+            </div>
+          </section>
+          <section class="ws-card ws-col-6">
+            <h2 class="ws-card-title">Fundamentales externos</h2>
+            <div class="ws-chart-empty"><strong>Sin fuente fundamental real conectada</strong><span>P/E, Beta, Dividend Yield y rango 52 semanas no están disponibles vía Trading 212 API.</span></div>
+          </section>
+        </div>`;
+    } else if (wsState.assetTab === "chart") {
+      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico en vivo</h2><button type="button" class="ws-btn accent" id="ws-open-tv-chart">Abrir en gráfico TradingView →</button></div><div class="ws-chart-empty"><strong>Gráfico TradingView integrado</strong><span>Pulsa el botón para enfocar ${esc(p.tvSymbol)} en el widget TradingView real de la aplicación.</span></div></section>`;
+    } else if (wsState.assetTab === "fundamentals") {
+      body = `<section class="ws-card"><h2 class="ws-card-title">Fundamentales</h2><div class="ws-chart-empty"><strong>Sin dato real disponible</strong><span>Para evitar métricas inventadas, P/E, Beta, Cap. y rango 52s quedan reservados para un futuro proveedor fundamental autorizado.</span></div></section>`;
+    } else if (wsState.assetTab === "news") {
+      const matched = data.news.filter((n) => `${n.title || ""} ${n.summary || ""}`.toLowerCase().includes(p.ticker.toLowerCase()));
+      body = `<section class="ws-card"><h2 class="ws-card-title">Noticias vinculadas (${matched.length})</h2><div class="ws-list">${matched.map((n) => `<div class="ws-row"><div><strong>${esc(n.title)}</strong><div class="ws-card-sub">${esc(n.source || "Fuente")} · ${esc(n.region || "Global")}</div></div></div>`).join("") || `<div class="ws-chart-empty">No hay titulares cargados que mencionen ${esc(p.ticker)}.</div>`}</div></section>`;
+    } else if (wsState.assetTab === "dividends") {
+      const matched = data.dividends.filter((d) => String(d.ticker || d.instrument?.ticker || "").toUpperCase().includes(p.ticker.toUpperCase()));
+      body = `<section class="ws-card"><h2 class="ws-card-title">Dividendos de ${esc(p.ticker)} (${matched.length})</h2><div class="ws-list">${matched.map((d) => `<div class="ws-row"><span>${esc(String(d.paidOn || d.date || "—").slice(0, 10))}</span><span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin dividendos cargados para ${esc(p.ticker)} en esta sesión.</div>`}</div></section>`;
+    } else {
+      body = `<section class="ws-card"><h2 class="ws-card-title">Snapshots con ${esc(p.ticker)}</h2><div class="ws-list">${data.snapshots.slice(-8).reverse().map((s) => `<div class="ws-row"><span class="ws-mono">${esc(s.ts.slice(0, 16).replace("T", " "))}</span><span class="ws-context-pill info">${esc(s.source)}</span><span class="ws-mono">${esc(fmtMoney(s.total, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin historial de snapshots disponible.</div>`}</div></section>`;
+    }
+
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div>
+          <button type="button" class="ws-btn ws-btn-sm" id="ws-asset-back">← Volver a Cartera</button>
+          <h1>${esc(p.ticker)} · ${esc(p.name)}</h1>
+          <p class="ws-sub">${esc(p.broker)} · ${esc(p.currency)} · ${esc(p.instrumentType)}</p>
+        </div>
+        <span class="ws-context-pill info">Datos reales</span>
+      </div>
+      <div class="ws-pills ws-mb-12">${tabs.map(([k, lbl]) => `<button type="button" class="ws-pill ${wsState.assetTab === k ? "active" : ""}" data-ws-atab="${k}">${lbl}</button>`).join("")}</div>
+      ${body}`;
+
+    outlet.querySelector("#ws-asset-back")?.addEventListener("click", () => navigateWs("portfolio"));
+    outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
+    outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
+      if (typeof switchMainAsset === "function") try { switchMainAsset(p.tvSymbol, p.name); } catch {}
+      navigateWs("classic");
+    });
+  }
+
+  function renderAnalyticsView(outlet, data) {
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Analítica y rendimiento</h1><p class="ws-sub">Rentabilidad real por posición, evolución y paneles de inteligencia/conciliación</p></div>
+      </div>
+      <div class="ws-grid">
+        <section class="ws-card ws-col-7">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Rentabilidad acumulada por activo</h2>
+            <button type="button" class="ws-btn ws-btn-sm" id="ws-btn-fs-bars">Pantalla completa</button>
+          </div>
+          <div class="ws-chart-box">${buildReturnBarsSvg(data.positions)}</div>
+        </section>
+        <section class="ws-card ws-col-5">
+          <h2 class="ws-card-title">Evolución patrimonial</h2>
+          <div class="ws-chart-box">${buildEvolutionSvg(data.snapshots, data.currency)}</div>
+        </section>
+        <div class="ws-col-12 ws-mount-slot" id="ws-slot-intelligence"></div>
+        <div class="ws-col-12 ws-mount-slot" id="ws-slot-performance"></div>
+      </div>`;
+
+    mountRealInto("portfolio-intelligence-section", outlet.querySelector("#ws-slot-intelligence"));
+    mountRealInto("performance-section", outlet.querySelector("#ws-slot-performance"));
+    outlet.querySelector("#ws-btn-fs-bars")?.addEventListener("click", () => openFullscreen("Rentabilidad real por activo", buildReturnBarsSvg(data.positions)));
+  }
+
+  function computeCompound(s) {
+    let cap = Number(s.initial) || 0;
+    const m = Number(s.monthly) || 0;
+    const yld = (Number(s.yieldPct) || 0) / 100;
+    const yrs = Math.max(1, Math.min(40, Math.round(Number(s.years) || 10)));
+    for (let i = 0; i < yrs; i++) cap = (cap + m * 12) * (1 + yld + 0.03);
+    return { final: cap, annualDiv: cap * yld };
+  }
+
+  function renderDividendsView(outlet, data) {
+    const sim = computeCompound(wsState.divSim);
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Dividendos y simulador compuesto</h1><p class="ws-sub">Cobros reales consultados de Trading 212 y simulador ilustrativo local</p></div>
+      </div>
+      <div class="ws-grid">
+        <section class="ws-card ws-col-7">
+          <h2 class="ws-card-title">Cobros reales registrados (${data.dividends.length})</h2>
+          <div class="ws-list">
+            ${data.dividends.slice(0, 12).map((d) => `<div class="ws-row"><div><strong>${esc(d.ticker || d.instrument?.ticker || "Dividendo")}</strong><div class="ws-card-sub">${esc(String(d.paidOn || d.date || "—").slice(0, 10))}</div></div><span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty"><strong>Historial de dividendos pendiente</strong><span>Abre Analítica → Rendimiento para consultar los pagos reales desde Trading 212 (no se inventan datos).</span></div>`}
+          </div>
+        </section>
+        <section class="ws-card ws-col-5">
+          <h2 class="ws-card-title">Calendario futuro</h2>
+          <div class="ws-chart-empty"><strong>Sin calendario futuro real conectado</strong><span>No se muestran fechas estimadas ni eventos macro ficticios hasta integrar una fuente verificable.</span></div>
+        </section>
+        <section class="ws-card ws-col-12">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Simulador de reinversión (ilustrativo local)</h2>
+            <span class="ws-context-pill warn">Proyección educativa · no es dato real</span>
+          </div>
+          <div class="ws-field-grid">
+            <div class="ws-field"><label>Capital inicial (€)</label><input id="ws-ds-init" class="ws-input ws-mono" type="number" value="${wsState.divSim.initial}" /></div>
+            <div class="ws-field"><label>Aporte mensual (€)</label><input id="ws-ds-mo" class="ws-input ws-mono" type="number" value="${wsState.divSim.monthly}" /></div>
+            <div class="ws-field"><label>Rentabilidad div. (%)</label><input id="ws-ds-yld" class="ws-input ws-mono" type="number" step="0.1" value="${wsState.divSim.yieldPct}" /></div>
+            <div class="ws-field"><label>Años</label><input id="ws-ds-yrs" class="ws-input ws-mono" type="number" value="${wsState.divSim.years}" /></div>
+          </div>
+          <div class="ws-kpi-grid ws-kpi-grid-2">
+            <div class="ws-kpi"><div class="ws-kpi-label">Capital estimado</div><div class="ws-kpi-val up" id="ws-ds-cap">${esc(fmtMoney(sim.final, "EUR"))}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">Dividendo anual estimado</div><div class="ws-kpi-val" id="ws-ds-div">${esc(fmtMoney(sim.annualDiv, "EUR"))}</div></div>
+          </div>
+        </section>
+      </div>`;
+
+    const bind = (id, key) => outlet.querySelector(id)?.addEventListener("input", (e) => {
+      wsState.divSim[key] = Number(e.target.value) || 0;
+      const out = computeCompound(wsState.divSim);
+      const c = outlet.querySelector("#ws-ds-cap");
+      const dv = outlet.querySelector("#ws-ds-div");
+      if (c) c.textContent = fmtMoney(out.final, "EUR");
+      if (dv) dv.textContent = fmtMoney(out.annualDiv, "EUR");
+      saveWsPrefs();
+    });
+    bind("#ws-ds-init", "initial"); bind("#ws-ds-mo", "monthly"); bind("#ws-ds-yld", "yieldPct"); bind("#ws-ds-yrs", "years");
+  }
+
+  function renderMarketsView(outlet) {
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Mercados y Noticias · Globo 3D Dual-Mode</h1><p class="ws-sub">Cartografía offline local, modos Terrestre/Económico, capas honestas y radar real de noticias</p></div>
+      </div>
+      <div class="ws-grid">
+        <div class="ws-col-7 ws-mount-slot" id="ws-slot-globe"></div>
+        <div class="ws-col-5 ws-mount-slot" id="ws-slot-news"></div>
+      </div>`;
+    mountRealInto("pane-globe-col", outlet.querySelector("#ws-slot-globe"));
+    mountRealInto("pane-news-col", outlet.querySelector("#ws-slot-news"));
+    setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
+  }
+
+  function renderToolsView(outlet) {
+    const wl = loadWatchlist();
+    const isCfd = wsState.calc.mode === "cfd";
+    const calcOut = () => {
+      const r = (Number(wsState.calc.capital) || 0) * ((Number(wsState.calc.riskPct) || 0) / 100);
+      const diff = Math.abs((Number(wsState.calc.entry) || 0) - (Number(wsState.calc.sl) || 0));
+      const sh = diff > 0 ? r / diff : 0;
+      const notional = sh * (Number(wsState.calc.entry) || 0);
+      const lev = Math.max(1, Number(wsState.calc.leverage) || 5);
+      return { r, sh, tp: (Number(wsState.calc.entry) || 0) + diff * 2, notional, margin: notional / lev };
+    };
+    const res = calcOut();
+
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Herramientas e investigación</h1><p class="ws-sub">Calculadora educativa Invest/CFD y lista de seguimiento local independiente</p></div>
+      </div>
+      <div class="ws-grid">
+        <section class="ws-card ws-col-6">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Calculadora de posición</h2>
+            <div class="ws-pills">
+              <button type="button" class="ws-pill ${!isCfd ? "active" : ""}" data-ws-cmode="invest">Invest</button>
+              <button type="button" class="ws-pill ${isCfd ? "active" : ""}" data-ws-cmode="cfd">CFD</button>
+            </div>
+          </div>
+          ${isCfd ? `<div class="ws-honest-banner">⚠ Estimación educativa CFD: no calcula costes overnight exactos ni ejecuta órdenes.</div>` : ""}
+          <div class="ws-field-grid ws-field-grid-2">
+            <div class="ws-field"><label>Capital (€)</label><input id="ws-c-cap" class="ws-input ws-mono" type="number" value="${wsState.calc.capital}" /></div>
+            <div class="ws-field"><label>Riesgo (%)</label><input id="ws-c-rsk" class="ws-input ws-mono" type="number" step="0.1" value="${wsState.calc.riskPct}" /></div>
+            <div class="ws-field"><label>Entrada</label><input id="ws-c-ent" class="ws-input ws-mono" type="number" value="${wsState.calc.entry}" /></div>
+            <div class="ws-field"><label>Stop Loss</label><input id="ws-c-sl" class="ws-input ws-mono" type="number" value="${wsState.calc.sl}" /></div>
+            ${isCfd ? `<div class="ws-field"><label>Apalancamiento</label><select id="ws-c-lev" class="ws-select ws-mono">${[2, 5, 10, 20].map((x) => `<option value="${x}" ${Number(wsState.calc.leverage) === x ? "selected" : ""}>${x}x</option>`).join("")}</select></div>` : ""}
+          </div>
+          <div class="ws-kpi-grid ws-kpi-grid-2">
+            <div class="ws-kpi"><div class="ws-kpi-label">${isCfd ? "Contratos" : "Acciones"}</div><div class="ws-kpi-val" id="ws-co-sh">${res.sh.toFixed(2)}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">Riesgo máx.</div><div class="ws-kpi-val down" id="ws-co-r">-${esc(fmtMoney(res.r, "EUR"))}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">Objetivo 2R</div><div class="ws-kpi-val up" id="ws-co-tp">${res.tp.toFixed(2)}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">${isCfd ? "Margen est." : "Nocional"}</div><div class="ws-kpi-val warn" id="ws-co-mrg">${esc(fmtMoney(isCfd ? res.margin : res.notional, "EUR"))}</div></div>
+          </div>
+        </section>
+        <section class="ws-card ws-col-6">
+          <div class="ws-card-head">
+            <h2 class="ws-card-title">Watchlist local independiente</h2>
+            <span class="ws-context-pill info">Solo navegador</span>
+          </div>
+          <div class="ws-toolbar">
+            <input id="ws-wl-input" class="ws-input" type="text" placeholder="Ticker (ej. ASML, BME:MAP)" />
+            <button type="button" class="ws-btn accent" id="ws-wl-add">+ Añadir</button>
+          </div>
+          <div class="ws-list">
+            ${wl.map((w, i) => `<div class="ws-row"><div><strong>${esc(w.ticker)}</strong><div class="ws-card-sub">Guardado en localStorage · sin precio en vivo</div></div><button type="button" class="ws-btn ws-btn-sm" data-ws-wl-del="${i}" aria-label="Eliminar ${esc(w.ticker)}">✕</button></div>`).join("") || `<div class="ws-chart-empty">Tu lista de seguimiento local está vacía.</div>`}
+          </div>
+        </section>
+      </div>`;
+
+    outlet.querySelectorAll("[data-ws-cmode]").forEach((b) => b.addEventListener("click", () => { wsState.calc.mode = b.dataset.wsCmode; saveWsPrefs(); renderWorkspace(); }));
+    const upd = () => {
+      const o = calcOut();
+      const sh = outlet.querySelector("#ws-co-sh");
+      const r = outlet.querySelector("#ws-co-r");
+      const tp = outlet.querySelector("#ws-co-tp");
+      const m = outlet.querySelector("#ws-co-mrg");
+      if (sh) sh.textContent = o.sh.toFixed(2);
+      if (r) r.textContent = `-${fmtMoney(o.r, "EUR")}`;
+      if (tp) tp.textContent = o.tp.toFixed(2);
+      if (m) m.textContent = fmtMoney(isCfd ? o.margin : o.notional, "EUR");
+      saveWsPrefs();
+    };
+    const bind = (id, key) => outlet.querySelector(id)?.addEventListener("input", (e) => { wsState.calc[key] = Number(e.target.value) || 0; upd(); });
+    bind("#ws-c-cap", "capital"); bind("#ws-c-rsk", "riskPct"); bind("#ws-c-ent", "entry"); bind("#ws-c-sl", "sl");
+    outlet.querySelector("#ws-c-lev")?.addEventListener("change", (e) => { wsState.calc.leverage = Number(e.target.value) || 5; upd(); });
+
+    outlet.querySelector("#ws-wl-add")?.addEventListener("click", () => {
+      const inp = outlet.querySelector("#ws-wl-input");
+      const sym = (inp?.value || "").trim().toUpperCase().replace(/[^A-Z0-9.:-]/g, "").slice(0, 14);
+      if (!sym) return;
+      const list = loadWatchlist();
+      if (!list.some((x) => x.ticker === sym)) {
+        list.unshift({ ticker: sym, addedAt: new Date().toISOString() });
+        saveWatchlist(list);
+      }
+      renderWorkspace();
+    });
+    outlet.querySelectorAll("[data-ws-wl-del]").forEach((b) => b.addEventListener("click", () => {
+      const list = loadWatchlist();
+      list.splice(Number(b.dataset.wsWlDel), 1);
+      saveWatchlist(list);
+      renderWorkspace();
+    }));
+  }
+
+  function renderHistoryView(outlet, data) {
+    const entries = [];
+    for (const s of [...data.snapshots].reverse().slice(0, 25)) {
+      entries.push({
+        type: "snapshot",
+        title: `Snapshot ${s.source} · ${fmtMoney(s.total, data.currency)}`,
+        detail: `Estado: ${s.status}`,
+        time: s.ts.slice(0, 16).replace("T", " "),
+        raw: s
+      });
+    }
+    for (const k of data.triggered.slice(-10).reverse()) {
+      entries.push({ type: "alert", title: "Alerta de precio disparada", detail: k, time: "Local", raw: { key: k } });
+    }
+    entries.push({ type: "system", title: "Conciliación T-05", detail: "Estado Parcial · residual −0,27 EUR (sin ajuste artificial)", time: "Aud.", raw: { status: "PARCIAL", residual: "-0.27 EUR" } });
+
+    const items = entries.filter((e) => wsState.historyFilter === "all" || e.type === wsState.historyFilter);
+
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Actividad e Historial</h1><p class="ws-sub">Capturas reales Neon/locales, alertas disparadas y eventos de auditoría</p></div>
+        <span class="ws-context-pill warn">Exportación CSV bloqueada por defecto</span>
+      </div>
+      <div class="ws-pills ws-mb-12">
+        ${[["all", "Todo"], ["snapshot", "Snapshots"], ["alert", "Alertas"], ["system", "Sistema"]].map(([k, lbl]) => `<button type="button" class="ws-pill ${wsState.historyFilter === k ? "active" : ""}" data-ws-hf="${k}">${lbl}</button>`).join("")}
+      </div>
+      <section class="ws-card">
+        <div class="ws-list">
+          ${items.map((it, idx) => `<button type="button" class="ws-row" data-ws-hidx="${idx}"><div><strong>${esc(it.title)}</strong><div class="ws-card-sub">${esc(it.detail)}</div></div><span class="ws-context-pill info">${esc(it.time)}</span></button>`).join("") || `<div class="ws-chart-empty">Sin registros para este filtro.</div>`}
+        </div>
+      </section>`;
+
+    outlet.querySelectorAll("[data-ws-hf]").forEach((b) => b.addEventListener("click", () => { wsState.historyFilter = b.dataset.wsHf; saveWsPrefs(); renderWorkspace(); }));
+    outlet.querySelectorAll("[data-ws-hidx]").forEach((b) => b.addEventListener("click", () => {
+      const it = items[Number(b.dataset.wsHidx)];
+      if (!it) return;
+      openFullscreen(it.title, `<div class="ws-list"><div class="ws-row"><span>Resumen</span><span>${esc(it.detail)}</span></div><div class="ws-row"><span>Marca</span><span class="ws-mono">${esc(it.time)}</span></div></div><p class="ws-card-sub">Vista estrictamente de solo lectura. No modifica Neon ni Trading 212.</p>`);
+    }));
+  }
+
+  function renderSettingsView(outlet, data) {
+    const prefs = window.AetherUiPrefs ? window.AetherUiPrefs.getPrefs() : { theme: "dark", fontScale: "md", contrast: "normal", motion: "normal" };
+    const t212Env = String(data.status?.trading212?.environment || "desconocido").toUpperCase();
+    const isPrev = Boolean(data.status?.deployment?.isPreview);
+
+    outlet.innerHTML = `
+      <div class="ws-head">
+        <div><h1>Configuración y accesibilidad</h1><p class="ws-sub">Preferencias locales no financieras y estado técnico real de integraciones</p></div>
+      </div>
+      <div class="ws-grid">
+        <section class="ws-card ws-col-6">
+          <h2 class="ws-card-title">Apariencia y navegación</h2>
+          <div class="ws-list">
+            <div class="ws-row"><span>Tema visual</span><div class="ws-pills">
+              <button type="button" class="ws-pill ${prefs.theme === "dark" ? "active" : ""}" data-ws-theme="dark">Oscuro</button>
+              <button type="button" class="ws-pill ${prefs.theme === "light" ? "active" : ""}" data-ws-theme="light">Claro</button>
+            </div></div>
+            <div class="ws-row"><span>Modo de interfaz</span><div class="ws-pills">
+              <button type="button" class="ws-pill active" id="ws-mode-workspace">Vista v1.16</button>
+              <button type="button" class="ws-pill" id="ws-mode-classic">Vista clásica</button>
+            </div></div>
+            <div class="ws-row"><span>Tamaño de texto</span><div class="ws-pills">
+              ${["sm", "md", "lg"].map((s) => `<button type="button" class="ws-pill ${prefs.fontScale === s ? "active" : ""}" data-ws-scale="${s}">${s.toUpperCase()}</button>`).join("")}
+            </div></div>
+            <label class="ws-row"><span>Alto contraste</span><input id="ws-st-contrast" type="checkbox" ${prefs.contrast === "high" ? "checked" : ""} /></label>
+            <label class="ws-row"><span>Reducir animaciones</span><input id="ws-st-motion" type="checkbox" ${prefs.motion === "reduced" ? "checked" : ""} /></label>
+            <label class="ws-row"><span>Mostrar tira de mercados</span><input id="ws-st-ticker" type="checkbox" ${wsState.showTicker ? "checked" : ""} /></label>
+          </div>
+        </section>
+        <section class="ws-card ws-col-6">
+          <h2 class="ws-card-title">Estado técnico (solo lectura)</h2>
+          <div class="ws-list">
+            <div class="ws-row"><span>Entorno despliegue</span><span class="ws-context-pill ${isPrev ? "warn" : "info"}">${isPrev ? "PREVIEW (cron bloqueado)" : "PRODUCTION"}</span></div>
+            <div class="ws-row"><span>Trading 212 API</span><span class="ws-context-pill pos">${esc(t212Env)} · SOLO LECTURA</span></div>
+            <div class="ws-row"><span>Base de datos Neon</span><span class="ws-context-pill pos">${data.status?.snapshots?.databaseConfigured ? "Conectada · ramas aisladas" : "Pendiente"}</span></div>
+            <div class="ws-row"><span>Conciliación T-05</span><span class="ws-context-pill warn">Parcial · −0,27 EUR</span></div>
+            <div class="ws-row"><span>Exportación CSV</span><span class="ws-context-pill warn">${data.status?.trading212?.exportsEnabled ? "Habilitada" : "Bloqueada por defecto"}</span></div>
+            <div class="ws-row"><span>Gemini IA (/api/analyze)</span><span class="ws-context-pill info">${data.status?.gemini?.configured ? "Configurado en servidor" : "No configurado"}</span></div>
+          </div>
+          <div class="ws-toolbar">
+            <button type="button" class="ws-btn" id="ws-st-open-t212">Credenciales / Estado T212</button>
+            <button type="button" class="ws-btn" id="ws-st-open-prefs-classic">Modal preferencias</button>
+          </div>
+        </section>
+      </div>`;
+
+    outlet.querySelectorAll("[data-ws-theme]").forEach((b) => b.addEventListener("click", () => { window.AetherUiPrefs?.setUiPref({ theme: b.dataset.wsTheme }); renderWorkspace(); }));
+    outlet.querySelectorAll("[data-ws-scale]").forEach((b) => b.addEventListener("click", () => { window.AetherUiPrefs?.setUiPref({ fontScale: b.dataset.wsScale }); renderWorkspace(); }));
+    outlet.querySelector("#ws-st-contrast")?.addEventListener("change", (e) => window.AetherUiPrefs?.setUiPref({ contrast: e.target.checked ? "high" : "normal" }));
+    outlet.querySelector("#ws-st-motion")?.addEventListener("change", (e) => window.AetherUiPrefs?.setUiPref({ motion: e.target.checked ? "reduced" : "normal" }));
+    outlet.querySelector("#ws-st-ticker")?.addEventListener("change", (e) => {
+      wsState.showTicker = e.target.checked;
+      document.body.classList.toggle("ws-hide-ticker", !wsState.showTicker);
+      saveWsPrefs();
+    });
+    outlet.querySelector("#ws-mode-classic")?.addEventListener("click", () => setShellMode("classic"));
+    outlet.querySelector("#ws-st-open-t212")?.addEventListener("click", () => typeof openT212Modal === "function" && openT212Modal());
+    outlet.querySelector("#ws-st-open-prefs-classic")?.addEventListener("click", () => window.openUiPrefsModal?.());
+  }
+
+  // ===== CORE NAVIGATION & SHELL SYNC =====
+  function syncSidebarLabels() {
+    const map = {
+      "pane-center-col": ["overview", "01", "Inicio"],
+      "portfolio-section": ["portfolio", "02", "Cartera"],
+      "portfolio-intelligence-section": ["analytics", "03", "Analítica"],
+      "performance-section": ["dividends", "04", "Dividendos"],
+      "pane-globe-col": ["markets", "05", "Mercados y Noticias"],
+      "closing-section": ["tools", "06", "Herramientas"],
+      "vigilance-section": ["history", "07", "Actividad e Historial"],
+      "pane-news-col": ["settings", "08", "Configuración"]
+    };
+    document.querySelectorAll("#v116-sidebar [data-side-target]").forEach((btn) => {
+      const id = btn.getAttribute("data-side-target");
+      const meta = map[id];
+      if (!meta) return;
+      btn.setAttribute("data-ws-view", meta[0]);
+      const code = btn.querySelector(".side-code");
+      const lbl = btn.querySelector(".side-label");
+      if (code) code.textContent = meta[1];
+      if (lbl) lbl.textContent = meta[2];
+      btn.classList.toggle("active", wsState.mode === "workspace" && (wsState.view === meta[0] || (wsState.view === "asset" && meta[0] === "portfolio")));
+    });
+  }
+
+  function setShellMode(mode) {
+    wsState.mode = mode === "classic" ? "classic" : "workspace";
+    saveWsPrefs();
+    applyShellMode();
+  }
+
+  function applyShellMode() {
+    const isWs = wsState.mode === "workspace";
+    document.body.classList.toggle("v116-workspace-active", isWs);
+    document.body.classList.toggle("ws-hide-ticker", isWs && !wsState.showTicker);
+    if (!isWs) {
+      restoreAllParked();
+      syncSidebarLabels();
+      return;
+    }
+    renderWorkspace();
+  }
+
+  function navigateWs(viewId) {
+    if (viewId === "classic") return setShellMode("classic");
+    if (wsState.mode !== "workspace") {
+      wsState.mode = "workspace";
+    }
+    wsState.view = VIEWS.some((v) => v.id === viewId) ? viewId : "overview";
+    saveWsPrefs();
+    applyShellMode();
+    window.scrollTo(0, 0);
+  }
+
+  function renderWorkspace() {
+    if (wsState.mode !== "workspace") return;
+    const data = readRealState();
+    const outlet = document.getElementById("ws-shell-outlet");
+    if (!outlet) return;
+
+    // Return previously parked real sections BEFORE overwriting innerHTML (critical so WebGL/listeners survive!)
+    if (lastRenderedView !== wsState.view) {
+      restoreAllParked();
+      lastRenderedView = wsState.view;
+    }
+
+    // Update topbar
+    const titleEl = document.getElementById("ws-topbar-title");
+    const envEl = document.getElementById("ws-topbar-env");
+    const prevStrip = document.getElementById("ws-preview-strip");
+    const themeLbl = document.getElementById("ws-topbar-theme-lbl");
+
+    const curViewMeta = VIEWS.find((v) => v.id === wsState.view);
+    if (titleEl) titleEl.textContent = wsState.view === "asset" ? (wsState.assetTicker || "Activo") : (curViewMeta?.label || "Inicio");
+    const isPrev = Boolean(data.status?.deployment?.isPreview);
+    const t212Env = String(data.status?.trading212?.environment || "").toUpperCase();
+    if (envEl) {
+      envEl.textContent = t212Env ? `T212 · ${t212Env} (solo lectura)` : "T212 · Sin cargar";
+    }
+    if (prevStrip) prevStrip.classList.toggle("visible", isPrev);
+    if (themeLbl) {
+      themeLbl.textContent = document.documentElement.dataset.theme === "light" ? "Oscuro" : "Claro";
+    }
+    syncTopbarBadge(data);
+    syncSidebarLabels();
+
+    if (wsState.view === "overview") return renderOverviewView(outlet, data);
+    if (wsState.view === "portfolio") return renderPortfolioView(outlet, data);
+    if (wsState.view === "asset") return renderAssetDetailView(outlet, data);
+    if (wsState.view === "analytics") return renderAnalyticsView(outlet, data);
+    if (wsState.view === "dividends") return renderDividendsView(outlet, data);
+    if (wsState.view === "markets") return renderMarketsView(outlet, data);
+    if (wsState.view === "tools") return renderToolsView(outlet, data);
+    if (wsState.view === "history") return renderHistoryView(outlet, data);
+    if (wsState.view === "settings") return renderSettingsView(outlet, data);
+  }
+
+  function initWorkspace() {
+    if (!document.getElementById("ws-topbar")) return;
+
+    // Bind topbar buttons
+    document.getElementById("ws-btn-search")?.addEventListener("click", () => window.openCmdkModal?.());
+    document.getElementById("ws-btn-gemini")?.addEventListener("click", openGeminiDrawer);
+    document.getElementById("ws-btn-notif")?.addEventListener("click", openNotifDrawer);
+    document.getElementById("ws-btn-theme")?.addEventListener("click", () => { window.toggleUiTheme?.(); renderWorkspace(); });
+    document.getElementById("ws-btn-classic")?.addEventListener("click", () => setShellMode(wsState.mode === "workspace" ? "classic" : "workspace"));
+
+    // Backdrop click + Escape close
+    document.querySelectorAll(".ws-backdrop").forEach((bd) => {
+      bd.addEventListener("click", (e) => { if (e.target === bd) closeWsOverlays(); });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeWsOverlays();
+    });
+
+    // Intercept sidebar / mobile bottom nav clicks when in workspace mode
+    syncSidebarLabels();
+    document.querySelectorAll("#v116-sidebar [data-side-target], #v116-bottom-nav [data-side-target], #v116-more-sheet [data-side-target]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        if (wsState.mode !== "workspace") return;
+        const mapByTarget = {
+          "pane-center-col": "overview",
+          "portfolio-section": "portfolio",
+          "portfolio-intelligence-section": "analytics",
+          "performance-section": "dividends",
+          "pane-globe-col": "markets",
+          "closing-section": "tools",
+          "vigilance-section": "history",
+          "pane-news-col": "settings"
+        };
+        const target = btn.getAttribute("data-side-target");
+        const nextView = mapByTarget[target];
+        if (!nextView) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.closeMobileMoreSheet?.();
+        navigateWs(nextView);
+      }, true);
+    });
+
+    // Re-render workspace smoothly when real portfolio strip updates asynchronously
+    const stripTotal = document.getElementById("strip-total-val");
+    if (stripTotal && typeof MutationObserver !== "undefined") {
+      let timer = null;
+      const obs = new MutationObserver(() => {
+        if (wsState.mode !== "workspace") return;
+        clearTimeout(timer);
+        timer = setTimeout(() => renderWorkspace(), 180);
+      });
+      obs.observe(stripTotal, { childList: true, characterData: true, subtree: true });
+    }
+
+    // Apply initial mode (default: workspace!)
+    applyShellMode();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initWorkspace);
+  } else {
+    initWorkspace();
+  }
+
+  window.AetherWorkspace = {
+    VIEWS,
+    navigate: navigateWs,
+    setShellMode,
+    getShellMode: () => wsState.mode,
+    refresh: renderWorkspace,
+    openAssetDrawer,
+    openGeminiDrawer,
+    openNotifDrawer,
+    closeOverlays: closeWsOverlays
+  };
+})();

@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="tailwind.css" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="theme-tokens.css" />
+  <link rel="stylesheet" href="v116-workspace.css" />
   <script src="theme-init-browser.js"></script>
 
 </head>
@@ -43,14 +44,14 @@
       </div>
     </div>
     <nav class="v116-side-group" aria-label="Secciones principales">
-      <button type="button" class="v116-side-btn active" data-side-target="pane-center-col" data-side-tab="CHART"><span class="side-code">01</span><span class="side-label">Mercado</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="pane-globe-col" data-side-tab="GLOBE"><span class="side-code">02</span><span class="side-label">Mapa 3D</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="pane-news-col" data-side-tab="NEWS"><span class="side-code">03</span><span class="side-label">Noticias</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS"><span class="side-code">04</span><span class="side-label">Inteligencia</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="portfolio-section" data-side-tab="PORTFOLIO"><span class="side-code">05</span><span class="side-label">Posiciones</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="performance-section" data-side-tab="PORTFOLIO"><span class="side-code">06</span><span class="side-label">Rendimiento</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="vigilance-section" data-side-tab="PORTFOLIO"><span class="side-code">07</span><span class="side-label">Vigilancia</span></button>
-      <button type="button" class="v116-side-btn" data-side-target="closing-section" data-side-tab="PORTFOLIO"><span class="side-code">08</span><span class="side-label">Herramientas</span></button>
+      <button type="button" class="v116-side-btn active" data-side-target="pane-center-col" data-side-tab="CHART"><span class="side-code">01</span><span class="side-label">Inicio</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-section" data-side-tab="PORTFOLIO"><span class="side-code">02</span><span class="side-label">Cartera</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS"><span class="side-code">03</span><span class="side-label">Analítica</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="performance-section" data-side-tab="PORTFOLIO"><span class="side-code">04</span><span class="side-label">Dividendos</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-globe-col" data-side-tab="GLOBE"><span class="side-code">05</span><span class="side-label">Mercados y Noticias</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="closing-section" data-side-tab="PORTFOLIO"><span class="side-code">06</span><span class="side-label">Herramientas</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="vigilance-section" data-side-tab="PORTFOLIO"><span class="side-code">07</span><span class="side-label">Actividad e Historial</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-news-col" data-side-tab="NEWS"><span class="side-code">08</span><span class="side-label">Configuración</span></button>
     </nav>
     <div class="v116-side-foot">
       <button type="button" data-csp-action="125" class="v116-side-btn" title="Buscar (Ctrl+K)"><span class="side-code">⌕</span><span class="side-label">Buscar · Ctrl+K</span></button>
@@ -61,6 +62,33 @@
   </aside>
 
   <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
+  <!-- v1.16 WORKSPACE TERMINAL SHELL (default active; 1-click toggle to Vista clásica) -->
+  <div id="ws-preview-strip" class="ws-preview-strip" role="status" aria-live="polite">
+    <span class="ws-preview-dot" aria-hidden="true"></span>
+    <span>PREVIEW · T212 LIVE (SOLO LECTURA)</span>
+  </div>
+  <header id="ws-topbar" class="ws-topbar" aria-label="Barra superior de AetherTerm v1.16">
+    <div class="ws-topbar-left">
+      <span id="ws-topbar-title" class="ws-topbar-title">Inicio</span>
+      <span id="ws-topbar-env" class="ws-context-pill pos">T212 · Sin cargar</span>
+    </div>
+    <div class="ws-topbar-right">
+      <button type="button" id="ws-btn-search" class="ws-search-trigger" aria-label="Abrir búsqueda global">
+        <span class="ws-search-text">Buscar sección o activo…</span>
+        <span class="ws-kbd">Ctrl+K</span>
+      </button>
+      <button type="button" id="ws-btn-gemini" class="ws-btn accent" aria-label="Abrir asistente Gemini contextual">
+        <span>✦</span><span class="ws-hide-mob">Gemini</span>
+      </button>
+      <button type="button" id="ws-btn-notif" class="ws-btn" aria-label="Abrir centro de notificaciones">
+        <span>🔔</span><span id="ws-notif-badge" class="ws-bell-badge">0</span>
+      </button>
+      <button type="button" id="ws-btn-theme" class="ws-btn ws-hide-mob" aria-label="Cambiar tema claro u oscuro">
+        <span id="ws-topbar-theme-lbl">Claro</span>
+      </button>
+      <button type="button" id="ws-btn-classic" class="ws-btn ws-hide-mob" title="Alternar entre Vista v1.16 y Vista clásica completa">Clásica</button>
+    </div>
+  </header>
   <div class="ticker-tape-bar bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
@@ -76,6 +104,7 @@
   </div>
 
   <!-- CABECERA DE COMANDO (FASE C: JERARQUÍA EDITORIAL) -->
+  <section id="ws-shell-outlet" class="ws-shell-outlet" aria-label="Espacio de trabajo AetherTerm v1.16"></section>
   <header class="sticky top-0 z-40 editorial-header-bar">
     <div id="preview-env-banner" class="preview-env-banner hidden" role="status" aria-live="polite">
       <span class="preview-env-dot" aria-hidden="true"></span>
@@ -1952,6 +1981,7 @@
     <script src="globe-dual-mode-browser.js?v=1.15.1-globe1"></script>
     <script src="app.js?v=1.15.1"></script>
   <script src="navigation-v116-browser.js"></script>
+  <script src="v116-workspace-browser.js"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
@@ -1996,6 +2026,19 @@
       </div>
       <div id="cmdk-results" class="space-y-1.5 max-h-[55vh] overflow-y-auto"></div>
     </div>
+  </div>
+  <!-- DRAWERS Y MODAL PANTALLA COMPLETA (v1.16 WORKSPACE PARITY) -->
+  <div id="ws-asset-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Resumen rápido de activo">
+    <div id="ws-asset-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-gemini-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Asistente Gemini contextual">
+    <div id="ws-gemini-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-notif-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Centro de notificaciones">
+    <div id="ws-notif-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-fullscreen-backdrop" class="ws-backdrop center" role="dialog" aria-modal="true" aria-label="Detalle o gráfico a pantalla completa">
+    <div id="ws-fullscreen-modal" class="ws-modal-box"></div>
   </div>
 </body>
 </html>

@@ -385,10 +385,37 @@ try {
   const deskStats = await setupRoutes(pageDesk, deskState, 0);
   let initialNewsCallsSnapshot = [];
 
-  await check("E2E-01", "Desktop initial load, title v1.15.1, header badge & perf timing", async () => {
+  await check("E2E-31", "v1.16 Workspace default mode: 5 KPIs, table, 6-tab asset detail, Gemini & Notif drawers", async () => {
     await pageDesk.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
     await pageDesk.waitForTimeout(1600);
     initialNewsCallsSnapshot = [...deskStats.newsCalls];
+    const isWs = await pageDesk.evaluate(() => document.body.classList.contains("v116-workspace-active"));
+    assert.equal(isWs, true, "Workspace v1.16 should be active by default");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "27-workspace-overview.png"), fullPage: false });
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("portfolio"));
+    await pageDesk.waitForTimeout(250);
+    const pfRows = await pageDesk.locator("#ws-pf-tbody tr").count();
+    assert.ok(pfRows >= 2, `Expected >=2 portfolio rows, got ${pfRows}`);
+    await pageDesk.locator("#ws-pf-tbody tr").first().click();
+    await pageDesk.waitForTimeout(250);
+    await pageDesk.locator("#ws-open-full-asset-btn").click();
+    await pageDesk.waitForTimeout(250);
+    const tabCount = await pageDesk.locator("[data-ws-atab]").count();
+    assert.equal(tabCount, 6, `Expected 6 asset detail tabs, got ${tabCount}`);
+    await pageDesk.locator("#ws-btn-gemini").click();
+    await pageDesk.waitForTimeout(200);
+    assert.ok(await pageDesk.locator("#ws-gemini-drawer-backdrop.open").isVisible(), "Gemini drawer should open");
+    await pageDesk.keyboard.press("Escape");
+    await pageDesk.locator("#ws-btn-notif").click();
+    await pageDesk.waitForTimeout(200);
+    assert.ok(await pageDesk.locator("#ws-notif-drawer-backdrop.open").isVisible(), "Notif drawer should open");
+    await pageDesk.keyboard.press("Escape");
+    await pageDesk.evaluate(() => window.AetherWorkspace?.setShellMode("classic"));
+    await pageDesk.waitForTimeout(250);
+    return `default=workspace, rows=${pfRows}, tabs=${tabCount}, drawers=OK, classicToggle=OK`;
+  });
+
+  await check("E2E-01", "Desktop initial load, title v1.15.1, header badge & perf timing", async () => {
     const title = await pageDesk.title();
     assert.ok(title.includes("AetherTerm Global v1.15.1"), `Unexpected title: ${title}`);
     const badge = await pageDesk.locator('[data-csp-action="8"]').textContent();
@@ -753,6 +780,7 @@ try {
 
   // ===== SUITE 2: TABLET (768x1024) =====
   const ctxTab = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+  await ctxTab.addInitScript(() => { try { localStorage.setItem("aetherterm_v116_ws_prefs_v1", JSON.stringify({ mode: "classic" })); } catch {} });
   const pageTab = await ctxTab.newPage();
   const tabErrors = [];
   pageTab.on("pageerror", (e) => tabErrors.push(e.message));
@@ -781,6 +809,7 @@ try {
 
   // ===== SUITE 3: MOBILE (390x844) + REGRESSION FOR app.js MARKET-HOURS OVERFLOW =====
   const ctxMob = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctxMob.addInitScript(() => { try { localStorage.setItem("aetherterm_v116_ws_prefs_v1", JSON.stringify({ mode: "classic" })); } catch {} });
   const pageMob = await ctxMob.newPage();
   const mobErrors = [];
   pageMob.on("pageerror", (e) => mobErrors.push(e.message));
@@ -876,6 +905,7 @@ try {
 
   // ===== SUITE 6: ERROR RECOVERY (500 -> 200) =====
   const ctxRec = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctxRec.addInitScript(() => { try { localStorage.setItem("aetherterm_v116_ws_prefs_v1", JSON.stringify({ mode: "classic" })); } catch {} });
   const pageRec = await ctxRec.newPage();
   const eRec = [];
   const recState = { mode: "error500" };
@@ -927,6 +957,26 @@ try {
     return `elapsed=${Date.now() - t0}ms, apiCalls=${totalCalls}, pageerrors=0`;
   });
   await ctxSlow.close();
+
+  // ===== SUITE 5: v1.16 WORKSPACE RESPONSIVE (768x1024 & 390x844) =====
+  const ctxWsResp = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+  const pageWsResp = await ctxWsResp.newPage();
+  const wsRespErr = [];
+  pageWsResp.on("pageerror", (e) => wsRespErr.push(e.message));
+  await setupRoutes(pageWsResp, { mode: "populated" }, 0);
+  await check("E2E-32", "v1.16 Workspace responsive (768x1024 & 390x844) with 0 overflow", async () => {
+    await pageWsResp.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+    await pageWsResp.waitForTimeout(1200);
+    const tabOv = await pageWsResp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.equal(tabOv, 0, `Workspace tablet overflow: ${tabOv}px`);
+    await pageWsResp.setViewportSize({ width: 390, height: 844 });
+    await pageWsResp.waitForTimeout(300);
+    const mobOv = await pageWsResp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.equal(mobOv, 0, `Workspace mobile overflow: ${mobOv}px`);
+    assert.equal(wsRespErr.length, 0, `Workspace responsive errors: ${wsRespErr.join(" | ")}`);
+    return `tabOv=${tabOv}px, mobOv=${mobOv}px, pageerrors=0`;
+  });
+  await ctxWsResp.close();
 
   const summary = {
     executedAtUtc: new Date().toISOString(),
