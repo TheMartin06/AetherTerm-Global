@@ -440,6 +440,42 @@
   "102": {
     type: "click",
     run: (event) => { exportPositionSnapshotComparisonCsv() }
+  },
+  "103": {
+    type: "click",
+    run: () => { if (typeof setGlobeSkin === "function") setGlobeSkin("realistic"); }
+  },
+  "104": {
+    type: "click",
+    run: () => { if (typeof setGlobeSkin === "function") setGlobeSkin("economic"); }
+  },
+  "105": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeFallback2D === "function") toggleGlobeFallback2D(); }
+  },
+  "106": {
+    type: "click",
+    run: () => { if (typeof zoomGlobeBy === "function") zoomGlobeBy(-0.55); }
+  },
+  "107": {
+    type: "click",
+    run: () => { if (typeof zoomGlobeBy === "function") zoomGlobeBy(0.55); }
+  },
+  "108": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("news"); }
+  },
+  "109": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("exchanges"); }
+  },
+  "110": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("flows"); }
+  },
+  "111": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("geopolitics"); }
   }
   };
 
