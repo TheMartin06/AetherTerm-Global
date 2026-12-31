@@ -43,3 +43,13 @@ test("El foco del globo está fuera del contenedor canvas para no tapar el hemis
   const between = html.slice(idxCloseGlobe, idxFocusCard + marker.length);
   assert.match(between, /<\/div>\s*<\/div>\s*<div id="globe-focus-card"/, "globe-focus-card debe ir en flujo normal debajo del contenedor del globo");
 });
+
+test("Modo claro cubre bg-term-card/80, chips de cobertura, text-stone-* y scroll-margin-top", () => {
+  const css = readFileSync(new URL("./theme-tokens.css", import.meta.url), "utf8");
+  assert.match(css, /\.bg-term-card\\\/80/);
+  assert.match(css, /\.bg-term-card\\\/40/);
+  assert.match(css, /\.bg-term-elevated\\\/60/);
+  assert.match(css, /html\[data-theme="light"\] \.dashboard-coverage-chip-warning/);
+  assert.match(css, /html\[data-theme="light"\] \.text-stone-200/);
+  assert.match(css, /scroll-margin-top:\s*172px/);
+});
