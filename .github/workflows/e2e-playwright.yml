@@ -1,0 +1,39 @@
+name: E2E Playwright (Synthetic)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install isolated Playwright core and Chromium
+        run: |
+          mkdir -p /tmp/pw-runner
+          npm --prefix /tmp/pw-runner install --no-save playwright-core@1.66.1
+          /tmp/pw-runner/node_modules/.bin/playwright-core install chromium
+          /tmp/pw-runner/node_modules/.bin/playwright-core install-deps chromium
+      - name: Run synthetic E2E test suite
+        env:
+          PW_MODULE_PATH: /tmp/pw-runner/node_modules/playwright-core
+        run: node tests/e2e/aetherterm.e2e.mjs --out=/tmp/e2e-evidence
+      - name: Upload E2E evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aetherterm-e2e-evidence
+          path: /tmp/e2e-evidence
+          retention-days: 7

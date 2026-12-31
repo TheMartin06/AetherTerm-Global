@@ -5451,11 +5451,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const tooltip = session.name + ' · ' + (status.scheduleLabel || session.timeZone) +
           '. Horario regular; no verifica festivos, cierres anticipados ni subastas.';
         return '<div title="' + escapeHtml(tooltip) +
-          '" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">' +
-          '<span class="flex items-center gap-1.5 text-slate-200 truncate">' +
-          '<span class="w-1.5 h-1.5 rounded-full ' + dotClass + '"></span>' +
-          '<span>' + escapeHtml(session.name) + '</span></span>' +
-          '<span class="' + textClass + ' whitespace-nowrap">' + escapeHtml(status.label) + '</span>' +
+          '" class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70 min-w-0">' +
+          '<span class="flex items-center gap-1.5 text-slate-200 min-w-0 truncate">' +
+          '<span class="w-1.5 h-1.5 shrink-0 rounded-full ' + dotClass + '"></span>' +
+          '<span class="truncate">' + escapeHtml(session.name) + '</span></span>' +
+          '<span class="' + textClass + ' sm:whitespace-nowrap text-right min-w-0">' + escapeHtml(status.label) + '</span>' +
           '</div>';
       }).join('');
     }
