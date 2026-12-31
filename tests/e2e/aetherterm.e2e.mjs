@@ -526,6 +526,34 @@ try {
     return "honest layers, zoom, 2D fallback toggle OK";
   });
 
+  await check("E2E-28", "Phase 2 Light/Dark theme switch, UI Prefs modal & unobstructed globe", async () => {
+    await pageDesk.locator("#btn-theme-toggle").click();
+    await pageDesk.waitForTimeout(450);
+    assert.equal(await pageDesk.evaluate(() => document.documentElement.dataset.theme), "light");
+    await pageDesk.evaluate(() => document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" }));
+    await pageDesk.waitForTimeout(250);
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "19-light-globe.png"), fullPage: false });
+
+    await pageDesk.locator("#btn-globe-skin-economic").click();
+    await pageDesk.waitForTimeout(450);
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "20-light-globe-economic.png"), fullPage: false });
+
+    await pageDesk.locator("#btn-ui-prefs").click();
+    await pageDesk.waitForTimeout(180);
+    assert.equal(await pageDesk.locator("#ui-prefs-modal").isVisible(), true);
+    await pageDesk.locator("#pref-scale-lg").click();
+    assert.equal(await pageDesk.evaluate(() => document.documentElement.dataset.fontScale), "lg");
+    await pageDesk.locator("#pref-scale-md").click();
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "21-ui-prefs-modal.png"), fullPage: false });
+    await pageDesk.locator('[data-csp-action="114"]').first().click();
+
+    await pageDesk.locator("#btn-globe-skin-realistic").click();
+    await pageDesk.locator("#btn-theme-toggle").click();
+    await pageDesk.waitForTimeout(250);
+    assert.equal(await pageDesk.evaluate(() => document.documentElement.dataset.theme), "dark");
+    return "Light/Dark + economic light + UI prefs modal OK";
+  });
+
   await check("E2E-08", "Snapshot vigilance/evolution & closing/backup sections visible", async () => {
     await pageDesk.evaluate(() => {
       const el = document.getElementById("vigilance-section");

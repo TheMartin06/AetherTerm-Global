@@ -9885,7 +9885,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       } else {
         if (globeGeoFeatures && helper) {
           if (globeEconomicTexture) globeEconomicTexture.dispose();
-          globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems);
+          const curTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+          globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems, { theme: curTheme });
           if (!globeEconomicMaterial) {
             globeEconomicMaterial = new THREE.MeshLambertMaterial({ map: globeEconomicTexture });
           } else {
@@ -9910,9 +9911,21 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         scene.add(globeAtmoMesh);
       }
 
+      if (globeStarfield) {
+        globeStarfield.visible = document.documentElement.dataset.theme !== 'light';
+      }
       syncGlobeControlsUI();
       renderGlobeFrameOnce();
     }
+
+    window.syncGlobeTheme = function(theme) {
+      if (globeStarfield) globeStarfield.visible = theme !== 'light';
+      if (globeSkin === 'economic' && globeGeoFeatures) {
+        applyGlobeSkin();
+      } else {
+        renderGlobeFrameOnce();
+      }
+    };
 
     function setGlobeSkin(skin) {
       globeSkin = skin === 'economic' ? 'economic' : 'realistic';
@@ -10292,7 +10305,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       rebuildGlobeHubMarkers();
       if (globeSkin === 'economic' && globeGeoFeatures && helper) {
         if (globeEconomicTexture) globeEconomicTexture.dispose();
-        globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems);
+        const curTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+        globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems, { theme: curTheme });
         if (globeEconomicMaterial) {
           globeEconomicMaterial.map = globeEconomicTexture;
           globeEconomicMaterial.needsUpdate = true;

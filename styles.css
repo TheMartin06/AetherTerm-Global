@@ -224,7 +224,7 @@ input[type="number"],
   inset: 0;
   z-index: 15;
   background: var(--bg);
-  padding: 12px 14px 146px;
+  padding: 46px 14px 16px;
   overflow-y: auto;
 }
 

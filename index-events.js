@@ -476,6 +476,38 @@
   "111": {
     type: "click",
     run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("geopolitics"); }
+  },
+  "112": {
+    type: "click",
+    run: () => { if (typeof toggleUiTheme === "function") toggleUiTheme(); }
+  },
+  "113": {
+    type: "click",
+    run: () => { if (typeof openUiPrefsModal === "function") openUiPrefsModal(); }
+  },
+  "114": {
+    type: "click",
+    run: () => { if (typeof closeUiPrefsModal === "function") closeUiPrefsModal(); }
+  },
+  "115": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("sm"); }
+  },
+  "116": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("md"); }
+  },
+  "117": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("lg"); }
+  },
+  "118": {
+    type: "click",
+    run: () => { if (typeof toggleUiContrast === "function") toggleUiContrast(); }
+  },
+  "119": {
+    type: "click",
+    run: () => { if (typeof toggleUiMotion === "function") toggleUiMotion(); }
   }
   };
 

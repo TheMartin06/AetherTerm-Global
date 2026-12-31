@@ -75,16 +75,17 @@
     return map;
   }
 
-  function getCountryEconomicFill(isoNumeric, hubActivityMap) {
+  function getCountryEconomicFill(isoNumeric, hubActivityMap, isLight) {
     const id = String(isoNumeric ?? "").padStart(3, "0");
     const hubKey = ISO_TO_HUB_GROUP[id];
     const activity = hubKey && hubActivityMap ? hubActivityMap[hubKey] : null;
     if (!activity || activity.count <= 0) {
+      if (isLight) return hubKey ? "#c7c0b3" : "#d8d3c9";
       return hubKey ? "#394452" : "#27303b";
     }
-    if (activity.maxImpact === "critical") return "#9b3d42";
-    if (activity.maxImpact === "high") return "#b8842d";
-    return "#346e63";
+    if (activity.maxImpact === "critical") return isLight ? "#b44348" : "#9b3d42";
+    if (activity.maxImpact === "high") return isLight ? "#c68b29" : "#b8842d";
+    return isLight ? "#2a8458" : "#346e63";
   }
 
   function drawRingOnCtx(ctx, ring, w, h) {
@@ -103,7 +104,8 @@
     }
   }
 
-  function buildEconomicTexture(THREE, geoFeatures, items) {
+  function buildEconomicTexture(THREE, geoFeatures, items, options) {
+    const isLight = Boolean(options && options.theme === "light");
     const w = 2048;
     const h = 1024;
     const canvas = document.createElement("canvas");
@@ -112,13 +114,19 @@
     const ctx = canvas.getContext("2d");
 
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#0b111b");
-    grad.addColorStop(0.5, "#111a27");
-    grad.addColorStop(1, "#0b111b");
+    if (isLight) {
+      grad.addColorStop(0, "#d7e2ec");
+      grad.addColorStop(0.5, "#cad7e3");
+      grad.addColorStop(1, "#d7e2ec");
+    } else {
+      grad.addColorStop(0, "#0b111b");
+      grad.addColorStop(0.5, "#111a27");
+      grad.addColorStop(1, "#0b111b");
+    }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(212, 155, 66, 0.12)";
+    ctx.strokeStyle = isLight ? "rgba(55, 75, 98, 0.16)" : "rgba(212, 155, 66, 0.12)";
     ctx.lineWidth = 1;
     for (let lng = -150; lng <= 180; lng += 30) {
       const x = ((lng + 180) / 360) * w;
@@ -129,7 +137,7 @@
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    ctx.strokeStyle = "rgba(212, 155, 66, 0.24)";
+    ctx.strokeStyle = isLight ? "rgba(154, 101, 16, 0.28)" : "rgba(212, 155, 66, 0.24)";
     ctx.setLineDash([8, 6]);
     ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
     ctx.setLineDash([]);
@@ -139,8 +147,8 @@
     for (const feat of features) {
       const geom = feat && feat.geometry;
       if (!geom) continue;
-      ctx.fillStyle = getCountryEconomicFill(feat.id, activityMap);
-      ctx.strokeStyle = "rgba(10, 14, 22, 0.72)";
+      ctx.fillStyle = getCountryEconomicFill(feat.id, activityMap, isLight);
+      ctx.strokeStyle = isLight ? "rgba(255, 255, 255, 0.65)" : "rgba(10, 14, 22, 0.72)";
       ctx.lineWidth = 0.85;
       ctx.beginPath();
       if (geom.type === "Polygon") {
