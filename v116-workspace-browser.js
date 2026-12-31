@@ -1132,11 +1132,14 @@
       const meta = map[id];
       if (!meta) return;
       btn.setAttribute("data-ws-view", meta[0]);
-      const code = btn.querySelector(".side-code");
+      btn.setAttribute("title", meta[2]);
       const lbl = btn.querySelector(".side-label");
-      if (code) code.textContent = meta[1];
       if (lbl) lbl.textContent = meta[2];
       btn.classList.toggle("active", wsState.mode === "workspace" && (wsState.view === meta[0] || (wsState.view === "asset" && meta[0] === "portfolio")));
+    });
+    document.querySelectorAll("#v116-bottom-nav [data-ws-view]").forEach((btn) => {
+      const v = btn.getAttribute("data-ws-view");
+      btn.classList.toggle("active", wsState.mode === "workspace" && (wsState.view === v || (wsState.view === "asset" && v === "portfolio")));
     });
   }
 

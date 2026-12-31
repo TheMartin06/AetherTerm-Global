@@ -26,4 +26,6 @@ test("index.html y sw.js enlazan v116-workspace.css y v116-workspace-browser.js 
   assert.match(html, /id="ws-notif-drawer"/);
   assert.match(sw, /"\.\/v116-workspace\.css"/);
   assert.match(sw, /"\.\/v116-workspace-browser\.js"/);
+  assert.equal((html.match(/class="side-icon/g) || []).length, 12, "Sidebar debe usar 8 iconos SVG de sección + 4 iconos SVG en pie");
+  assert.doesNotMatch(html, /class="side-code"/, "Sidebar no debe mostrar numeración secuencial en lugar de iconos");
 });

@@ -203,6 +203,12 @@ html[data-theme="light"] .ws-btn.active {
   font-size: 11px;
 }
 
+.ws-topbar-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
 .ws-bell-badge {
   display: inline-flex;
   align-items: center;

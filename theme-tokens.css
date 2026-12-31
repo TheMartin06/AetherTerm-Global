@@ -424,18 +424,34 @@ html[data-theme="light"] .cfd-margin-panel {
   gap: 2px;
   flex: 1;
 }
+.side-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: currentColor;
+  transition: transform 180ms ease;
+}
+.v116-side-btn.active .side-icon {
+  color: var(--accent);
+}
+html[data-theme="light"] .v116-side-btn.active .side-icon {
+  color: var(--accent);
+}
+.v116-sidebar.collapsed .side-icon-collapse {
+  transform: rotate(180deg);
+}
 .v116-side-btn {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 9px;
+  gap: 10px;
+  padding: 8px 10px;
   border-radius: 0.5rem;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -502,6 +518,14 @@ html[data-theme="light"] .v116-side-btn.active { color: var(--accent); }
     justify-content: center;
     gap: 2px;
     cursor: pointer;
+  }
+  .v116-mob-tab .mob-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  .v116-mob-tab.active {
+    color: var(--accent);
   }
   .v116-mob-tab:hover,
   .v116-mob-tab:focus-visible {

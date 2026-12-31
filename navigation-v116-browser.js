@@ -53,7 +53,7 @@
     const lbl = document.getElementById("v116-sidebar-collapse-label");
     const btn = document.getElementById("v116-sidebar-collapse-btn");
     const collapsed = document.body.classList.contains("sidebar-collapsed");
-    if (lbl) lbl.textContent = collapsed ? "→" : "Contraer";
+    if (lbl) lbl.textContent = collapsed ? "Expandir" : "Contraer menú";
     if (btn) btn.setAttribute("aria-expanded", String(!collapsed));
   }
 
