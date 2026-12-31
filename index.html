@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.15.0-rc1 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.15.1 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -140,7 +140,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.15.0-rc1</span>
+          <span>v1.15.1</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -1721,11 +1721,11 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.15.0-rc1 · Release Candidate</span>
-            <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">No publicada</span>
+            <span class="font-bold text-emerald-300">v1.15.1 · Estabilización y seguridad</span>
+            <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">Lista para revisión</span>
           </div>
-          <p>Estabilización financiera y de seguridad: normalización estricta GBp/GBX frente a GBP, eliminación del fallback de dividendos FX pendientes, costes de ejecución <code>fill.taxes[]</code> sin doble contabilización, XIRR auditado matemáticamente (C1–C4 + C5 conservador IEEE-754, rango −99% a +1.000%), <code>GET /api/snapshots</code> de solo lectura, guarda de cron en Preview, logout CSRF con <code>POST</code>, fallback Gemini en 404, saneamiento de errores 500, iconos PWA, <code>.gitignore</code> y correcciones responsive móvil.</p>
-          <p class="text-slate-400">Pendiente de verificación en vivo del aislamiento Preview/Producción y ejecución local autorizada del extractor T-05 v3.2.1.</p>
+          <p>Incluye todo <code>v1.15.0-rc1</code> (normalización estricta GBp/GBX frente a GBP, eliminación del fallback FX en dividendos, costes de ejecución <code>fill.taxes[]</code> sin doble contabilización, XIRR C1–C4 + C5 conservador IEEE-754, <code>GET /api/snapshots</code> solo lectura, guarda de cron en Preview, logout CSRF con <code>POST</code>, fallback Gemini en 404, salvaguardas de Preview con Trading 212 Live e iconos PWA) más ventana tolerante a jitter de Vercel Schedules en snapshots diarios de posiciones, unificación de <code>Cache-Control: private, no-store, max-age=0</code>, timeouts upstream, backoff monotónico <code>429</code>, saneamiento de errores <code>500</code> y correcciones de <code>api/news.js</code>.</p>
+          <p class="text-slate-400">Limitación conocida: T-05 permanece en estado <code>Parcial</code> (−0,27 EUR residual tras incluir −4,22 EUR de costes de ejecución; efectivo EUR corroborado 1,47 EUR y coste base 1.611,80 EUR).</p>
         </section>
         <section class="rounded-xl border border-slate-500/30 bg-slate-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
@@ -1781,8 +1781,8 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="t212-export-browser.js?v=1.15.0-rc1"></script>
-    <script src="app.js?v=1.15.0-rc1"></script>
+    <script src="t212-export-browser.js?v=1.15.1"></script>
+    <script src="app.js?v=1.15.1"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>

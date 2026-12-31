@@ -778,14 +778,15 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.match(stylesSrc, /\.simulation-chart-line-reinvest/);
   });
 
-  it("identifica el build v1.15.0-rc1, conserva las versiones previas y no expone APP_TOKEN", () => {
+  it("identifica el build v1.15.1, conserva las versiones previas y no expone APP_TOKEN", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.15.0-rc1"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.15.1"));
     assert.ok(htmlSrc.includes("v1.14.0"));
     assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
+    assert.ok(readmeSrc.includes("v1.15.1"));
     assert.ok(readmeSrc.includes("v1.15.0-rc1"));
     assert.ok(readmeSrc.includes("v1.14.0"));
     assert.ok(htmlSrc.includes(">Herramientas</span>"));
