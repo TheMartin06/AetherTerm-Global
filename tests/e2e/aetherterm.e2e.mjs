@@ -396,6 +396,9 @@ try {
     await pageDesk.waitForTimeout(250);
     const pfRows = await pageDesk.locator("#ws-pf-tbody tr").count();
     assert.ok(pfRows >= 2, `Expected >=2 portfolio rows, got ${pfRows}`);
+    const pfText = await pageDesk.locator("#ws-pf-tbody").innerText();
+    assert.ok(pfText.includes("504.00 EUR") && pfText.includes("42.0%"), `FX parity bug in Workspace table: ${pfText}`);
+    assert.ok(!pfText.includes("560.00 EUR"), `USD mislabeled as EUR in Workspace table: ${pfText}`);
     await pageDesk.locator("#ws-pf-tbody tr").first().click();
     await pageDesk.waitForTimeout(250);
     await pageDesk.locator("#ws-open-full-asset-btn").click();
@@ -973,8 +976,12 @@ try {
     await pageWsResp.waitForTimeout(300);
     const mobOv = await pageWsResp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.equal(mobOv, 0, `Workspace mobile overflow: ${mobOv}px`);
+    await pageWsResp.locator('#v116-bottom-nav [data-ws-view="markets"]').click();
+    await pageWsResp.waitForTimeout(250);
+    const mobTitle = (await pageWsResp.locator("#ws-topbar-title").textContent() || "").trim();
+    assert.equal(mobTitle, "Mercados y Noticias", `Expected Mercados y Noticias on mobile nav, got "${mobTitle}"`);
     assert.equal(wsRespErr.length, 0, `Workspace responsive errors: ${wsRespErr.join(" | ")}`);
-    return `tabOv=${tabOv}px, mobOv=${mobOv}px, pageerrors=0`;
+    return `tabOv=${tabOv}px, mobOv=${mobOv}px, mobMarkets=OK, pageerrors=0`;
   });
   await ctxWsResp.close();
 

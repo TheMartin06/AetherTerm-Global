@@ -75,14 +75,25 @@
     const q = String(query || "").trim().toLowerCase();
     const items = [];
 
-    // 1. Real sections
-    for (const s of NAV_SECTIONS) {
-      items.push({
-        group: "Sección",
-        title: `${s.code} · ${s.label}`,
-        badge: "IR",
-        run: () => jumpToSection(s.id, s.tab)
-      });
+    // 1. Real sections (matches active shell mode labels 1:1!)
+    if (window.AetherWorkspace && window.AetherWorkspace.getShellMode?.() === "workspace" && Array.isArray(window.AetherWorkspace.VIEWS)) {
+      for (const v of window.AetherWorkspace.VIEWS) {
+        items.push({
+          group: "Sección",
+          title: `${v.code} · ${v.label}`,
+          badge: "IR",
+          run: () => window.AetherWorkspace.navigate(v.id)
+        });
+      }
+    } else {
+      for (const s of NAV_SECTIONS) {
+        items.push({
+          group: "Sección",
+          title: `${s.code} · ${s.label}`,
+          badge: "IR",
+          run: () => jumpToSection(s.id, s.tab)
+        });
+      }
     }
 
     // 2. Real quick assets already loaded in the app (never fictitious prototype assets)

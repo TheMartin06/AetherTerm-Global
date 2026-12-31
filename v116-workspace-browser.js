@@ -100,6 +100,16 @@
     return String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
 
+  function fmtEsMoney(num, ccy = "EUR", dec = 2) {
+    const n = Number(num);
+    if (!Number.isFinite(n)) return "—";
+    try {
+      return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n)} ${ccy || "EUR"}`;
+    } catch {
+      return `${n.toFixed(dec)} ${ccy || "EUR"}`;
+    }
+  }
+
   function fmtMoney(num, ccy = "EUR", dec = 2) {
     const n = Number(num);
     if (!Number.isFinite(n)) return "—";
@@ -136,34 +146,50 @@
     } catch {}
 
     const currency = acct?.currency || "EUR";
-    const rawPos = Array.isArray(acct?.positions) ? acct.positions : [];
-    const totalInvested = rawPos.reduce((a, p) => {
-      const v = Number(p.valueEur ?? p.currentValue ?? ((Number(p.quantity) || 0) * (Number(p.currentPrice) || 0)));
-      return a + (Number.isFinite(v) ? v : 0);
-    }, 0);
+    const rawPos = (typeof lastDedupedPositions !== "undefined" && Array.isArray(lastDedupedPositions) && lastDedupedPositions.length)
+      ? lastDedupedPositions
+      : (Array.isArray(acct?.positions) ? acct.positions : []);
 
-    const positions = rawPos.map((p) => {
-      const qty = Number(p.quantity) || 0;
-      const avg = Number(p.averagePrice) || 0;
-      const price = Number(p.currentPrice) || 0;
-      const ppl = Number(p.ppl) || 0;
+    // Reuse app.js verified FX/scale helpers (zero duplicated financial math, handles USD/GBP/GBp/GBX honestly!)
+    const hasAppMetrics = typeof computePositionMetrics === "function";
+    const preliminary = rawPos.map((p) => {
+      const m = hasAppMetrics ? computePositionMetrics(p, 0, currency) : null;
+      const val = (m && m.hasValidValuation && Number.isFinite(m.val))
+        ? m.val
+        : (currency === "EUR" && Number.isFinite(Number(p.currentValueEur || p.valueEur)) && Number(p.currentValueEur || p.valueEur) > 0
+          ? Number(p.currentValueEur || p.valueEur)
+          : (String(p.currency || "").toUpperCase() === currency.toUpperCase()
+            ? (Number(p.quantity) || 0) * (Number(p.currentPrice) || 0)
+            : null));
+      return { p, m, val };
+    });
+    const hasAllValuations = preliminary.length > 0 && preliminary.every((x) => x.val !== null && Number.isFinite(x.val));
+    const totalInvested = preliminary.reduce((a, x) => a + (x.val !== null && Number.isFinite(x.val) ? x.val : 0), 0);
+
+    const positions = preliminary.map(({ p, m, val }) => {
+      const qty = m ? m.qty : (Number(p.quantity) || 0);
+      const avg = m ? m.avg : (Number(p.averagePrice) || 0);
+      const price = m ? m.cur : (Number(p.currentPrice) || 0);
+      const ppl = m ? m.ppl : (Number(p.ppl) || 0);
       const fxPpl = Number(p.fxPpl) || 0;
-      const val = Number(p.valueEur ?? p.currentValue ?? (qty * price)) || 0;
-      const cost = qty * avg;
-      const returnPct = cost > 0 ? (ppl / cost) * 100 : (Number.isFinite(Number(p.returnPct)) ? Number(p.returnPct) : 0);
-      const weightPct = totalInvested > 0 ? (val / totalInvested) * 100 : 0;
+      const hasVal = val !== null && Number.isFinite(val);
+      const returnPct = (m && m.pct !== null && Number.isFinite(m.pct))
+        ? m.pct
+        : (hasVal && avg > 0 ? ((price - avg) / avg) * 100 : null);
+      const weightPct = (hasVal && totalInvested > 0 && hasAllValuations) ? (val / totalInvested) * 100 : null;
       return {
         ticker: p.short || p.t212Ticker || "—",
         rawTicker: p.t212Ticker || p.short || "",
         name: p.label || p.short || "Activo",
         tvSymbol: p.tvSymbol || p.short || "",
-        currency: p.currency || currency,
+        currency: (m && m.unitCcy) ? m.unitCcy : (p.currency || currency),
         broker: "T212",
         instrumentType: p.instrumentType || "STOCK",
         quantity: qty,
         avgPrice: avg,
         price,
-        valueEur: val,
+        valueEur: hasVal ? val : null,
+        hasVal,
         ppl,
         fxPpl,
         returnPct,
@@ -190,8 +216,13 @@
     const dividends = Array.isArray(act.dividends) ? act.dividends : [];
     const totalDividends = dividends.reduce((acc, d) => acc + (Number(d.amount ?? d.amountInAccountCurrency ?? 0) || 0), 0);
 
+    const neonConnected = (typeof serverSnapshotsList !== "undefined" && serverSnapshotsList.length > 0) ||
+      (typeof serverSnapshotsLastFetchedAt !== "undefined" && serverSnapshotsLastFetchedAt > 0 && typeof serverSnapshotsNotConfiguredReason !== "undefined" && !serverSnapshotsNotConfiguredReason);
+    const neonNotCfg = typeof serverSnapshotsNotConfiguredReason !== "undefined" && Boolean(serverSnapshotsNotConfiguredReason);
+    const neonStatusLabel = neonConnected ? "Conectada · ramas aisladas" : (neonNotCfg ? "No configurada" : "Sin consultar");
+
     return {
-      status, acct, currency, positions, totalInvested, snapshots,
+      status, acct, currency, positions, totalInvested, snapshots, neonConnected, neonStatusLabel,
       dividends, totalDividends,
       doneDividends: Boolean(act.doneSections?.dividends),
       news, gemini, quick, triggered
@@ -289,10 +320,11 @@
   }
 
   function buildReturnBarsSvg(positions) {
-    if (!positions.length) {
-      return `<div class="ws-chart-empty"><strong>Sin posiciones cargadas</strong><span>El gráfico de rentabilidad por activo usa datos reales de Trading 212.</span></div>`;
+    const valid = positions.filter((x) => x.returnPct !== null && Number.isFinite(x.returnPct));
+    if (!valid.length) {
+      return `<div class="ws-chart-empty"><strong>Sin posiciones valorables</strong><span>El gráfico de rentabilidad por activo usa datos reales de Trading 212 con tipo de cambio confirmado.</span></div>`;
     }
-    const items = [...positions].sort((a, b) => b.returnPct - a.returnPct).slice(0, 10);
+    const items = [...valid].sort((a, b) => b.returnPct - a.returnPct).slice(0, 10);
     const w = 560, h = 210, padL = 24, padR = 24, padT = 26, padB = 34;
     const maxAbs = Math.max(10, ...items.map((x) => Math.abs(x.returnPct)));
     const hasNeg = items.some((x) => x.returnPct < 0);
@@ -330,7 +362,7 @@
     const bd = document.getElementById("ws-fullscreen-backdrop");
     const box = document.getElementById("ws-fullscreen-modal");
     if (!bd || !box) return;
-    box.innerHTML = `<div class="ws-drawer-head"><strong>${esc(title)}</strong><button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button></div><div class="ws-drawer-body">${innerHtml}</div>`;
+    box.innerHTML = `<div class="ws-drawer-head"><strong>${esc(title)}</strong><button type="button" class="ws-btn ws-btn-sm" data-ws-close aria-label="Cerrar ventana">✕</button></div><div class="ws-drawer-body">${innerHtml}</div>`;
     box.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
     bd.classList.add("open");
   }
@@ -345,7 +377,7 @@
     el.innerHTML = `
       <div class="ws-drawer-head">
         <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.instrumentType)} · ${esc(p.currency)}</div></div>
-        <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+        <button type="button" class="ws-btn ws-btn-sm" data-ws-close aria-label="Cerrar resumen de activo">✕</button>
       </div>
       <div class="ws-drawer-body">
         <div class="ws-kpi">
@@ -358,7 +390,7 @@
           <div class="ws-row"><span>Precio medio</span><span class="ws-mono">${esc(fmtMoney(p.avgPrice, p.currency))}</span></div>
           <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.currency))}</span></div>
           <div class="ws-row"><span>Efecto FX</span><span class="ws-mono">${esc(fmtSignedMoney(p.fxPpl, data.currency))}</span></div>
-          <div class="ws-row"><span>Peso cartera</span><span class="ws-mono">${p.weightPct.toFixed(1)}%</span></div>
+          <div class="ws-row"><span>Peso cartera</span><span class="ws-mono">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</span></div>
         </div>
         <button type="button" class="ws-btn accent" id="ws-open-full-asset-btn">Abrir ficha completa (6 pestañas) →</button>
       </div>`;
@@ -390,7 +422,7 @@
     el.innerHTML = `
       <div class="ws-drawer-head">
         <div><strong>Asistente Gemini Contextual</strong><div class="ws-card-sub">Estado servidor: ${esc(serverReady)}</div></div>
-        <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+        <button type="button" class="ws-btn ws-btn-sm" data-ws-close aria-label="Cerrar asistente Gemini">✕</button>
       </div>
       <div class="ws-drawer-body">
         <div class="ws-gemini-verified">
@@ -430,7 +462,7 @@
         <strong>Centro de notificaciones</strong>
         <div class="ws-toolbar">
           <button type="button" class="ws-btn ws-btn-sm" id="ws-notif-mark-read">Marcar leídas</button>
-          <button type="button" class="ws-btn ws-btn-sm" data-ws-close>✕</button>
+          <button type="button" class="ws-btn ws-btn-sm" data-ws-close aria-label="Cerrar notificaciones">✕</button>
         </div>
       </div>
       <div class="ws-drawer-body">
@@ -473,6 +505,7 @@
 
     const byCcyMap = {};
     for (const p of data.positions) {
+      if (!p.hasVal || !Number.isFinite(p.valueEur)) continue;
       byCcyMap[p.currency] = byCcyMap[p.currency] || { key: p.currency, value: 0 };
       byCcyMap[p.currency].value += p.valueEur;
     }
@@ -682,9 +715,9 @@
     const paintRows = () => {
       const q = wsState.posQuery.trim().toLowerCase();
       const rows = data.positions.filter((p) => !q || p.ticker.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
-      if (wsState.posSort === "value") rows.sort((a, b) => b.valueEur - a.valueEur);
-      if (wsState.posSort === "return") rows.sort((a, b) => b.returnPct - a.returnPct);
-      if (wsState.posSort === "weight") rows.sort((a, b) => b.weightPct - a.weightPct);
+      if (wsState.posSort === "value") rows.sort((a, b) => (b.valueEur ?? -1) - (a.valueEur ?? -1));
+      if (wsState.posSort === "return") rows.sort((a, b) => (b.returnPct ?? -9999) - (a.returnPct ?? -9999));
+      if (wsState.posSort === "weight") rows.sort((a, b) => (b.weightPct ?? -1) - (a.weightPct ?? -1));
       if (wsState.posSort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
 
       const tbody = outlet.querySelector("#ws-pf-tbody");
@@ -702,16 +735,16 @@
             <td class="num">${esc(p.quantity)}</td>
             <td class="num">${esc(fmtMoney(p.avgPrice, p.currency))}</td>
             <td class="num">${esc(fmtMoney(p.price, p.currency))}</td>
-            <td class="num">${esc(fmtMoney(p.valueEur, data.currency))}</td>
-            <td class="num ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} (${esc(fmtPct(p.returnPct))})</td>
-            <td class="num">${p.weightPct.toFixed(1)}%</td>
+            <td class="num">${p.hasVal ? esc(fmtMoney(p.valueEur, data.currency)) : "—"}</td>
+            <td class="num ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} ${p.returnPct !== null ? `(${esc(fmtPct(p.returnPct))})` : ""}</td>
+            <td class="num">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</td>
           </tr>`).join("");
       }
       if (mob) {
         mob.innerHTML = rows.map((p) => `
           <button type="button" class="ws-row" data-ws-row-ticker="${esc(p.ticker)}">
-            <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.quantity)} uds · ${p.weightPct.toFixed(1)}%</div></div>
-            <div class="ws-mono ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtMoney(p.valueEur, data.currency))}<div class="ws-card-sub">${esc(fmtPct(p.returnPct))}</div></div>
+            <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.quantity)} uds · ${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</div></div>
+            <div class="ws-mono ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${p.hasVal ? esc(fmtMoney(p.valueEur, data.currency)) : "—"}<div class="ws-card-sub">${p.returnPct !== null ? esc(fmtPct(p.returnPct)) : "—"}</div></div>
           </button>`).join("");
       }
       outlet.querySelectorAll("[data-ws-row-ticker]").forEach((el) => el.addEventListener("click", () => openAssetDrawer(el.dataset.wsRowTicker)));
@@ -736,7 +769,7 @@
           <div class="ws-kpi"><div class="ws-kpi-label">Valor posición</div><div class="ws-kpi-val">${esc(fmtMoney(p.valueEur, data.currency))}</div></div>
           <div class="ws-kpi"><div class="ws-kpi-label">P&amp;L</div><div class="ws-kpi-val ${p.ppl >= 0 ? "up" : "down"}">${esc(fmtSignedMoney(p.ppl, data.currency))}</div><div class="ws-kpi-meta">${esc(fmtPct(p.returnPct))}</div></div>
           <div class="ws-kpi"><div class="ws-kpi-label">Cantidad</div><div class="ws-kpi-val">${esc(p.quantity)}</div><div class="ws-kpi-meta">PM ${esc(fmtMoney(p.avgPrice, p.currency))}</div></div>
-          <div class="ws-kpi"><div class="ws-kpi-label">Peso cartera</div><div class="ws-kpi-val">${p.weightPct.toFixed(1)}%</div><div class="ws-kpi-meta">${esc(p.broker)} · ${esc(p.currency)}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Peso cartera</div><div class="ws-kpi-val">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</div><div class="ws-kpi-meta">${esc(p.broker)} · ${esc(p.currency)}</div></div>
         </div>
         <div class="ws-grid">
           <section class="ws-card ws-col-6">
@@ -782,8 +815,15 @@
     outlet.querySelector("#ws-asset-back")?.addEventListener("click", () => navigateWs("portfolio"));
     outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
     outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
-      if (typeof switchMainAsset === "function") try { switchMainAsset(p.tvSymbol, p.name); } catch {}
-      navigateWs("classic");
+      const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
+        ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === String(p.tvSymbol || "").toUpperCase() || String(a.short || "").toUpperCase() === String(p.ticker || "").toUpperCase())
+        : -1;
+      setShellMode("classic");
+      if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
+        try { selectQuickAssetByIndex(idx); } catch {}
+      } else if (typeof loadTradingViewWidget === "function" && p.tvSymbol) {
+        try { loadTradingViewWidget(p.tvSymbol, "D"); } catch {}
+      }
     });
   }
 
@@ -851,8 +891,8 @@
             <div class="ws-field"><label>Años</label><input id="ws-ds-yrs" class="ws-input ws-mono" type="number" value="${wsState.divSim.years}" /></div>
           </div>
           <div class="ws-kpi-grid ws-kpi-grid-2">
-            <div class="ws-kpi"><div class="ws-kpi-label">Capital estimado</div><div class="ws-kpi-val up" id="ws-ds-cap">${esc(fmtMoney(sim.final, "EUR"))}</div></div>
-            <div class="ws-kpi"><div class="ws-kpi-label">Dividendo anual estimado</div><div class="ws-kpi-val" id="ws-ds-div">${esc(fmtMoney(sim.annualDiv, "EUR"))}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">Capital estimado</div><div class="ws-kpi-val up" id="ws-ds-cap">${esc(fmtEsMoney(sim.final, "EUR"))}</div></div>
+            <div class="ws-kpi"><div class="ws-kpi-label">Dividendo anual estimado</div><div class="ws-kpi-val" id="ws-ds-div">${esc(fmtEsMoney(sim.annualDiv, "EUR"))}</div></div>
           </div>
         </section>
       </div>`;
@@ -862,8 +902,8 @@
       const out = computeCompound(wsState.divSim);
       const c = outlet.querySelector("#ws-ds-cap");
       const dv = outlet.querySelector("#ws-ds-div");
-      if (c) c.textContent = fmtMoney(out.final, "EUR");
-      if (dv) dv.textContent = fmtMoney(out.annualDiv, "EUR");
+      if (c) c.textContent = fmtEsMoney(out.final, "EUR");
+      if (dv) dv.textContent = fmtEsMoney(out.annualDiv, "EUR");
       saveWsPrefs();
     });
     bind("#ws-ds-init", "initial"); bind("#ws-ds-mo", "monthly"); bind("#ws-ds-yld", "yieldPct"); bind("#ws-ds-yrs", "years");
@@ -1049,7 +1089,7 @@
           <div class="ws-list">
             <div class="ws-row"><span>Entorno despliegue</span><span class="ws-context-pill ${isPrev ? "warn" : "info"}">${isPrev ? "PREVIEW (cron bloqueado)" : "PRODUCTION"}</span></div>
             <div class="ws-row"><span>Trading 212 API</span><span class="ws-context-pill pos">${esc(t212Env)} · SOLO LECTURA</span></div>
-            <div class="ws-row"><span>Base de datos Neon</span><span class="ws-context-pill pos">${data.status?.snapshots?.databaseConfigured ? "Conectada · ramas aisladas" : "Pendiente"}</span></div>
+            <div class="ws-row"><span>Base de datos Neon</span><span class="ws-context-pill ${data.neonConnected ? "pos" : "info"}">${esc(data.neonStatusLabel)}</span></div>
             <div class="ws-row"><span>Conciliación T-05</span><span class="ws-context-pill warn">Parcial · −0,27 EUR</span></div>
             <div class="ws-row"><span>Exportación CSV</span><span class="ws-context-pill warn">${data.status?.trading212?.exportsEnabled ? "Habilitada" : "Bloqueada por defecto"}</span></div>
             <div class="ws-row"><span>Gemini IA (/api/analyze)</span><span class="ws-context-pill info">${data.status?.gemini?.configured ? "Configurado en servidor" : "No configurado"}</span></div>
@@ -1195,6 +1235,7 @@
     document.querySelectorAll("#v116-sidebar [data-side-target], #v116-bottom-nav [data-side-target], #v116-more-sheet [data-side-target]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         if (wsState.mode !== "workspace") return;
+        const explicitView = btn.getAttribute("data-ws-view");
         const mapByTarget = {
           "pane-center-col": "overview",
           "portfolio-section": "portfolio",
@@ -1206,7 +1247,7 @@
           "pane-news-col": "settings"
         };
         const target = btn.getAttribute("data-side-target");
-        const nextView = mapByTarget[target];
+        const nextView = explicitView || mapByTarget[target];
         if (!nextView) return;
         e.preventDefault();
         e.stopPropagation();
