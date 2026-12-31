@@ -37,8 +37,9 @@ test("index.html y sw.js enlazan theme-tokens.css y theme-init-browser.js correc
 test("El foco del globo está fuera del contenedor canvas para no tapar el hemisferio sur", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const idxCloseGlobe = html.indexOf('id="globe-hover-tooltip"');
-  const idxFocusCard = html.indexOf('id="globe-focus-card"');
+  const marker = 'id="globe-focus-card"';
+  const idxFocusCard = html.indexOf(marker);
   assert.ok(idxCloseGlobe > 0 && idxFocusCard > idxCloseGlobe);
-  const between = html.slice(idxCloseGlobe, idxFocusCard);
-  assert.match(between, /<\/div>\s*<div id="globe-focus-card"/, "globe-focus-card debe ir en flujo normal debajo del contenedor del globo");
+  const between = html.slice(idxCloseGlobe, idxFocusCard + marker.length);
+  assert.match(between, /<\/div>\s*<\/div>\s*<div id="globe-focus-card"/, "globe-focus-card debe ir en flujo normal debajo del contenedor del globo");
 });

@@ -592,6 +592,31 @@ try {
     return "CFD margin panel, empty filter, tech status & snapshot preview OK";
   });
 
+  await check("E2E-30", "Phase 4 collapsible sidebar, Ctrl+K palette & mobile bottom nav + More sheet", async () => {
+    await pageDesk.evaluate(() => window.scrollTo(0, 0));
+    await pageDesk.waitForTimeout(200);
+    assert.equal(await pageDesk.locator("#v116-sidebar").isVisible(), true, "Sidebar should show on 1440px");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "24-phase4-desktop-sidebar.png"), fullPage: false });
+    await pageDesk.locator("#v116-sidebar-collapse-btn").click();
+    await pageDesk.waitForTimeout(220);
+    assert.equal(await pageDesk.evaluate(() => document.body.classList.contains("sidebar-collapsed")), true);
+    await pageDesk.locator("#v116-sidebar-collapse-btn").click();
+    await pageDesk.waitForTimeout(200);
+
+    // Ctrl+K Command Palette
+    await pageDesk.keyboard.press("Control+k");
+    await pageDesk.waitForTimeout(180);
+    assert.equal(await pageDesk.locator("#cmdk-modal").isVisible(), true, "Ctrl+K palette should open");
+    await pageDesk.locator("#cmdk-input").fill("Económico");
+    await pageDesk.waitForTimeout(120);
+    assert.ok((await pageDesk.locator("#cmdk-results").textContent()).includes("Económico"));
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "25-phase4-cmdk.png"), fullPage: false });
+    await pageDesk.keyboard.press("Escape");
+    await pageDesk.waitForTimeout(120);
+    assert.equal(await pageDesk.locator("#cmdk-modal").isVisible(), false, "Escape should close Ctrl+K palette");
+    return "Sidebar collapse/expand + Ctrl+K palette OK";
+  });
+
   await check("E2E-08", "Snapshot vigilance/evolution & closing/backup sections visible", async () => {
     await pageDesk.evaluate(() => {
       const el = document.getElementById("vigilance-section");
@@ -794,7 +819,13 @@ try {
     });
     assert.ok(minH >= 36, `Globe mobile touch target too small: ${minH}px`);
     await pageMob.screenshot({ path: path.join(EV_DIR, "18-mobile-globe.png"), fullPage: false });
-    return `overflow=${ov}px, minGlobeTouchHeight=${minH}px`;
+    assert.equal(await pageMob.locator("#v116-bottom-nav").isVisible(), true, "Mobile bottom nav should be visible");
+    await pageMob.locator('#v116-bottom-nav [data-csp-action="127"]').click();
+    await pageMob.waitForTimeout(180);
+    assert.equal(await pageMob.locator("#v116-more-sheet").isVisible(), true, "More sheet should open");
+    await pageMob.screenshot({ path: path.join(EV_DIR, "26-phase4-mobile-more.png"), fullPage: false });
+    await pageMob.locator('#v116-more-sheet [data-csp-action="128"]').click();
+    return `overflow=${ov}px, minGlobeTouchHeight=${minH}px, bottomNav+moreSheet OK`;
   });
   await ctxMob.close();
 

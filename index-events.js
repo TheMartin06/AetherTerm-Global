@@ -520,6 +520,26 @@
   "123": {
     type: "click",
     run: () => { if (typeof closeSnapshotPreviewModal === "function") closeSnapshotPreviewModal(); }
+  },
+  "124": {
+    type: "click",
+    run: () => { if (typeof toggleSidebarCollapse === "function") toggleSidebarCollapse(); }
+  },
+  "125": {
+    type: "click",
+    run: () => { if (typeof openCmdkModal === "function") openCmdkModal(); }
+  },
+  "126": {
+    type: "click",
+    run: () => { if (typeof closeCmdkModal === "function") closeCmdkModal(); }
+  },
+  "127": {
+    type: "click",
+    run: () => { if (typeof openMobileMoreSheet === "function") openMobileMoreSheet(); }
+  },
+  "128": {
+    type: "click",
+    run: () => { if (typeof closeMobileMoreSheet === "function") closeMobileMoreSheet(); }
   }
   };
 

@@ -33,6 +33,33 @@
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+  <!-- SIDEBAR CONTRAÍBLE (v1.16 FASE 4 · >=1280px) -->
+  <aside id="v116-sidebar" class="v116-sidebar" aria-label="Navegación lateral AetherTerm">
+    <div class="v116-side-brand">
+      <div class="v116-side-mark" aria-hidden="true">A</div>
+      <div class="side-brand-text">
+        <span class="side-brand-name">AetherTerm</span>
+        <span class="side-brand-sub">GLOBAL</span>
+      </div>
+    </div>
+    <nav class="v116-side-group" aria-label="Secciones principales">
+      <button type="button" class="v116-side-btn active" data-side-target="pane-center-col" data-side-tab="CHART"><span class="side-code">01</span><span class="side-label">Mercado</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-globe-col" data-side-tab="GLOBE"><span class="side-code">02</span><span class="side-label">Mapa 3D</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-news-col" data-side-tab="NEWS"><span class="side-code">03</span><span class="side-label">Noticias</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS"><span class="side-code">04</span><span class="side-label">Inteligencia</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-section" data-side-tab="PORTFOLIO"><span class="side-code">05</span><span class="side-label">Posiciones</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="performance-section" data-side-tab="PORTFOLIO"><span class="side-code">06</span><span class="side-label">Rendimiento</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="vigilance-section" data-side-tab="PORTFOLIO"><span class="side-code">07</span><span class="side-label">Vigilancia</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="closing-section" data-side-tab="PORTFOLIO"><span class="side-code">08</span><span class="side-label">Herramientas</span></button>
+    </nav>
+    <div class="v116-side-foot">
+      <button type="button" data-csp-action="125" class="v116-side-btn" title="Buscar (Ctrl+K)"><span class="side-code">⌕</span><span class="side-label">Buscar · Ctrl+K</span></button>
+      <button type="button" data-csp-action="112" class="v116-side-btn" title="Alternar tema"><span class="side-code">◐</span><span class="side-label">Tema</span></button>
+      <button type="button" data-csp-action="113" class="v116-side-btn" title="Preferencias y estado"><span class="side-code">⚙</span><span class="side-label">Preferencias</span></button>
+      <button type="button" id="v116-sidebar-collapse-btn" data-csp-action="124" aria-expanded="true" class="v116-side-btn"><span class="side-code">«</span><span class="side-label" id="v116-sidebar-collapse-label">Contraer</span></button>
+    </div>
+  </aside>
+
   <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
   <div class="ticker-tape-bar bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
@@ -111,9 +138,9 @@
           </svg>
           <input id="universal-search-input" type="text"
             placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 md:pr-28 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 xl:pr-32 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
           <div class="absolute right-1.5 flex items-center gap-1">
-            <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
+            <kbd class="hidden xl:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded pointer-events-none">Ctrl+K</kbd>
             <button type="submit" class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-amber-300 font-bold text-[11px] transition">
               Enfocar
             </button>
@@ -1924,8 +1951,51 @@
     <script src="t212-export-browser.js?v=1.15.1"></script>
     <script src="globe-dual-mode-browser.js?v=1.15.1-globe1"></script>
     <script src="app.js?v=1.15.1"></script>
+  <script src="navigation-v116-browser.js"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>
+
+  <!-- NAVEGACIÓN INFERIOR MÓVIL (v1.16 FASE 4 · <768px) -->
+  <nav id="v116-bottom-nav" class="v116-bottom-nav" aria-label="Navegación inferior móvil">
+    <button type="button" class="v116-mob-tab" data-side-target="pane-center-col" data-side-tab="CHART"><span>◈</span><span>Gráfico</span></button>
+    <button type="button" class="v116-mob-tab" data-side-target="pane-globe-col" data-side-tab="GLOBE"><span>◎</span><span>Globo</span></button>
+    <button type="button" class="v116-mob-tab" data-side-target="portfolio-section" data-side-tab="PORTFOLIO"><span>▤</span><span>Cartera</span></button>
+    <button type="button" class="v116-mob-tab" data-side-target="pane-news-col" data-side-tab="NEWS"><span>☰</span><span>Noticias</span></button>
+    <button type="button" class="v116-mob-tab" data-csp-action="127" aria-label="Más secciones"><span>⋯</span><span>Más</span></button>
+  </nav>
+
+  <!-- HOJA MÓVIL 'MÁS' (v1.16 FASE 4) -->
+  <div id="v116-more-sheet" class="fixed inset-0 z-50 hidden items-end bg-black/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Más secciones">
+    <div class="w-full bg-term-panel border-t border-term-border rounded-t-2xl p-4 space-y-2 max-h-[75vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-1">
+        <strong class="text-sm text-white">Más secciones y acciones</strong>
+        <button type="button" data-csp-action="128" aria-label="Cerrar menú Más" class="px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border text-slate-300">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" class="cmdk-row" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS"><span class="cmdk-row-title">Inteligencia</span><span class="cmdk-row-badge">04</span></button>
+        <button type="button" class="cmdk-row" data-side-target="performance-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Rendimiento</span><span class="cmdk-row-badge">06</span></button>
+        <button type="button" class="cmdk-row" data-side-target="vigilance-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Vigilancia</span><span class="cmdk-row-badge">07</span></button>
+        <button type="button" class="cmdk-row" data-side-target="closing-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Herramientas</span><span class="cmdk-row-badge">08</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="125"><span class="cmdk-row-title">Buscar</span><span class="cmdk-row-badge">Ctrl+K</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="112"><span class="cmdk-row-title">Tema</span><span class="cmdk-row-badge">◐</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="113"><span class="cmdk-row-title">Preferencias</span><span class="cmdk-row-badge">UI</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="122"><span class="cmdk-row-title">Snapshot</span><span class="cmdk-row-badge">DATA</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PALETA DE COMANDOS CTRL+K (v1.16 FASE 4) -->
+  <div id="cmdk-modal" class="fixed inset-0 z-50 hidden items-start justify-center pt-16 bg-black/75 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="Paleta de búsqueda rápida Ctrl+K">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-4 shadow-2xl space-y-3">
+      <div class="flex items-center gap-2">
+        <input id="cmdk-input" type="text" placeholder="Buscar sección, activo real o acción..."
+          aria-label="Buscar en paleta de comandos"
+          class="flex-1 bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none font-mono" />
+        <button type="button" data-csp-action="126" class="px-2.5 py-2 rounded-xl bg-term-card border border-term-border text-xs font-mono text-slate-300">Esc</button>
+      </div>
+      <div id="cmdk-results" class="space-y-1.5 max-h-[55vh] overflow-y-auto"></div>
+    </div>
+  </div>
 </body>
 </html>
