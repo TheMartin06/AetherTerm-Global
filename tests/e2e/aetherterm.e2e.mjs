@@ -113,10 +113,37 @@ const SYNTH_SNAPSHOTS = {
   currency: "EUR",
   historyComplete: true,
   snapshots: [
-    { capturedAt: "2026-12-28T10:00:00.000Z", total: 1210.00, cash: 25.50, invested: 1184.50, unrealizedPnl: 104.50, dataStatus: "complete", source: "schedule" },
-    { capturedAt: "2026-12-29T10:00:00.000Z", total: 1218.00, cash: 25.50, invested: 1192.50, unrealizedPnl: 112.50, dataStatus: "complete", source: "schedule" },
-    { capturedAt: "2026-12-30T10:00:00.000Z", total: 1225.50, cash: 25.50, invested: 1200.00, unrealizedPnl: 120.00, dataStatus: "complete", source: "schedule" }
+    { capturedAt: "2026-12-28T10:00:00.000Z", currency: "EUR", total: 1210.00, cash: 25.50, invested: 1184.50, unrealizedPnl: 104.50, dataStatus: "complete", source: "schedule" },
+    { capturedAt: "2026-12-29T10:00:00.000Z", currency: "EUR", total: 1218.00, cash: 25.50, invested: 1192.50, unrealizedPnl: 112.50, dataStatus: "complete", source: "schedule" },
+    { capturedAt: "2026-12-30T10:00:00.000Z", currency: "EUR", total: 1225.50, cash: 25.50, invested: 1200.00, unrealizedPnl: 120.00, dataStatus: "complete", source: "schedule" }
   ]
+};
+
+const SYNTH_PORTFOLIO_INTELLIGENCE = {
+  connected: true,
+  env: "live",
+  fetchedAt: "2026-12-31T12:00:00.000Z",
+  account: { currency: "EUR", totalValue: 1225.50, availableToTrade: 25.50 },
+  composition: {
+    baseCurrency: "EUR",
+    valuationStatus: "complete",
+    investedValue: 1200.00,
+    positionCount: 2,
+    concentration: { top1WeightPct: 58.0, top5WeightPct: 100.0, effectiveHoldings: 1.95, hhi: 5128 },
+    exposures: {
+      byQuoteCurrency: [
+        { label: "EUR", value: 696.00, weightPct: 58.0, positions: 1 },
+        { label: "USD", value: 504.00, weightPct: 42.0, positions: 1 }
+      ],
+      byInstrumentType: [
+        { label: "Acciones", value: 1200.00, weightPct: 100.0, positions: 2 }
+      ]
+    },
+    topHoldings: [
+      { t212Ticker: "SYN2_ES_EQ", name: "Synthetic Beta SA", value: 696.00, weightPct: 58.0 },
+      { t212Ticker: "SYN1_US_EQ", name: "Synthetic Alpha Corp", value: 504.00, weightPct: 42.0 }
+    ]
+  }
 };
 
 const SYNTH_NEWS = {
@@ -150,12 +177,13 @@ function respondSyntheticApi(url, method, mode = "populated") {
   }
   if (url.pathname === "/api/t212") {
     const section = url.searchParams.get("section") || "";
+    const histName = section === "history" ? (url.searchParams.get("name") || "") : section;
     if (mode === "unauth") return mk(401, { connected: false, error: "Sesión no válida o caducada." });
     if (mode === "rate429") return mk(429, { connected: false, error: "Límite de consultas de Trading 212 alcanzado." }, { "Retry-After": "12" });
     if (mode === "error500") return mk(500, { connected: false, error: "Error conectando con Trading 212." });
     if (mode === "empty") {
-      if (["activity", "orders", "dividends", "transactions"].includes(section)) {
-        return mk(200, { connected: true, env: "live", items: [], done: true, nextPagePath: null, syncedAt: "2026-12-31T12:00:00.000Z" });
+      if (["activity", "orders", "dividends", "transactions"].includes(histName)) {
+        return mk(200, { connected: true, env: "live", items: [], done: true, hasMore: false, nextCursor: null, nextPagePath: null, pagesFetched: 1, duplicatesRemoved: 0, syncedAt: "2026-12-31T12:00:00.000Z" });
       }
       return mk(200, {
         connected: true, env: "live", currency: "EUR", dataStatus: "complete", missingFields: [],
@@ -166,9 +194,9 @@ function respondSyntheticApi(url, method, mode = "populated") {
     if (section === "historical-fx") {
       return mk(200, { ok: true, source: "ECB_EXR_DAILY_REFERENCE", transport: "FRANKFURTER_ECB_PROVIDER", base: "EUR", rates: { USD: { "2026-01-10": 1.1 } }, missingCurrencies: [] });
     }
-    if (section === "orders") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.orders, done: true, nextPagePath: null });
-    if (section === "dividends") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.dividends, done: true, nextPagePath: null });
-    if (section === "transactions") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.transactions, done: true, nextPagePath: null });
+    if (histName === "orders") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.orders, done: true, hasMore: false, nextCursor: null, nextPagePath: null, pagesFetched: 1, duplicatesRemoved: 0 });
+    if (histName === "dividends") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.dividends, done: true, hasMore: false, nextCursor: null, nextPagePath: null, pagesFetched: 1, duplicatesRemoved: 0 });
+    if (histName === "transactions") return mk(200, { connected: true, env: "live", items: SYNTH_ACTIVITY_BUNDLE.transactions, done: true, hasMore: false, nextCursor: null, nextPagePath: null, pagesFetched: 1, duplicatesRemoved: 0 });
     if (section === "activity") return mk(200, SYNTH_ACTIVITY_BUNDLE);
     return mk(200, SYNTH_PORTFOLIO_POPULATED);
   }
@@ -183,9 +211,9 @@ function respondSyntheticApi(url, method, mode = "populated") {
     return mk(200, { ok: true, snapshots: [], dates: [] });
   }
   if (url.pathname === "/api/portfolio-intelligence") {
-    if (mode === "unauth") return mk(401, { ok: false, error: "No autorizado." });
-    if (mode === "empty") return mk(200, { ok: true, status: "empty", positions: [], account: { availableToTrade: 0, totalValue: 0 } });
-    return mk(200, { ok: true, status: "complete", positions: SYNTH_PORTFOLIO_POPULATED.positions, account: { availableToTrade: 25.5, totalValue: 1225.5 } });
+    if (mode === "unauth") return mk(401, { connected: false, error: "No autorizado." });
+    if (mode === "empty") return mk(200, { connected: true, env: "live", fetchedAt: "2026-12-31T12:00:00.000Z", account: { currency: "EUR", totalValue: 0, availableToTrade: 0 }, composition: { baseCurrency: "EUR", valuationStatus: "empty", investedValue: 0, positionCount: 0, concentration: null, exposures: { byQuoteCurrency: [], byInstrumentType: [] }, topHoldings: [] } });
+    return mk(200, SYNTH_PORTFOLIO_INTELLIGENCE);
   }
   if (url.pathname === "/api/news") return mk(200, SYNTH_NEWS);
   if (url.pathname === "/api/analyze") {
@@ -433,7 +461,7 @@ try {
     await pageDesk.locator("#ptab-summary").click();
     await pageDesk.waitForTimeout(150);
     const known = (await pageDesk.locator("#perf-known-total-result").textContent() || "").trim();
-    assert.ok(known.includes("135.25"), `Expected known total 135.25, got: ${known}`);
+    assert.ok(known.includes("153.40"), `Expected known total 153.40, got: ${known}`);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "05-desktop-performance.png"), fullPage: false });
     return `known="${known}"`;
   });
