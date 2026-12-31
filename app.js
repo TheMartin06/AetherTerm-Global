@@ -5455,7 +5455,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           '<span class="flex items-center gap-1.5 text-slate-200 min-w-0 truncate">' +
           '<span class="w-1.5 h-1.5 shrink-0 rounded-full ' + dotClass + '"></span>' +
           '<span class="truncate">' + escapeHtml(session.name) + '</span></span>' +
-          '<span class="' + textClass + ' sm:whitespace-nowrap text-right min-w-0">' + escapeHtml(status.label) + '</span>' +
+          '<span class="' + textClass + ' text-right min-w-0">' + escapeHtml(status.label) + '</span>' +
           '</div>';
       }).join('');
     }
