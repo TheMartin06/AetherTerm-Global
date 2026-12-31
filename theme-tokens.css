@@ -131,9 +131,15 @@ html[data-theme="light"] .bg-term-card\/70,
 html[data-theme="light"] .bg-term-card\/60 { background-color: var(--card) !important; }
 html[data-theme="light"] .bg-term-elevated,
 html[data-theme="light"] .bg-term-elevated\/70 { background-color: var(--elevated) !important; }
+html[data-theme="light"] .bg-term-bg\/90,
 html[data-theme="light"] .bg-term-bg\/80,
 html[data-theme="light"] .bg-term-bg\/70,
-html[data-theme="light"] .bg-term-bg\/60 { background-color: rgba(244, 241, 234, 0.92) !important; }
+html[data-theme="light"] .bg-term-bg\/60 { background-color: rgba(244, 241, 234, 0.94) !important; }
+html[data-theme="light"] .text-slate-100,
+html[data-theme="light"] .text-stone-100 { color: #1c1914 !important; }
+html[data-theme="light"] .text-amber-100 { color: #613d05 !important; }
+html[data-theme="light"] .text-emerald-100 { color: #0f4d2f !important; }
+html[data-theme="light"] .text-rose-100 { color: #7c1f1f !important; }
 html[data-theme="light"] .bg-slate-700,
 html[data-theme="light"] .bg-slate-800,
 html[data-theme="light"] .bg-slate-900 { background-color: #e6e0d3 !important; color: #2a251e !important; }
@@ -259,5 +265,33 @@ html[data-theme="light"] .ui-pref-pill.active {
   #t212-portfolio-strip {
     gap: 8px;
     padding-left: 8px;
+  }
+}
+
+/* Phase 3: CFD visual differentiation & KPI grid closure */
+.cfd-margin-panel {
+  border: 1px solid rgba(212, 155, 66, 0.45);
+  background: rgba(212, 155, 66, 0.08);
+  border-radius: 0.625rem;
+  padding: 10px 12px;
+}
+html[data-theme="light"] .cfd-margin-panel {
+  background: rgba(154, 101, 16, 0.08);
+  border-color: rgba(154, 101, 16, 0.38);
+}
+.quick-empty-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 0.5rem;
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #perf-pane-summary .grid.lg\:grid-cols-3 > .editorial-metric-cell:last-child:nth-child(odd) {
+    grid-column: span 2;
   }
 }

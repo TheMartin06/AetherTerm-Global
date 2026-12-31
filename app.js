@@ -8924,6 +8924,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         ? 'flex flex-wrap items-center gap-1.5 py-1'
         : 'flex items-center gap-1.5 overflow-x-auto pb-1';
 
+      if (!filtered.length) {
+        container.innerHTML = `<div class="quick-empty-box"><span>Sin activos para «${escapeHtml(filterText)}».</span><button type="button" id="btn-clear-quick-filter" class="text-amber-300 underline font-semibold">Limpiar filtro</button></div>`;
+        const clearBtn = document.getElementById('btn-clear-quick-filter');
+        if (clearBtn) {
+          clearBtn.addEventListener('click', () => {
+            const inp = document.getElementById('quick-filter-input');
+            if (inp) inp.value = '';
+            renderQuickAssetsBar();
+          });
+        }
+        return;
+      }
+
       container.innerHTML = filtered.map((a) => {
         const realIdx = quickAssetsList.indexOf(a);
         const isActive = appState.activeSymbol === a.symbol;
@@ -9372,6 +9385,27 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       calculateT212Risk();
     }
 
+    let lastCalcNotionalEur = null;
+
+    function updateCfdMarginEstimate() {
+      const panel = document.getElementById('cfd-margin-panel');
+      if (!panel) return;
+      const isCfd = appState.accountMode === 'CFD';
+      panel.classList.toggle('hidden', !isCfd);
+      if (!isCfd) return;
+      const levEl = document.getElementById('cfd-leverage-select');
+      const lev = Math.max(1, Number(levEl ? levEl.value : 5) || 5);
+      const notionalEl = document.getElementById('cfd-out-notional');
+      const marginEl = document.getElementById('cfd-out-margin');
+      if (Number.isFinite(lastCalcNotionalEur) && lastCalcNotionalEur > 0) {
+        if (notionalEl) notionalEl.textContent = `${lastCalcNotionalEur.toFixed(2)} €`;
+        if (marginEl) marginEl.textContent = `${(lastCalcNotionalEur / lev).toFixed(2)} €`;
+      } else {
+        if (notionalEl) notionalEl.textContent = '-- €';
+        if (marginEl) marginEl.textContent = '-- €';
+      }
+    }
+
     function setAccountMode(mode, recalc = true) {
       appState.accountMode = mode;
       const invBtn = document.getElementById('mode-invest-btn');
@@ -9394,6 +9428,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }
 
       if (recalc) calculateT212Risk();
+      updateCfdMarginEstimate();
     }
 
     function updateFxWarningBanner() {
@@ -9474,7 +9509,78 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       document.getElementById('t212-out-risk').textContent = `-${actualRiskEur.toFixed(2)} €`;
       document.getElementById('t212-out-tp').textContent = entry > 0 ? tpPrice.toFixed(decimals) : '0.00';
       document.getElementById('t212-out-reward').textContent = `+${actualRewardEur.toFixed(2)} €`;
+      lastCalcNotionalEur = Number.isFinite(notionalEur) ? notionalEur : null;
+      updateCfdMarginEstimate();
     }
+
+    window.refreshUiTechStatus = function() {
+      const box = document.getElementById('ui-prefs-tech-rows');
+      if (!box) return;
+      const st = serverIntegrationStatus || {};
+      const dep = st.deployment || {};
+      const t2 = st.trading212 || {};
+      const gm = st.gemini || {};
+      const rows = [
+        ['Entorno', dep.isPreview ? 'PREVIEW (cron bloqueado)' : (dep.environment || 'Sin confirmar')],
+        ['Trading 212', t2.configured ? `${String(t2.environment || 'live').toUpperCase()} · SOLO LECTURA` : 'No configurado'],
+        ['Gemini IA', gm.configured ? 'Configurado en servidor' : 'No configurado'],
+        ['Exportación CSV', t2.exportsEnabled ? 'Habilitada' : 'Bloqueada por defecto'],
+        ['Conciliación T-05', 'Parcial (−0,27 EUR · sin ajuste artificial)']
+      ];
+      box.innerHTML = rows.map(([label, val]) =>
+        `<div class="flex items-center justify-between gap-2 py-1 border-b border-term-border/60 last:border-b-0">` +
+          `<span class="text-slate-400">${escapeHtml(label)}</span>` +
+          `<span class="text-white font-semibold text-right">${escapeHtml(val)}</span>` +
+        `</div>`
+      ).join('');
+    };
+
+    window.openSnapshotPreviewModal = function() {
+      const modal = document.getElementById('snapshot-preview-modal');
+      const body = document.getElementById('snapshot-preview-body');
+      if (!modal || !body) return;
+      const srvList = Array.isArray(serverSnapshotsList) ? serverSnapshotsList : [];
+      const localList = Array.isArray(dailySnapshotsList) ? dailySnapshotsList : [];
+      const latestSrv = srvList.length ? srvList[srvList.length - 1] : null;
+      const latestLocal = localList.length ? localList[localList.length - 1] : null;
+      const cash = t212AccountState && t212AccountState.cash ? t212AccountState.cash : null;
+
+      if (!latestSrv && !latestLocal && !cash) {
+        body.innerHTML = `<div class="p-3 rounded-lg bg-term-bg border border-term-border text-slate-400">Sin snapshot disponible en memoria ni en historial local todavía.</div>`;
+      } else {
+        const rows = [];
+        if (latestSrv) {
+          rows.push(['Fecha (Neon)', latestSrv.capturedAt || latestSrv.date || '—']);
+          rows.push(['Valor total (Neon)', Number.isFinite(Number(latestSrv.totalValue ?? latestSrv.total)) ? `${Number(latestSrv.totalValue ?? latestSrv.total).toFixed(2)} €` : '—']);
+          rows.push(['Estado', latestSrv.dataStatus || latestSrv.data_status || 'complete']);
+        } else if (latestLocal) {
+          rows.push(['Fecha (local)', latestLocal.date || '—']);
+          rows.push(['Valor total', Number.isFinite(Number(latestLocal.total)) ? `${Number(latestLocal.total).toFixed(2)} €` : '—']);
+          rows.push(['Efectivo libre', Number.isFinite(Number(latestLocal.free)) ? `${Number(latestLocal.free).toFixed(2)} €` : '—']);
+        }
+        if (cash) {
+          rows.push(['Cuenta actual (total)', Number.isFinite(Number(cash.total)) ? `${Number(cash.total).toFixed(2)} €` : '—']);
+          rows.push(['Cuenta actual (libre)', Number.isFinite(Number(cash.free)) ? `${Number(cash.free).toFixed(2)} €` : '—']);
+          rows.push(['Posiciones cargadas', String(Array.isArray(lastDedupedPositions) ? lastDedupedPositions.length : 0)]);
+        }
+        rows.push(['Estado T-05', 'Parcial (−0,27 EUR)']);
+        body.innerHTML = rows.map(([k, v]) =>
+          `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-term-bg border border-term-border">` +
+            `<span class="text-slate-400">${escapeHtml(k)}</span>` +
+            `<span class="text-white font-bold">${escapeHtml(v)}</span>` +
+          `</div>`
+        ).join('');
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeSnapshotPreviewModal = function() {
+      const modal = document.getElementById('snapshot-preview-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
 
     function changeTimeframe(tf) {
       appState.timeframe = tf;

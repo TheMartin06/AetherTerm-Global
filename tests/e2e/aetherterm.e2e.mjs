@@ -554,6 +554,44 @@ try {
     return "Light/Dark + economic light + UI prefs modal OK";
   });
 
+  await check("E2E-29", "Phase 3 CFD margin panel, quick empty filter, real tech status & snapshot modal", async () => {
+    // 1. CFD visual differentiation
+    await pageDesk.locator("#mode-cfd-btn").click();
+    await pageDesk.waitForTimeout(150);
+    assert.equal(await pageDesk.locator("#cfd-margin-panel").isVisible(), true, "CFD margin panel should show in CFD mode");
+    await pageDesk.locator("#cfd-leverage-select").selectOption("10");
+    await pageDesk.evaluate(() => document.getElementById("cfd-margin-panel")?.scrollIntoView({ block: "center" }));
+    await pageDesk.waitForTimeout(150);
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "22-phase3-cfd-panel.png"), fullPage: false });
+    await pageDesk.locator("#mode-invest-btn").click();
+    assert.equal(await pageDesk.locator("#cfd-margin-panel").isVisible(), false, "CFD panel must hide in INVEST mode");
+
+    // 2. Quick filter empty state + clear button
+    await pageDesk.locator("#quick-filter-input").fill("ZZZZ_NO_MATCH");
+    await pageDesk.locator("#quick-filter-input").dispatchEvent("input");
+    await pageDesk.waitForTimeout(150);
+    assert.ok((await pageDesk.locator("#quick-assets-bar").textContent()).includes("Sin activos"), "Empty filter message missing");
+    await pageDesk.locator("#btn-clear-quick-filter").click();
+    assert.equal(await pageDesk.locator("#quick-filter-input").inputValue(), "");
+
+    // 3. Real technical status inside UI Prefs modal
+    await pageDesk.locator("#btn-ui-prefs").click();
+    await pageDesk.waitForTimeout(150);
+    const techText = await pageDesk.locator("#ui-prefs-tech-rows").textContent();
+    assert.ok(techText.includes("SOLO LECTURA") && techText.includes("T-05"), `Unexpected tech status: ${techText}`);
+    await pageDesk.locator('[data-csp-action="114"]').first().click();
+
+    // 4. Snapshot preview modal
+    await pageDesk.locator("#btn-snapshot-preview").click();
+    await pageDesk.waitForTimeout(150);
+    assert.equal(await pageDesk.locator("#snapshot-preview-modal").isVisible(), true);
+    const snapText = await pageDesk.locator("#snapshot-preview-body").textContent();
+    assert.ok(snapText.includes("1225.50") || snapText.includes("T-05"), `Unexpected snapshot modal: ${snapText}`);
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "23-phase3-snapshot-modal.png"), fullPage: false });
+    await pageDesk.locator('[data-csp-action="123"]').first().click();
+    return "CFD margin panel, empty filter, tech status & snapshot preview OK";
+  });
+
   await check("E2E-08", "Snapshot vigilance/evolution & closing/backup sections visible", async () => {
     await pageDesk.evaluate(() => {
       const el = document.getElementById("vigilance-section");

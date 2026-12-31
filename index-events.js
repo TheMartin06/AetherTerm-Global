@@ -508,6 +508,18 @@
   "119": {
     type: "click",
     run: () => { if (typeof toggleUiMotion === "function") toggleUiMotion(); }
+  },
+  "120": {
+    type: "change",
+    run: () => { if (typeof updateCfdMarginEstimate === "function") updateCfdMarginEstimate(); }
+  },
+  "122": {
+    type: "click",
+    run: () => { if (typeof openSnapshotPreviewModal === "function") openSnapshotPreviewModal(); }
+  },
+  "123": {
+    type: "click",
+    run: () => { if (typeof closeSnapshotPreviewModal === "function") closeSnapshotPreviewModal(); }
   }
   };
 

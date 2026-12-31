@@ -647,6 +647,33 @@
           <div id="account-mode-banner" class="px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
             <span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>
           </div>
+
+          <div id="cfd-margin-panel" class="hidden cfd-margin-panel space-y-2 text-[11px] font-mono">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-amber-300">Estimador de margen CFD (orientativo · no modifica calc.js)</span>
+              <div class="flex items-center gap-1.5">
+                <label for="cfd-leverage-select" class="text-[10px] text-slate-400">Apalancamiento:</label>
+                <select id="cfd-leverage-select" data-csp-action="120"
+                  class="bg-term-card border border-term-border rounded px-1.5 py-0.5 text-[10px] font-mono text-amber-300 outline-none">
+                  <option value="2">2x (50% margen)</option>
+                  <option value="5" selected>5x (20% margen)</option>
+                  <option value="10">10x (10% margen)</option>
+                  <option value="20">20x (5% margen)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="bg-term-bg rounded-lg px-2.5 py-1.5 border border-term-border">
+                <span class="text-[10px] text-slate-400 block">Exposición nocional</span>
+                <strong id="cfd-out-notional" class="text-white">-- €</strong>
+              </div>
+              <div class="bg-term-bg rounded-lg px-2.5 py-1.5 border border-term-border">
+                <span class="text-[10px] text-slate-400 block">Margen est. requerido</span>
+                <strong id="cfd-out-margin" class="text-amber-300">-- €</strong>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-400">Producto apalancado con riesgo elevado de pérdida rápida. AetherTerm es solo lectura y nunca envía órdenes.</p>
+          </div>
         </div>
 
       </section>
@@ -1514,6 +1541,10 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-csp-action="122" id="btn-snapshot-preview"
+            class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-200 transition">
+            Ver último snapshot
+          </button>
           <button type="button" data-csp-action="65"
             class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold transition">
             Guardar foto diaria
@@ -1862,6 +1893,23 @@
       </div>
       <div class="flex justify-end pt-2">
         <button type="button" data-csp-action="114" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISTA PREVIA DE SNAPSHOT REAL (v1.16 FASE 3) -->
+  <div id="snapshot-preview-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="Detalle del último snapshot">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Último snapshot disponible (solo lectura)</h3>
+          <p class="text-[11px] text-slate-400">Datos reales presentes en memoria / historial local.</p>
+        </div>
+        <button type="button" data-csp-action="123" aria-label="Cerrar detalle de snapshot" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white border border-term-border">✕</button>
+      </div>
+      <div id="snapshot-preview-body" class="space-y-2 text-xs font-mono text-slate-300"></div>
+      <div class="flex justify-end">
+        <button type="button" data-csp-action="123" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
       </div>
     </div>
   </div>
