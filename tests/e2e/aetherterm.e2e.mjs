@@ -218,14 +218,19 @@ function respondSyntheticApi(url, method, mode = "populated") {
   if (url.pathname === "/api/news") return mk(200, SYNTH_NEWS);
   if (url.pathname === "/api/analyze") {
     return mk(200, {
-      items: [],
+      items: [
+        { idx: 0, titleEs: "Titular sintético Europa", summaryEs: "Sesión europea estable (mock).", region: "Europa", lat: 50.1, lng: 8.7, hubKey: "FRANKFURT", impactLevel: "high", asset: "EURO", direction: "up", impactLabel: "EUR +", tvSymbol: "FX:EURUSD" },
+        { idx: 1, titleEs: "Titular sintético EE. UU.", summaryEs: "Rendimientos estables (mock).", region: "Norteamérica", lat: 40.7, lng: -74.0, hubKey: "NEWYORK", impactLevel: "critical", asset: "USD", direction: "down", impactLabel: "UST", tvSymbol: "OANDA:XAUUSD" },
+        { idx: 2, titleEs: "Titular sintético Londres", summaryEs: "Oro en rango de referencia (mock).", region: "Reino Unido", lat: 51.5, lng: -0.1, hubKey: "LONDON", impactLevel: "medium", asset: "ORO", direction: "up", impactLabel: "XAU", tvSymbol: "OANDA:XAUUSD" },
+        { idx: 3, titleEs: "Titular sintético Asia", summaryEs: "Cierre mixto en Asia (mock).", region: "Asia", lat: 35.7, lng: 139.7, hubKey: "TOKYO", impactLevel: "medium", asset: "JPY", direction: "neutral", impactLabel: "TOPIX", tvSymbol: "FX:USDJPY" }
+      ],
       situation: {
         situationTitle: "Resumen sintético de mercado",
         situationSummary: "Datos de demostración local sin conexión externa.",
         bias: "Neutral",
         keyDrivers: ["Entorno sintético aislado"],
         region: "Europa",
-        hubKey: "europe",
+        hubKey: "FRANKFURT",
         impactLevel: "medium"
       }
     });
@@ -345,7 +350,10 @@ async function setupRoutes(page, stateRef, latencyMs = 0) {
 fs.mkdirSync(EV_DIR, { recursive: true });
 const chromium = await loadChromium();
 const executablePath = findChromeExecutable();
-const launchOpts = executablePath ? { executablePath, headless: true } : { headless: true };
+const webglArgs = ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+const launchOpts = executablePath
+  ? { executablePath, headless: true, args: webglArgs }
+  : { headless: true, args: webglArgs };
 const { server, secHeaders } = await startStaticServer({ serveMockApi: false });
 const port = server.address().port;
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -474,6 +482,48 @@ try {
     await pageDesk.locator('[data-news-view-mode="ACTIVE"]').click();
     await pageDesk.waitForTimeout(300);
     return `initialNewsCalls=${JSON.stringify(initialNewsCallsSnapshot)}, dupes=0, Global/Active toggle OK`;
+  });
+
+  await check("E2E-25", "Dual-Mode 3D Globe renders Terrestre & Económico with 0 CDN refs", async () => {
+    await pageDesk.evaluate(() => document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" }));
+    await pageDesk.waitForTimeout(800);
+    assert.ok(await pageDesk.locator("#globe-canvas").isVisible(), "Globe canvas missing");
+    assert.equal(await pageDesk.locator("#btn-globe-skin-realistic").getAttribute("aria-pressed"), "true");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "15-globe-realistic.png"), fullPage: false });
+
+    await pageDesk.locator("#btn-globe-skin-economic").click();
+    await pageDesk.waitForTimeout(700);
+    await pageDesk.evaluate(() => document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" }));
+    await pageDesk.waitForTimeout(250);
+    assert.equal(await pageDesk.locator("#btn-globe-skin-economic").getAttribute("aria-pressed"), "true");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "16-globe-economic.png"), fullPage: false });
+
+    const forbiddenCdn = deskStats.externalBlocked.filter((u) => /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(u));
+    assert.equal(forbiddenCdn.length, 0, `Removed CDN still requested: ${forbiddenCdn.join(", ")}`);
+    return "Terrestre + Económico OK, removed CDNs requested=0";
+  });
+
+  await check("E2E-26", "Globe honest layers, zoom controls & accessible 2D fallback", async () => {
+    const layersText = await pageDesk.locator(".globe-layers-bar").textContent();
+    assert.ok(layersText.includes("Macro · Sin dato") && layersText.includes("PIB · Sin dato"), "Honest unavailable layers missing");
+
+    await pageDesk.locator("#btn-glayer-flows").click();
+    assert.equal(await pageDesk.locator("#btn-glayer-flows").getAttribute("aria-pressed"), "false");
+    await pageDesk.locator("#btn-glayer-flows").click();
+    assert.equal(await pageDesk.locator("#btn-glayer-flows").getAttribute("aria-pressed"), "true");
+
+    await pageDesk.locator("#btn-globe-zoom-in").click();
+    await pageDesk.locator("#btn-globe-zoom-out").click();
+
+    await pageDesk.locator("#btn-globe-fallback-2d").click();
+    await pageDesk.waitForTimeout(200);
+    assert.equal(await pageDesk.locator("#globe-fallback-2d-panel").isVisible(), true, "2D fallback panel should be visible");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "17-globe-fallback-2d.png"), fullPage: false });
+
+    await pageDesk.locator("#btn-globe-fallback-2d").click();
+    await pageDesk.locator("#btn-globe-skin-realistic").click();
+    await pageDesk.waitForTimeout(300);
+    return "honest layers, zoom, 2D fallback toggle OK";
   });
 
   await check("E2E-08", "Snapshot vigilance/evolution & closing/backup sections visible", async () => {
@@ -661,6 +711,24 @@ try {
     await pageMob.waitForTimeout(150);
     await pageMob.screenshot({ path: path.join(EV_DIR, "12-mobile-portfolio.png"), fullPage: false });
     return `maxOverflow=${maxOverflow}px, 5 tabs OK, pageerrors=0`;
+  });
+
+  await check("E2E-27", "Mobile 390x844 globe view renders with 0 overflow & touch-friendly controls", async () => {
+    await pageMob.locator("#mtab-globe").click();
+    await pageMob.waitForTimeout(400);
+    await pageMob.evaluate(() => {
+      document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" });
+    });
+    await pageMob.waitForTimeout(600);
+    const ov = await pageMob.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.equal(ov, 0, `Mobile globe overflow: ${ov}px`);
+    const minH = await pageMob.evaluate(() => {
+      const btns = [...document.querySelectorAll(".globe-mode-btn, .globe-tool-btn, .globe-layer-chip")].filter((el) => el.tagName === "BUTTON");
+      return Math.min(...btns.map((b) => Math.round(b.getBoundingClientRect().height)));
+    });
+    assert.ok(minH >= 36, `Globe mobile touch target too small: ${minH}px`);
+    await pageMob.screenshot({ path: path.join(EV_DIR, "18-mobile-globe.png"), fullPage: false });
+    return `overflow=${ov}px, minGlobeTouchHeight=${minH}px`;
   });
   await ctxMob.close();
 

@@ -9528,10 +9528,28 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     // GLOBO TERRÁQUEO 3D
     // -----------------------------------------------------------------------
     let scene, camera, renderer, globeGroup, earthMesh;
+    let globeTopology = null;
+    let globeGeoFeatures = null;
+    let globeEconomicTexture = null;
+    let globeRealisticMaterial = null;
+    let globeEconomicMaterial = null;
+    let globeBordersLine = null;
+    let globeNightMesh = null;
+    let globeCloudsMesh = null;
+    let globeAtmoMesh = null;
+    let globeStarfield = null;
+    let globeHubMeshes = [];
+    let globeHubPinEls = [];
+    let globeSkin = 'realistic';
+    let globeFallback2D = false;
+    let globeLayers = { news: true, exchanges: true, flows: true, geopolitics: false };
+    let globeReducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let globeRafId = null;
     let pinMeshes = [], pulseRings = [], arcLines = [];
     let isDragging = false, prevMouse = { x: 0, y: 0 };
     let targetRotation = { x: 0.45, y: -1.75 };
     let raycaster, mouseVector;
+    const globeSunDir = (typeof THREE !== 'undefined') ? new THREE.Vector3(-4.5, 2.6, 3.8) : null;
 
     function latLngToVector3(lat, lng, radius) {
       const phi = (90 - lat) * (Math.PI / 180);
@@ -9705,13 +9723,343 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       }, true);
     }
 
+    function getGlobeDualHelper() {
+      return window.AetherGlobeDualMode || null;
+    }
+
+    function filterActiveGlobeNews(items = globeNewsItems) {
+      const rows = Array.isArray(items) ? items : [];
+      if (!globeLayers.news && !globeLayers.geopolitics) return [];
+      return rows.filter((item) => {
+        if (!item) return false;
+        const helper = getGlobeDualHelper();
+        const valid = helper
+          ? helper.isValidCoordinate(item.lat, item.lng)
+          : (item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined &&
+            Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng)));
+        if (!valid) return false;
+        if (globeLayers.geopolitics && !globeLayers.news) {
+          return item.impactLevel === 'critical' || item.impactLevel === 'high';
+        }
+        return true;
+      });
+    }
+
+    function renderGlobeFallback2DList() {
+      const list = document.getElementById('globe-fallback-2d-list');
+      if (!list) return;
+      const items = filterActiveGlobeNews(globeNewsItems);
+      const hubEntries = globeLayers.exchanges ? Object.entries(FINANCIAL_HUBS) : [];
+      const parts = [];
+
+      if (items.length > 0) {
+        items.forEach((item) => {
+          const badge = item.impactLevel === 'critical' ? 'CRÍTICO' : item.impactLevel === 'high' ? 'ALTO' : 'MEDIA';
+          const cls = item.impactLevel === 'critical' ? 'text-rose-300' : item.impactLevel === 'high' ? 'text-amber-300' : 'text-emerald-300';
+          parts.push(
+            `<button type="button" class="globe-fallback-item" data-fallback-news-id="${escapeHtml(String(item.id || ''))}">` +
+              `<div class="min-w-0">` +
+                `<div class="text-xs font-bold text-white truncate">${escapeHtml(item.title || '')}</div>` +
+                `<div class="text-[10px] font-mono text-slate-400 mt-0.5">${escapeHtml(item.region || 'Sin región')} · ${Number(item.lat).toFixed(1)}, ${Number(item.lng).toFixed(1)}</div>` +
+              `</div>` +
+              `<span class="text-[10px] font-mono font-bold shrink-0 ${cls}">${badge}</span>` +
+            `</button>`
+          );
+        });
+      }
+
+      hubEntries.forEach(([key, hub]) => {
+        parts.push(
+          `<button type="button" class="globe-fallback-item" data-fallback-hub-key="${escapeHtml(key)}">` +
+            `<div class="min-w-0">` +
+              `<div class="text-xs font-bold text-amber-300">${escapeHtml(hub.name)}</div>` +
+              `<div class="text-[10px] font-mono text-slate-400">Hub financiero real · ${hub.lat.toFixed(2)}, ${hub.lng.toFixed(2)}</div>` +
+            `</div>` +
+            `<span class="text-[10px] font-mono text-slate-300 shrink-0">HUB</span>` +
+          `</button>`
+        );
+      });
+
+      list.innerHTML = parts.length
+        ? parts.join('')
+        : `<div class="globe-fallback-empty">Sin elementos geolocalizados activos para las capas seleccionadas.</div>`;
+
+      list.querySelectorAll('[data-fallback-news-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nid = btn.getAttribute('data-fallback-news-id');
+          if (nid && typeof window.selectRealNewsItem === 'function') {
+            window.selectRealNewsItem(nid, false, true);
+          }
+        });
+      });
+      list.querySelectorAll('[data-fallback-hub-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hkey = btn.getAttribute('data-fallback-hub-key');
+          const hub = FINANCIAL_HUBS[hkey];
+          if (hub && !globeFallback2D && renderer) {
+            focusGlobeOnCoords(hub.lat, hub.lng);
+          }
+        });
+      });
+    }
+
+    function syncGlobeControlsUI() {
+      const btnReal = document.getElementById('btn-globe-skin-realistic');
+      const btnEcon = document.getElementById('btn-globe-skin-economic');
+      const btn2d = document.getElementById('btn-globe-fallback-2d');
+      const panel2d = document.getElementById('globe-fallback-2d-panel');
+      const pinLayer = document.getElementById('globe-hub-pin-layer');
+      const canvasEl = document.getElementById('globe-canvas');
+      const legendTitle = document.getElementById('globe-legend-title');
+
+      if (btnReal) {
+        const active = globeSkin === 'realistic' && !globeFallback2D;
+        btnReal.classList.toggle('active', active);
+        btnReal.setAttribute('aria-pressed', String(active));
+      }
+      if (btnEcon) {
+        const active = globeSkin === 'economic' && !globeFallback2D;
+        btnEcon.classList.toggle('active', active);
+        btnEcon.setAttribute('aria-pressed', String(active));
+      }
+      if (btn2d) {
+        btn2d.classList.toggle('active', globeFallback2D);
+        btn2d.setAttribute('aria-pressed', String(globeFallback2D));
+        btn2d.textContent = globeFallback2D ? 'Globo 3D' : 'Vista 2D';
+      }
+      if (panel2d) panel2d.classList.toggle('hidden', !globeFallback2D);
+      if (pinLayer) pinLayer.classList.toggle('hidden', globeFallback2D);
+      if (canvasEl) canvasEl.style.visibility = globeFallback2D ? 'hidden' : 'visible';
+      if (legendTitle) {
+        legendTitle.textContent = globeSkin === 'economic'
+          ? 'Actividad'
+          : 'Impacto';
+      }
+
+      const layerLabels = {
+        news: 'Noticias',
+        exchanges: 'Hubs',
+        flows: 'Arcos',
+        geopolitics: 'Geopolítica'
+      };
+      Object.keys(layerLabels).forEach((k) => {
+        const el = document.getElementById('btn-glayer-' + k);
+        if (!el) return;
+        const on = Boolean(globeLayers[k]);
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-pressed', String(on));
+        el.textContent = (on ? '✓ ' : '○ ') + layerLabels[k];
+      });
+    }
+
+    function applyGlobeSkin() {
+      const helper = getGlobeDualHelper();
+      if (!earthMesh || !scene || !globeGroup || typeof THREE === 'undefined') {
+        syncGlobeControlsUI();
+        return;
+      }
+
+      const isReal = globeSkin === 'realistic';
+      if (isReal && helper) {
+        if (!globeRealisticMaterial) {
+          globeRealisticMaterial = helper.createRealisticMaterial(THREE);
+        }
+        earthMesh.material = globeRealisticMaterial;
+        earthMesh.material.needsUpdate = true;
+
+        if (!globeNightMesh && globeSunDir) {
+          globeNightMesh = helper.createNightLightsMesh(THREE, 1.855, globeSunDir);
+          globeGroup.add(globeNightMesh);
+        }
+        if (!globeCloudsMesh) {
+          globeCloudsMesh = helper.createCloudsMesh(THREE, 1.878);
+          globeGroup.add(globeCloudsMesh);
+        }
+        if (!globeBordersLine && globeTopology) {
+          globeBordersLine = helper.buildBorderLines(THREE, globeTopology, 1.858, latLngToVector3);
+          if (globeBordersLine) globeGroup.add(globeBordersLine);
+        }
+        if (globeNightMesh) globeNightMesh.visible = true;
+        if (globeCloudsMesh) globeCloudsMesh.visible = true;
+        if (globeBordersLine) globeBordersLine.visible = true;
+      } else {
+        if (globeGeoFeatures && helper) {
+          if (globeEconomicTexture) globeEconomicTexture.dispose();
+          globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems);
+          if (!globeEconomicMaterial) {
+            globeEconomicMaterial = new THREE.MeshLambertMaterial({ map: globeEconomicTexture });
+          } else {
+            globeEconomicMaterial.map = globeEconomicTexture;
+            globeEconomicMaterial.needsUpdate = true;
+          }
+          earthMesh.material = globeEconomicMaterial;
+          earthMesh.material.needsUpdate = true;
+        }
+        if (globeNightMesh) globeNightMesh.visible = false;
+        if (globeCloudsMesh) globeCloudsMesh.visible = false;
+        if (globeBordersLine) globeBordersLine.visible = false;
+      }
+
+      if (globeAtmoMesh) {
+        scene.remove(globeAtmoMesh);
+        helper?.disposeObject(globeAtmoMesh);
+        globeAtmoMesh = null;
+      }
+      if (helper) {
+        globeAtmoMesh = helper.createAtmosphereMesh(THREE, 2.09, isReal);
+        scene.add(globeAtmoMesh);
+      }
+
+      syncGlobeControlsUI();
+      renderGlobeFrameOnce();
+    }
+
+    function setGlobeSkin(skin) {
+      globeSkin = skin === 'economic' ? 'economic' : 'realistic';
+      globeFallback2D = false;
+      applyGlobeSkin();
+      renderGlobeFallback2DList();
+    }
+
+    function toggleGlobeFallback2D() {
+      if (!renderer && globeFallback2D) {
+        showToast('WebGL no está disponible en este navegador; permanece en Vista 2D.', 'info');
+        return;
+      }
+      globeFallback2D = !globeFallback2D;
+      syncGlobeControlsUI();
+      if (globeFallback2D) {
+        renderGlobeFallback2DList();
+      } else {
+        renderGlobeFrameOnce();
+      }
+    }
+
+    function zoomGlobeBy(delta) {
+      if (!camera) return;
+      camera.position.z = Math.max(3.2, Math.min(11.5, camera.position.z + delta));
+      renderGlobeFrameOnce();
+    }
+
+    function toggleGlobeLayer(key) {
+      if (!Object.prototype.hasOwnProperty.call(globeLayers, key)) return;
+      globeLayers[key] = !globeLayers[key];
+      syncGlobeControlsUI();
+      rebuildGlobeMarkersAndArcs();
+      renderGlobeFallback2DList();
+      renderGlobeFrameOnce();
+    }
+
+    function rebuildGlobeHubMarkers() {
+      const helper = getGlobeDualHelper();
+      const pinLayer = document.getElementById('globe-hub-pin-layer');
+      globeHubMeshes.forEach((m) => {
+        globeGroup?.remove(m);
+        helper?.disposeObject(m);
+      });
+      globeHubMeshes = [];
+      globeHubPinEls = [];
+      if (pinLayer) pinLayer.innerHTML = '';
+
+      if (!globeGroup || !globeLayers.exchanges || typeof THREE === 'undefined') return;
+
+      const radius = 1.862;
+      Object.entries(FINANCIAL_HUBS).forEach(([key, hub]) => {
+        const pos = latLngToVector3(hub.lat, hub.lng, radius);
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.026, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xf6d591 })
+        );
+        dot.position.copy(pos);
+        globeGroup.add(dot);
+        globeHubMeshes.push(dot);
+
+        if (pinLayer) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'globe-hub-pin';
+          btn.textContent = (helper && helper.HUB_SHORT_LABELS[key]) || key.slice(0, 3);
+          btn.title = hub.name;
+          btn.setAttribute('aria-label', hub.name);
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            focusGlobeOnCoords(hub.lat, hub.lng);
+          });
+          pinLayer.appendChild(btn);
+          globeHubPinEls.push({ id: key, localPos: pos, btn, w: 46, h: 18 });
+        }
+      });
+    }
+
+    function updateGlobeHubPinsOverlay() {
+      if (!renderer || !camera || !globeGroup || globeFallback2D || !globeHubPinEls.length) return;
+      const helper = getGlobeDualHelper();
+      const canvas = renderer.domElement;
+      const w = canvas.clientWidth || 420;
+      const h = canvas.clientHeight || 480;
+      const compact = w < 420;
+      const tmpWorld = new THREE.Vector3();
+      const tmpProj = new THREE.Vector3();
+      const tmpNormal = new THREE.Vector3();
+      const tmpCamDir = new THREE.Vector3();
+
+      globeGroup.updateMatrixWorld();
+      const candidates = [];
+
+      for (const rec of globeHubPinEls) {
+        tmpWorld.copy(rec.localPos).applyMatrix4(globeGroup.matrixWorld);
+        tmpNormal.copy(tmpWorld).normalize();
+        tmpCamDir.copy(camera.position).sub(tmpWorld).normalize();
+        const facing = tmpNormal.dot(tmpCamDir);
+        if (facing < 0.12) {
+          rec.btn.style.display = 'none';
+          continue;
+        }
+        tmpProj.copy(tmpWorld).project(camera);
+        candidates.push({
+          id: rec.id,
+          rec,
+          sx: (tmpProj.x * 0.5 + 0.5) * w,
+          sy: (-tmpProj.y * 0.5 + 0.5) * h,
+          facing,
+          w: rec.btn.offsetWidth || rec.w,
+          h: rec.btn.offsetHeight || rec.h,
+          priority: facing + (rec.id === 'LONDON' || rec.id === 'NEWYORK' || rec.id === 'FRANKFURT' ? 0.5 : 0)
+        });
+      }
+
+      const placed = helper
+        ? helper.computeDeclutteredPinPositions(candidates, w, h, compact)
+        : candidates.map((c) => ({ id: c.id, visible: true, x: c.sx, y: c.sy - 14 }));
+
+      for (const p of placed) {
+        const match = candidates.find((c) => c.id === p.id);
+        if (!match) continue;
+        if (!p.visible) {
+          match.rec.btn.style.display = 'none';
+          continue;
+        }
+        match.rec.btn.style.display = 'inline-flex';
+        match.rec.btn.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        match.rec.btn.style.opacity = String(Math.min(1, 0.45 + match.facing * 0.8));
+      }
+    }
+
+    function renderGlobeFrameOnce() {
+      if (!renderer || !scene || !camera || globeFallback2D) return;
+      renderer.render(scene, camera);
+      updateGlobeHubPinsOverlay();
+    }
+
     async function loadRealWorldCartography() {
       const badge = document.getElementById('globe-loading-badge');
+      const helper = getGlobeDualHelper();
       globeCartographyCoverage = 'loading';
       renderGlobeNewsCoverage();
       try {
-        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
-        if (!res.ok) throw new Error('El proveedor cartográfico ha respondido HTTP ' + res.status + '.');
+        const topoUrl = helper ? helper.ASSET_PATHS.countriesTopoJson : './assets/countries-110m.json';
+        const res = await fetch(topoUrl);
+        if (!res.ok) throw new Error('El proveedor cartográfico local ha respondido HTTP ' + res.status + '.');
         const topology = await res.json();
         if (typeof topojson === 'undefined' || !topology.objects?.countries) {
           throw new Error('La librería cartográfica o la capa de países no está disponible.');
@@ -9720,13 +10068,12 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!Array.isArray(geoData?.features) || !geoData.features.length) {
           throw new Error('La fuente cartográfica no contiene países para representar.');
         }
-        if (earthMesh) {
-          earthMesh.material.map = renderGeoJsonToTexture(geoData.features);
-          earthMesh.material.needsUpdate = true;
-        }
+        globeTopology = topology;
+        globeGeoFeatures = geoData.features;
+        applyGlobeSkin();
         globeCartographyCoverage = 'ready';
         if (badge) {
-          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Silueta Mundial Real (110m)</span>';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Cartografía Local (110m · Offline)</span>';
           setTimeout(() => badge.classList.add('opacity-70'), 2500);
         }
       } catch (error) {
@@ -9743,8 +10090,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     function initGlobe3D() {
       const container = document.getElementById('globe-container');
       const canvas = document.getElementById('globe-canvas');
+      const helper = getGlobeDualHelper();
+      syncGlobeControlsUI();
       if (typeof THREE === 'undefined') {
         globeRendererCoverage = 'error';
+        globeFallback2D = true;
+        syncGlobeControlsUI();
+        renderGlobeFallback2DList();
         renderGlobeNewsCoverage();
         return;
       }
@@ -9753,26 +10105,56 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const height = container.clientHeight || 550;
 
       scene = new THREE.Scene();
-      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 1000);
-      camera.position.z = 5.3;
+      const initAspect = width / height;
+      camera = new THREE.PerspectiveCamera(42, initAspect, 0.1, 1000);
+      camera.position.z = helper ? helper.computeBaseCameraDistance(initAspect, 5.7) : 5.7;
 
       try {
-        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
         renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        if (typeof THREE.ACESFilmicToneMapping !== 'undefined') {
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.15;
+        }
       } catch (error) {
         renderer = null;
         globeRendererCoverage = 'error';
+        globeFallback2D = true;
+        syncGlobeControlsUI();
+        renderGlobeFallback2DList();
         renderGlobeNewsCoverage();
         return;
       }
+
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        globeRendererCoverage = 'error';
+        globeFallback2D = true;
+        syncGlobeControlsUI();
+        renderGlobeFallback2DList();
+        renderGlobeNewsCoverage();
+      }, false);
+
       globeRendererCoverage = 'ready';
+      if (globeReducedMotion) {
+        appState.autoRotate = false;
+        updateAutoRotateBtnUI();
+      }
       renderGlobeNewsCoverage();
 
-      scene.add(new THREE.AmbientLight(0xefeae0, 0.92));
-      const dirLight = new THREE.DirectionalLight(0xd49b42, 0.35);
-      dirLight.position.set(5, 3, 5);
+      scene.add(new THREE.AmbientLight(0x9ab0cf, 0.56));
+      const dirLight = new THREE.DirectionalLight(0xfff7e6, 1.25);
+      dirLight.position.set(-4.5, 2.6, 3.8);
       scene.add(dirLight);
+      const rimLight = new THREE.DirectionalLight(0x4b8dff, 0.35);
+      rimLight.position.set(3.5, -1.5, -3.5);
+      scene.add(rimLight);
+
+      if (helper) {
+        globeStarfield = helper.createStarfield(THREE);
+        scene.add(globeStarfield);
+      }
 
       globeGroup = new THREE.Group();
       scene.add(globeGroup);
@@ -9782,18 +10164,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       baseCanvas.width = 64;
       baseCanvas.height = 32;
       const bCtx = baseCanvas.getContext('2d');
-      bCtx.fillStyle = '#151412';
+      bCtx.fillStyle = '#0e1622';
       bCtx.fillRect(0, 0, 64, 32);
 
       earthMesh = new THREE.Mesh(
         new THREE.SphereGeometry(radius, 64, 64),
-        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 8, specular: new THREE.Color(0x2a2824) })
+        new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(baseCanvas), shininess: 14, specular: new THREE.Color(0x2d4f73) })
       );
       globeGroup.add(earthMesh);
 
       raycaster = new THREE.Raycaster();
       mouseVector = new THREE.Vector2();
 
+      applyGlobeSkin();
       rebuildGlobeMarkersAndArcs();
       setupGlobeInteractions(canvas);
       loadRealWorldCartography();
@@ -9803,13 +10186,19 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const w = container.clientWidth;
         const h = container.clientHeight;
         if (w > 0 && h > 0) {
-          camera.aspect = w / h;
+          const aspect = w / h;
+          camera.aspect = aspect;
+          camera.position.z = helper ? helper.computeBaseCameraDistance(aspect, 5.6) : 5.6;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
+          renderGlobeFrameOnce();
         }
       };
 
       window.addEventListener('resize', syncGlobeViewportSize);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) renderGlobeFrameOnce();
+      });
 
       if (typeof ResizeObserver !== 'undefined') {
         const globeRo = new ResizeObserver(() => {
@@ -9841,22 +10230,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
     }
 
     function rebuildGlobeMarkersAndArcs() {
+      const helper = getGlobeDualHelper();
       if (!globeGroup) return;
-      pinMeshes.forEach(m => globeGroup.remove(m));
-      pulseRings.forEach(r => globeGroup.remove(r));
-      arcLines.forEach(a => globeGroup.remove(a));
+      pinMeshes.forEach(m => { globeGroup.remove(m); helper?.disposeObject(m); });
+      pulseRings.forEach(r => { globeGroup.remove(r); helper?.disposeObject(r); });
+      arcLines.forEach(a => { globeGroup.remove(a); helper?.disposeObject(a); });
       pinMeshes = [];
       pulseRings = [];
       arcLines = [];
 
-      const radius = 1.865;
+      const radius = 1.868;
+      const visibleNews = filterActiveGlobeNews(globeNewsItems);
 
-      globeNewsItems.forEach(item => {
-        if (item.lat === null || item.lat === undefined || item.lng === null || item.lng === undefined) return;
+      visibleNews.forEach(item => {
         const numLat = Number(item.lat);
         const numLng = Number(item.lng);
-        if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
-        const colorHex = item.impactLevel === 'critical' ? 0xc95b5b : item.impactLevel === 'high' ? 0xd49b42 : 0xa69f93;
+        const colorHex = item.impactLevel === 'critical' ? 0xc95b5b : item.impactLevel === 'high' ? 0xd49b42 : 0x4da373;
         const pos = latLngToVector3(numLat, numLng, radius);
 
         const pinMesh = new THREE.Mesh(
@@ -9878,25 +10267,38 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         globeGroup.add(ringMesh);
         pulseRings.push(ringMesh);
 
-        const hub = FINANCIAL_HUBS[item.hubKey];
-        if (hub) {
-          const endPos = latLngToVector3(hub.lat, hub.lng, radius);
-          if (pos.distanceTo(endPos) > 0.15) {
-            const arcGeometry = new THREE.BufferGeometry().setFromPoints(
-              buildArcPoints(pos, endPos, radius)
-            );
-            const arcMaterial = new THREE.LineBasicMaterial({
-              color: colorHex,
-              transparent: true,
-              opacity: 0.45,
-              depthWrite: false
-            });
-            const arcLine = new THREE.Line(arcGeometry, arcMaterial);
-            globeGroup.add(arcLine);
-            arcLines.push(arcLine);
+        if (globeLayers.flows) {
+          const hub = FINANCIAL_HUBS[item.hubKey];
+          if (hub) {
+            const endPos = latLngToVector3(hub.lat, hub.lng, radius);
+            if (pos.distanceTo(endPos) > 0.15) {
+              const arcGeometry = new THREE.BufferGeometry().setFromPoints(
+                buildArcPoints(pos, endPos, radius)
+              );
+              const arcMaterial = new THREE.LineBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.52,
+                depthWrite: false
+              });
+              const arcLine = new THREE.Line(arcGeometry, arcMaterial);
+              globeGroup.add(arcLine);
+              arcLines.push(arcLine);
+            }
           }
         }
       });
+
+      rebuildGlobeHubMarkers();
+      if (globeSkin === 'economic' && globeGeoFeatures && helper) {
+        if (globeEconomicTexture) globeEconomicTexture.dispose();
+        globeEconomicTexture = helper.buildEconomicTexture(THREE, globeGeoFeatures, globeNewsItems);
+        if (globeEconomicMaterial) {
+          globeEconomicMaterial.map = globeEconomicTexture;
+          globeEconomicMaterial.needsUpdate = true;
+        }
+      }
+      renderGlobeFallback2DList();
     }
 
     function setupGlobeInteractions(canvas) {
@@ -9955,8 +10357,22 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
       canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        camera.position.z = Math.max(3.3, Math.min(7.2, camera.position.z + e.deltaY * 0.0025));
+        camera.position.z = Math.max(3.2, Math.min(11.5, camera.position.z + e.deltaY * 0.004));
       }, { passive: false });
+
+      let pinchStartDist = null;
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (pinchStartDist !== null) {
+            camera.position.z = Math.max(3.2, Math.min(11.5, camera.position.z - (dist - pinchStartDist) * 0.014));
+          }
+          pinchStartDist = dist;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', () => { pinchStartDist = null; });
     }
 
     function focusGlobeOnCoords(lat, lng) {
@@ -9982,38 +10398,52 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
 
     function updateAutoRotateBtnUI() {
       const btn = document.getElementById('btn-autorotate');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', String(Boolean(appState.autoRotate)));
       if (appState.autoRotate) {
         btn.textContent = 'Auto';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition globe-tool-btn active';
       } else {
         btn.textContent = 'Fijo';
-        btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-term-bg border border-term-border text-[11px] font-mono text-slate-400 transition globe-tool-btn';
       }
     }
 
     function resetGlobeView() {
-      appState.autoRotate = true;
+      const helper = getGlobeDualHelper();
+      appState.autoRotate = !globeReducedMotion;
       updateAutoRotateBtnUI();
-      if (camera) camera.position.z = 5.3;
-      targetRotation.x = 0.4;
+      if (camera) {
+        camera.position.z = helper ? helper.computeBaseCameraDistance(camera.aspect, 5.3) : 5.3;
+      }
+      targetRotation.x = 0.45;
+      targetRotation.y = -1.75;
+      renderGlobeFrameOnce();
     }
 
     function animateGlobe() {
-      requestAnimationFrame(animateGlobe);
-      if (!renderer || !scene || !camera || !globeGroup) return;
+      globeRafId = requestAnimationFrame(animateGlobe);
+      if (document.hidden || globeFallback2D || !renderer || !scene || !camera || !globeGroup) return;
 
-      if (appState.autoRotate && !isDragging) targetRotation.y += 0.002;
+      if (appState.autoRotate && !isDragging && !globeReducedMotion) targetRotation.y += 0.0018;
       globeGroup.rotation.x += (targetRotation.x - globeGroup.rotation.x) * 0.08;
       globeGroup.rotation.y += (targetRotation.y - globeGroup.rotation.y) * 0.08;
 
-      const t = Date.now() * 0.0035;
-      pulseRings.forEach(ring => {
-        const s = 1 + 0.45 * Math.sin(t + ring.userData.phase);
-        ring.scale.set(s, s, 1);
-        ring.material.opacity = 0.78 - 0.4 * Math.sin(t + ring.userData.phase);
-      });
+      if (globeCloudsMesh && globeCloudsMesh.visible && !globeReducedMotion) {
+        globeCloudsMesh.rotation.y += 0.00035;
+      }
+
+      if (!globeReducedMotion) {
+        const t = Date.now() * 0.0035;
+        pulseRings.forEach(ring => {
+          const s = 1 + 0.45 * Math.sin(t + ring.userData.phase);
+          ring.scale.set(s, s, 1);
+          ring.material.opacity = 0.78 - 0.4 * Math.sin(t + ring.userData.phase);
+        });
+      }
 
       renderer.render(scene, camera);
+      updateGlobeHubPinsOverlay();
     }
 
     // -----------------------------------------------------------------------

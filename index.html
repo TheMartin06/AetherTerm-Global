@@ -10,10 +10,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png" />
 
-  <!-- Three.js r128 para el Globo Terráqueo 3D -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <!-- TopoJSON Client para silueta mundial real -->
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <!-- Three.js r128 local (sin CDN externo) para el Globo Terráqueo 3D Dual-Mode -->
+  <script src="assets/three.min.js"></script>
+  <!-- TopoJSON Client local para silueta y fronteras mundiales reales -->
+  <script src="assets/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
@@ -223,40 +223,76 @@
       <div class="lg:col-span-4 lg:relative">
         <section id="pane-globe-col" class="editorial-panel flex flex-col overflow-hidden relative min-h-[560px] lg:min-h-0 lg:absolute lg:inset-0">
 
-        <div class="px-4 py-2.5 editorial-panel-head flex items-center justify-between gap-2 z-10">
+        <div class="px-4 py-2.5 editorial-panel-head flex flex-wrap items-center justify-between gap-2 z-10">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Mapa mundial</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Globo 3D Dual-Mode</span>
               <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
-            <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
+            <p class="text-[11px] text-slate-400">Datos reales · Pulsa un pin o hub</p>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button data-csp-action="19" id="btn-autorotate"
-              class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition">
+          <div class="globe-ctrl-group">
+            <div class="globe-skin-switch" role="group" aria-label="Estilo del globo 3D">
+              <button type="button" data-csp-action="103" id="btn-globe-skin-realistic" aria-pressed="true"
+                class="globe-mode-btn active">
+                Terrestre
+              </button>
+              <button type="button" data-csp-action="104" id="btn-globe-skin-economic" aria-pressed="false"
+                class="globe-mode-btn">
+                Económico
+              </button>
+            </div>
+            <button type="button" data-csp-action="105" id="btn-globe-fallback-2d" aria-pressed="false"
+              class="globe-tool-btn">
+              Vista 2D
+            </button>
+            <button type="button" data-csp-action="106" id="btn-globe-zoom-in" aria-label="Acercar globo"
+              class="globe-tool-btn">
+              +
+            </button>
+            <button type="button" data-csp-action="107" id="btn-globe-zoom-out" aria-label="Alejar globo"
+              class="globe-tool-btn">
+              −
+            </button>
+            <button type="button" data-csp-action="19" id="btn-autorotate" aria-pressed="true"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition globe-tool-btn">
               Auto
             </button>
-            <button data-csp-action="20"
-              class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
+            <button type="button" data-csp-action="20" aria-label="Restablecer vista del globo"
+              class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition globe-tool-btn">
               Reset
             </button>
           </div>
         </div>
 
-        <div id="globe-container" class="relative w-full flex-1 min-h-[480px] bg-[#121210] overflow-hidden">
-          <canvas id="globe-canvas"></canvas>
+        <div class="globe-layers-bar" role="group" aria-label="Capas del globo 3D">
+          <button type="button" data-csp-action="108" id="btn-glayer-news" aria-pressed="true" class="globe-layer-chip active">✓ Noticias</button>
+          <button type="button" data-csp-action="109" id="btn-glayer-exchanges" aria-pressed="true" class="globe-layer-chip active">✓ Hubs</button>
+          <button type="button" data-csp-action="110" id="btn-glayer-flows" aria-pressed="true" class="globe-layer-chip active">✓ Arcos</button>
+          <button type="button" data-csp-action="111" id="btn-glayer-geopolitics" aria-pressed="false" class="globe-layer-chip">○ Geopolítica</button>
+          <span class="globe-layer-chip unavailable" title="Sin feed macro conectado en backend">Macro · Sin dato</span>
+          <span class="globe-layer-chip unavailable" title="Sin dataset PIB real conectado en backend">PIB · Sin dato</span>
+        </div>
 
-          <div class="globe-overlay-row absolute top-2.5 left-2.5 right-2.5 z-10 pointer-events-none">
-            <div class="bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
-              <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
+        <div id="globe-container" class="relative w-full flex-1 min-h-[480px] bg-term-bg overflow-hidden">
+          <canvas id="globe-canvas" role="img" aria-label="Globo terráqueo financiero 3D interactivo"></canvas>
+          <div id="globe-hub-pin-layer" class="globe-hub-pin-layer" aria-hidden="false"></div>
+
+          <div class="globe-overlay-row absolute top-2 left-2 right-2 z-10 pointer-events-none flex flex-wrap items-center justify-between gap-1.5">
+            <div class="bg-term-panel/85 backdrop-blur-md border border-term-border rounded-lg px-2 py-1 text-[10px] flex items-center gap-2.5 pointer-events-none">
+              <span id="globe-legend-title" class="font-bold text-slate-300 uppercase tracking-wider hidden sm:inline">Impacto</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#c95b5b]"></span> Crítico</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#d49b42]"></span> Alto</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#4da373]"></span> Medio</span>
             </div>
-            <div id="globe-loading-badge" class="bg-term-panel/90 border border-amber-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none shrink-0">
+            <div id="globe-loading-badge" class="bg-term-panel/90 border border-amber-500/40 rounded-lg px-2 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
               <span>Cargando fronteras mundiales...</span>
             </div>
+          </div>
+
+          <div id="globe-fallback-2d-panel" class="hidden globe-fallback-2d" role="region" aria-label="Vista lista accesible del mapa mundial">
+            <div id="globe-fallback-2d-list" class="globe-fallback-2d-list"></div>
           </div>
           <p id="globe-news-coverage-status" role="status" aria-live="polite"
             class="mb-2 text-[10px] font-mono text-slate-400">
@@ -1782,6 +1818,7 @@
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
     <script src="t212-export-browser.js?v=1.15.1"></script>
+    <script src="globe-dual-mode-browser.js?v=1.15.1-globe1"></script>
     <script src="app.js?v=1.15.1"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
