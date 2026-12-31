@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#121210" />
-  <title>AetherTerm Global v1.14.0-dev39 — Terminal Financiera & Trading 212</title>
+  <title>AetherTerm Global v1.15.1 — Terminal Financiera & Trading 212</title>
 
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -32,7 +32,7 @@
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
-  <div class="bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
+  <div class="ticker-tape-bar bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
       <button type="button" data-csp-action="1" title="Cargar tus posiciones de Trading 212 en la tira superior"
@@ -48,6 +48,10 @@
 
   <!-- CABECERA DE COMANDO (FASE C: JERARQUÍA EDITORIAL) -->
   <header class="sticky top-0 z-40 editorial-header-bar">
+    <div id="preview-env-banner" class="preview-env-banner hidden" role="status" aria-live="polite">
+      <span class="preview-env-dot" aria-hidden="true"></span>
+      <span id="preview-env-banner-text">PREVIEW · T212 LIVE (SOLO LECTURA)</span>
+    </div>
     <div class="max-w-[1800px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
 
       <!-- Identidad + Jerarquía Principal de Cartera -->
@@ -105,7 +109,7 @@
           </svg>
           <input id="universal-search-input" type="text"
             placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 md:pr-28 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
           <div class="absolute right-1.5 flex items-center gap-1">
             <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
             <button type="submit" class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-amber-300 font-bold text-[11px] transition">
@@ -116,7 +120,7 @@
       </div>
 
       <!-- Estado, conexión y reloj -->
-      <div class="flex items-center gap-2 flex-wrap shrink-0">
+      <div class="header-actions-row flex items-center gap-2 flex-wrap max-w-full min-w-0">
         <button data-csp-action="5" id="header-t212-btn"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-200 transition whitespace-nowrap">
           <span id="t212-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
@@ -136,7 +140,7 @@
 
         <button data-csp-action="8" title="Ver historial de versiones"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-300 transition whitespace-nowrap">
-          <span>v1.14.0-dev39</span>
+          <span>v1.15.1</span>
         </button>
 
         <div class="hidden xl:flex items-center gap-2 bg-term-bg px-3 py-1.5 rounded-lg border border-term-border font-mono whitespace-nowrap">
@@ -242,21 +246,22 @@
         <div id="globe-container" class="relative w-full flex-1 min-h-[480px] bg-[#121210] overflow-hidden">
           <canvas id="globe-canvas"></canvas>
 
-          <div id="globe-loading-badge" class="absolute top-3 right-3 bg-term-panel/90 border border-amber-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none">
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
-            <span>Cargando fronteras mundiales...</span>
+          <div class="globe-overlay-row absolute top-2.5 left-2.5 right-2.5 z-10 pointer-events-none">
+            <div class="bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
+              <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
+              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
+              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
+              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
+            </div>
+            <div id="globe-loading-badge" class="bg-term-panel/90 border border-amber-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+              <span>Cargando fronteras mundiales...</span>
+            </div>
           </div>
           <p id="globe-news-coverage-status" role="status" aria-live="polite"
             class="mb-2 text-[10px] font-mono text-slate-400">
             Preparando el globo 3D y sus capas geográficas.
           </p>
-
-          <div class="absolute top-3 left-3 bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
-            <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
-            <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
-          </div>
 
           <div id="globe-hover-tooltip" class="hidden absolute z-20 pointer-events-none bg-term-panel/95 border border-amber-400/60 rounded-xl px-3 py-2 shadow-2xl max-w-[230px]">
             <div id="tooltip-region" class="text-[10px] font-mono font-bold text-amber-300"></div>
@@ -1716,11 +1721,18 @@
       <div class="p-6 overflow-y-auto space-y-3 text-xs text-slate-200">
         <section class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-emerald-300">v1.14.0-dev39 · En desarrollo</span>
-            <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">PR #6 · No publicada</span>
+            <span class="font-bold text-emerald-300">v1.15.1 · Estabilización y seguridad</span>
+            <span class="rounded border border-emerald-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-emerald-300">Lista para revisión</span>
+          </div>
+          <p>Incluye todo <code>v1.15.0-rc1</code> (normalización estricta GBp/GBX frente a GBP, eliminación del fallback FX en dividendos, costes de ejecución <code>fill.taxes[]</code> sin doble contabilización, XIRR C1–C4 + C5 conservador IEEE-754, <code>GET /api/snapshots</code> solo lectura, guarda de cron en Preview, logout CSRF con <code>POST</code>, fallback Gemini en 404, salvaguardas de Preview con Trading 212 Live e iconos PWA) más ventana tolerante a jitter de Vercel Schedules en snapshots diarios de posiciones, unificación de <code>Cache-Control: private, no-store, max-age=0</code>, timeouts upstream, backoff monotónico <code>429</code>, saneamiento de errores <code>500</code> y correcciones de <code>api/news.js</code>.</p>
+          <p class="text-slate-400">Limitación conocida: T-05 permanece en estado <code>Parcial</code> (−0,27 EUR residual tras incluir −4,22 EUR de costes de ejecución; efectivo EUR corroborado 1,47 EUR y coste base 1.611,80 EUR).</p>
+        </section>
+        <section class="rounded-xl border border-slate-500/30 bg-slate-500/10 p-3 space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-slate-200">v1.14.0 · Observabilidad y cobertura</span>
+            <span class="rounded border border-slate-500/30 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-slate-300">PR #6 · Cerrada</span>
           </div>
           <p>Observabilidad y cobertura de datos por panel, estados explícitos de cartera/historial/snapshots, cotizaciones y alertas verificables, noticias y globo con cobertura, copias locales claras, exportaciones CSV seguras y horarios por zona horaria.</p>
-          <p class="text-slate-400">Esta compilación de desarrollo no está desplegada. La release publicada sigue siendo v1.13.0.</p>
         </section>
         <section class="rounded-xl border border-amber-500/30 bg-amber-500/15 p-3 space-y-1.5">
           <div class="font-bold text-amber-300">v1.13.0 · Atribución de rendimiento</div>
@@ -1769,8 +1781,8 @@
     <script type="module" src="position-snapshot-trend-browser.js"></script>
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
-    <script src="t212-export-browser.js?v=1.14.0-dev39"></script>
-    <script src="app.js?v=1.14.0-dev39"></script>
+    <script src="t212-export-browser.js?v=1.15.1"></script>
+    <script src="app.js?v=1.15.1"></script>
   <script src="calc.js"></script>
   <script src="news.js"></script>
 <script src="index-events.js"></script>

@@ -1,7 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createSessionToken, SESSION_COOKIE } from "./lib/auth.js";
-import portfolioIntelligenceHandler from "./api/portfolio-intelligence.js";
+import portfolioIntelligenceHandler, {
+  resetPortfolioIntelligenceCacheForTests
+} from "./api/portfolio-intelligence.js";
 
 const authEnv = {
   AUTH0_DOMAIN: "aetherterm-test.eu.auth0.com",
@@ -608,5 +610,122 @@ describe("API privada — inteligencia actual de cartera", () => {
         assert.equal(calls, 0);
       });
     });
+  });
+
+  it("sanea errores de red internos sin filtrar detalles técnicos al cliente", async () => {
+    resetPortfolioIntelligenceCacheForTests();
+    await withEnv({
+      T212_API_KEY: "unit-test-network-error-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      await runWithFetch(async () => {
+        throw new Error("ECONNREFUSED 10.0.0.1:443 internal-host-secret");
+      }, async () => {
+        const res = makeResponse();
+        await portfolioIntelligenceHandler(makeRequest(), res);
+        assert.equal(res.statusCode, 502);
+        assert.equal(res.body.error, "Error de red consultando Trading 212.");
+        assert.equal(JSON.stringify(res.body).includes("internal-host-secret"), false);
+      });
+    });
+  });
+
+  it("bloquea nuevas consultas durante HTTP 429 Retry-After y propaga la cabecera", async () => {
+    resetPortfolioIntelligenceCacheForTests();
+    await withEnv({
+      T212_API_KEY: "unit-test-429-backoff-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      const originalNow = Date.now;
+      let fakeNow = originalNow();
+      let upstreamCalls = 0;
+      Date.now = () => fakeNow;
+      try {
+        await runWithFetch(async (url) => {
+          upstreamCalls += 1;
+          if (String(url).endsWith("/api/v0/equity/account/summary")) {
+            return { ok: true, status: 200, json: async () => ({ currency: "EUR" }) };
+          }
+          if (String(url).endsWith("/api/v0/equity/positions")) {
+            return {
+              ok: false,
+              status: 429,
+              headers: {
+                get(name) {
+                  return name.toLowerCase() === "retry-after" ? "30" : null;
+                }
+              }
+            };
+          }
+          throw new Error("URL inesperada: " + String(url));
+        }, async () => {
+          const first = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), first);
+          assert.equal(first.statusCode, 429);
+          assert.equal(first.headers["Retry-After"], "30");
+          assert.equal(upstreamCalls, 2);
+
+          // 10s después (>5s cooldown pero aún dentro de Retry-After: 30s) no debe llamar upstream.
+          fakeNow += 10_000;
+          const second = makeResponse();
+          await portfolioIntelligenceHandler(makeRequest(), second);
+          assert.equal(second.statusCode, 429);
+          assert.equal(second.headers["Retry-After"], "20");
+          assert.equal(upstreamCalls, 2);
+        });
+      } finally {
+        Date.now = originalNow;
+        resetPortfolioIntelligenceCacheForTests();
+      }
+    });
+  });
+
+  it("deduplica ráfagas concurrentes en frío mediante inFlight sin llamadas duplicadas", async () => {
+    resetPortfolioIntelligenceCacheForTests();
+    await withEnv({
+      T212_API_KEY: "unit-test-inflight-dedup-key",
+      T212_API_SECRET: "unit-test-secret",
+      T212_ENV: "live"
+    }, async () => {
+      let summaryCalls = 0;
+      let positionCalls = 0;
+      let releaseFetch;
+      const gate = new Promise((resolve) => { releaseFetch = resolve; });
+
+      await runWithFetch(async (url) => {
+        await gate;
+        if (String(url).endsWith("/api/v0/equity/account/summary")) {
+          summaryCalls += 1;
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 500,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 400, unrealizedProfitLoss: 200 }
+            })
+          };
+        }
+        if (String(url).endsWith("/api/v0/equity/positions")) {
+          positionCalls += 1;
+          return { ok: true, status: 200, json: async () => samplePositions() };
+        }
+        throw new Error("URL inesperada: " + String(url));
+      }, async () => {
+        const res1 = makeResponse();
+        const res2 = makeResponse();
+        const p1 = portfolioIntelligenceHandler(makeRequest(), res1);
+        const p2 = portfolioIntelligenceHandler(makeRequest(), res2);
+        releaseFetch();
+        await Promise.all([p1, p2]);
+
+        assert.equal(res1.statusCode, 200);
+        assert.equal(res2.statusCode, 200);
+        assert.equal(summaryCalls, 1);
+        assert.equal(positionCalls, 1);
+      });
+    });
+    resetPortfolioIntelligenceCacheForTests();
   });
 });

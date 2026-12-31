@@ -231,4 +231,131 @@ describe("Cron — integración de captura diaria de posiciones", () => {
       }
     });
   });
+
+  it("captura posiciones diarias cuando la invocación llega con jitter y sin ce-vsscheduledat", async () => {
+    await withEnv(async () => {
+      const originalFetch = globalThis.fetch;
+      const RealDate = Date;
+      // Simula el retraso real observado el 28-12-2026 a las 23:54:45 Europe/Madrid.
+      const fakeNowMs = RealDate.parse("2026-12-28T22:54:45.207Z");
+      globalThis.Date = class MockDate extends RealDate {
+        constructor(...args) {
+          super(...(args.length ? args : [fakeNowMs]));
+        }
+        static now() { return fakeNowMs; }
+      };
+
+      const sqlCalls = [];
+      let positionsCalls = 0;
+
+      globalThis.fetch = async (url, options = {}) => {
+        const requested = String(url);
+        if (requested === "https://ep-example.neon.tech/sql") {
+          const payload = JSON.parse(options.body);
+          sqlCalls.push(payload);
+          const rows = payload.query.includes("to_regclass")
+            ? [{ header_exists: true, items_exist: true }]
+            : payload.query.includes("WITH upserted AS")
+              ? [{ snapshot_id: 99, item_count: 1 }]
+              : [];
+          return { ok: true, status: 200, json: async () => ({ rows }) };
+        }
+        if (requested.endsWith("/api/v0/equity/account/summary")) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              currency: "EUR", totalValue: 330,
+              cash: { availableToTrade: 100 },
+              investments: { currentValue: 230, unrealizedProfitLoss: 80 }
+            })
+          };
+        }
+        if (requested.endsWith("/api/v0/equity/positions")) {
+          positionsCalls += 1;
+          return {
+            ok: true, status: 200,
+            json: async () => [{
+              instrument: {
+                ticker: "AAPL_US_EQ", isin: "US0378331005",
+                type: "STOCK", name: "Apple Inc.", currencyCode: "USD"
+              },
+              quantity: 1, averagePricePaid: 150, currentPrice: 200,
+              quantityAvailableForTrading: 1, quantityInPies: 0,
+              walletImpact: {
+                currency: "EUR", currentValue: 230, totalCost: 150,
+                unrealizedProfitLoss: 80, fxImpact: 5
+              }
+            }]
+          };
+        }
+        throw new Error("URL inesperada en prueba: " + requested);
+      };
+
+      try {
+        const res = response();
+        await cronHandler({
+          method: "GET",
+          headers: { authorization: "Bearer " + CRON_SECRET },
+          query: {}
+        }, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.body.ok, true);
+        assert.equal(res.body.bucketAt, "2026-12-28T22:45:00.000Z");
+        assert.equal(res.body.dailyPositionsSnapshot.stored, true);
+        assert.equal(res.body.dailyPositionsSnapshot.snapshotDate, "2026-12-28");
+        assert.equal(res.body.dailyPositionsSnapshot.dataStatus, "complete");
+        assert.equal(positionsCalls, 1);
+
+        const upsertCall = sqlCalls.find((c) => c.query.includes("WITH upserted AS"));
+        assert.ok(upsertCall, "Debe ejecutar upsert idempotente de posiciones.");
+        assert.equal(upsertCall.params[1], "2026-12-28");
+
+        // Simula ejecución repetida dentro del mismo minuto: debe omitirse sin consultar /positions.
+        positionsCalls = 0;
+        globalThis.fetch = async (url, options = {}) => {
+          const requested = String(url);
+          if (requested === "https://ep-example.neon.tech/sql") {
+            const payload = JSON.parse(options.body);
+            const rows = payload.query.includes("to_regclass")
+              ? [{ header_exists: true, items_exist: true }]
+              : payload.query.includes("FROM portfolio_position_snapshots")
+                ? [{ data_status: "complete", captured_at: "2026-12-28T22:54:45.207Z" }]
+                : [];
+            return { ok: true, status: 200, json: async () => ({ rows }) };
+          }
+          if (requested.endsWith("/api/v0/equity/account/summary")) {
+            return {
+              ok: true, status: 200,
+              json: async () => ({
+                currency: "EUR", totalValue: 330,
+                cash: { availableToTrade: 100 },
+                investments: { currentValue: 230, unrealizedProfitLoss: 80 }
+              })
+            };
+          }
+          if (requested.endsWith("/api/v0/equity/positions")) {
+            positionsCalls += 1;
+            throw new Error("No debe reconsultar posiciones si ya existe captura completa igual o posterior.");
+          }
+          throw new Error("URL inesperada en prueba: " + requested);
+        };
+
+        const resRepeat = response();
+        await cronHandler({
+          method: "GET",
+          headers: { authorization: "Bearer " + CRON_SECRET },
+          query: {}
+        }, resRepeat);
+
+        assert.equal(resRepeat.statusCode, 200);
+        assert.equal(resRepeat.body.dailyPositionsSnapshot.skipped, true);
+        assert.equal(resRepeat.body.dailyPositionsSnapshot.reason, "already_complete");
+        assert.equal(positionsCalls, 0);
+      } finally {
+        globalThis.Date = RealDate;
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
 });

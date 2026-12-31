@@ -24,7 +24,19 @@ const VALID_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo", "ytd", "1y", "2y"
 const VALID_INTERVALS = new Set(["5m", "15m", "30m", "60m", "1h", "1d", "1wk", "1mo"]);
 
 const FX_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+const FX_CACHE_MAX_ENTRIES = 32;
 const fxCache = new Map();
+
+function pruneFxCache(now) {
+  for (const [key, entry] of fxCache) {
+    if (now - entry.ts >= FX_CACHE_TTL_MS) fxCache.delete(key);
+  }
+  while (fxCache.size >= FX_CACHE_MAX_ENTRIES) {
+    const oldestKey = fxCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    fxCache.delete(oldestKey);
+  }
+}
 
 function tvSymbolToYahooTicker(tvSymbol) {
   const s = (tvSymbol || "").trim().toUpperCase();
@@ -41,19 +53,20 @@ function tvSymbolToYahooTicker(tvSymbol) {
 }
 
 export function normalizeYahooQuoteCurrency(meta = {}, ticker = "") {
-  const rawCurrency = typeof meta?.currency === "string"
-    ? meta.currency.trim().toUpperCase()
+  const raw = typeof meta?.currency === "string"
+    ? meta.currency.trim()
     : "";
-  if (!/^[A-Z]{3}$/.test(rawCurrency)) return null;
+  if (!raw) return null;
 
-  const regularPrice = Number(meta?.regularMarketPrice ?? meta?.previousClose);
-  if (rawCurrency === "GBP" &&
-      String(ticker || "").trim().toUpperCase().endsWith(".L") &&
-      Number.isFinite(regularPrice) &&
-      regularPrice > 50) {
+  // Yahoo Finance distinguishes British pence ("GBp") from pounds ("GBP") by case.
+  // Check raw case before uppercasing and never infer quote unit from price magnitude.
+  if (raw === "GBp" || raw.toUpperCase() === "GBX") {
     return "GBX";
   }
-  return rawCurrency;
+
+  const upper = raw.toUpperCase();
+  if (!/^[A-Z]{3}$/.test(upper)) return null;
+  return upper;
 }
 
 async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
@@ -63,7 +76,8 @@ async function fetchYahooChart(ticker, range = "5d", interval = "1h") {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${encodeURIComponent(safeInterval)}&range=${encodeURIComponent(safeRange)}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-    cache: "no-store"
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000)
   });
   if (!res.ok) return null;
   const data = await res.json();
@@ -133,6 +147,7 @@ export async function getFxToEur(currency) {
     const gbpEur = await fetchYahooChart("GBPEUR=X", "1d", "15m");
     if (gbpEur && gbpEur.price > 0) {
       const rate = ccy === "GBX" ? gbpEur.price / 100 : gbpEur.price;
+      pruneFxCache(now);
       fxCache.set(ccy, { rate, ts: now });
       return { rate, fxFallback: false };
     }
@@ -142,6 +157,7 @@ export async function getFxToEur(currency) {
   const pair = `${ccy}EUR=X`;
   const fxData = await fetchYahooChart(pair, "1d", "15m");
   if (fxData && fxData.price > 0) {
+    pruneFxCache(now);
     fxCache.set(ccy, { rate: fxData.price, ts: now });
     return { rate: fxData.price, fxFallback: false };
   }
@@ -210,7 +226,7 @@ export default async function handler(req, res) {
       sourceUpdatedAt: quote.sourceUpdatedAt,
       history: quote.history
     });
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Error consultando cotización" });
+  } catch {
+    return res.status(500).json({ error: "Error consultando cotización." });
   }
 }

@@ -94,7 +94,8 @@ async function searchYahooSymbol(query) {
   const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=6&newsCount=0`;
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; AetherTermBot/1.7)" },
-    cache: "no-store"
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000)
   });
   if (!res.ok) return null;
   const data = await res.json();

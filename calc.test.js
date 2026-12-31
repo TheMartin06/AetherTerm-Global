@@ -436,6 +436,40 @@ describe("Rentabilidad — total conocido y datos incompletos", () => {
     assert.equal(blankDividends.value, null);
     assert.equal(blankDividends.complete, false);
   });
+
+  it("T-04: reconcilia Result + costes de ejecución separados frente al cash_pnl sin restarlos dos veces de Result", () => {
+    const { computeKnownPerformanceTotal } = loadAppHelpers();
+    const result = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      interestIncome: 0,
+      executionCosts: -1.35,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: -71.50,
+      reconciliationTolerance: 0.02
+    });
+    assert.equal(result.value, -71.50);
+    assert.equal(result.reconciliation.difference, 0);
+    assert.equal(result.reconciliation.reconciled, true);
+    assert.equal(result.complete, true);
+    assert.equal(result.reason, "");
+
+    const invalidCosts = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      executionCosts: "",
+      incomeComponentsReconciled: true
+    });
+    assert.equal(invalidCosts.value, null);
+    assert.equal(invalidCosts.complete, false);
+    assert.match(invalidCosts.reason, /costes e impuestos de ejecución/i);
+
+    const partialTaxes = computeKnownPerformanceTotal(-70.15, 0, 0, {
+      executionCosts: -1.35,
+      unconvertedExecutionTaxes: 1,
+      requireReferenceReconciliation: true,
+      referenceTotalReturn: -71.50
+    });
+    assert.equal(partialTaxes.reconciliation.reconciled, true);
+    assert.equal(partialTaxes.complete, false);
+    assert.match(partialTaxes.reason, /1 impuesto\(s\)\/comisión\(es\) de ejecución/i);
+  });
 });
 
 describe("Rentabilidad — cálculo XIRR", () => {
@@ -744,15 +778,17 @@ describe("AetherTerm v1.11.0 — Revisión técnica final", () => {
     assert.match(stylesSrc, /\.simulation-chart-line-reinvest/);
   });
 
-  it("identifica el build v1.14 en desarrollo, conserva la release v1.13.0 y no expone APP_TOKEN", () => {
+  it("identifica el build v1.15.1, conserva las versiones previas y no expone APP_TOKEN", () => {
     const htmlSrc = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const appSrc = fs.readFileSync(new URL("./app.js", import.meta.url), "utf8");
     const readmeSrc = fs.readFileSync(new URL("./README.md", import.meta.url), "utf8");
 
-    assert.ok(htmlSrc.includes("AetherTerm Global v1.14.0-dev39"));
+    assert.ok(htmlSrc.includes("AetherTerm Global v1.15.1"));
+    assert.ok(htmlSrc.includes("v1.14.0"));
     assert.ok(htmlSrc.includes("v1.13.0 · Atribución de rendimiento"));
-    assert.ok(htmlSrc.includes("PR #6 · No publicada"));
-    assert.ok(readmeSrc.includes("v1.14.0-dev39"));
+    assert.ok(readmeSrc.includes("v1.15.1"));
+    assert.ok(readmeSrc.includes("v1.15.0-rc1"));
+    assert.ok(readmeSrc.includes("v1.14.0"));
     assert.ok(htmlSrc.includes(">Herramientas</span>"));
     assert.ok(!htmlSrc.includes("Cierre v1.12.0"));
     assert.ok(!htmlSrc.includes('id="app-token-input"'));

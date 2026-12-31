@@ -6,9 +6,46 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       localStorage.removeItem('aetherterm_app_token_v1');
     } catch (e) {}
     let serverIntegrationStatus = {
+      deployment: { environment: 'unknown', isPreview: false },
       gemini: { configured: false },
-      trading212: { configured: false, environment: null }
+      trading212: { configured: false, environment: null, exportsEnabled: true }
     };
+
+    function isPreviewDeployment() {
+      return serverIntegrationStatus.deployment?.isPreview === true;
+    }
+
+    function clearSensitiveFinancialLocalStorage(storage) {
+      const target = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (!target || typeof target.removeItem !== 'function') return;
+      for (const key of ['aetherterm_t212_history_progress_v1', 'aetherterm_daily_snapshots_v1']) {
+        try {
+          target.removeItem(key);
+        } catch (e) {}
+      }
+    }
+
+    function updatePreviewEnvironmentUI() {
+      const banner = document.getElementById('preview-env-banner');
+      const bannerText = document.getElementById('preview-env-banner-text');
+      const autoBadge = document.getElementById('strip-auto-badge');
+      const preview = isPreviewDeployment();
+
+      if (banner) {
+        banner.classList.toggle('hidden', !preview);
+      }
+      if (bannerText && preview) {
+        const t212Env = serverIntegrationStatus.trading212?.environment;
+        bannerText.textContent = t212Env === 'demo'
+          ? 'PREVIEW · T212 DEMO (SOLO LECTURA)'
+          : (t212Env === 'live'
+            ? 'PREVIEW · T212 LIVE (SOLO LECTURA)'
+            : 'PREVIEW · ENTORNO DE PRUEBAS');
+      }
+      if (autoBadge) {
+        autoBadge.textContent = preview ? 'Manual' : 'Auto';
+      }
+    }
     const TICKER_TAPE_STORAGE = 'aetherterm_ticker_tape_v1';
     const SYMBOL_OVERRIDES_STORAGE = 'aetherterm_symbol_overrides_v1';
     // APP_TOKEN no se guarda en localStorage del navegador para evitar exponer secretos en cliente.
@@ -1567,9 +1604,13 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       const interestValue = options.interestIncome === null || options.interestIncome === undefined
         ? 0
         : parseOptionalFiniteNumber(options.interestIncome);
-      const value = interestValue === null
+      const hasExecutionCosts = options.executionCosts !== undefined && options.executionCosts !== null;
+      const executionCostsValue = hasExecutionCosts
+        ? parseOptionalFiniteNumber(options.executionCosts)
+        : 0;
+      const value = interestValue === null || executionCostsValue === null
         ? null
-        : Number((realizedValue + unrealizedValue + dividendValue + interestValue).toFixed(2));
+        : Number((realizedValue + unrealizedValue + dividendValue + interestValue + executionCostsValue).toFixed(2));
       const incompleteReasons = [];
 
       if (Number(options.unconvertedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedDividends)} dividendo(s) sin convertir`);
@@ -1579,6 +1620,8 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (Number(options.duplicateDividends || 0) > 0) incompleteReasons.push(`${Number(options.duplicateDividends)} distribución(es) duplicada(s) por ID de origen`);
       if (Number(options.unclassifiedDividends || 0) > 0) incompleteReasons.push(`${Number(options.unclassifiedDividends)} distribución(es) sin clasificar`);
       if (Number(options.unreconciledFees || 0) > 0) incompleteReasons.push(`${Number(options.unreconciledFees)} registro(s) FEE sin atribución verificada a ejecuciones o costes del broker`);
+      if (executionCostsValue === null) incompleteReasons.push('el total de costes e impuestos de ejecución no es válido');
+      if (Number(options.unconvertedExecutionTaxes || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedExecutionTaxes)} impuesto(s)/comisión(es) de ejecución sin convertir o incompletos`);
       if (interestValue === null) incompleteReasons.push('el total de intereses no es válido');
       if (Number(options.unconvertedInterest || 0) > 0) incompleteReasons.push(`${Number(options.unconvertedInterest)} abono(s) de intereses sin convertir`);
       if (options.transactionsTruncated) incompleteReasons.push('historial de transacciones incompleto');
@@ -2166,7 +2209,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         insufficient_time_span: "El tiempo entre el primer movimiento y la valoración final es demasiado corto para anualizarlo.",
         no_cash_flow_sign_change: "Los flujos y el valor final no presentan un cambio de signo; no existe una XIRR válida.",
         multiple_cash_flow_sign_changes: "La secuencia alterna entre entradas y salidas varias veces; puede producir varias soluciones XIRR y no se elige una arbitrariamente.",
-        no_root_in_supported_range: "No se ha detectado una solución dentro del rango anualizado admitido (−80% a +200%).",
+        no_root_in_supported_range: "No se ha detectado una solución dentro del rango anualizado admitido (−99% a +1.000%).",
         multiple_roots_in_supported_range: "Se han detectado varias soluciones dentro del rango admitido; la XIRR no es única.",
         numerical_instability: "El cálculo encontró inestabilidad numérica con los importes y fechas disponibles.",
         no_unique_xirr_root_or_insufficient_flows: "Los flujos disponibles no permiten obtener una XIRR única y verificable; no se elige una raíz arbitraria.",
@@ -3208,8 +3251,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       if (knownTotalEl && knownDetEl) {
         const divVal = dividends.length ? totalDivBase : 0;
         const interestVal = Number(cashInterestSummary?.baseTotal || 0);
+        const ledgerSummary = performanceLedger?.summary || {};
+        const executionCostsVal = Number(ledgerSummary.executionTaxBaseCurrencyRecordCount || 0) > 0 &&
+          Number.isFinite(Number(ledgerSummary.executionTaxAccountAmount))
+          ? Number(ledgerSummary.executionTaxAccountAmount)
+          : null;
+        const unconvertedExecutionTaxes = Number(ledgerSummary.executionTaxForeignCount || 0) +
+          Number(ledgerSummary.executionTaxMissingCount || 0);
         const known = computeKnownPerformanceTotal(apiRealized, apiUnrealized, divVal, {
           interestIncome: interestVal,
+          ...(executionCostsVal !== null ? { executionCosts: executionCostsVal } : {}),
+          unconvertedExecutionTaxes,
           unconvertedDividends: unconvertedDivCount,
           unclassifiedDividends: unclassifiedDistributionCount,
           returnOfCapitalDistributions: returnOfCapitalCount,
@@ -3249,8 +3301,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           const reconciliationLabel = known.complete
             ? 'Componentes conciliados'
             : (known.estimated ? 'Componentes conciliados con conversiones históricas BCE estimadas' : known.reason);
+          const executionCostsText = executionCostsVal !== null
+            ? ` + Costes ejec. ${executionCostsVal.toFixed(2)}`
+            : '';
           knownDetEl.textContent = [
-            `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)} ${safeAcc}`,
+            `Realizado ${Number(apiRealized).toFixed(2)} + No real. ${Number(apiUnrealized).toFixed(2)} + Div. ${divVal.toFixed(2)} + Intereses ${interestVal.toFixed(2)}${executionCostsText} ${safeAcc}`,
             referenceDetail,
             differenceDetail,
             reconciliationLabel,
@@ -3265,7 +3320,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
             { label: 'P&L realizado', value: apiRealized },
             { label: 'P&L no realizado', value: apiUnrealized },
             { label: 'Dividendos', value: divVal },
-            { label: 'Intereses', value: interestVal }
+            { label: 'Intereses', value: interestVal },
+            ...(executionCostsVal !== null
+              ? [{ label: 'Costes e impuestos ejec.', value: executionCostsVal }]
+              : [])
           ].map((row) => ({
             ...row,
             numeric: row.value === null || row.value === undefined || row.value === ''
@@ -3713,7 +3771,17 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         return;
       }
 
-      const vals = history.map(p => Number(p.c)).filter(Number.isFinite);
+      const validPoints = history
+        .filter((p) => p && typeof p === 'object' && Number.isFinite(Number(p.c)))
+        .map((p) => ({ t: p.t, c: Number(p.c) }));
+      if (validPoints.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px JetBrains Mono, monospace';
+        ctx.fillText('Serie histórica no disponible', 20, h / 2);
+        return;
+      }
+
+      const vals = validPoints.map((p) => p.c);
       const minVal = Math.min(...vals);
       const maxVal = Math.max(...vals);
       const pad = (maxVal - minVal) * 0.1 || 1;
@@ -3769,13 +3837,15 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       // Etiquetas de fecha/hora en el eje inferior
       ctx.fillStyle = '#94a3b8';
       ctx.font = '9px JetBrains Mono, monospace';
-      const firstDate = new Date(history[0].t);
-      const midDate = new Date(history[Math.floor(history.length / 2)].t);
-      const lastDate = new Date(history[history.length - 1].t);
+      const firstDate = new Date(validPoints[0].t);
+      const midDate = new Date(validPoints[Math.floor(validPoints.length / 2)].t);
+      const lastDate = new Date(validPoints[validPoints.length - 1].t);
       const isIntraday = ['5', '15', '60'].includes(String(appState.timeframe));
-      const fmt = (d) => isIntraday
-        ? d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-        : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' });
+      const fmt = (d) => !Number.isFinite(d.getTime())
+        ? '—'
+        : isIntraday
+          ? d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' });
 
       ctx.fillText(fmt(firstDate), leftPad, h - 6);
       ctx.fillText(fmt(midDate), leftPad + plotW * 0.42, h - 6);
@@ -4003,9 +4073,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         if (!response.ok) return false;
         const data = await response.json();
         serverIntegrationStatus = {
+          deployment: data.deployment || { environment: 'unknown', isPreview: false },
           gemini: data.gemini || { configured: false },
-          trading212: data.trading212 || { configured: false, environment: null }
+          trading212: data.trading212 || { configured: false, environment: null, exportsEnabled: true }
         };
+        updatePreviewEnvironmentUI();
         updateApiKeyStatusUI();
         updateT212StatusUI(Boolean(t212AccountState), lastDedupedPositions.length);
         if (serverIntegrationStatus.trading212.configured && !t212AccountState) {
@@ -5379,11 +5451,11 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         const tooltip = session.name + ' · ' + (status.scheduleLabel || session.timeZone) +
           '. Horario regular; no verifica festivos, cierres anticipados ni subastas.';
         return '<div title="' + escapeHtml(tooltip) +
-          '" class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70">' +
-          '<span class="flex items-center gap-1.5 text-slate-200 truncate">' +
-          '<span class="w-1.5 h-1.5 rounded-full ' + dotClass + '"></span>' +
-          '<span>' + escapeHtml(session.name) + '</span></span>' +
-          '<span class="' + textClass + ' whitespace-nowrap">' + escapeHtml(status.label) + '</span>' +
+          '" class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border/70 min-w-0">' +
+          '<span class="flex items-center gap-1.5 text-slate-200 min-w-0 truncate">' +
+          '<span class="w-1.5 h-1.5 shrink-0 rounded-full ' + dotClass + '"></span>' +
+          '<span class="truncate">' + escapeHtml(session.name) + '</span></span>' +
+          '<span class="' + textClass + ' text-right min-w-0">' + escapeHtml(status.label) + '</span>' +
           '</div>';
       }).join('');
     }
@@ -6310,8 +6382,38 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       return detectPositionCurrencyAndScale(pos, accountCcy).valAccount;
     }
 
+    function refreshPositionsCoverageStatus(rawPositions = lastDedupedPositions, currency = lastAccountCurrency) {
+      const positions = Array.isArray(rawPositions) ? rawPositions : [];
+      const accCcy = String(currency || lastAccountCurrency || '').trim();
+      const unvaluedPositionCount = positions.filter((position) =>
+        detectPositionMetricsSafeVal(position, accCcy) === null
+      ).length;
+      const positionsCoverageState = positions.length === 0
+        ? 'empty'
+        : unvaluedPositionCount > 0
+          ? 'partial'
+          : 'ready';
+      const positionsCoverageMessage = positions.length === 0
+        ? 'Trading 212 confirmó que no hay posiciones abiertas.'
+        : unvaluedPositionCount > 0
+          ? unvaluedPositionCount + ' de ' + positions.length + ' posiciones no tienen una valoración comparable en la divisa de la cuenta.'
+          : 'Trading 212 ha devuelto las posiciones abiertas con valoración disponible.';
+      updateT212StatusUI(Boolean(t212AccountState || positions.length), positions.length, {
+        state: positionsCoverageState,
+        source: 'Trading 212',
+        updatedAt: lastT212SummaryAt,
+        recordCount: positions.length,
+        currency: accCcy || null,
+        requestedPeriod: 'Cartera actual',
+        summary: positionsCoverageMessage
+      });
+    }
+
     function rerenderPortfolioFromState() {
       renderPortfolioSectionCards(lastDedupedPositions, lastAccountCurrency);
+      if (t212AccountState || lastDedupedPositions.length) {
+        refreshPositionsCoverageStatus(lastDedupedPositions, lastAccountCurrency);
+      }
     }
 
 
@@ -8568,7 +8670,10 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           return false;
         }
 
-        const res = await fetch('/api/t212?section=portfolio&history=0', { headers, cache: 'no-store' });
+        const t212Endpoint = notify
+          ? '/api/t212?section=portfolio&history=0&refresh=1'
+          : '/api/t212?section=portfolio&history=0';
+        const res = await fetch(t212Endpoint, { headers, cache: 'no-store' });
         const data = await res.json();
 
         if (!res.ok || !data.connected) {
@@ -8579,6 +8684,9 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           updateReadStatus(errorState, errorMessage, res.status === 429 || res.status >= 500);
           if (notify) showToast(errorMessage, 'info');
           return false;
+        }
+        if (notify && data.refreshDeferred) {
+          showToast('Datos servidos desde caché reciente; espera unos segundos antes de volver a consultar Trading 212.', 'info');
         }
 
         const accountCurrency = normalizeCurrencyCode(data.currency);
@@ -8618,28 +8726,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
         }
         const positions = Array.from(dedupMap.values());
 
-        const unvaluedPositionCount = positions.filter((position) =>
-          detectPositionMetricsSafeVal(position, data.currency) === null
-        ).length;
-        const positionsCoverageState = positions.length === 0
-          ? 'empty'
-          : unvaluedPositionCount > 0
-            ? 'partial'
-            : 'ready';
-        const positionsCoverageMessage = positions.length === 0
-          ? 'Trading 212 confirmó que no hay posiciones abiertas.'
-          : unvaluedPositionCount > 0
-            ? unvaluedPositionCount + ' de ' + positions.length + ' posiciones no tienen una valoración comparable en la divisa de la cuenta.'
-            : 'Trading 212 ha devuelto las posiciones abiertas con valoración disponible.';
-        updateT212StatusUI(true, positions.length, {
-          state: positionsCoverageState,
-          source: 'Trading 212',
-          updatedAt: lastT212SummaryAt,
-          recordCount: positions.length,
-          currency: data.currency,
-          requestedPeriod: 'Cartera actual',
-          summary: positionsCoverageMessage
-        });
+        refreshPositionsCoverageStatus(positions, data.currency);
 
         const strip = document.getElementById('t212-portfolio-strip');
         strip.classList.remove('hidden');
@@ -10351,14 +10438,14 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
       fetchServerSnapshots(activeEvolutionPeriod);
       renderDynamicTickerTape();
       updateApiKeyStatusUI();
-      refreshServerIntegrationStatus();
+      await refreshServerIntegrationStatus();
       updateMadridClock();
       setInterval(updateMadridClock, 1000);
 
       renderQuickAssetsBar();
       initGlobe3D();
 
-      const synced = await syncTrading212Account(false);
+      const synced = Boolean(t212AccountState) || await syncTrading212Account(false);
       if (!synced) {
         selectActiveAsset('OANDA:XAUUSD', 'Oro XAU/USD');
       } else if (quickAssetsList.length > 0) {
@@ -10374,6 +10461,16 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           quoteIntervalId = setInterval(() => {
             if (!document.hidden) refreshLiveQuoteForActiveAsset(false);
           }, 12000);
+        }
+        // En Preview se desactiva el polling automático de Trading 212 cada 60 s
+        // para no competir por los rate-limits de la cuenta Live; el refresco
+        // queda bajo demanda mediante el botón manual "Actualizar".
+        if (isPreviewDeployment()) {
+          if (t212IntervalId) {
+            clearInterval(t212IntervalId);
+            t212IntervalId = null;
+          }
+          return;
         }
         if (!t212IntervalId) {
           t212IntervalId = setInterval(() => {
@@ -10400,7 +10497,7 @@ const LEGACY_API_KEY_STORAGE = 'aetherterm_gemini_api_key_v1';
           stopPollingIntervals();
         } else {
           refreshLiveQuoteForActiveAsset(false);
-          if (serverIntegrationStatus.trading212?.configured || t212AccountState) {
+          if (!isPreviewDeployment() && (serverIntegrationStatus.trading212?.configured || t212AccountState)) {
             syncTrading212Account(false);
           }
           startPollingIntervals();

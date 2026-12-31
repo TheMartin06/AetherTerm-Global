@@ -36,7 +36,11 @@ async function getInstrumentMetadataMap(baseUrl, headers) {
 
   lastInstrumentAttemptAt = now;
   try {
-    const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, { headers, cache: "no-store" });
+    const instRes = await fetch(`${baseUrl}/equity/metadata/instruments`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
+    });
     if (instRes.status === 429) {
       // Servir caché aunque esté caducada si la API devuelve 429
       return cachedInstrumentMap;
@@ -173,6 +177,8 @@ function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
 // ---------------------------------------------------------------------------
 const HISTORY_TTL_MS = 10 * 60 * 1000; // 10 min
 const PENDING_TTL_MS = 50 * 1000;      // 50 s
+export const T212_PORTFOLIO_CACHE_TTL_MS = 45 * 1000; // 45 s (rango 30-60 s)
+export const T212_PORTFOLIO_MIN_UPSTREAM_INTERVAL_MS = 5 * 1000; // 5 s mínimo entre consultas upstream
 const PAGE_LIMIT = 50;
 export const T212_HISTORY_BURST_PAGE_LIMIT = 6;
 const PROGRESSIVE_PAGES_PER_CALL = T212_HISTORY_BURST_PAGE_LIMIT;
@@ -188,6 +194,98 @@ const HISTORY_SECTIONS = {
 };
 
 const sectionCache = new Map(); // `${huella}:${sección}` -> { ts, data }
+const portfolioResponseCache = new Map(); // huella -> { cachedAt, data }
+const portfolioLastUpstreamAt = new Map(); // huella -> timestamp
+const portfolioRateLimitUntil = new Map(); // huella -> timestamp (bloqueo HTTP 429 upstream)
+const portfolioInFlight = new Map(); // huella -> Promise
+
+export function resetT212PortfolioCacheForTests() {
+  portfolioResponseCache.clear();
+  portfolioLastUpstreamAt.clear();
+  portfolioRateLimitUntil.clear();
+  portfolioInFlight.clear();
+}
+
+function parseRetryAfterSeconds(headers, nowMs = Date.now()) {
+  let waitSeconds = null;
+  const retryAfter = headers?.get?.("retry-after");
+  if (retryAfter !== null && retryAfter !== undefined && String(retryAfter).trim() !== "") {
+    const raw = String(retryAfter).trim();
+    const numericSeconds = Number(raw);
+    if (Number.isFinite(numericSeconds) && numericSeconds >= 0) {
+      waitSeconds = Math.min(3600, Math.ceil(numericSeconds));
+    } else {
+      const dateDelayMs = Date.parse(raw) - nowMs;
+      if (Number.isFinite(dateDelayMs) && dateDelayMs > 0) {
+        waitSeconds = Math.min(3600, Math.ceil(dateDelayMs / 1000));
+      }
+    }
+  }
+
+  const resetHeader = headers?.get?.("x-ratelimit-reset");
+  if (resetHeader !== null && resetHeader !== undefined && String(resetHeader).trim() !== "") {
+    const resetNumeric = Number(String(resetHeader).trim());
+    if (Number.isFinite(resetNumeric) && resetNumeric > 0) {
+      const resetMs = resetNumeric > 1e12 ? resetNumeric : resetNumeric * 1000;
+      const resetDelayMs = resetMs - nowMs;
+      if (resetDelayMs > 0) {
+        const resetDelaySeconds = Math.min(3600, Math.ceil(resetDelayMs / 1000));
+        waitSeconds = waitSeconds === null
+          ? resetDelaySeconds
+          : Math.max(waitSeconds, resetDelaySeconds);
+      }
+    }
+  }
+
+  return waitSeconds;
+}
+
+function recordPortfolioRateLimit(fp, headers, nowMs = Date.now()) {
+  const parsedSeconds = parseRetryAfterSeconds(headers, nowMs);
+  const fallbackSeconds = Math.ceil(T212_PORTFOLIO_MIN_UPSTREAM_INTERVAL_MS / 1000);
+  const effectiveSeconds = parsedSeconds !== null && parsedSeconds > 0
+    ? parsedSeconds
+    : fallbackSeconds;
+  const candidateUntil = nowMs + effectiveSeconds * 1000;
+  const existingUntil = portfolioRateLimitUntil.get(fp) || 0;
+  // Nunca acortar un bloqueo más largo ya activo por una respuesta concurrente o sin cabeceras.
+  const finalUntil = candidateUntil > existingUntil ? candidateUntil : existingUntil;
+  portfolioRateLimitUntil.set(fp, finalUntil);
+  return Math.max(1, Math.ceil((finalUntil - nowMs) / 1000));
+}
+
+function prunePortfolioCache(now) {
+  for (const [key, entry] of portfolioResponseCache) {
+    if (now - entry.cachedAt >= T212_PORTFOLIO_CACHE_TTL_MS) {
+      portfolioResponseCache.delete(key);
+    }
+  }
+  while (portfolioResponseCache.size > 10) {
+    const oldestKey = portfolioResponseCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    portfolioResponseCache.delete(oldestKey);
+  }
+  for (const [key, ts] of portfolioLastUpstreamAt) {
+    if (now - ts >= T212_PORTFOLIO_MIN_UPSTREAM_INTERVAL_MS) {
+      portfolioLastUpstreamAt.delete(key);
+    }
+  }
+  while (portfolioLastUpstreamAt.size > 10) {
+    const oldestKey = portfolioLastUpstreamAt.keys().next().value;
+    if (oldestKey === undefined) break;
+    portfolioLastUpstreamAt.delete(oldestKey);
+  }
+  for (const [key, until] of portfolioRateLimitUntil) {
+    if (until <= now) {
+      portfolioRateLimitUntil.delete(key);
+    }
+  }
+  while (portfolioRateLimitUntil.size > 10) {
+    const oldestKey = portfolioRateLimitUntil.keys().next().value;
+    if (oldestKey === undefined) break;
+    portfolioRateLimitUntil.delete(oldestKey);
+  }
+}
 
 // Reserva secuencial por cuenta y endpoint dentro de esta instancia serverless.
 // El navegador también aplica la misma separación entre pestañas; esta cola
@@ -213,6 +311,11 @@ async function waitForHistoryRequestSlot(host, path, headers) {
       : HISTORY_REQUEST_MIN_INTERVAL_MS - (Date.now() - last);
     if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
     historyLastRequestAt.set(key, Date.now());
+    while (historyLastRequestAt.size > 40) {
+      const oldestKey = historyLastRequestAt.keys().next().value;
+      if (oldestKey === undefined) break;
+      historyLastRequestAt.delete(oldestKey);
+    }
   } finally {
     release();
     if (historyRequestQueues.get(key) === queued) historyRequestQueues.delete(key);
@@ -332,9 +435,9 @@ export async function fetchPaginatedBatch(host, path, headers, startCursor = nul
     let res;
     try {
       await waitForHistoryRequestSlot(host, path, headers);
-      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
-    } catch (e) {
-      error = e?.message || "red";
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+    } catch {
+      error = "Error de red consultando historial de Trading 212.";
       retryable = true;
       break;
     }
@@ -459,9 +562,9 @@ async function fetchPaginatedSection(host, path, headers, maxPages) {
     let res;
     try {
       await waitForHistoryRequestSlot(host, path, headers);
-      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error" });
-    } catch (e) {
-      error = e?.message || "red";
+      res = await fetch(fullUrl, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+    } catch {
+      error = "Error de red consultando historial de Trading 212.";
       truncated = true;
       break;
     }
@@ -510,6 +613,14 @@ async function getCachedSection(fp, name, ttl, loader) {
   }
   if (fresh.items.length || !fresh.error || !hit) {
     sectionCache.set(key, { ts: now, data: fresh });
+    for (const [entryKey, entryVal] of sectionCache) {
+      if ((now - entryVal.ts) >= HISTORY_TTL_MS) sectionCache.delete(entryKey);
+    }
+    while (sectionCache.size > 30) {
+      const oldestKey = sectionCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      sectionCache.delete(oldestKey);
+    }
     return fresh;
   }
   return hit.data;
@@ -771,12 +882,16 @@ async function loadHistoryBundle(host, headers, fp, accountCurrency) {
   const [pendingSec, ordersSec, divsSec, txSec] = await Promise.all([
     getCachedSection(fp, "pending", PENDING_TTL_MS, async () => {
       try {
-        const r = await fetch(`${host}/api/v0/equity/orders`, { headers, cache: "no-store" });
+        const r = await fetch(`${host}/api/v0/equity/orders`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000)
+        });
         if (!r.ok) return { items: [], truncated: false, error: `HTTP ${r.status}` };
         const j = await r.json();
         return { items: Array.isArray(j) ? j : [], truncated: false, error: null };
-      } catch (e) {
-        return { items: [], truncated: false, error: e?.message || "red" };
+      } catch {
+        return { items: [], truncated: false, error: "Error de red consultando órdenes pendientes." };
       }
     }),
     ...Object.entries(HISTORY_SECTIONS).map(([name, cfg]) =>
@@ -925,6 +1040,14 @@ async function handleT212HistoryExport(req, res, baseUrl, headers) {
 
   try {
     if (action === "request") {
+      const vercelEnv = String(process.env.VERCEL_ENV || "").trim().toLowerCase();
+      if (vercelEnv === "preview" && process.env.ALLOW_PREVIEW_T212_EXPORTS !== "true") {
+        return res.status(403).json({
+          connected: false,
+          error: "Las exportaciones CSV hacia Trading 212 están deshabilitadas en Preview por seguridad. Define ALLOW_PREVIEW_T212_EXPORTS=true si necesitas habilitarlas temporalmente."
+        });
+      }
+
       const range = validateT212ExportRange(req.body);
       if (!range.valid) return res.status(400).json({ connected: false, error: range.error });
 
@@ -1125,7 +1248,16 @@ async function fetchEcbProviderRates(currencies, from, to) {
     return parsed;
   })();
 
-  ecbProviderRatesCache.set(cacheKey, { cachedAt: Date.now(), promise });
+  const now = Date.now();
+  for (const [entryKey, entryVal] of ecbProviderRatesCache) {
+    if (now - entryVal.cachedAt >= ECB_FX_CACHE_TTL_MS) ecbProviderRatesCache.delete(entryKey);
+  }
+  while (ecbProviderRatesCache.size >= 30) {
+    const oldestKey = ecbProviderRatesCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    ecbProviderRatesCache.delete(oldestKey);
+  }
+  ecbProviderRatesCache.set(cacheKey, { cachedAt: now, promise });
   try {
     return await promise;
   } catch (error) {
@@ -1156,7 +1288,10 @@ async function handleHistoricalFxRequest(req, res) {
     try {
       result = await fetchEcbProviderRates(requestedForeignCurrencies, validation.from, validation.to);
     } catch (error) {
-      const detail = String(error?.message || "no se pudieron recuperar los tipos históricos").slice(0, 180);
+      const rawMessage = String(error?.message || "");
+      const detail = (rawMessage.startsWith("Proveedor ECB") || rawMessage.startsWith("El proveedor ECB"))
+        ? rawMessage.slice(0, 180)
+        : "Error de red consultando el proveedor BCE.";
       return res.status(502).json({
         ok: false,
         source: "ECB_EXR_DAILY_REFERENCE",
@@ -1245,7 +1380,7 @@ export default async function handler(req, res) {
           : histName === "dividends"
             ? mapDividends(batch.items, historyCurrency)
             : mapTransactions(batch.items, historyCurrency);
-        res.setHeader("Cache-Control", "no-store, max-age=0");
+        res.setHeader("Cache-Control", "private, no-store, max-age=0");
         const responseStatus = batch.statusCode === 429 ? 429
           : batch.retryable ? 502
             : (Number(batch.statusCode) >= 400 && Number(batch.statusCode) < 500
@@ -1273,111 +1408,237 @@ export default async function handler(req, res) {
         });
       }
       const bundle = await loadHistoryBundle(host, headers, fp, requestedCurrency);
-      res.setHeader("Cache-Control", "no-store, max-age=0");
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
       return res.status(200).json({ connected: true, env: envMode, ...bundle, syncedAt: new Date().toISOString() });
     }
 
-    const [summaryRes, portfolioRes] = await Promise.all([
-      fetch(`${baseUrl}/equity/account/summary`, { headers, cache: "no-store" }),
-      fetch(`${baseUrl}/equity/portfolio`, { headers, cache: "no-store" })
-    ]);
+    const now = Date.now();
+    prunePortfolioCache(now);
+    const forceRefresh = ["1", "true"].includes(String(req.query?.refresh || "").trim().toLowerCase());
+    const cachedPortfolio = portfolioResponseCache.get(fp);
+    const cacheIsFresh = Boolean(
+      cachedPortfolio && (now - cachedPortfolio.cachedAt) < T212_PORTFOLIO_CACHE_TTL_MS
+    );
 
-    if (summaryRes.status === 401 || summaryRes.status === 403 || portfolioRes.status === 401 || portfolioRes.status === 403) {
-      return res.status(401).json({ connected: false, error: "Credenciales de Trading 212 rechazadas o sin permisos." });
-    }
-
-    // Un fallo al leer la cartera no equivale a una cuenta sin posiciones.
-    // No devolver connected:true con positions:[] si T212 ha rechazado o limitado esta petición.
-    if (!portfolioRes.ok) {
-      const rateLimited = portfolioRes.status === 429;
-      return res.status(rateLimited ? 429 : 502).json({
-        connected: false,
-        error: rateLimited
-          ? "Trading 212 ha limitado la lectura de la cartera (HTTP 429). Se conservan los datos anteriores."
-          : `No se pudo leer la cartera de Trading 212 (HTTP ${portfolioRes.status}). Se conservan los datos anteriores.`
-      });
-    }
-
-    let summaryData = null;
-    if (summaryRes.ok) {
-      summaryData = await summaryRes.json();
-    } else {
-      const cashFallback = await fetch(`${baseUrl}/equity/account/cash`, { headers, cache: "no-store" });
-      if (!cashFallback.ok) {
-        return res.status(cashFallback.status).json({ connected: false, error: `Trading 212 HTTP ${cashFallback.status}` });
-      }
-      const cashObj = await cashFallback.json();
-      summaryData = { cash: cashObj, currency: String(cashObj?.currency || ""), investments: {} };
-    }
-
-    const rawPortfolio = await portfolioRes.json();
-    if (!Array.isArray(rawPortfolio)) {
-      return res.status(502).json({
-        connected: false,
-        error: "Trading 212 devolvió una respuesta de cartera no válida. Se conservan los datos anteriores."
-      });
-    }
-    const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
-
-    const accountSummary = mapT212AccountSummary(summaryData);
-    const { cash, currency, dataStatus, missingFields } = accountSummary;
-
-    const positions = (Array.isArray(rawPortfolio) ? rawPortfolio : []).map((pos) => {
-      const meta = instrumentMap[pos.ticker] || {};
-      const name = meta.shortName || meta.name || pos.ticker;
-      const mapped = mapT212TickerToMarkets(pos.ticker, name);
-      const qty = Number(pos.quantity || 0);
-      const avgPrice = Number(pos.averagePrice || 0);
-      const curPrice = Number(pos.currentPrice || avgPrice);
-      return {
-        t212Ticker: pos.ticker,
-        short: mapped.base,
-        label: name,
-        tvSymbol: mapped.tvSymbol,
-        yahooTicker: mapped.yahooTicker,
-        newsQuery: mapped.newsQuery,
-        quantity: qty,
-        averagePrice: avgPrice,
-        currentPrice: curPrice,
-        ppl: Number(pos.ppl || 0),
-        fxPpl: Number(pos.fxPpl || 0),
-        currency: String(meta.currencyCode || meta.currency || "").toUpperCase(),
-        frontend: pos.frontend || "API"
+    const buildPortfolioPayload = async (coreData, extraMeta = {}) => {
+      let extra = {
+        pendingOrders: [],
+        history: { orders: [], dividends: [], transactions: [], truncated: false, transactionsTruncated: false }
       };
-    });
-
-    let extra = { pendingOrders: [], history: { orders: [], dividends: [], transactions: [], truncated: false, transactionsTruncated: false } };
-    if (wantHistory) {
-      if (!currency) {
-        extra.history.errors = ["No se pudo determinar la divisa base; se omite la conversión del historial."];
-        extra.history.truncated = true;
-        extra.history.transactionsTruncated = true;
-      } else {
-        try {
-          extra = await loadHistoryBundle(host, headers, fp, currency);
-        } catch (histErr) {
-          // Un fallo en el historial nunca debe tumbar la cartera
-          extra.history.errors = [String(histErr?.message || "Error leyendo historial")];
+      if (wantHistory) {
+        if (!coreData.currency) {
+          extra.history.errors = ["No se pudo determinar la divisa base; se omite la conversión del historial."];
           extra.history.truncated = true;
           extra.history.transactionsTruncated = true;
+        } else {
+          try {
+            extra = await loadHistoryBundle(host, headers, fp, coreData.currency);
+          } catch {
+            // Un fallo en el historial nunca debe tumbar la cartera
+            extra.history.errors = ["Error leyendo historial."];
+            extra.history.truncated = true;
+            extra.history.transactionsTruncated = true;
+          }
         }
       }
+
+      return {
+        connected: true,
+        env: envMode,
+        currency: coreData.currency,
+        cash: coreData.cash,
+        dataStatus: coreData.dataStatus,
+        missingFields: coreData.missingFields,
+        positions: coreData.positions,
+        pendingOrders: extra.pendingOrders,
+        history: extra.history,
+        syncedAt: coreData.syncedAt,
+        ...extraMeta
+      };
+    };
+
+    if (cacheIsFresh && !forceRefresh) {
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
+      return res.status(200).json(await buildPortfolioPayload(cachedPortfolio.data, { cached: true }));
     }
 
-    res.setHeader("Cache-Control", "no-store, max-age=0");
-    return res.status(200).json({
-      connected: true,
-      env: envMode,
-      currency,
-      cash,
-      dataStatus,
-      missingFields,
-      positions,
-      pendingOrders: extra.pendingOrders,
-      history: extra.history,
-      syncedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    return res.status(500).json({ connected: false, error: err.message || "Error conectando con Trading 212" });
+    const rateLimitedUntil = portfolioRateLimitUntil.get(fp) || 0;
+    if (rateLimitedUntil > now) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((rateLimitedUntil - now) / 1000));
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
+      if (cacheIsFresh) {
+        return res.status(200).json(
+          await buildPortfolioPayload(cachedPortfolio.data, { cached: true, refreshDeferred: true })
+        );
+      }
+      return res.status(429).json({
+        connected: false,
+        error: "Trading 212 ha limitado la lectura de la cartera (HTTP 429). Espera antes de volver a consultar."
+      });
+    }
+
+    const lastUpstreamAt = portfolioLastUpstreamAt.get(fp);
+    const inCooldown = lastUpstreamAt !== undefined &&
+      (now - lastUpstreamAt) < T212_PORTFOLIO_MIN_UPSTREAM_INTERVAL_MS;
+    if (inCooldown) {
+      if (cacheIsFresh) {
+        res.setHeader("Cache-Control", "private, no-store, max-age=0");
+        return res.status(200).json(
+          await buildPortfolioPayload(cachedPortfolio.data, { cached: true, refreshDeferred: true })
+        );
+      }
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((T212_PORTFOLIO_MIN_UPSTREAM_INTERVAL_MS - (now - lastUpstreamAt)) / 1000)
+      );
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      return res.status(429).json({
+        connected: false,
+        error: "Para respetar el límite de Trading 212, espera unos segundos antes de volver a consultar."
+      });
+    }
+
+    const loadUpstreamPortfolio = async () => {
+      const [summaryRes, portfolioRes] = await Promise.all([
+        fetch(`${baseUrl}/equity/account/summary`, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) }),
+        fetch(`${baseUrl}/equity/portfolio`, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) })
+      ]);
+
+      if (summaryRes.status === 401 || summaryRes.status === 403 || portfolioRes.status === 401 || portfolioRes.status === 403) {
+        return { ok: false, status: 401, body: { connected: false, error: "Credenciales de Trading 212 rechazadas o sin permisos." } };
+      }
+
+      // Un fallo al leer la cartera no equivale a una cuenta sin posiciones.
+      // No devolver connected:true con positions:[] si T212 ha rechazado o limitado esta petición.
+      if (!portfolioRes.ok) {
+        const rateLimited = portfolioRes.status === 429;
+        let retryAfterSeconds = null;
+        if (rateLimited) {
+          retryAfterSeconds = recordPortfolioRateLimit(fp, portfolioRes.headers, Date.now());
+        }
+        return {
+          ok: false,
+          status: rateLimited ? 429 : 502,
+          retryAfterSeconds,
+          body: {
+            connected: false,
+            error: rateLimited
+              ? "Trading 212 ha limitado la lectura de la cartera (HTTP 429). Se conservan los datos anteriores."
+              : `No se pudo leer la cartera de Trading 212 (HTTP ${portfolioRes.status}). Se conservan los datos anteriores.`
+          }
+        };
+      }
+
+      let summaryData = null;
+      if (summaryRes.ok) {
+        summaryData = await summaryRes.json();
+      } else {
+        if (summaryRes.status === 429) {
+          const summaryRetry = parseRetryAfterSeconds(summaryRes.headers, Date.now());
+          if (summaryRetry !== null && summaryRetry > 0) {
+            recordPortfolioRateLimit(fp, summaryRes.headers, Date.now());
+          }
+        }
+        const cashFallback = await fetch(`${baseUrl}/equity/account/cash`, {
+          headers,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!cashFallback.ok) {
+          const fallbackRateLimited = cashFallback.status === 429;
+          const retryAfterSeconds = fallbackRateLimited
+            ? recordPortfolioRateLimit(fp, cashFallback.headers, Date.now())
+            : null;
+          return {
+            ok: false,
+            status: cashFallback.status,
+            retryAfterSeconds,
+            body: { connected: false, error: `Trading 212 HTTP ${cashFallback.status}` }
+          };
+        }
+        const cashObj = await cashFallback.json();
+        summaryData = { cash: cashObj, currency: String(cashObj?.currency || ""), investments: {} };
+      }
+
+      const rawPortfolio = await portfolioRes.json();
+      if (!Array.isArray(rawPortfolio)) {
+        return {
+          ok: false,
+          status: 502,
+          body: {
+            connected: false,
+            error: "Trading 212 devolvió una respuesta de cartera no válida. Se conservan los datos anteriores."
+          }
+        };
+      }
+      const instrumentMap = await getInstrumentMetadataMap(baseUrl, headers);
+
+      const accountSummary = mapT212AccountSummary(summaryData);
+      const { cash, currency, dataStatus, missingFields } = accountSummary;
+
+      const positions = rawPortfolio.map((pos) => {
+        const meta = instrumentMap[pos.ticker] || {};
+        const name = meta.shortName || meta.name || pos.ticker;
+        const mapped = mapT212TickerToMarkets(pos.ticker, name);
+        const qty = Number(pos.quantity || 0);
+        const avgPrice = Number(pos.averagePrice || 0);
+        const curPrice = Number(pos.currentPrice || avgPrice);
+        return {
+          t212Ticker: pos.ticker,
+          short: mapped.base,
+          label: name,
+          tvSymbol: mapped.tvSymbol,
+          yahooTicker: mapped.yahooTicker,
+          newsQuery: mapped.newsQuery,
+          quantity: qty,
+          averagePrice: avgPrice,
+          currentPrice: curPrice,
+          ppl: Number(pos.ppl || 0),
+          fxPpl: Number(pos.fxPpl || 0),
+          currency: String(meta.currencyCode || meta.currency || "").toUpperCase(),
+          frontend: pos.frontend || "API"
+        };
+      });
+
+      const fetchedAt = Date.now();
+      const coreData = {
+        currency,
+        cash,
+        dataStatus,
+        missingFields,
+        positions,
+        syncedAt: new Date(fetchedAt).toISOString()
+      };
+      portfolioLastUpstreamAt.set(fp, fetchedAt);
+      // Solo se cachean lecturas completas; las parciales siguen elegibles tras el enfriamiento de 5 s.
+      if (dataStatus === "complete") {
+        portfolioResponseCache.set(fp, { cachedAt: fetchedAt, data: coreData });
+      }
+      return { ok: true, coreData };
+    };
+
+    let upstreamPromise = portfolioInFlight.get(fp);
+    if (!upstreamPromise) {
+      upstreamPromise = loadUpstreamPortfolio().finally(() => {
+        if (portfolioInFlight.get(fp) === upstreamPromise) {
+          portfolioInFlight.delete(fp);
+        }
+      });
+      portfolioInFlight.set(fp, upstreamPromise);
+    }
+
+    const upstreamResult = await upstreamPromise;
+    if (!upstreamResult.ok) {
+      if (upstreamResult.retryAfterSeconds !== null && upstreamResult.retryAfterSeconds !== undefined) {
+        res.setHeader("Retry-After", String(upstreamResult.retryAfterSeconds));
+      }
+      return res.status(upstreamResult.status).json(upstreamResult.body);
+    }
+
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    return res.status(200).json(await buildPortfolioPayload(upstreamResult.coreData, { cached: false }));
+  } catch {
+    return res.status(500).json({ connected: false, error: "Error conectando con Trading 212." });
   }
 }

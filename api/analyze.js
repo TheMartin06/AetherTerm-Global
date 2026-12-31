@@ -60,7 +60,7 @@ export function normalizeAnalysisArticles(value) {
   }).filter((article) => article.title);
 }
 
-async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
+export async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
   let lastStatus = 502;
   let lastErrorText = "";
   const attemptErrors = [];
@@ -122,12 +122,13 @@ async function callGeminiWithFallback(apiKey, prompt, responseSchema = null) {
     const safeAttemptDetail = lastErrorText.replace(/\s+/g, " ").trim().slice(0, 120);
     attemptErrors.push(`${model}: HTTP ${response.status}${safeAttemptDetail ? ` — ${safeAttemptDetail}` : ""}`);
 
-    if ([403, 404].includes(response.status)) {
-      // Permission failures and retired models do not recover by trying another model.
+    if (response.status === 403) {
+      // Permission failures apply to the API key across all models.
       break;
     }
 
-    if ([429, 500, 502, 503, 504].includes(response.status)) {
+    if ([404, 429, 500, 502, 503, 504].includes(response.status)) {
+      // A retired or unavailable model (404) should fall back to the next configured model.
       continue;
     }
 
@@ -225,7 +226,7 @@ ${JSON.stringify(articles)}`;
       situation: parsedObj.situation || null,
       model: result.model
     });
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Error analizando", items: [] });
+  } catch {
+    return res.status(500).json({ error: "Error interno al analizar las noticias.", items: [] });
   }
 }

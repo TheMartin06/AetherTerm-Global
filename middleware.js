@@ -36,7 +36,13 @@ export default function middleware(request) {
         headers: { "Cache-Control": "no-store" }
       });
     }
-    return Response.redirect(new URL("/api/auth/login", url.origin), 302);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: new URL("/api/auth/login", url.origin).toString(),
+        "Cache-Control": "no-store"
+      }
+    });
   }
 
   const response = next();

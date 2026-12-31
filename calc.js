@@ -29,6 +29,9 @@
     const isLong = numEntry >= numSl;
     const dist = Math.abs(numEntry - numSl);
     const tpPrice = isLong ? numEntry + dist * 2 : numEntry - dist * 2;
+    if (!Number.isFinite(tpPrice) || tpPrice <= 0) {
+      return null;
+    }
 
     if (numCapital === 0 || dist === 0) {
       return {

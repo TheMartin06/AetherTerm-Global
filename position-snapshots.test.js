@@ -56,6 +56,55 @@ describe("Snapshots diarios de posiciones — calendario de Madrid", () => {
     assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-19T20:00:00.000Z")), false);
   });
 
+  it("tolera jitter de Vercel Schedules hasta 15 min entre semana sin invadir el día siguiente", () => {
+    // Ejecuciones reales observadas en Production (28 y 29 dic 2026, horario CET = UTC+1)
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-28T22:54:45.207Z"), "weekday_15m"), true);
+    assert.equal(getMadridSnapshotDate(new Date("2026-12-28T22:54:45.207Z")), "2026-12-28");
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-29T22:57:24.167Z"), "weekday_15m"), true);
+    assert.equal(getMadridSnapshotDate(new Date("2026-12-29T22:57:24.167Z")), "2026-12-29");
+    // Límite inferior y superior de la ventana 23:45:00 - 23:59:59 Madrid
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-28T22:44:59.999Z"), "weekday_15m"), false);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-28T22:59:59.999Z"), "weekday_15m"), true);
+    // Salto de medianoche: nunca debe capturar el día siguiente
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-28T23:00:00.000Z"), "weekday_15m"), false);
+    assert.equal(getMadridSnapshotDate(new Date("2026-12-28T23:00:00.000Z")), "2026-12-29");
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-28T23:05:00.000Z"), "weekday_15m"), false);
+  });
+
+  it("tolera jitter en modo intraday_30m (23:30-23:44) sin solapar 23:45", () => {
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-17T22:29:59.999Z"), "intraday_30m"), false);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-17T22:30:00.000Z"), "intraday_30m"), true);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-17T22:44:59.999Z"), "intraday_30m"), true);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-17T22:45:00.000Z"), "intraday_30m"), false);
+  });
+
+  it("tolera jitter en fines de semana (22:00-22:15) y excluye 22:16", () => {
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-26T20:59:59.999Z"), "weekend_2h"), false);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-26T21:00:12.255Z"), "weekend_2h"), true);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-26T21:04:59.000Z"), "weekend_2h"), true);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-26T21:15:59.999Z"), "weekend_2h"), true);
+    assert.equal(isDailyPositionSnapshotSlot(new Date("2026-12-26T21:16:00.000Z"), "weekend_2h"), false);
+  });
+
+  it("mantiene la ventana tolerante a jitter en los cambios de hora DST de primavera y otoño", () => {
+    // Domingo 29-03-2026 (CEST, UTC+2) a las 22:12 Madrid
+    const springWeekend = new Date("2026-03-29T20:12:00.000Z");
+    assert.equal(getMadridSnapshotDate(springWeekend), "2026-03-29");
+    assert.equal(isDailyPositionSnapshotSlot(springWeekend, "weekend_2h"), true);
+    // Lunes 30-03-2026 (CEST, UTC+2) a las 23:54 Madrid
+    const springWeekday = new Date("2026-03-30T21:54:00.000Z");
+    assert.equal(getMadridSnapshotDate(springWeekday), "2026-03-30");
+    assert.equal(isDailyPositionSnapshotSlot(springWeekday, "weekday_15m"), true);
+    // Domingo 25-10-2026 (CET, UTC+1) a las 22:08 Madrid
+    const autumnWeekend = new Date("2026-10-25T21:08:00.000Z");
+    assert.equal(getMadridSnapshotDate(autumnWeekend), "2026-10-25");
+    assert.equal(isDailyPositionSnapshotSlot(autumnWeekend, "weekend_2h"), true);
+    // Lunes 26-10-2026 (CET, UTC+1) a las 23:57 Madrid
+    const autumnWeekday = new Date("2026-10-26T22:57:00.000Z");
+    assert.equal(getMadridSnapshotDate(autumnWeekday), "2026-10-26");
+    assert.equal(isDailyPositionSnapshotSlot(autumnWeekday, "weekday_15m"), true);
+  });
+
   it("mantiene la última captura de día laborable en Madrid antes y después del cambio de hora", () => {
     const beforeSpringChange = new Date("2026-03-30T21:45:00.000Z");
     const afterAutumnChange = new Date("2026-10-26T22:45:00.000Z");

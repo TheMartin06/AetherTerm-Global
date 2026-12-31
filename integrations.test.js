@@ -8,7 +8,8 @@ import t212Handler, {
   mapT212AccountSummary,
   fetchPaginatedBatch,
   T212_HISTORY_BURST_PAGE_LIMIT,
-  toOptionalFiniteNumber
+  toOptionalFiniteNumber,
+  resetT212PortfolioCacheForTests
 } from "./api/t212.js";
 import integrationStatusHandler from "./api/integrations/status.js";
 import snapshotsHandler, { deriveCanonicalAccountId } from "./api/snapshots.js";
@@ -247,6 +248,7 @@ describe("Integraciones — credenciales solo en servidor", () => {
         }
       } finally {
         globalThis.fetch = originalFetch;
+        resetT212PortfolioCacheForTests();
       }
     });
   });
@@ -302,8 +304,8 @@ describe("Integraciones — credenciales solo en servidor", () => {
 
     assert.match(analyze, /gemini-helium.*gemini-3\.5-flash-lite.*gemini-3\.8-flash/);
     assert.doesNotMatch(analyze, /gemini-2\.5-flash/);
-    assert.match(analyze, /\[403, 404\]\.includes\(response\.status\)/);
-    assert.match(analyze, /\[429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
+    assert.match(analyze, /response\.status === 403/);
+    assert.match(analyze, /\[404, 429, 500, 502, 503, 504\]\.includes\(response\.status\)/);
     assert.match(analyze, /AbortSignal\.timeout\(12000\)/);
     assert.match(analyze, /respuesta vacía o JSON no válido/);
     assert.match(news, /geminiErrorNotice/);

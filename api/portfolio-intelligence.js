@@ -16,9 +16,67 @@ const INSTRUMENT_METADATA_CACHE_TTL_MS = 10 * 60 * 1000;
 const INSTRUMENT_METADATA_MIN_INTERVAL_MS = 50 * 1000;
 const responseCache = new Map();
 const lastUpstreamRequestAt = new Map();
+const rateLimitUntil = new Map();
+const portfolioIntelligenceInFlight = new Map();
 const instrumentMetadataCache = new Map();
 const lastInstrumentMetadataRequestAt = new Map();
 const instrumentMetadataInFlight = new Map();
+
+export function resetPortfolioIntelligenceCacheForTests() {
+  responseCache.clear();
+  lastUpstreamRequestAt.clear();
+  rateLimitUntil.clear();
+  portfolioIntelligenceInFlight.clear();
+  instrumentMetadataCache.clear();
+  lastInstrumentMetadataRequestAt.clear();
+  instrumentMetadataInFlight.clear();
+}
+
+function parseRetryAfterSeconds(headers, nowMs = Date.now()) {
+  let waitSeconds = null;
+  const retryAfter = headers?.get?.("retry-after");
+  if (retryAfter !== null && retryAfter !== undefined && String(retryAfter).trim() !== "") {
+    const raw = String(retryAfter).trim();
+    const numericSeconds = Number(raw);
+    if (Number.isFinite(numericSeconds) && numericSeconds >= 0) {
+      waitSeconds = Math.min(3600, Math.ceil(numericSeconds));
+    } else {
+      const dateDelayMs = Date.parse(raw) - nowMs;
+      if (Number.isFinite(dateDelayMs) && dateDelayMs > 0) {
+        waitSeconds = Math.min(3600, Math.ceil(dateDelayMs / 1000));
+      }
+    }
+  }
+
+  const resetHeader = headers?.get?.("x-ratelimit-reset");
+  if (resetHeader !== null && resetHeader !== undefined && String(resetHeader).trim() !== "") {
+    const resetNumeric = Number(String(resetHeader).trim());
+    if (Number.isFinite(resetNumeric) && resetNumeric > 0) {
+      const resetMs = resetNumeric > 1e12 ? resetNumeric : resetNumeric * 1000;
+      const resetDelayMs = resetMs - nowMs;
+      if (resetDelayMs > 0) {
+        const resetDelaySeconds = Math.min(3600, Math.ceil(resetDelayMs / 1000));
+        waitSeconds = waitSeconds === null
+          ? resetDelaySeconds
+          : Math.max(waitSeconds, resetDelaySeconds);
+      }
+    }
+  }
+
+  return waitSeconds;
+}
+
+function recordRateLimit(fingerprint, retryAfterSeconds, nowMs = Date.now()) {
+  const fallbackSeconds = Math.ceil(MIN_UPSTREAM_INTERVAL_MS / 1000);
+  const effectiveSeconds = retryAfterSeconds !== null && retryAfterSeconds > 0
+    ? retryAfterSeconds
+    : fallbackSeconds;
+  const candidateUntil = nowMs + effectiveSeconds * 1000;
+  const existingUntil = rateLimitUntil.get(fingerprint) || 0;
+  const finalUntil = candidateUntil > existingUntil ? candidateUntil : existingUntil;
+  rateLimitUntil.set(fingerprint, finalUntil);
+  return Math.max(1, Math.ceil((finalUntil - nowMs) / 1000));
+}
 
 function buildAuthHeader(apiKey, apiSecret) {
   const key = String(apiKey || "").trim();
@@ -91,15 +149,31 @@ export function mapAccountSummary(summary) {
   };
 }
 
+function pruneMapMaxSize(map, maxSize = 10) {
+  while (map.size > maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
 function pruneCache(now) {
   for (const [key, value] of responseCache) {
     if (now - value.cachedAt >= CACHE_TTL_MS) responseCache.delete(key);
   }
-  while (responseCache.size > 10) {
-    const oldestKey = responseCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    responseCache.delete(oldestKey);
+  pruneMapMaxSize(responseCache, 10);
+  for (const [key, until] of rateLimitUntil) {
+    if (until <= now) rateLimitUntil.delete(key);
   }
+  pruneMapMaxSize(rateLimitUntil, 10);
+  for (const [key, value] of instrumentMetadataCache) {
+    if (now >= value.expiresAt) instrumentMetadataCache.delete(key);
+  }
+  pruneMapMaxSize(instrumentMetadataCache, 10);
+  for (const [key, ts] of lastInstrumentMetadataRequestAt) {
+    if (now - ts >= INSTRUMENT_METADATA_MIN_INTERVAL_MS) lastInstrumentMetadataRequestAt.delete(key);
+  }
+  pruneMapMaxSize(lastInstrumentMetadataRequestAt, 10);
 }
 
 async function getInstrumentTypeMetadata(fingerprint, host, headers) {
@@ -194,7 +268,8 @@ async function fetchJson(url, headers) {
   try {
     const response = await fetch(url, {
       headers,
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
     });
     let body = null;
     if (response.ok) {
@@ -212,15 +287,18 @@ async function fetchJson(url, headers) {
       ok: response.ok,
       status: response.status,
       body,
+      retryAfterSeconds: response.status === 429
+        ? parseRetryAfterSeconds(response.headers)
+        : null,
       rateLimitResetAt: Number.isFinite(resetSeconds) && resetSeconds > 0
-        ? resetSeconds * 1000
+        ? (resetSeconds > 1e12 ? resetSeconds : resetSeconds * 1000)
         : null
     };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 0,
-      error: error?.message || "Error de red consultando Trading 212."
+      error: "Error de red consultando Trading 212."
     };
   }
 }
@@ -260,6 +338,33 @@ export default async function handler(req, res) {
     return res.status(200).json({ ...cached.data, cached: true });
   }
 
+  const activeRateLimitUntil = rateLimitUntil.get(fingerprint) || 0;
+  if (activeRateLimitUntil > now) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((activeRateLimitUntil - now) / 1000));
+    if (cacheIsFresh) {
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      return res.status(200).json({
+        ...cached.data,
+        cached: true,
+        refreshDeferred: true
+      });
+    }
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json({
+      connected: false,
+      error: "Trading 212 ha limitado temporalmente las consultas. Espera unos segundos antes de reintentar."
+    });
+  }
+
+  const inFlight = portfolioIntelligenceInFlight.get(fingerprint);
+  if (inFlight) {
+    const outcome = await inFlight;
+    if (outcome.retryAfterSeconds) {
+      res.setHeader("Retry-After", String(outcome.retryAfterSeconds));
+    }
+    return res.status(outcome.status).json(outcome.body);
+  }
+
   const lastRequestAt = lastUpstreamRequestAt.get(fingerprint);
   if (lastRequestAt !== undefined && now - lastRequestAt < MIN_UPSTREAM_INTERVAL_MS) {
     if (cacheIsFresh) {
@@ -284,98 +389,149 @@ export default async function handler(req, res) {
     if (now - timestamp >= MIN_UPSTREAM_INTERVAL_MS) lastUpstreamRequestAt.delete(key);
   }
   lastUpstreamRequestAt.set(fingerprint, now);
-  while (lastUpstreamRequestAt.size > 10) {
-    const oldestKey = lastUpstreamRequestAt.keys().next().value;
-    if (oldestKey === undefined) break;
-    lastUpstreamRequestAt.delete(oldestKey);
-  }
+  pruneMapMaxSize(lastUpstreamRequestAt, 10);
   pruneCache(now);
 
   const host = environment === "demo"
     ? "https://demo.trading212.com"
     : "https://live.trading212.com";
   const headers = { Authorization: authHeader, Accept: "application/json" };
-  const [summaryResult, positionsResult] = await Promise.all([
-    fetchJson(`${host}/api/v0/equity/account/summary`, headers),
-    fetchJson(`${host}/api/v0/equity/positions`, headers)
-  ]);
 
-  if ([401, 403].includes(summaryResult.status) || [401, 403].includes(positionsResult.status)) {
-    return res.status(401).json({
-      connected: false,
-      error: "Trading 212 ha rechazado la autenticación o los permisos de lectura."
-    });
-  }
-  if (!positionsResult.ok) {
-    const status = positionsResult.status === 429 ? 429 : 502;
-    return res.status(status).json({
-      connected: false,
-      error: positionsResult.status === 429
-        ? "Trading 212 ha limitado la lectura de posiciones. Inténtalo más tarde."
-        : positionsResult.error || `No se pudo leer la cartera (HTTP ${positionsResult.status || "red"}).`
-    });
-  }
+  const requestPromise = (async () => {
+    const [summaryResult, positionsResult] = await Promise.all([
+      fetchJson(`${host}/api/v0/equity/account/summary`, headers),
+      fetchJson(`${host}/api/v0/equity/positions`, headers)
+    ]);
 
-  const metadataNeeded = Array.isArray(positionsResult.body) &&
-    positionsResult.body.some((position) =>
-      !String(position?.instrument?.type || "").trim()
+    if ([401, 403].includes(summaryResult.status) || [401, 403].includes(positionsResult.status)) {
+      return {
+        status: 401,
+        body: {
+          connected: false,
+          error: "Trading 212 ha rechazado la autenticación o los permisos de lectura."
+        }
+      };
+    }
+
+    if (summaryResult.status === 429 || positionsResult.status === 429) {
+      const waitSec = Math.max(
+        summaryResult.status === 429 ? (summaryResult.retryAfterSeconds || 0) : 0,
+        positionsResult.status === 429 ? (positionsResult.retryAfterSeconds || 0) : 0
+      );
+      const retryAfterSeconds = recordRateLimit(fingerprint, waitSec || null, Date.now());
+      if (!positionsResult.ok) {
+        if (cacheIsFresh) {
+          return {
+            status: 200,
+            retryAfterSeconds,
+            body: { ...cached.data, cached: true, refreshDeferred: true }
+          };
+        }
+        return {
+          status: 429,
+          retryAfterSeconds,
+          body: {
+            connected: false,
+            error: "Trading 212 ha limitado la lectura de posiciones. Inténtalo más tarde."
+          }
+        };
+      }
+    }
+
+    if (!positionsResult.ok) {
+      return {
+        status: 502,
+        body: {
+          connected: false,
+          error: positionsResult.error || `No se pudo leer la cartera (HTTP ${positionsResult.status || "red"}).`
+        }
+      };
+    }
+
+    const metadataNeeded = Array.isArray(positionsResult.body) &&
+      positionsResult.body.some((position) =>
+        !String(position?.instrument?.type || "").trim()
+      );
+    const instrumentMetadata = metadataNeeded
+      ? await getInstrumentTypeMetadata(fingerprint, host, headers)
+      : { lookup: new Map(), status: "not_needed" };
+    const normalizedRawPositions = enrichT212PositionsWithMetadata(
+      positionsResult.body,
+      instrumentMetadata.lookup
     );
-  const instrumentMetadata = metadataNeeded
-    ? await getInstrumentTypeMetadata(fingerprint, host, headers)
-    : { lookup: new Map(), status: "not_needed" };
-  const normalizedRawPositions = enrichT212PositionsWithMetadata(
-    positionsResult.body,
-    instrumentMetadata.lookup
-  );
 
-  const account = summaryResult.ok ? mapAccountSummary(summaryResult.body) : {
-    currency: null,
-    availableToTrade: null,
-    investedValue: null,
-    totalValue: null,
-    unrealizedPnl: null,
-    missingFields: [summaryResult.error || `resumen HTTP ${summaryResult.status || "red"}`],
-    dataStatus: "partial"
-  };
+    const account = summaryResult.ok ? mapAccountSummary(summaryResult.body) : {
+      currency: null,
+      availableToTrade: null,
+      investedValue: null,
+      totalValue: null,
+      unrealizedPnl: null,
+      missingFields: [summaryResult.error || `resumen HTTP ${summaryResult.status || "red"}`],
+      dataStatus: "partial"
+    };
 
-  const parsed = parseT212PositionsResponse(normalizedRawPositions, {
-    baseCurrency: account.currency,
-    reportedInvestedValue: account.investedValue
-  });
-  if (!parsed.ok) {
-    return res.status(502).json({
-      connected: false,
-      error: parsed.errors.join("; ") || "Trading 212 devolvió una respuesta de posiciones no válida."
+    const parsed = parseT212PositionsResponse(normalizedRawPositions, {
+      baseCurrency: account.currency,
+      reportedInvestedValue: account.investedValue
     });
+    if (!parsed.ok) {
+      return {
+        status: 502,
+        body: {
+          connected: false,
+          error: parsed.errors.join("; ") || "Trading 212 devolvió una respuesta de posiciones no válida."
+        }
+      };
+    }
+
+    const composition = calculatePortfolioComposition({
+      positions: parsed.positions,
+      baseCurrency: account.currency,
+      reportedInvestedValue: account.investedValue
+    });
+    const dataStatus = parsed.dataStatus === "complete" && account.dataStatus === "complete"
+      ? "complete"
+      : "partial";
+    const data = {
+      connected: true,
+      environment,
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      dataStatus,
+      account,
+      positionDataStatus: parsed.dataStatus,
+      positionMissingFields: parsed.missingFields,
+      instrumentMetadataStatus: instrumentMetadata.status,
+      reconciliationStatus: parsed.reconciliationStatus,
+      reconciliationDifference: parsed.reconciliationDifference,
+      composition,
+      positions: parsed.positions
+    };
+
+    // Cache only complete readings; partial data must be eligible for a later recovery attempt.
+    if (dataStatus === "complete") {
+      responseCache.set(fingerprint, { cachedAt: now, data });
+    }
+    return { status: 200, body: data };
+  })();
+
+  portfolioIntelligenceInFlight.set(fingerprint, requestPromise);
+  let outcome;
+  try {
+    outcome = await requestPromise;
+  } catch {
+    outcome = {
+      status: 500,
+      body: { connected: false, error: "Error consultando inteligencia de cartera." }
+    };
+  } finally {
+    if (portfolioIntelligenceInFlight.get(fingerprint) === requestPromise) {
+      portfolioIntelligenceInFlight.delete(fingerprint);
+    }
   }
 
-  const composition = calculatePortfolioComposition({
-    positions: parsed.positions,
-    baseCurrency: account.currency,
-    reportedInvestedValue: account.investedValue
-  });
-  const dataStatus = parsed.dataStatus === "complete" && account.dataStatus === "complete"
-    ? "complete"
-    : "partial";
-  const data = {
-    connected: true,
-    environment,
-    fetchedAt: new Date().toISOString(),
-    cached: false,
-    dataStatus,
-    account,
-    positionDataStatus: parsed.dataStatus,
-    positionMissingFields: parsed.missingFields,
-    instrumentMetadataStatus: instrumentMetadata.status,
-    reconciliationStatus: parsed.reconciliationStatus,
-    reconciliationDifference: parsed.reconciliationDifference,
-    composition,
-    positions: parsed.positions
-  };
-
-  // Cache only complete readings; partial data must be eligible for a later recovery attempt.
-  if (dataStatus === "complete") {
-    responseCache.set(fingerprint, { cachedAt: now, data });
+  if (outcome.retryAfterSeconds) {
+    res.setHeader("Retry-After", String(outcome.retryAfterSeconds));
   }
-  return res.status(200).json(data);
+  return res.status(outcome.status).json(outcome.body);
 }

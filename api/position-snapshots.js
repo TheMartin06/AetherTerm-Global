@@ -21,7 +21,8 @@ async function queryNeonHttp(dbUrl, queryText, params = []) {
       "Content-Type": "application/json",
       "Neon-Connection-String": dbUrl
     },
-    body: JSON.stringify({ query: queryText, params })
+    body: JSON.stringify({ query: queryText, params }),
+    signal: AbortSignal.timeout(10000)
   });
   if (!response.ok) throw new Error(`Neon SQL HTTP ${response.status}`);
   const json = await response.json();
@@ -302,10 +303,10 @@ export default async function handler(req, res) {
       previousSnapshot: previousSnapshotRow ? formatSnapshot(previousSnapshotRow) : null,
       previousPositions: previousPositionRows.map(formatPosition)
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       configured: true,
-      error: error?.message || "Error leyendo el historial diario de posiciones."
+      error: "Error leyendo el historial diario de posiciones."
     });
   }
 }

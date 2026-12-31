@@ -11,6 +11,7 @@ let newsMode = "ACTIVE"; // "ACTIVE" | "ALL"
 let selectedCardId = null;
 let expandedIds = new Set();
 let newsReqSeq = 0;
+let inFlightNewsKey = "";
 let fewActiveNewsNotice = false;
 let currentNewsCoverage = {
   state: "not_requested",
@@ -645,20 +646,29 @@ async function queryLocalApiNews(q, ticker = "", mode = "single") {
   return fetchWithWindow("7d");
 }
 
-async function fetchFreshNews() {
+async function fetchFreshNews(options = {}) {
+  const activeTopicLabel = getCurrentActiveTopicLabel();
+  const activeYahoo = window.appState?.activeYahooTicker || "";
+  const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados Globales (IBEX, Wall Street, Europa y Materias Primas)";
+  const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
+  const requestKey = `${newsMode}|${topicForAnalysis}|${sym}|${activeYahoo}`;
+  if (!options?.force && inFlightNewsKey && inFlightNewsKey === requestKey) {
+    return;
+  }
+
   const myReq = ++newsReqSeq;
+  inFlightNewsKey = requestKey;
   const feedEl = document.getElementById("news-feed-list");
-  if (!feedEl) return;
+  if (!feedEl) {
+    inFlightNewsKey = "";
+    return;
+  }
 
   renderNewsHeaderBar();
   const btnIcon = document.getElementById("ai-refresh-icon");
   if (btnIcon) btnIcon.classList.add("animate-spin");
 
   const seenNewsKeys = new Set();
-  const activeTopicLabel = getCurrentActiveTopicLabel();
-  const activeYahoo = window.appState?.activeYahooTicker || "";
-  const topicForAnalysis = newsMode === "ACTIVE" ? activeTopicLabel : "Mercados Globales (IBEX, Wall Street, Europa y Materias Primas)";
-  const sym = newsMode === "ACTIVE" ? (window.appState?.activeSymbol || "") : "GLOBAL";
   const priceText = newsMode === "ACTIVE" ? (document.getElementById("live-price-pill")?.textContent || "") : "Multi-mercado";
   const dateStr = new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
   const retainedCount = currentNewsList.length;
@@ -945,7 +955,10 @@ async function fetchFreshNews() {
     });
     renderFilteredNews();
   } finally {
-    if (myReq === newsReqSeq && btnIcon) btnIcon.classList.remove("animate-spin");
+    if (myReq === newsReqSeq) {
+      inFlightNewsKey = "";
+      if (btnIcon) btnIcon.classList.remove("animate-spin");
+    }
   }
 }
 
@@ -1122,7 +1135,7 @@ window.addEventListener("DOMContentLoaded", () => {
     aiBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      fetchFreshNews();
+      fetchFreshNews({ force: true });
     });
   }
 });

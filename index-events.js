@@ -32,7 +32,38 @@
   },
   "7": {
     type: "click",
-    run: (event) => { window.location.href='/api/auth/logout' }
+    run: (event) => {
+      event?.preventDefault?.();
+      fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error("logout_failed");
+          if (typeof clearSensitiveFinancialLocalStorage === "function") {
+            clearSensitiveFinancialLocalStorage();
+          } else {
+            try {
+              localStorage.removeItem("aetherterm_t212_history_progress_v1");
+              localStorage.removeItem("aetherterm_daily_snapshots_v1");
+            } catch {}
+          }
+          const target = typeof data.logoutUrl === "string" ? data.logoutUrl : "/logged-out.html";
+          const parsed = new URL(target, window.location.origin);
+          if (parsed.protocol === "https:" || parsed.origin === window.location.origin) {
+            window.location.href = parsed.toString();
+          } else {
+            window.location.href = "/logged-out.html";
+          }
+        })
+        .catch(() => {
+          if (typeof showToast === "function") {
+            showToast("No se pudo cerrar la sesión de forma segura. Inténtalo de nuevo.", "error");
+          }
+        });
+    }
   },
   "8": {
     type: "click",

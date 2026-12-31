@@ -28,9 +28,19 @@ export default function handler(req, res) {
   const databaseConfigured = Boolean(String(
     process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || ""
   ).trim());
+  const rawVercelEnv = String(process.env.VERCEL_ENV || "").trim().toLowerCase();
+  const deploymentEnvironment = ["production", "preview", "development"].includes(rawVercelEnv)
+    ? rawVercelEnv
+    : "unknown";
+  const isPreview = deploymentEnvironment === "preview";
+  const t212ExportsEnabled = !isPreview || process.env.ALLOW_PREVIEW_T212_EXPORTS === "true";
 
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   return res.status(200).json({
+    deployment: {
+      environment: deploymentEnvironment,
+      isPreview
+    },
     gemini: { configured: geminiConfigured },
     snapshots: {
       databaseConfigured,
@@ -43,7 +53,8 @@ export default function handler(req, res) {
       configured: t212KeyConfigured && t212EnvValid,
       credentialMode: t212SecretConfigured ? "key_pair" : (t212KeyConfigured ? "legacy_key" : "missing"),
       environment: t212EnvValid ? rawEnv : null,
-      environmentValid: t212EnvValid
+      environmentValid: t212EnvValid,
+      exportsEnabled: t212ExportsEnabled
     }
   });
 }
