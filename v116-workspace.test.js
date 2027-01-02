@@ -28,4 +28,16 @@ test("index.html y sw.js enlazan v116-workspace.css y v116-workspace-browser.js 
   assert.match(sw, /"\.\/v116-workspace-browser\.js"/);
   assert.equal((html.match(/class="side-icon/g) || []).length, 12, "Sidebar debe usar 8 iconos SVG de sección + 4 iconos SVG en pie");
   assert.doesNotMatch(html, /class="side-code"/, "Sidebar no debe mostrar numeración secuencial en lugar de iconos");
+  assert.doesNotMatch(html, /id="ws-btn-classic"/, "No debe existir botón Clásica en el topbar final");
+});
+
+test("WS-NAV-DEADZONE eliminado y modo clásico deshabilitado permanentemente", () => {
+  const css = readFileSync(new URL("./theme-tokens.css", import.meta.url), "utf8");
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  assert.match(css, /@media \(min-width: 768px\) and \(max-width: 1279px\)/, "Debe existir sidebar compacto entre 768px y 1279px");
+  assert.match(css, /@media \(min-width: 1280px\)/, "Debe existir sidebar completo desde 1280px");
+  assert.match(css, /@media \(max-width: 767px\)/, "Debe existir bottom nav móvil por debajo de 768px");
+  assert.doesNotMatch(ws, /id="ws-mode-classic"/, "No debe existir selector Vista clásica en Configuración");
+  assert.doesNotMatch(ws, /setShellMode\("classic"\)/, "No debe quedar ninguna llamada para volver al modo clásico");
+  assert.match(ws, /getShellMode:\s*\(\)\s*=>\s*"workspace"/, "getShellMode debe devolver siempre workspace");
 });

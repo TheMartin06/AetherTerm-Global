@@ -23,7 +23,7 @@
   ];
 
   const DEFAULT_WS_PREFS = {
-    mode: "workspace", // "workspace" | "classic"
+    mode: "workspace", // Workspace Terminal v1.16 is the sole visible experience
     view: "overview",
     preset: "balanced",
     showCustomizer: false,
@@ -52,6 +52,7 @@
       return {
         ...DEFAULT_WS_PREFS,
         ...raw,
+        mode: "workspace",
         widgets: { ...DEFAULT_WS_PREFS.widgets, ...(raw.widgets || {}) },
         divSim: { ...DEFAULT_WS_PREFS.divSim, ...(raw.divSim || {}) },
         calc: { ...DEFAULT_WS_PREFS.calc, ...(raw.calc || {}) },
@@ -65,7 +66,7 @@
   function saveWsPrefs() {
     try {
       localStorage.setItem(WS_PREFS_KEY, JSON.stringify({
-        mode: wsState.mode,
+        mode: "workspace",
         view: wsState.view,
         preset: wsState.preset,
         widgets: wsState.widgets,
@@ -787,7 +788,7 @@
           </section>
         </div>`;
     } else if (wsState.assetTab === "chart") {
-      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico en vivo</h2><button type="button" class="ws-btn accent" id="ws-open-tv-chart">Abrir en gráfico TradingView →</button></div><div class="ws-chart-empty"><strong>Gráfico TradingView integrado</strong><span>Pulsa el botón para enfocar ${esc(p.tvSymbol)} en el widget TradingView real de la aplicación.</span></div></section>`;
+      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico TradingView en vivo</h2><button type="button" class="ws-btn accent" id="ws-open-tv-chart">Cargar ${esc(p.tvSymbol)}</button></div><div class="ws-mount-slot" id="ws-slot-chart"></div></section>`;
     } else if (wsState.assetTab === "fundamentals") {
       body = `<section class="ws-card"><h2 class="ws-card-title">Fundamentales</h2><div class="ws-chart-empty"><strong>Sin dato real disponible</strong><span>Para evitar métricas inventadas, P/E, Beta, Cap. y rango 52s quedan reservados para un futuro proveedor fundamental autorizado.</span></div></section>`;
     } else if (wsState.assetTab === "news") {
@@ -814,16 +815,19 @@
 
     outlet.querySelector("#ws-asset-back")?.addEventListener("click", () => navigateWs("portfolio"));
     outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
+    if (wsState.assetTab === "chart") {
+      mountRealInto("pane-center-col", outlet.querySelector("#ws-slot-chart"));
+    }
     outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
       const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
         ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === String(p.tvSymbol || "").toUpperCase() || String(a.short || "").toUpperCase() === String(p.ticker || "").toUpperCase())
         : -1;
-      setShellMode("classic");
       if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
         try { selectQuickAssetByIndex(idx); } catch {}
       } else if (typeof loadTradingViewWidget === "function" && p.tvSymbol) {
         try { loadTradingViewWidget(p.tvSymbol, "D"); } catch {}
       }
+      setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
     });
   }
 
@@ -1072,10 +1076,6 @@
               <button type="button" class="ws-pill ${prefs.theme === "dark" ? "active" : ""}" data-ws-theme="dark">Oscuro</button>
               <button type="button" class="ws-pill ${prefs.theme === "light" ? "active" : ""}" data-ws-theme="light">Claro</button>
             </div></div>
-            <div class="ws-row"><span>Modo de interfaz</span><div class="ws-pills">
-              <button type="button" class="ws-pill active" id="ws-mode-workspace">Vista v1.16</button>
-              <button type="button" class="ws-pill" id="ws-mode-classic">Vista clásica</button>
-            </div></div>
             <div class="ws-row"><span>Tamaño de texto</span><div class="ws-pills">
               ${["sm", "md", "lg"].map((s) => `<button type="button" class="ws-pill ${prefs.fontScale === s ? "active" : ""}" data-ws-scale="${s}">${s.toUpperCase()}</button>`).join("")}
             </div></div>
@@ -1110,7 +1110,6 @@
       document.body.classList.toggle("ws-hide-ticker", !wsState.showTicker);
       saveWsPrefs();
     });
-    outlet.querySelector("#ws-mode-classic")?.addEventListener("click", () => setShellMode("classic"));
     outlet.querySelector("#ws-st-open-t212")?.addEventListener("click", () => typeof openT212Modal === "function" && openT212Modal());
     outlet.querySelector("#ws-st-open-prefs-classic")?.addEventListener("click", () => window.openUiPrefsModal?.());
   }
@@ -1143,29 +1142,21 @@
     });
   }
 
-  function setShellMode(mode) {
-    wsState.mode = mode === "classic" ? "classic" : "workspace";
+  function setShellMode() {
+    wsState.mode = "workspace";
     saveWsPrefs();
     applyShellMode();
   }
 
   function applyShellMode() {
-    const isWs = wsState.mode === "workspace";
-    document.body.classList.toggle("v116-workspace-active", isWs);
-    document.body.classList.toggle("ws-hide-ticker", isWs && !wsState.showTicker);
-    if (!isWs) {
-      restoreAllParked();
-      syncSidebarLabels();
-      return;
-    }
+    wsState.mode = "workspace";
+    document.body.classList.add("v116-workspace-active");
+    document.body.classList.toggle("ws-hide-ticker", !wsState.showTicker);
     renderWorkspace();
   }
 
   function navigateWs(viewId) {
-    if (viewId === "classic") return setShellMode("classic");
-    if (wsState.mode !== "workspace") {
-      wsState.mode = "workspace";
-    }
+    wsState.mode = "workspace";
     wsState.view = VIEWS.some((v) => v.id === viewId) ? viewId : "overview";
     saveWsPrefs();
     applyShellMode();
@@ -1178,11 +1169,9 @@
     const outlet = document.getElementById("ws-shell-outlet");
     if (!outlet) return;
 
-    // Return previously parked real sections BEFORE overwriting innerHTML (critical so WebGL/listeners survive!)
-    if (lastRenderedView !== wsState.view) {
-      restoreAllParked();
-      lastRenderedView = wsState.view;
-    }
+    // Always return parked real sections BEFORE overwriting innerHTML (even on same-view re-renders like theme toggle!)
+    restoreAllParked();
+    lastRenderedView = wsState.view;
 
     // Update topbar
     const titleEl = document.getElementById("ws-topbar-title");
@@ -1223,7 +1212,6 @@
     document.getElementById("ws-btn-gemini")?.addEventListener("click", openGeminiDrawer);
     document.getElementById("ws-btn-notif")?.addEventListener("click", openNotifDrawer);
     document.getElementById("ws-btn-theme")?.addEventListener("click", () => { window.toggleUiTheme?.(); renderWorkspace(); });
-    document.getElementById("ws-btn-classic")?.addEventListener("click", () => setShellMode(wsState.mode === "workspace" ? "classic" : "workspace"));
 
     // Backdrop click + Escape close
     document.querySelectorAll(".ws-backdrop").forEach((bd) => {
@@ -1285,7 +1273,7 @@
     VIEWS,
     navigate: navigateWs,
     setShellMode,
-    getShellMode: () => wsState.mode,
+    getShellMode: () => "workspace",
     refresh: renderWorkspace,
     openAssetDrawer,
     openGeminiDrawer,

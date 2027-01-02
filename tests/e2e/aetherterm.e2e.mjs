@@ -361,11 +361,14 @@ const browser = await chromium.launch(launchOpts);
 
 const results = [];
 async function check(id, title, fn) {
+  const t0 = Date.now();
   try {
     const detail = await fn();
     results.push({ id, title, status: "PASS", detail: detail || "ok" });
+    console.log(`[PASS] ${id} (${Date.now() - t0}ms): ${detail || "ok"}`);
   } catch (err) {
     results.push({ id, title, status: "FAIL", error: String(err?.message || err) });
+    console.log(`[FAIL] ${id} (${Date.now() - t0}ms): ${String(err?.message || err).slice(0, 220)}`);
   }
 }
 
@@ -413,9 +416,20 @@ try {
     await pageDesk.waitForTimeout(200);
     assert.ok(await pageDesk.locator("#ws-notif-drawer-backdrop.open").isVisible(), "Notif drawer should open");
     await pageDesk.keyboard.press("Escape");
-    await pageDesk.evaluate(() => window.AetherWorkspace?.setShellMode("classic"));
-    await pageDesk.waitForTimeout(250);
-    return `default=workspace, rows=${pfRows}, tabs=${tabCount}, drawers=OK, classicToggle=OK`;
+    assert.equal(await pageDesk.locator("#ws-btn-classic").count(), 0, "#ws-btn-classic must be removed");
+    assert.equal(await pageDesk.locator("#ws-mode-classic").count(), 0, "#ws-mode-classic must be removed");
+    const lockedMode = await pageDesk.evaluate(() => {
+      window.AetherWorkspace?.setShellMode("classic");
+      return {
+        isWs: document.body.classList.contains("v116-workspace-active"),
+        mode: window.AetherWorkspace?.getShellMode?.()
+      };
+    });
+    assert.equal(lockedMode.isWs, true, "Workspace must remain active when setShellMode('classic') is called");
+    assert.equal(lockedMode.mode, "workspace", "getShellMode must stay 'workspace'");
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("overview"));
+    await pageDesk.waitForTimeout(200);
+    return `default=workspace, rows=${pfRows}, tabs=${tabCount}, drawers=OK, classicRemoved=OK`;
   });
 
   await check("E2E-01", "Desktop initial load, title v1.15.1, header badge & perf timing", async () => {
@@ -432,8 +446,8 @@ try {
   });
 
   await check("E2E-02", "Preview LIVE banner visible and Auto polling disabled in Preview", async () => {
-    const bannerVisible = await pageDesk.locator("#preview-env-banner").isVisible();
-    const bannerText = await pageDesk.locator("#preview-env-banner-text").textContent();
+    const bannerVisible = await pageDesk.locator("#ws-preview-strip").isVisible();
+    const bannerText = await pageDesk.locator("#ws-preview-strip").textContent();
     assert.equal(bannerVisible, true, "Preview banner should be visible");
     assert.ok(bannerText.includes("PREVIEW") && bannerText.includes("SOLO LECTURA"), `Unexpected banner: ${bannerText}`);
     return `banner="${bannerText.trim()}"`;
@@ -450,45 +464,35 @@ try {
   });
 
   await check("E2E-04", "Quick tabs, search input, dossier & calculator mode switch", async () => {
-    for (const id of ["#qtab-fav", "#qtab-t212", "#qtab-cfd", "#qtab-all"]) {
-      await pageDesk.locator(id).click();
-    }
-    await pageDesk.locator("#universal-search-input").fill("SYN1");
-    assert.equal(await pageDesk.locator("#universal-search-input").inputValue(), "SYN1");
-    await pageDesk.locator("#universal-search-input").fill("");
-    await pageDesk.locator("#btn-toggle-dossier-details").click();
-    await pageDesk.locator("#dtab-notes").click();
-    await pageDesk.locator("#dtab-cat").click();
-    await pageDesk.locator("#dtab-pos").click();
-    await pageDesk.locator("#mode-cfd-btn").click();
-    await pageDesk.locator("#mode-invest-btn").click();
-    return "all tabs, search input, dossier drawer, and mode toggle interactive";
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("portfolio"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator("#ws-pf-search").fill("SYN1");
+    assert.equal(await pageDesk.locator("#ws-pf-search").inputValue(), "SYN1");
+    await pageDesk.locator("#ws-pf-search").fill("");
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("tools"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator('[data-ws-cmode="cfd"]').click();
+    await pageDesk.locator('[data-ws-cmode="invest"]').click();
+    return "Workspace portfolio search and tools Invest/CFD mode toggle interactive";
   });
 
   await check("E2E-05", "Portfolio Intelligence & positions section coherent with fixtures", async () => {
-    await pageDesk.evaluate(() => {
-      const el = document.getElementById("portfolio-intelligence-section");
-      if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 210);
-    });
-    await pageDesk.waitForTimeout(200);
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("analytics"));
+    await pageDesk.waitForTimeout(250);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "02-desktop-intelligence.png"), fullPage: false });
-    await pageDesk.evaluate(() => {
-      const el = document.getElementById("portfolio-section");
-      if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 210);
-    });
-    await pageDesk.waitForTimeout(150);
     const portfolioText = await pageDesk.locator("#portfolio-section").textContent();
     assert.ok(portfolioText.includes("SYN1") && portfolioText.includes("SYN2"), "Positions SYN1/SYN2 missing from portfolio section");
     assert.ok(!portfolioText.includes("1.484"), `FX conversion bug in synthetic fixture: ${portfolioText.slice(0, 300)}`);
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("portfolio"));
+    await pageDesk.waitForTimeout(200);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "03-desktop-portfolio.png"), fullPage: false });
     return "portfolio section shows SYN1 and SYN2 coherently (~1200 EUR)";
   });
 
   await check("E2E-06", "Performance sub-tabs, dividend calculator & reconciliation status", async () => {
-    await pageDesk.evaluate(() => {
-      const el = document.getElementById("performance-section");
-      if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 210);
-    });
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("analytics"));
+    await pageDesk.waitForTimeout(250);
+    await pageDesk.locator("#performance-section").scrollIntoViewIfNeeded();
     await pageDesk.locator("#ptab-dividends").click();
     await pageDesk.waitForTimeout(200);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "04-desktop-dividends.png"), fullPage: false });
@@ -507,6 +511,8 @@ try {
   await check("E2E-07", "News radar initial /api/news deduplicated per query & mode switch works", async () => {
     const uniqueInitial = new Set(initialNewsCallsSnapshot);
     assert.equal(uniqueInitial.size, initialNewsCallsSnapshot.length, `Duplicate identical /api/news calls detected: ${JSON.stringify(initialNewsCallsSnapshot)}`);
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("markets"));
+    await pageDesk.waitForTimeout(250);
     await pageDesk.locator('[data-news-view-mode="ALL"]').click();
     await pageDesk.waitForTimeout(300);
     await pageDesk.locator('[data-news-view-mode="ACTIVE"]').click();
@@ -557,7 +563,7 @@ try {
   });
 
   await check("E2E-28", "Phase 2 Light/Dark theme switch, UI Prefs modal & unobstructed globe", async () => {
-    await pageDesk.locator("#btn-theme-toggle").click();
+    await pageDesk.locator("#ws-btn-theme").click();
     await pageDesk.waitForTimeout(450);
     assert.equal(await pageDesk.evaluate(() => document.documentElement.dataset.theme), "light");
     await pageDesk.evaluate(() => document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" }));
@@ -568,7 +574,9 @@ try {
     await pageDesk.waitForTimeout(450);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "20-light-globe-economic.png"), fullPage: false });
 
-    await pageDesk.locator("#btn-ui-prefs").click();
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("settings"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator("#ws-st-open-prefs-classic").click();
     await pageDesk.waitForTimeout(180);
     assert.equal(await pageDesk.locator("#ui-prefs-modal").isVisible(), true);
     await pageDesk.locator("#pref-scale-lg").click();
@@ -577,49 +585,45 @@ try {
     await pageDesk.screenshot({ path: path.join(EV_DIR, "21-ui-prefs-modal.png"), fullPage: false });
     await pageDesk.locator('[data-csp-action="114"]').first().click();
 
-    await pageDesk.locator("#btn-globe-skin-realistic").click();
-    await pageDesk.locator("#btn-theme-toggle").click();
+    await pageDesk.locator("#ws-btn-theme").click();
     await pageDesk.waitForTimeout(250);
     assert.equal(await pageDesk.evaluate(() => document.documentElement.dataset.theme), "dark");
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("markets"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator("#btn-globe-skin-realistic").click();
     return "Light/Dark + economic light + UI prefs modal OK";
   });
 
-  await check("E2E-29", "Phase 3 CFD margin panel, quick empty filter, real tech status & snapshot modal", async () => {
-    // 1. CFD visual differentiation
-    await pageDesk.locator("#mode-cfd-btn").click();
+  await check("E2E-29", "Phase 3 CFD margin panel, Workspace Settings tech status & snapshot modal", async () => {
+    // 1. CFD visual differentiation inside Workspace Tools
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("tools"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator('[data-ws-cmode="cfd"]').click();
     await pageDesk.waitForTimeout(150);
-    assert.equal(await pageDesk.locator("#cfd-margin-panel").isVisible(), true, "CFD margin panel should show in CFD mode");
-    await pageDesk.locator("#cfd-leverage-select").selectOption("10");
-    await pageDesk.evaluate(() => document.getElementById("cfd-margin-panel")?.scrollIntoView({ block: "center" }));
-    await pageDesk.waitForTimeout(150);
+    assert.equal(await pageDesk.locator("#ws-c-lev").isVisible(), true, "CFD leverage select should show in CFD mode");
+    await pageDesk.locator("#ws-c-lev").selectOption("10");
     await pageDesk.screenshot({ path: path.join(EV_DIR, "22-phase3-cfd-panel.png"), fullPage: false });
-    await pageDesk.locator("#mode-invest-btn").click();
-    assert.equal(await pageDesk.locator("#cfd-margin-panel").isVisible(), false, "CFD panel must hide in INVEST mode");
+    await pageDesk.locator('[data-ws-cmode="invest"]').click();
+    assert.equal(await pageDesk.locator("#ws-c-lev").count(), 0, "CFD leverage select must hide in INVEST mode");
 
-    // 2. Quick filter empty state + clear button
-    await pageDesk.locator("#quick-filter-input").fill("ZZZZ_NO_MATCH");
-    await pageDesk.locator("#quick-filter-input").dispatchEvent("input");
-    await pageDesk.waitForTimeout(150);
-    assert.ok((await pageDesk.locator("#quick-assets-bar").textContent()).includes("Sin activos"), "Empty filter message missing");
-    await pageDesk.locator("#btn-clear-quick-filter").click();
-    assert.equal(await pageDesk.locator("#quick-filter-input").inputValue(), "");
-
-    // 3. Real technical status inside UI Prefs modal
-    await pageDesk.locator("#btn-ui-prefs").click();
+    // 2. Real technical status inside Workspace Settings + UI Prefs modal
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("settings"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator("#ws-st-open-prefs-classic").click();
     await pageDesk.waitForTimeout(150);
     const techText = await pageDesk.locator("#ui-prefs-tech-rows").textContent();
     assert.ok(techText.includes("SOLO LECTURA") && techText.includes("T-05"), `Unexpected tech status: ${techText}`);
     await pageDesk.locator('[data-csp-action="114"]').first().click();
 
-    // 4. Snapshot preview modal
-    await pageDesk.locator("#btn-snapshot-preview").click();
+    // 3. Snapshot preview modal (triggered via real handler)
+    await pageDesk.evaluate(() => window.openSnapshotPreviewModal?.());
     await pageDesk.waitForTimeout(150);
     assert.equal(await pageDesk.locator("#snapshot-preview-modal").isVisible(), true);
     const snapText = await pageDesk.locator("#snapshot-preview-body").textContent();
     assert.ok(snapText.includes("1225.50") || snapText.includes("T-05"), `Unexpected snapshot modal: ${snapText}`);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "23-phase3-snapshot-modal.png"), fullPage: false });
     await pageDesk.locator('[data-csp-action="123"]').first().click();
-    return "CFD margin panel, empty filter, tech status & snapshot preview OK";
+    return "CFD margin panel, tech status & snapshot preview OK";
   });
 
   await check("E2E-30", "Phase 4 collapsible sidebar, Ctrl+K palette & mobile bottom nav + More sheet", async () => {
@@ -647,41 +651,38 @@ try {
     return "Sidebar collapse/expand + Ctrl+K palette OK";
   });
 
-  await check("E2E-08", "Snapshot vigilance/evolution & closing/backup sections visible", async () => {
-    await pageDesk.evaluate(() => {
-      const el = document.getElementById("vigilance-section");
-      if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 210);
-    });
+  await check("E2E-08", "Workspace Activity/History view & reconciliation status visible", async () => {
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("history"));
     await pageDesk.waitForTimeout(200);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "06-desktop-vigilance.png"), fullPage: false });
-    await pageDesk.locator("#closing-section").scrollIntoViewIfNeeded();
-    await pageDesk.waitForTimeout(150);
-    const backupVisible = await pageDesk.locator("#backup-status-summary").isVisible();
-    assert.equal(backupVisible, true, "backup-status-summary should be visible");
-    return "vigilance and closing/backup sections visible";
+    const histText = (await pageDesk.locator("#ws-shell-outlet").textContent()) || "";
+    assert.ok(histText.includes("Actividad e Historial") && histText.includes("T-05"), `Unexpected history view: ${histText.slice(0, 200)}`);
+    return "history & reconciliation view visible";
   });
 
   await check("E2E-09", "All 4 key modals open, show expected content & close cleanly", async () => {
     await pageDesk.evaluate(() => window.scrollTo(0, 0));
     await pageDesk.waitForTimeout(100);
     // Changelog
-    await pageDesk.locator('[data-csp-action="8"]').click();
+    await pageDesk.evaluate(() => document.querySelector('[data-csp-action="8"]')?.click());
     await pageDesk.waitForTimeout(200);
     assert.ok((await pageDesk.locator("#changelog-modal").textContent()).includes("v1.15.1 · Estabilización y seguridad"));
     await pageDesk.screenshot({ path: path.join(EV_DIR, "07-desktop-version-modal.png"), fullPage: false });
     await pageDesk.locator('[data-csp-action="93"]').click();
-    // T212 modal
-    await pageDesk.locator('[data-csp-action="5"]').first().click();
+    // T212 modal via real Workspace Settings button
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("settings"));
+    await pageDesk.waitForTimeout(150);
+    await pageDesk.locator("#ws-st-open-t212").click();
     await pageDesk.waitForTimeout(200);
     assert.equal(await pageDesk.locator("#t212-modal").isVisible(), true);
     await pageDesk.screenshot({ path: path.join(EV_DIR, "08-desktop-t212-modal.png"), fullPage: false });
     await pageDesk.locator('[data-csp-action="91"]').first().click();
     // Gemini API key status modal
-    await pageDesk.locator('[data-csp-action="6"]').click();
+    await pageDesk.evaluate(() => document.querySelector('[data-csp-action="6"]')?.click());
     await pageDesk.waitForTimeout(150);
     assert.equal(await pageDesk.locator("#apikey-modal").isVisible(), true);
     await pageDesk.locator('[data-csp-action="94"]').first().click();
-    // Ticker manager modal
+    // Ticker manager modal via real Workspace topbar button
     await pageDesk.locator('[data-csp-action="2"]').click();
     await pageDesk.waitForTimeout(150);
     assert.equal(await pageDesk.locator("#ticker-manager-modal").isVisible(), true);
@@ -691,21 +692,27 @@ try {
 
   await check("E2E-10", "Header Actualizar cooldown prevents burst upstream calls", async () => {
     const before = deskStats.t212SummaryCalls;
-    await pageDesk.locator('button[data-csp-action="3"]').first().click();
+    await pageDesk.evaluate(() => {
+      const btn = document.querySelector('button[data-csp-action="3"]');
+      btn?.click();
+    });
     await pageDesk.waitForTimeout(100);
-    await pageDesk.locator('button[data-csp-action="3"]').first().click();
+    await pageDesk.evaluate(() => {
+      const btn = document.querySelector('button[data-csp-action="3"]');
+      btn?.click();
+    });
     await pageDesk.waitForTimeout(300);
     const delta = deskStats.t212SummaryCalls - before;
     assert.ok(delta <= 1, `Expected <=1 upstream summary call under cooldown, got ${delta}`);
     return `summary calls delta on double click = ${delta}`;
   });
 
-  await check("E2E-11", "Desktop horizontal overflow check across sections (1440x900)", async () => {
+  await check("E2E-11", "Desktop horizontal overflow check across all 8 Workspace views (1440x900)", async () => {
     const maxOverflow = await pageDesk.evaluate(async () => {
       let max = 0;
-      for (const id of [null, "portfolio-intelligence-section", "portfolio-section", "performance-section", "vigilance-section", "closing-section"]) {
-        if (id) document.getElementById(id)?.scrollIntoView();
-        else window.scrollTo(0, 0);
+      for (const v of ["overview", "portfolio", "analytics", "dividends", "markets", "tools", "history", "settings"]) {
+        window.AetherWorkspace?.navigate(v);
+        await new Promise((r) => setTimeout(r, 80));
         const ov = document.documentElement.scrollWidth - document.documentElement.clientWidth;
         if (ov > max) max = ov;
       }
@@ -716,20 +723,23 @@ try {
   });
 
   await check("E2E-22", "Calculator interactive inputs produce valid finite output (no NaN)", async () => {
-    await pageDesk.evaluate(() => window.scrollTo(0, 0));
-    await pageDesk.locator("#t212-capital").fill("1000");
-    await pageDesk.locator("#t212-capital").dispatchEvent("input");
-    await pageDesk.locator("#t212-entry").fill("100");
-    await pageDesk.locator("#t212-entry").dispatchEvent("input");
-    await pageDesk.locator("#t212-sl").fill("90");
-    await pageDesk.locator("#t212-sl").dispatchEvent("input");
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("tools"));
+    await pageDesk.waitForTimeout(200);
+    await pageDesk.locator("#ws-c-cap").fill("1000");
+    await pageDesk.locator("#ws-c-cap").dispatchEvent("input");
+    await pageDesk.locator("#ws-c-ent").fill("100");
+    await pageDesk.locator("#ws-c-ent").dispatchEvent("input");
+    await pageDesk.locator("#ws-c-sl").fill("90");
+    await pageDesk.locator("#ws-c-sl").dispatchEvent("input");
     await pageDesk.waitForTimeout(150);
-    const body = await pageDesk.locator("#pane-chart-col, main").first().textContent();
+    const body = await pageDesk.locator("#ws-shell-outlet").textContent();
     assert.ok(!body.includes("NaN"), "Calculator output contains NaN");
     return "calculator inputs updated without NaN";
   });
 
   await check("E2E-23", "CSV exports remain blocked when exportsEnabled is false", async () => {
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("analytics"));
+    await pageDesk.waitForTimeout(200);
     await pageDesk.locator("#performance-section").scrollIntoViewIfNeeded();
     await pageDesk.locator("#ptab-orders").click();
     await pageDesk.waitForTimeout(150);
@@ -756,8 +766,8 @@ try {
       localStorage.setItem("aetherterm_t212_history_progress_v1", '{"synth":1}');
       localStorage.setItem("aetherterm_daily_snapshots_v1", '[{"total":100}]');
       localStorage.setItem("aetherterm_user_notes_keep", "my-note");
+      document.querySelector('button[data-csp-action="7"]')?.click();
     });
-    await pageDesk.locator('button[data-csp-action="7"]').click();
     await pageDesk.waitForTimeout(600);
     const ls = await pageDesk.evaluate(() => ({
       hist: localStorage.getItem("aetherterm_t212_history_progress_v1"),
@@ -788,61 +798,60 @@ try {
   const tabErrors = [];
   pageTab.on("pageerror", (e) => tabErrors.push(e.message));
   await setupRoutes(pageTab, { mode: "populated" }, 0);
-  await check("E2E-14", "Tablet responsive render (768x1024) across sections & zero overflow", async () => {
+  await check("E2E-14", "Tablet (768x1024) ignores legacy classic pref, shows compact sidebar & 0 overflow", async () => {
     await pageTab.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
     await pageTab.waitForTimeout(1100);
-    const maxOverflow = await pageTab.evaluate(() => {
-      let max = 0;
-      for (const id of [null, "portfolio-intelligence-section", "portfolio-section", "performance-section", "vigilance-section", "closing-section"]) {
-        if (id) document.getElementById(id)?.scrollIntoView();
-        else window.scrollTo(0, 0);
-        const ov = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        if (ov > max) max = ov;
-      }
-      document.getElementById("performance-section")?.scrollIntoView();
-      return max;
+    const info = await pageTab.evaluate(() => {
+      const sb = document.getElementById("v116-sidebar");
+      const r = sb ? sb.getBoundingClientRect() : { width: 0 };
+      return {
+        isWs: document.body.classList.contains("v116-workspace-active"),
+        sbDisplay: sb ? getComputedStyle(sb).display : "none",
+        sbWidth: Math.round(r.width),
+        ov: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
     });
     assert.equal(tabErrors.length, 0, `Tablet pageerrors: ${tabErrors.join(" | ")}`);
-    assert.ok(maxOverflow <= 2, `Tablet horizontal overflow: ${maxOverflow}px`);
-    await pageTab.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(info.isWs, true, "Legacy classic localStorage must be ignored");
+    assert.equal(info.sbDisplay, "flex", "Compact sidebar must be visible at 768px");
+    assert.ok(info.sbWidth >= 52 && info.sbWidth <= 72, `Expected ~60px compact sidebar at 768px, got ${info.sbWidth}px`);
+    assert.ok(info.ov <= 2, `Tablet horizontal overflow: ${info.ov}px`);
     await pageTab.screenshot({ path: path.join(EV_DIR, "10-tablet.png"), fullPage: false });
-    return `maxOverflow=${maxOverflow}px, pageerrors=0`;
+    return `sbWidth=${info.sbWidth}px, overflow=${info.ov}px, pageerrors=0`;
   });
   await ctxTab.close();
 
-  // ===== SUITE 3: MOBILE (390x844) + REGRESSION FOR app.js MARKET-HOURS OVERFLOW =====
+  // ===== SUITE 3: MOBILE (390x844) =====
   const ctxMob = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await ctxMob.addInitScript(() => { try { localStorage.setItem("aetherterm_v116_ws_prefs_v1", JSON.stringify({ mode: "classic" })); } catch {} });
   const pageMob = await ctxMob.newPage();
   const mobErrors = [];
   pageMob.on("pageerror", (e) => mobErrors.push(e.message));
   await setupRoutes(pageMob, { mode: "populated" }, 0);
-  await check("E2E-15", "Mobile responsive (390x844), 5 tabs & market-hours overflow regression", async () => {
+  await check("E2E-15", "Mobile responsive (390x844) ignores legacy classic pref, bottom nav & 0 overflow", async () => {
     await pageMob.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
     await pageMob.waitForTimeout(1100);
     let maxOverflow = 0;
-    for (const id of ["#mtab-news", "#mtab-globe", "#mtab-portfolio", "#mtab-analysis", "#mtab-chart"]) {
-      await pageMob.locator(id).click();
-      await pageMob.waitForTimeout(150);
+    for (const v of ["overview", "portfolio", "markets", "analytics"]) {
+      await pageMob.locator(`#v116-bottom-nav [data-ws-view="${v}"]`).click();
+      await pageMob.waitForTimeout(180);
       const ov = await pageMob.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (ov > maxOverflow) maxOverflow = ov;
     }
     assert.equal(mobErrors.length, 0, `Mobile pageerrors: ${mobErrors.join(" | ")}`);
     assert.equal(maxOverflow, 0, `Mobile horizontal overflow regression: ${maxOverflow}px`);
+    await pageMob.locator('#v116-bottom-nav [data-ws-view="overview"]').click();
+    await pageMob.waitForTimeout(150);
     await pageMob.screenshot({ path: path.join(EV_DIR, "11-mobile.png"), fullPage: false });
-    await pageMob.locator("#mtab-portfolio").click();
+    await pageMob.locator('#v116-bottom-nav [data-ws-view="portfolio"]').click();
     await pageMob.waitForTimeout(150);
     await pageMob.screenshot({ path: path.join(EV_DIR, "12-mobile-portfolio.png"), fullPage: false });
-    return `maxOverflow=${maxOverflow}px, 5 tabs OK, pageerrors=0`;
+    return `maxOverflow=${maxOverflow}px, bottom nav OK, pageerrors=0`;
   });
 
   await check("E2E-27", "Mobile 390x844 globe view renders with 0 overflow & touch-friendly controls", async () => {
-    await pageMob.locator("#mtab-globe").click();
-    await pageMob.waitForTimeout(400);
-    await pageMob.evaluate(() => {
-      document.getElementById("pane-globe-col")?.scrollIntoView({ block: "start" });
-    });
-    await pageMob.waitForTimeout(600);
+    await pageMob.locator('#v116-bottom-nav [data-ws-view="markets"]').click();
+    await pageMob.waitForTimeout(450);
     const ov = await pageMob.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.equal(ov, 0, `Mobile globe overflow: ${ov}px`);
     const minH = await pageMob.evaluate(() => {
@@ -919,7 +928,7 @@ try {
     await pageRec.waitForTimeout(900);
     recState.mode = "populated";
     await pageRec.waitForTimeout(5200); // respect 5s Preview cooldown
-    await pageRec.locator('button[data-csp-action="3"]').first().click();
+    await pageRec.evaluate(() => document.querySelector('button[data-csp-action="3"]')?.click());
     await pageRec.waitForTimeout(900);
     const total = (await pageRec.locator("#strip-total-val").textContent() || "").trim();
     assert.equal(eRec.length, 0, `Recovery pageerrors: ${eRec.join(" | ")}`);
@@ -967,21 +976,48 @@ try {
   const wsRespErr = [];
   pageWsResp.on("pageerror", (e) => wsRespErr.push(e.message));
   await setupRoutes(pageWsResp, { mode: "populated" }, 0);
-  await check("E2E-32", "v1.16 Workspace responsive (768x1024 & 390x844) with 0 overflow", async () => {
+  await check("E2E-32", "v1.16 Workspace responsive across all 6 viewports with zero nav dead zone", async () => {
     await pageWsResp.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
     await pageWsResp.waitForTimeout(1200);
-    const tabOv = await pageWsResp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.equal(tabOv, 0, `Workspace tablet overflow: ${tabOv}px`);
-    await pageWsResp.setViewportSize({ width: 390, height: 844 });
-    await pageWsResp.waitForTimeout(300);
-    const mobOv = await pageWsResp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.equal(mobOv, 0, `Workspace mobile overflow: ${mobOv}px`);
+    const matrix = [
+      [1440, 900, "full"],
+      [1280, 900, "full"],
+      [1015, 938, "compact"],
+      [1024, 768, "compact"],
+      [768, 1024, "compact"],
+      [390, 844, "bottom"]
+    ];
+    for (const [w, h, expectMode] of matrix) {
+      await pageWsResp.setViewportSize({ width: w, height: h });
+      await pageWsResp.waitForTimeout(180);
+      const r = await pageWsResp.evaluate(() => {
+        const sb = document.getElementById("v116-sidebar");
+        const bn = document.getElementById("v116-bottom-nav");
+        return {
+          ov: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          sbDisp: sb ? getComputedStyle(sb).display : "none",
+          sbW: sb ? Math.round(sb.getBoundingClientRect().width) : 0,
+          bnDisp: bn ? getComputedStyle(bn).display : "none"
+        };
+      });
+      assert.equal(r.ov, 0, `Overflow at ${w}x${h}: ${r.ov}px`);
+      if (expectMode === "full") {
+        assert.equal(r.sbDisp, "flex", `Sidebar must be flex at ${w}x${h}`);
+        assert.ok(r.sbW >= 180, `Expected full sidebar >=180px at ${w}x${h}, got ${r.sbW}px`);
+      } else if (expectMode === "compact") {
+        assert.equal(r.sbDisp, "flex", `Compact sidebar must be flex at ${w}x${h}`);
+        assert.ok(r.sbW >= 52 && r.sbW <= 72, `Expected ~60px compact sidebar at ${w}x${h}, got ${r.sbW}px`);
+      } else {
+        assert.equal(r.sbDisp, "none", `Sidebar must be hidden at ${w}x${h}`);
+        assert.equal(r.bnDisp, "flex", `Bottom nav must be flex at ${w}x${h}`);
+      }
+    }
     await pageWsResp.locator('#v116-bottom-nav [data-ws-view="markets"]').click();
     await pageWsResp.waitForTimeout(250);
     const mobTitle = (await pageWsResp.locator("#ws-topbar-title").textContent() || "").trim();
     assert.equal(mobTitle, "Mercados y Noticias", `Expected Mercados y Noticias on mobile nav, got "${mobTitle}"`);
     assert.equal(wsRespErr.length, 0, `Workspace responsive errors: ${wsRespErr.join(" | ")}`);
-    return `tabOv=${tabOv}px, mobOv=${mobOv}px, mobMarkets=OK, pageerrors=0`;
+    return `6 viewports OK (0 overflow, 0 dead zone), mobMarkets=OK, pageerrors=0`;
   });
   await ctxWsResp.close();
 

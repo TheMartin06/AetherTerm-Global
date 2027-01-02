@@ -1,6 +1,5 @@
-/* AetherTerm GLOBAL v1.16 — Workspace Terminal Shell (Parity with Prototype v1.16 @ 1764265)
- * Strictly additive: active only when body.v116-workspace-active is set (default).
- * Classic v1.15.1 full-page layout stays 100% intact via 1-click "Clásica" toggle.
+/* AetherTerm GLOBAL v1.16 — Workspace Terminal Shell (sole visible UI)
+ * Legacy DOM containers remain mounted (hidden) solely to preserve internal IDs & financial logic.
  * Dark & Light themes, High Contrast, SM/MD/LG font scaling, Reduced Motion.
  */
 

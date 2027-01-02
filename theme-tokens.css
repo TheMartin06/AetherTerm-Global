@@ -343,24 +343,26 @@ html[data-theme="light"] .cfd-margin-panel {
 }
 
 /* ===== PHASE 4: COLLAPSIBLE SIDEBAR, MOBILE BOTTOM NAV & CTRL+K PALETTE ===== */
+/* Strict coverage with ZERO dead-zones:
+ *   >= 1280px: full expandable/collapsible sidebar (208px <-> 60px)
+ *   768px - 1279px: compact icon-only sidebar (60px, Lucide icons + title tooltips)
+ *   < 768px: mobile fixed bottom nav + "Más" sheet
+ */
 .v116-sidebar {
   display: none;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 768px) {
   body {
-    padding-left: 208px;
-    transition: padding-left 0.2s ease;
-  }
-  body.sidebar-collapsed {
     padding-left: 60px;
+    transition: padding-left 0.2s ease;
   }
   .v116-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: 208px;
+    width: 60px;
     z-index: 45;
     display: flex;
     flex-direction: column;
@@ -372,6 +374,35 @@ html[data-theme="light"] .cfd-margin-panel {
     overflow-y: auto;
     overflow-x: hidden;
   }
+  #dashboard-section-nav {
+    display: none !important;
+  }
+}
+
+/* Tablet & compact desktop (768px - 1279px): always icon-only with tooltips */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .v116-sidebar .side-label,
+  .v116-sidebar .side-brand-text,
+  #v116-sidebar-collapse-btn {
+    display: none;
+  }
+  .v116-sidebar .v116-side-btn,
+  .v116-sidebar .v116-side-brand {
+    justify-content: center;
+  }
+}
+
+/* Wide desktop (>= 1280px): full expandable/collapsible sidebar */
+@media (min-width: 1280px) {
+  body {
+    padding-left: 208px;
+  }
+  body.sidebar-collapsed {
+    padding-left: 60px;
+  }
+  .v116-sidebar {
+    width: 208px;
+  }
   .v116-sidebar.collapsed {
     width: 60px;
   }
@@ -382,9 +413,6 @@ html[data-theme="light"] .cfd-margin-panel {
   .v116-sidebar.collapsed .v116-side-btn,
   .v116-sidebar.collapsed .v116-side-brand {
     justify-content: center;
-  }
-  #dashboard-section-nav {
-    display: none !important;
   }
 }
 
