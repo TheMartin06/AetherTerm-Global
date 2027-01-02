@@ -540,10 +540,14 @@ try {
     const uniqueInitial = new Set(initialNewsCallsSnapshot);
     assert.equal(uniqueInitial.size, initialNewsCallsSnapshot.length, `Duplicate identical /api/news calls detected: ${JSON.stringify(initialNewsCallsSnapshot)}`);
     await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("markets"));
-    await pageDesk.waitForTimeout(250);
-    await pageDesk.locator('[data-news-view-mode="ALL"]').click();
+    const allBtn = pageDesk.locator('[data-news-view-mode="ALL"]');
+    await allBtn.waitFor({ state: "attached", timeout: 10000 });
+    await allBtn.scrollIntoViewIfNeeded();
+    await allBtn.click();
     await pageDesk.waitForTimeout(300);
-    await pageDesk.locator('[data-news-view-mode="ACTIVE"]').click();
+    const activeBtn = pageDesk.locator('[data-news-view-mode="ACTIVE"]');
+    await activeBtn.scrollIntoViewIfNeeded();
+    await activeBtn.click();
     await pageDesk.waitForTimeout(300);
     return `initialNewsCalls=${JSON.stringify(initialNewsCallsSnapshot)}, dupes=0, Global/Active toggle OK`;
   });
@@ -792,9 +796,12 @@ try {
       localStorage.setItem("aetherterm_user_notes_keep", "my-note");
       window.AetherWorkspace?.navigate("settings");
     });
-    await pageDesk.waitForTimeout(180);
-    await pageDesk.locator("#ws-st-logout").click();
-    await pageDesk.waitForURL("**/logged-out.html", { timeout: 5000 });
+    await pageDesk.waitForTimeout(200);
+    const logoutBtn = pageDesk.locator("#ws-st-logout");
+    await logoutBtn.waitFor({ state: "visible", timeout: 10000 });
+    await logoutBtn.scrollIntoViewIfNeeded();
+    await logoutBtn.click();
+    await pageDesk.waitForURL("**/logged-out.html", { waitUntil: "domcontentloaded", timeout: 15000 });
     await pageDesk.waitForTimeout(150);
     const ls = await pageDesk.evaluate(() => ({
       hist: localStorage.getItem("aetherterm_t212_history_progress_v1"),
