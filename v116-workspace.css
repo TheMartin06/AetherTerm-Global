@@ -197,6 +197,24 @@ html[data-theme="light"] .ws-btn.accent {
 html[data-theme="light"] .ws-btn.active {
   color: #ffffff;
 }
+.ws-btn.danger {
+  border-color: rgba(217, 107, 107, 0.5);
+  color: #f08a8a;
+}
+.ws-btn.danger:hover {
+  border-color: rgba(217, 107, 107, 0.8);
+  background: rgba(217, 107, 107, 0.14);
+  color: #ffb0b0;
+}
+html[data-theme="light"] .ws-btn.danger {
+  border-color: rgba(185, 56, 56, 0.45);
+  color: #9e2a2a;
+}
+html[data-theme="light"] .ws-btn.danger:hover {
+  border-color: rgba(185, 56, 56, 0.75);
+  background: rgba(185, 56, 56, 0.08);
+  color: #7c1f1f;
+}
 .ws-btn-sm {
   padding: 4px 9px;
   font-size: 11px;

@@ -1095,9 +1095,12 @@
             <div class="ws-row"><span>Gemini IA (/api/analyze)</span><span class="ws-context-pill info">${data.status?.gemini?.configured ? "Configurado en servidor" : "No configurado"}</span></div>
           </div>
           <div class="ws-toolbar">
+            <button type="button" class="ws-btn" id="ws-st-refresh">Actualizar datos</button>
             <button type="button" class="ws-btn" id="ws-st-open-t212">Credenciales / Estado T212</button>
             <button type="button" class="ws-btn" id="ws-st-open-prefs-classic">Modal preferencias</button>
+            <button type="button" class="ws-btn danger" id="ws-st-logout">Cerrar sesión</button>
           </div>
+          <p class="ws-card-sub">«Actualizar datos» respeta el enfriamiento de 5 s de Trading 212. «Cerrar sesión» ejecuta el logout seguro de Auth0 y limpia claves financieras locales.</p>
         </section>
       </div>`;
 
@@ -1109,6 +1112,12 @@
       wsState.showTicker = e.target.checked;
       document.body.classList.toggle("ws-hide-ticker", !wsState.showTicker);
       saveWsPrefs();
+    });
+    outlet.querySelector("#ws-st-refresh")?.addEventListener("click", () => {
+      document.querySelector('button[data-csp-action="3"]')?.click();
+    });
+    outlet.querySelector("#ws-st-logout")?.addEventListener("click", () => {
+      document.querySelector('button[data-csp-action="7"]')?.click();
     });
     outlet.querySelector("#ws-st-open-t212")?.addEventListener("click", () => typeof openT212Modal === "function" && openT212Modal());
     outlet.querySelector("#ws-st-open-prefs-classic")?.addEventListener("click", () => window.openUiPrefsModal?.());

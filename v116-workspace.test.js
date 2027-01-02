@@ -40,4 +40,9 @@ test("WS-NAV-DEADZONE eliminado y modo clásico deshabilitado permanentemente", 
   assert.doesNotMatch(ws, /id="ws-mode-classic"/, "No debe existir selector Vista clásica en Configuración");
   assert.doesNotMatch(ws, /setShellMode\("classic"\)/, "No debe quedar ninguna llamada para volver al modo clásico");
   assert.match(ws, /getShellMode:\s*\(\)\s*=>\s*"workspace"/, "getShellMode debe devolver siempre workspace");
+  assert.match(ws, /id="ws-st-refresh"/, "Configuración debe ofrecer Actualizar datos");
+  assert.match(ws, /id="ws-st-logout"/, "Configuración debe ofrecer Cerrar sesión");
+  assert.match(ws, /data-csp-action="3"/, "Actualizar datos debe delegar en el handler existente de T212");
+  assert.match(ws, /data-csp-action="7"/, "Cerrar sesión debe delegar en el handler existente de Auth0");
+  assert.doesNotMatch(ws, /\/api\/auth\/logout/, "Workspace no debe duplicar la lógica de logout de Auth0");
 });

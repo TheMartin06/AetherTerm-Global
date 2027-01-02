@@ -690,17 +690,13 @@ try {
     return "changelog, t212, apikey, ticker-manager modals OK";
   });
 
-  await check("E2E-10", "Header Actualizar cooldown prevents burst upstream calls", async () => {
+  await check("E2E-10", "Workspace Settings Actualizar datos cooldown prevents burst upstream calls", async () => {
     const before = deskStats.t212SummaryCalls;
-    await pageDesk.evaluate(() => {
-      const btn = document.querySelector('button[data-csp-action="3"]');
-      btn?.click();
-    });
+    await pageDesk.evaluate(() => window.AetherWorkspace?.navigate("settings"));
+    await pageDesk.waitForTimeout(180);
+    await pageDesk.locator("#ws-st-refresh").click();
     await pageDesk.waitForTimeout(100);
-    await pageDesk.evaluate(() => {
-      const btn = document.querySelector('button[data-csp-action="3"]');
-      btn?.click();
-    });
+    await pageDesk.locator("#ws-st-refresh").click();
     await pageDesk.waitForTimeout(300);
     const delta = deskStats.t212SummaryCalls - before;
     assert.ok(delta <= 1, `Expected <=1 upstream summary call under cooldown, got ${delta}`);
@@ -761,13 +757,15 @@ try {
     return `headers=${secHeaders.length} OK, inlineHandlers=0`;
   });
 
-  await check("E2E-12", "Logout POST clears financial localStorage keys & keeps non-financial key", async () => {
+  await check("E2E-12", "Logout POST via Workspace Settings clears financial localStorage keys & keeps non-financial key", async () => {
     await pageDesk.evaluate(() => {
       localStorage.setItem("aetherterm_t212_history_progress_v1", '{"synth":1}');
       localStorage.setItem("aetherterm_daily_snapshots_v1", '[{"total":100}]');
       localStorage.setItem("aetherterm_user_notes_keep", "my-note");
-      document.querySelector('button[data-csp-action="7"]')?.click();
+      window.AetherWorkspace?.navigate("settings");
     });
+    await pageDesk.waitForTimeout(180);
+    await pageDesk.locator("#ws-st-logout").click();
     await pageDesk.waitForTimeout(600);
     const ls = await pageDesk.evaluate(() => ({
       hist: localStorage.getItem("aetherterm_t212_history_progress_v1"),
