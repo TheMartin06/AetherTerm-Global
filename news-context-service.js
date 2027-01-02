@@ -177,21 +177,50 @@
     return `No se pudo completar la consulta de noticias (HTTP ${status}).`;
   }
 
+  function decodeCommonEntities(str) {
+    let out = String(str || "");
+    for (let i = 0; i < 2; i++) {
+      out = out
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&#(\d+);/g, (_, n) => {
+          const code = Number(n);
+          return Number.isFinite(code) && code >= 32 && code < 65535 ? String.fromCharCode(code) : " ";
+        });
+    }
+    return out;
+  }
+
+  function stripHtmlAndNormalizeText(raw) {
+    if (!raw) return "";
+    const decoded = decodeCommonEntities(raw);
+    return decoded
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function dedupeItems(items) {
     const seen = new Set();
     const out = [];
     for (const raw of (Array.isArray(items) ? items : [])) {
-      const title = String(raw?.title || "").trim();
+      const title = stripHtmlAndNormalizeText(raw?.title || "");
       if (!title) continue;
       const key = title.toLowerCase().slice(0, 60);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({
         title,
-        publisher: String(raw?.publisher || raw?.source || "Fuente").trim(),
+        publisher: stripHtmlAndNormalizeText(raw?.publisher || raw?.source || "Fuente") || "Fuente",
         link: sanitizeHttpUrl(raw?.link || raw?.url),
         pubDate: String(raw?.pubDate || raw?.publishedAt || "").trim(),
-        description: String(raw?.description || raw?.summary || "").trim()
+        description: stripHtmlAndNormalizeText(raw?.description || raw?.summary || "")
       });
     }
     return out;
@@ -344,12 +373,19 @@
     const label = String(req?.label || result?.scopeLabel || "MERCADO").slice(0, 14).toUpperCase();
     return items.slice(0, 8).map((n, idx) => {
       const geo = inferGlobePointForNews(n, req);
+      const cleanTitle = stripHtmlAndNormalizeText(n.title || "");
+      const cleanPub = stripHtmlAndNormalizeText(n.publisher || "Fuente") || "Fuente";
+      const cleanDesc = stripHtmlAndNormalizeText(n.description || n.summary || "");
+      const fallbackSummary = `${cleanPub} · ${result?.scopeLabel || "Global"}`;
+      const summary = cleanDesc && cleanDesc.toLowerCase() !== cleanTitle.toLowerCase()
+        ? cleanDesc.slice(0, 280)
+        : fallbackSummary;
       return {
         id: `ctx_news_${idx}_${Date.now()}`,
-        title: n.title,
-        summary: n.description || `${n.publisher || "Fuente"} · ${result?.scopeLabel || "Global"}`,
-        source: n.publisher || "Fuente",
-        link: n.link,
+        title: cleanTitle,
+        summary,
+        source: cleanPub,
+        link: sanitizeHttpUrl(n.link),
         date: n.pubDate ? String(n.pubDate).slice(0, 10) : "",
         region: geo.region,
         lat: geo.lat + ((idx % 3) - 1) * 0.4,
@@ -376,6 +412,7 @@
     fetchScopedNews,
     inferGlobePointForNews,
     toGlobeNewsItems,
+    stripHtmlAndNormalizeText,
     extractBaseTicker,
     sanitizeHttpUrl,
     clearCacheForTests

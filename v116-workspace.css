@@ -63,7 +63,7 @@ html[data-theme="light"] .ws-preview-strip {
 body.v116-workspace-active .ws-topbar {
   position: sticky;
   top: 0;
-  z-index: 38;
+  z-index: 42;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -248,11 +248,26 @@ html[data-theme="light"] .ws-btn.danger:hover {
   color: var(--accent);
 }
 /* Isolate TradingView chart inside Asset Detail -> Gráfico (hide duplicate legacy dossier & calculator) */
+.ws-chart-isolated {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  border-radius: 10px;
+}
 .ws-chart-isolated #pane-center-col > :not(:first-child) {
   display: none !important;
 }
 .ws-chart-isolated #pane-center-col > :first-child {
   height: 500px;
+  overflow: hidden;
+  overflow: clip;
+}
+.ws-chart-isolated iframe {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .ws-bell-badge {
@@ -273,16 +288,30 @@ html[data-theme="light"] .ws-bell-badge {
   color: #fff;
 }
 
-/* Slim Ticker Strip inside Workspace Mode */
+/* Slim Ticker Strip inside Workspace Mode — strict containment for cross-origin TradingView iframe */
 body.v116-workspace-active .ticker-tape-bar {
-  min-height: 36px;
-  height: 36px;
+  position: relative;
+  z-index: 10;
+  min-height: 40px;
+  height: 40px;
   padding: 0 14px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
 }
 body.v116-workspace-active .ticker-tape-bar #dynamic-ticker-tape-host {
-  height: 34px;
+  height: 38px;
+  max-height: 38px;
+  overflow: hidden;
+  overflow: clip;
+  line-height: 0;
+}
+body.v116-workspace-active .ticker-tape-bar #dynamic-ticker-tape-host iframe {
+  height: 38px !important;
+  max-height: 38px !important;
+  display: block;
 }
 body.v116-workspace-active.ws-hide-ticker .ticker-tape-bar {
   display: none !important;
@@ -699,7 +728,7 @@ button.ws-row:hover {
 .ws-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 80;
   background: rgba(8, 8, 7, 0.72);
   backdrop-filter: blur(2px);
   align-items: stretch;

@@ -119,3 +119,36 @@ test("Auditoría integral v1.16: navegación a ficha, filtros Cartera, cobertura
   assert.match(ws, /id="ws-hist-search"/, "Actividad e Historial debe incluir buscador");
   assert.match(html, /id="ws-topbar-active-asset"/, "Topbar debe incluir indicador discreto de activo activo");
 });
+
+test("Iteración Preview real: aislamiento visual TradingView, resolución genérica T212 sin fallback US y contexto sidebar", async () => {
+  const { mapT212TickerToMarkets } = await import("./api/t212.js");
+  // Dual-listed RIO: GBX/LSE vs USD/NYSE
+  const rioUk = mapT212TickerToMarkets("RIOl_EQ", "Rio Tinto", "GBX", "STOCK");
+  const rioUs = mapT212TickerToMarkets("RIO_US_EQ", "Rio Tinto ADR", "USD", "STOCK");
+  assert.equal(rioUk.tvSymbol, "LSE:RIO");
+  assert.equal(rioUk.yahooTicker, "RIO.L");
+  assert.equal(rioUs.tvSymbol, "NYSE:RIO");
+  assert.equal(rioUs.yahooTicker, "RIO");
+
+  // Real portfolio sweep across exchanges & currencies
+  assert.equal(mapT212TickerToMarkets("VUSAl_EQ", "Vanguard S&P 500", "GBP", "ETF").tvSymbol, "LSE:VUSA");
+  assert.equal(mapT212TickerToMarkets("BBVAe_EQ", "BBVA", "EUR", "STOCK").tvSymbol, "BME:BBVA");
+  assert.equal(mapT212TickerToMarkets("EXV1d_EQ", "STOXX Banks", "EUR", "ETF").tvSymbol, "XETR:EXV1");
+  assert.equal(mapT212TickerToMarkets("O_US_EQ", "Realty Income", "USD", "STOCK").tvSymbol, "NYSE:O");
+  assert.equal(mapT212TickerToMarkets("T_US_EQ", "AT&T", "USD", "STOCK").tvSymbol, "NYSE:T");
+  assert.equal(mapT212TickerToMarkets("ALVd_EQ", "Allianz", "EUR", "STOCK").tvSymbol, "XETR:ALV");
+  assert.equal(mapT212TickerToMarkets("MCp_EQ", "LVMH", "EUR", "STOCK").tvSymbol, "EURONEXT:MC");
+
+  // Ambiguous instrument must NOT guess NASDAQ/US
+  const ambig = mapT212TickerToMarkets("UNKNOWN_EQ", "Mystery Corp", "EUR", "STOCK");
+  assert.equal(ambig.tvSymbol, null);
+  assert.equal(ambig.mappingStatus, "ambiguous");
+
+  const css = readFileSync(new URL("./v116-workspace.css", import.meta.url), "utf8");
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  assert.match(css, /\.ticker-tape-bar[\s\S]*overflow:\s*clip;/, ".ticker-tape-bar debe recortar iframes TradingView");
+  assert.match(css, /\.ws-chart-isolated[\s\S]*isolation:\s*isolate;/, ".ws-chart-isolated debe aislar el stacking context");
+  assert.match(ws, /chartLoadSeq/, "Cambio rápido de gráfico debe invalidar cargas previas");
+  assert.match(ws, /clearTradingViewContainer\(\)/, "Debe limpiar el widget previo antes de montar el nuevo");
+  assert.match(ws, /getOriginView\(\)/, "Sidebar debe resaltar la sección real de origen en vista asset");
+});

@@ -212,7 +212,9 @@
         ticker: found.ticker,
         rawTicker: found.rawTicker,
         name: found.name,
-        tvSymbol: found.tvSymbol,
+        tvSymbol: found.tvSymbol || null,
+        mappingStatus: found.mappingStatus || (found.tvSymbol ? "confirmed" : "ambiguous"),
+        market: found.market || "",
         yahooTicker: found.yahooTicker || "",
         newsQuery: found.newsQuery || found.name || found.ticker,
         currency: found.currency || "",
@@ -270,6 +272,11 @@
     },
     canGoBack() { return this.navigationStack.length > 0; },
     canGoForward() { return this.forwardStack.length > 0; },
+    getOriginView() {
+      const prev = this.navigationStack[this.navigationStack.length - 1];
+      if (!prev) return "portfolio";
+      return prev.view === "asset" ? "portfolio" : (prev.view || "portfolio");
+    },
     getOriginLabel() {
       const prev = this.navigationStack[this.navigationStack.length - 1];
       if (!prev) return "Cartera";
@@ -282,30 +289,42 @@
     getForwardStack() { return [...this.forwardStack]; }
   };
 
+  let chartLoadSeq = 0;
+  function clearTradingViewContainer() {
+    const container = document.getElementById("tradingview_widget_container");
+    if (container) container.innerHTML = "";
+  }
+
   function syncChartToAsset(asset) {
-    if (!asset || !asset.tvSymbol) return;
+    const seq = ++chartLoadSeq;
+    // Always clear previous widget first so stale charts never linger during rapid switches
+    clearTradingViewContainer();
+    if (!asset || !asset.tvSymbol || asset.mappingStatus === "ambiguous") return;
     const targetSym = String(asset.tvSymbol).toUpperCase();
-    const currentSym = String(window.appState?.activeSymbol || "").toUpperCase();
-    if (currentSym === targetSym) return;
     const meta = {
       yahooTicker: asset.yahooTicker || "",
       newsQuery: asset.newsQuery || asset.name || asset.ticker
     };
-    if (typeof selectActiveAsset === "function") {
-      try {
-        selectActiveAsset(asset.tvSymbol, `${asset.name} (${asset.tvSymbol})`, meta);
-        return;
-      } catch {}
-    }
-    const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
-      ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === targetSym || String(a.short || "").toUpperCase() === String(asset.ticker || "").toUpperCase())
-      : -1;
-    if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
-      try { selectQuickAssetByIndex(idx); return; } catch {}
-    }
-    if (typeof loadTradingViewWidget === "function") {
-      try { loadTradingViewWidget(asset.tvSymbol, window.appState?.timeframe || "D"); } catch {}
-    }
+    const mount = () => {
+      if (seq !== chartLoadSeq) return;
+      if (typeof selectActiveAsset === "function") {
+        try {
+          selectActiveAsset(asset.tvSymbol, `${asset.name} (${asset.tvSymbol})`, meta);
+          return;
+        } catch {}
+      }
+      const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
+        ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === targetSym || String(a.short || "").toUpperCase() === String(asset.ticker || "").toUpperCase())
+        : -1;
+      if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
+        try { selectQuickAssetByIndex(idx); return; } catch {}
+      }
+      if (typeof loadTradingViewWidget === "function") {
+        try { loadTradingViewWidget(asset.tvSymbol, window.appState?.timeframe || "D"); } catch {}
+      }
+    };
+    // Defer one micro-task after clearing so cancelled iframe requests don't race the new symbol
+    setTimeout(mount, 0);
   }
 
   // ===== REAL DATA READERS (Zero fictitious data, zero network calls) =====
@@ -362,7 +381,9 @@
         ticker: p.short || p.t212Ticker || "—",
         rawTicker: p.t212Ticker || p.short || "",
         name: p.label || p.short || "Activo",
-        tvSymbol: p.tvSymbol || p.short || "",
+        tvSymbol: p.tvSymbol !== undefined ? p.tvSymbol : null,
+        mappingStatus: p.mappingStatus || (p.tvSymbol ? "confirmed" : "ambiguous"),
+        market: p.market || "",
         yahooTicker: p.yahooTicker || "",
         newsQuery: p.newsQuery || p.label || p.short || "",
         currency: explicitUnitCcy,
@@ -1178,7 +1199,11 @@
           </section>
         </div>`;
     } else if (wsState.assetTab === "chart") {
-      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico en vivo (${esc(p.tvSymbol)})</h2><button type="button" class="ws-btn ws-btn-sm accent" id="ws-open-tv-chart">Recargar ${esc(p.tvSymbol)}</button></div><div class="ws-mount-slot ws-chart-isolated" id="ws-slot-chart"></div></section>`;
+      if (!p.tvSymbol || p.mappingStatus === "ambiguous") {
+        body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico no disponible</h2></div><div class="ws-chart-empty"><strong>Símbolo de mercado no confirmado (${esc(p.rawTicker)})</strong><span>Para evitar cargar el gráfico de otra bolsa o divisa distinta, este instrumento requiere confirmar su mercado de cotización (${esc(ccyLabel)}).</span></div></section>`;
+      } else {
+        body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico en vivo (${esc(p.tvSymbol)})</h2><button type="button" class="ws-btn ws-btn-sm accent" id="ws-open-tv-chart">Recargar ${esc(p.tvSymbol)}</button></div><div class="ws-mount-slot ws-chart-isolated" id="ws-slot-chart"></div></section>`;
+      }
     } else if (wsState.assetTab === "fundamentals") {
       body = `<section class="ws-card"><h2 class="ws-card-title">Fundamentales</h2><div class="ws-chart-empty"><strong>Sin dato real disponible</strong><span>Para evitar métricas inventadas, P/E, Beta, Cap. y rango 52s quedan reservados para un futuro proveedor fundamental autorizado.</span></div></section>`;
     } else if (wsState.assetTab === "news") {
@@ -1253,7 +1278,7 @@
     outlet.querySelector("#ws-asset-goto-history")?.addEventListener("click", () => navigateWs("history"));
     outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
     outlet.querySelectorAll("[data-ws-ajump]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAjump; renderWorkspace(); }));
-    if (wsState.assetTab === "chart") {
+    if (wsState.assetTab === "chart" && p.tvSymbol && p.mappingStatus !== "ambiguous") {
       mountRealInto("pane-center-col", outlet.querySelector("#ws-slot-chart"));
       syncChartToAsset(p);
     }
@@ -1267,11 +1292,7 @@
       loadAssetContextualNews(outlet, p, assetNewsScope);
     }
     outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
-      if (typeof selectActiveAsset === "function") {
-        try { selectActiveAsset(p.tvSymbol, `${p.name} (${p.tvSymbol})`, { yahooTicker: p.yahooTicker, newsQuery: p.newsQuery }); } catch {}
-      } else if (typeof loadTradingViewWidget === "function" && p.tvSymbol) {
-        try { loadTradingViewWidget(p.tvSymbol, window.appState?.timeframe || "D"); } catch {}
-      }
+      syncChartToAsset(p);
       setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
     });
   }
@@ -1852,6 +1873,7 @@
       "vigilance-section": ["history", "07", "Actividad e Historial"],
       "pane-news-col": ["settings", "08", "Configuración"]
     };
+    const activeSidebarView = wsState.view === "asset" ? AetherContext.getOriginView() : wsState.view;
     document.querySelectorAll("#v116-sidebar [data-side-target]").forEach((btn) => {
       const id = btn.getAttribute("data-side-target");
       const meta = map[id];
@@ -1860,11 +1882,11 @@
       btn.setAttribute("title", meta[2]);
       const lbl = btn.querySelector(".side-label");
       if (lbl) lbl.textContent = meta[2];
-      btn.classList.toggle("active", wsState.mode === "workspace" && (wsState.view === meta[0] || (wsState.view === "asset" && meta[0] === "portfolio")));
+      btn.classList.toggle("active", wsState.mode === "workspace" && activeSidebarView === meta[0]);
     });
     document.querySelectorAll("#v116-bottom-nav [data-ws-view]").forEach((btn) => {
       const v = btn.getAttribute("data-ws-view");
-      btn.classList.toggle("active", wsState.mode === "workspace" && (wsState.view === v || (wsState.view === "asset" && v === "portfolio")));
+      btn.classList.toggle("active", wsState.mode === "workspace" && activeSidebarView === v);
     });
   }
 

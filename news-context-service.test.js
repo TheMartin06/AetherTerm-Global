@@ -103,3 +103,25 @@ test("Auditoría integral v1.16: inferencia genérica para activos arbitrarios y
   assert.equal(globeItems[1].region, "Londres · Reino Unido");
   assert.equal(globeItems[1].hubKey, "LONDON");
 });
+
+test("Iteración Preview real: stripHtmlAndNormalizeText y toGlobeNewsItems eliminan HTML/entidades RSS y validan URLs", () => {
+  const svc = loadNewsServiceWithFetch(async () => ({ ok: true, json: async () => ({ items: [] }) }));
+  const dirty = '&lt;a href="https://news.google.com/rss/x" target="_blank"&gt;Titular limpio&lt;/a&gt;&nbsp;&lt;font color="#6f6f6f"&gt;Reuters&lt;/font&gt;<script>alert(1)</script>';
+  const cleaned = svc.stripHtmlAndNormalizeText(dirty);
+  assert.equal(cleaned, "Titular limpio Reuters");
+  assert.doesNotMatch(cleaned, /<|>|&lt;|&gt;|script|font|href/i);
+
+  const mapped = svc.toGlobeNewsItems({
+    scopeLabel: "Global",
+    items: [{
+      title: "&lt;b&gt;Mercado europeo&lt;/b&gt; cierra al alza",
+      publisher: "EFE",
+      description: dirty,
+      link: "javascript:alert(1)",
+      pubDate: "2027-01-02T12:00:00Z"
+    }]
+  }, { scope: "global", label: "Global" });
+  assert.equal(mapped[0].title, "Mercado europeo cierra al alza");
+  assert.equal(mapped[0].summary, "Titular limpio Reuters");
+  assert.equal(mapped[0].link, "#");
+});
