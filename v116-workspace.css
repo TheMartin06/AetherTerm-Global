@@ -781,6 +781,25 @@ html[data-theme="light"] .ws-backdrop {
 .ws-mb-12 {
   margin-bottom: 12px;
 }
+.ws-hidden {
+  display: none !important;
+}
+.ws-active-asset-pill {
+  cursor: pointer;
+}
+.ws-active-asset-pill:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+.ws-markets-news-card {
+  max-height: 600px;
+}
+.ws-markets-news-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding-right: 2px;
+}
 
 /* Responsive */
 @media (max-width: 1180px) {

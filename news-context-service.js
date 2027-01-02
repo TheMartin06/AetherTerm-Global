@@ -304,6 +304,56 @@
     return promise;
   }
 
+  const GEO_HUBS = {
+    es: { region: "Madrid · España", lat: 40.4168, lng: -3.7038, hubKey: "FRANKFURT" },
+    eu: { region: "Fráncfort · Eurozona", lat: 50.1109, lng: 8.6821, hubKey: "FRANKFURT" },
+    uk: { region: "Londres · Reino Unido", lat: 51.5074, lng: -0.1278, hubKey: "LONDON" },
+    us: { region: "Nueva York · EE. UU.", lat: 40.7128, lng: -74.006, hubKey: "NEWYORK" },
+    jp: { region: "Tokio · Japón", lat: 35.6762, lng: 139.6503, hubKey: "TOKYO" },
+    cn: { region: "Shanghái · Asia", lat: 31.2304, lng: 121.4737, hubKey: "SHANGHAI" },
+    ch: { region: "Zúrich · Suiza", lat: 47.3769, lng: 8.5417, hubKey: "FRANKFURT" }
+  };
+
+  function inferGlobePointForNews(item, req = {}) {
+    const text = `${item?.title || ""} ${item?.publisher || ""} ${req?.label || ""} ${req?.query || ""}`.toLowerCase();
+    if (/(españa|espana|madrid|ibex|bme)/i.test(text)) return { ...GEO_HUBS.es, impactLevel: "high" };
+    if (/(londres|london|ftse|reino unido|bank of england|boe|lse|uk\b)/i.test(text)) return { ...GEO_HUBS.uk, impactLevel: "high" };
+    if (/(tokio|tokyo|nikkei|jap[oó]n|boj)/i.test(text)) return { ...GEO_HUBS.jp, impactLevel: "medium" };
+    if (/(china|shangh[aá]i|hong kong|asia|apac)/i.test(text)) return { ...GEO_HUBS.cn, impactLevel: "medium" };
+    if (/(suiza|z[uú]rich|zurich)/i.test(text)) return { ...GEO_HUBS.ch, impactLevel: "medium" };
+    if (/(wall street|nasdaq|s&p|federal reserve|\bfed\b|ee\.\s*uu\.|estados unidos|nyse|nueva york)/i.test(text)) return { ...GEO_HUBS.us, impactLevel: "high" };
+    if (/(europa|eurozona|bce|ecb|fr[aá]ncfort|frankfurt|dax|stoxx|xetra)/i.test(text)) return { ...GEO_HUBS.eu, impactLevel: "high" };
+    if (req?.scope === "markets" && req?.subKey && GEO_HUBS[req.subKey]) return { ...GEO_HUBS[req.subKey], impactLevel: "high" };
+    if (req?.scope === "macro") {
+      if (req?.subKey === "ecb") return { ...GEO_HUBS.eu, impactLevel: "high" };
+      if (req?.subKey === "boe") return { ...GEO_HUBS.uk, impactLevel: "high" };
+      if (req?.subKey === "fed") return { ...GEO_HUBS.us, impactLevel: "high" };
+    }
+    return { ...GEO_HUBS.us, impactLevel: "medium" };
+  }
+
+  function toGlobeNewsItems(result, req = {}) {
+    const items = Array.isArray(result?.items) ? result.items : [];
+    const label = String(req?.label || result?.scopeLabel || "MERCADO").slice(0, 14).toUpperCase();
+    return items.slice(0, 8).map((n, idx) => {
+      const geo = inferGlobePointForNews(n, req);
+      return {
+        id: `ctx_news_${idx}_${Date.now()}`,
+        title: n.title,
+        summary: n.description || `${n.publisher || "Fuente"} · ${result?.scopeLabel || "Global"}`,
+        source: n.publisher || "Fuente",
+        link: n.link,
+        date: n.pubDate ? String(n.pubDate).slice(0, 10) : "",
+        region: geo.region,
+        lat: geo.lat + ((idx % 3) - 1) * 0.4,
+        lng: geo.lng + ((idx % 2) === 0 ? 0.35 : -0.35),
+        hubKey: geo.hubKey,
+        impactLevel: geo.impactLevel,
+        impacts: [{ asset: label, direction: "neutral", label: result?.scopeLabel || "Global", tvSymbol: req?.tvSymbol || "OANDA:XAUUSD" }]
+      };
+    });
+  }
+
   function clearCacheForTests() {
     cache.clear();
     inFlight.clear();
@@ -317,6 +367,8 @@
     MACRO_DEFS,
     getAssetNewsContexts,
     fetchScopedNews,
+    inferGlobePointForNews,
+    toGlobeNewsItems,
     extractBaseTicker,
     sanitizeHttpUrl,
     clearCacheForTests

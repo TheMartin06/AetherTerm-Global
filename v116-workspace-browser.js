@@ -31,7 +31,12 @@
     donutFilter: null,
     posQuery: "",
     posSort: "value",
+    posCurrency: "ALL",
+    posPnlFilter: "ALL",
+    divViewMode: "chronological",
+    divQuery: "",
     historyFilter: "all",
+    historyQuery: "",
     evoRange: "1M",
     assetTicker: null,
     assetTab: "summary",
@@ -67,10 +72,11 @@
     try {
       localStorage.setItem(WS_PREFS_KEY, JSON.stringify({
         mode: "workspace",
-        view: wsState.view,
+        view: wsState.view === "asset" ? "portfolio" : wsState.view,
         preset: wsState.preset,
         widgets: wsState.widgets,
         posSort: wsState.posSort,
+        divViewMode: wsState.divViewMode,
         historyFilter: wsState.historyFilter,
         evoRange: wsState.evoRange,
         showTicker: wsState.showTicker,
@@ -122,7 +128,7 @@
     if (!Number.isFinite(n)) return "—";
     const suffix = ccy ? ` ${ccy}` : "";
     try {
-      return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n)}${suffix}`;
+      return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: "always" }).format(n)}${suffix}`;
     } catch {
       return `${n.toFixed(dec)}${suffix}`;
     }
@@ -157,9 +163,14 @@
       view: viewOverride || wsState.view,
       query: wsState.posQuery,
       sort: wsState.posSort,
+      posCurrency: wsState.posCurrency,
+      posPnlFilter: wsState.posPnlFilter,
       donutFilter: wsState.donutFilter,
       evoRange: wsState.evoRange,
+      divViewMode: wsState.divViewMode,
+      divQuery: wsState.divQuery,
       historyFilter: wsState.historyFilter,
+      historyQuery: wsState.historyQuery,
       assetTicker: wsState.assetTicker,
       assetTab: wsState.assetTab,
       marketNewsScope,
@@ -171,9 +182,14 @@
     if (!snap) return;
     if (typeof snap.query === "string") wsState.posQuery = snap.query;
     if (snap.sort) wsState.posSort = snap.sort;
+    if (snap.posCurrency) wsState.posCurrency = snap.posCurrency;
+    if (snap.posPnlFilter) wsState.posPnlFilter = snap.posPnlFilter;
     if (snap.donutFilter !== undefined) wsState.donutFilter = snap.donutFilter;
     if (snap.evoRange) wsState.evoRange = snap.evoRange;
+    if (snap.divViewMode) wsState.divViewMode = snap.divViewMode;
+    if (typeof snap.divQuery === "string") wsState.divQuery = snap.divQuery;
     if (snap.historyFilter) wsState.historyFilter = snap.historyFilter;
+    if (typeof snap.historyQuery === "string") wsState.historyQuery = snap.historyQuery;
     if (snap.assetTicker !== undefined) wsState.assetTicker = snap.assetTicker;
     if (snap.assetTab) wsState.assetTab = snap.assetTab;
     if (snap.marketNewsScope) marketNewsScope = snap.marketNewsScope;
@@ -770,7 +786,7 @@
               <h2 class="ws-card-title">Distribución por divisa</h2>
               <p class="ws-card-sub">Pulsa una divisa para filtrar posiciones</p>
             </div>
-            ${wsState.donutFilter ? `<button type="button" class="ws-btn ws-btn-sm" id="ws-btn-clear-donut">Limpiar</button>` : ""}
+            ${wsState.donutFilter ? `<div class="ws-toolbar"><button type="button" class="ws-btn ws-btn-sm accent" id="ws-btn-donut-portfolio">Ver ${esc(wsState.donutFilter)} en Cartera →</button><button type="button" class="ws-btn ws-btn-sm" id="ws-btn-clear-donut">Limpiar</button></div>` : ""}
           </div>
           <div class="ws-donut-wrap">
             ${byCcy.length ? buildDonutSvg(byCcy, fmtMoney(data.totalInvested, data.currency, 0)) : `<div class="ws-chart-empty"><strong>${data.positions.length ? "Divisa/FX pendiente de confirmar" : "Sin posiciones abiertas"}</strong><span>${data.positions.length ? `${data.unvaluedCount} de ${data.positions.length} posiciones sin valoración comparable en ${esc(data.currency)}.` : "La distribución aparecerá al cargar la cartera real."}</span></div>`}
@@ -806,11 +822,18 @@
             <button type="button" class="ws-btn ws-btn-sm" data-ws-goto="markets">Mercados y Noticias →</button>
           </div>
           <div class="ws-list">
-            ${data.news.slice(0, 4).map((n) => `
-              <div class="ws-row">
-                <div><strong>${esc(n.title || "Titular")}</strong><div class="ws-card-sub">${esc(n.region || "Global")} · ${esc(n.source || "Fuente")}</div></div>
-                <span class="ws-context-pill info">${esc(n.impact || "Media")}</span>
-              </div>`).join("") || `<div class="ws-chart-empty">Sin titulares cargados aún en esta sesión.</div>`}
+            ${data.news.slice(0, 4).map((n) => {
+              const pub = String(n.publisher || n.source || "Noticias reales").trim();
+              const reg = String(n.region || "").trim();
+              const showReg = reg && !/sin ubicación/i.test(reg);
+              const meta = [showReg ? reg : "", pub, n.date ? String(n.date).slice(0, 12) : ""].filter(Boolean).join(" · ");
+              const href = window.AetherNewsService?.sanitizeHttpUrl?.(n.link || n.url) || "#";
+              const linkHtml = href !== "#" ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="ws-btn ws-btn-sm">Leer ↗</a>` : `<button type="button" class="ws-btn ws-btn-sm" data-ws-goto="markets">Explorar →</button>`;
+              return `<div class="ws-row">
+                <div><strong>${esc(n.title || "Titular")}</strong><div class="ws-card-sub">${esc(meta || "Google News / Yahoo")}</div></div>
+                <div class="ws-toolbar">${linkHtml}</div>
+              </div>`;
+            }).join("") || `<div class="ws-chart-empty">Sin titulares cargados aún en esta sesión.</div>`}
           </div>
         </section>` : ""}
       </div>`;
@@ -828,6 +851,10 @@
     outlet.querySelectorAll("[data-ws-range]").forEach((b) => b.addEventListener("click", () => { wsState.evoRange = b.dataset.wsRange; saveWsPrefs(); renderWorkspace(); }));
     outlet.querySelectorAll("[data-ws-donut]").forEach((b) => b.addEventListener("click", () => { wsState.donutFilter = wsState.donutFilter === b.dataset.wsDonut ? null : b.dataset.wsDonut; renderWorkspace(); }));
     outlet.querySelector("#ws-btn-clear-donut")?.addEventListener("click", () => { wsState.donutFilter = null; renderWorkspace(); });
+    outlet.querySelector("#ws-btn-donut-portfolio")?.addEventListener("click", () => {
+      wsState.posCurrency = wsState.donutFilter || "ALL";
+      navigateWs("portfolio");
+    });
     outlet.querySelectorAll("[data-ws-drawer]").forEach((b) => b.addEventListener("click", () => openAssetDrawer(b.dataset.wsDrawer)));
     outlet.querySelectorAll("[data-ws-goto]").forEach((b) => b.addEventListener("click", () => navigateWs(b.dataset.wsGoto)));
     outlet.querySelector("#ws-btn-fs-evo")?.addEventListener("click", () => openFullscreen("Evolución patrimonial (Neon + Local)", buildEvolutionSvg(rangeSnaps, data.currency)));
@@ -842,6 +869,10 @@
   }
 
   function renderPortfolioView(outlet, data) {
+    const currencies = Array.from(new Set(data.positions.map((p) => (p.hasCurrency ? p.currency : "NONE")))).sort((a, b) => (a === "NONE" ? 1 : b === "NONE" ? -1 : a.localeCompare(b)));
+    if (wsState.posCurrency !== "ALL" && !currencies.includes(wsState.posCurrency)) {
+      wsState.posCurrency = "ALL";
+    }
     outlet.innerHTML = `
       <div class="ws-head">
         <div>
@@ -867,6 +898,20 @@
         </div>
         <span class="ws-context-pill warn">CFD: solo calculadora educativa · sin órdenes en T212</span>
       </div>
+
+      <div class="ws-toolbar ws-mb-12" aria-label="Filtros de cartera">
+        ${currencies.length > 1 ? `<div class="ws-pills" role="group" aria-label="Filtrar por divisa">
+          <button type="button" class="ws-pill ${wsState.posCurrency === "ALL" ? "active" : ""}" data-ws-pf-ccy="ALL">Todas las divisas</button>
+          ${currencies.map((c) => `<button type="button" class="ws-pill ${wsState.posCurrency === c ? "active" : ""}" data-ws-pf-ccy="${esc(c)}">${c === "NONE" ? "Sin divisa" : esc(c)}</button>`).join("")}
+        </div>` : ""}
+        <div class="ws-pills" role="group" aria-label="Filtrar por resultado">
+          <button type="button" class="ws-pill ${wsState.posPnlFilter === "ALL" ? "active" : ""}" data-ws-pf-pnl="ALL">Todo P&amp;L</button>
+          <button type="button" class="ws-pill ${wsState.posPnlFilter === "POS" ? "active" : ""}" data-ws-pf-pnl="POS">En positivo</button>
+          <button type="button" class="ws-pill ${wsState.posPnlFilter === "NEG" ? "active" : ""}" data-ws-pf-pnl="NEG">En negativo</button>
+        </div>
+        <span id="ws-pf-count" class="ws-card-sub ws-mono"></span>
+        <button type="button" class="ws-btn ws-btn-sm ws-hidden" id="ws-pf-clear-filters">Limpiar filtros</button>
+      </div>
       ${data.positions.length > 0 && data.unvaluedCount > 0 ? `<div class="ws-honest-banner ws-mb-12">${data.unvaluedCount} de ${data.positions.length} posiciones sin divisa de instrumento o tipo de cambio FX confirmado. No se inventa divisa EUR ni valor 0,00 EUR.</div>` : ""}
 
       <section class="ws-card ws-desktop-table">
@@ -886,17 +931,32 @@
 
     const paintRows = () => {
       const q = wsState.posQuery.trim().toLowerCase();
-      const rows = data.positions.filter((p) => !q || p.ticker.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+      const rows = data.positions.filter((p) => {
+        if (q && !p.ticker.toLowerCase().includes(q) && !p.name.toLowerCase().includes(q) && !p.rawTicker.toLowerCase().includes(q)) return false;
+        if (wsState.posCurrency !== "ALL") {
+          const pCcy = p.hasCurrency ? p.currency : "NONE";
+          if (pCcy !== wsState.posCurrency) return false;
+        }
+        if (wsState.posPnlFilter === "POS" && !(p.ppl > 0)) return false;
+        if (wsState.posPnlFilter === "NEG" && !(p.ppl < 0)) return false;
+        return true;
+      });
       if (wsState.posSort === "value") rows.sort((a, b) => (b.valueEur ?? -1) - (a.valueEur ?? -1));
       if (wsState.posSort === "return") rows.sort((a, b) => (b.returnPct ?? -9999) - (a.returnPct ?? -9999));
       if (wsState.posSort === "weight") rows.sort((a, b) => (b.weightPct ?? -1) - (a.weightPct ?? -1));
       if (wsState.posSort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
 
+      const hasActiveFilter = Boolean(q || wsState.posCurrency !== "ALL" || wsState.posPnlFilter !== "ALL");
+      const countEl = outlet.querySelector("#ws-pf-count");
+      const clearBtn = outlet.querySelector("#ws-pf-clear-filters");
+      if (countEl) countEl.textContent = `Mostrando ${rows.length} de ${data.positions.length}`;
+      if (clearBtn) clearBtn.classList.toggle("ws-hidden", !hasActiveFilter);
+
       const tbody = outlet.querySelector("#ws-pf-tbody");
       const mob = outlet.querySelector("#ws-pf-mobile");
       if (!rows.length) {
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8"><div class="ws-chart-empty">Sin posiciones que coincidan con el filtro.</div></td></tr>`;
-        if (mob) mob.innerHTML = `<div class="ws-chart-empty">Sin posiciones que coincidan con el filtro.</div>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8"><div class="ws-chart-empty">Sin posiciones que coincidan con los filtros activos.</div></td></tr>`;
+        if (mob) mob.innerHTML = `<div class="ws-chart-empty">Sin posiciones que coincidan con los filtros activos.</div>`;
         return;
       }
       if (tbody) {
@@ -925,6 +985,22 @@
     paintRows();
     outlet.querySelector("#ws-pf-search")?.addEventListener("input", (e) => { wsState.posQuery = e.target.value; paintRows(); });
     outlet.querySelector("#ws-pf-sort")?.addEventListener("change", (e) => { wsState.posSort = e.target.value; saveWsPrefs(); paintRows(); });
+    outlet.querySelectorAll("[data-ws-pf-ccy]").forEach((b) => b.addEventListener("click", () => {
+      wsState.posCurrency = b.dataset.wsPfCcy || "ALL";
+      outlet.querySelectorAll("[data-ws-pf-ccy]").forEach((x) => x.classList.toggle("active", x.dataset.wsPfCcy === wsState.posCurrency));
+      paintRows();
+    }));
+    outlet.querySelectorAll("[data-ws-pf-pnl]").forEach((b) => b.addEventListener("click", () => {
+      wsState.posPnlFilter = b.dataset.wsPfPnl || "ALL";
+      outlet.querySelectorAll("[data-ws-pf-pnl]").forEach((x) => x.classList.toggle("active", x.dataset.wsPfPnl === wsState.posPnlFilter));
+      paintRows();
+    }));
+    outlet.querySelector("#ws-pf-clear-filters")?.addEventListener("click", () => {
+      wsState.posQuery = "";
+      wsState.posCurrency = "ALL";
+      wsState.posPnlFilter = "ALL";
+      renderWorkspace();
+    });
   }
 
   let assetNewsScope = "company";
@@ -997,29 +1073,29 @@
 
   function resolveMarketNewsRequest(data) {
     const svc = window.AetherNewsService;
-    if (!svc) return { scope: "global", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+    if (!svc) return { scope: "global", subKey: "", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
     if (marketNewsScope === "portfolio") {
       const target = data.positions.find((x) => x.ticker === marketNewsSubKey) || data.positions[0];
-      if (!target) return { scope: "portfolio", scopeLabel: "Mi cartera", label: "Sin posiciones", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+      if (!target) return { scope: "portfolio", subKey: "", scopeLabel: "Mi cartera", label: "Sin posiciones", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
       const ctx = svc.getAssetNewsContexts(target).company;
-      return { ...ctx, scope: "portfolio", scopeLabel: `Cartera · ${target.ticker}` };
+      return { ...ctx, scope: "portfolio", subKey: target.ticker, tvSymbol: target.tvSymbol, scopeLabel: `Cartera · ${target.ticker}` };
     }
     if (marketNewsScope === "markets") {
       const key = svc.MARKET_DEFS[marketNewsSubKey] ? marketNewsSubKey : "es";
       const def = svc.MARKET_DEFS[key];
-      return { scope: "markets", scopeLabel: "Mercado", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+      return { scope: "markets", subKey: key, scopeLabel: "Mercado", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
     }
     if (marketNewsScope === "sectors") {
       const key = svc.SECTOR_DEFS[marketNewsSubKey] ? marketNewsSubKey : "banking";
       const def = svc.SECTOR_DEFS[key];
-      return { scope: "sectors", scopeLabel: "Sector", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+      return { scope: "sectors", subKey: key, scopeLabel: "Sector", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
     }
     if (marketNewsScope === "macro") {
       const key = svc.MACRO_DEFS[marketNewsSubKey] ? marketNewsSubKey : "ecb";
       const def = svc.MACRO_DEFS[key];
-      return { scope: "macro", scopeLabel: "Macro", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+      return { scope: "macro", subKey: key, scopeLabel: "Macro", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
     }
-    return { scope: "global", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+    return { scope: "global", subKey: "", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
   }
 
   function loadMarketsContextualNews(outlet, data, force = false) {
@@ -1037,7 +1113,12 @@
     if (statusEl) statusEl.textContent = `${req.scopeLabel} · ${req.label}`;
     window.AetherNewsService.fetchScopedNews(req, { force }).then((res) => {
       if (seq !== marketNewsReqSeq || wsState.view !== "markets") return;
-      bodyEl.innerHTML = renderNewsItemsListHtml(res, { maxItems: 8 });
+      bodyEl.innerHTML = renderNewsItemsListHtml(res, { maxItems: 7 });
+      if ((res.state === "ready" || res.state === "partial") && res.items?.length && typeof window.syncGlobeWithRealNews === "function" && window.AetherNewsService?.toGlobeNewsItems) {
+        try {
+          window.syncGlobeWithRealNews(window.AetherNewsService.toGlobeNewsItems(res, req));
+        } catch {}
+      }
     });
   }
 
@@ -1175,9 +1256,23 @@
   }
 
   function renderAnalyticsView(outlet, data) {
+    const valued = data.positions.filter((p) => p.hasVal && Number.isFinite(p.valueEur));
+    const byCcyMap = {};
+    for (const p of valued) {
+      const key = p.hasCurrency ? p.currency : "NONE";
+      byCcyMap[key] = byCcyMap[key] || { key, value: 0, count: 0 };
+      byCcyMap[key].value += p.valueEur;
+      byCcyMap[key].count += 1;
+    }
+    const byCcy = Object.values(byCcyMap).sort((a, b) => b.value - a.value);
+    const sumVal = byCcy.reduce((acc, g) => acc + g.value, 0) || 1;
+    const sortedByPpl = [...data.positions].sort((a, b) => b.ppl - a.ppl);
+    const bestPos = sortedByPpl[0] || null;
+    const worstPos = sortedByPpl.length > 1 ? sortedByPpl[sortedByPpl.length - 1] : null;
+
     outlet.innerHTML = `
       <div class="ws-head">
-        <div><h1>Analítica y rendimiento</h1><p class="ws-sub">Rentabilidad real por posición, evolución y paneles de inteligencia/conciliación</p></div>
+        <div><h1>Analítica y rendimiento</h1><p class="ws-sub">Rentabilidad real por posición, cobertura FX/divisa y paneles de inteligencia y conciliación</p></div>
       </div>
       <div class="ws-grid">
         <section class="ws-card ws-col-7">
@@ -1188,8 +1283,30 @@
           <div class="ws-chart-box">${buildReturnBarsSvg(data.positions)}</div>
         </section>
         <section class="ws-card ws-col-5">
-          <h2 class="ws-card-title">Evolución patrimonial</h2>
-          <div class="ws-chart-box">${buildEvolutionSvg(data.snapshots, data.currency)}</div>
+          <div class="ws-card-head">
+            <div>
+              <h2 class="ws-card-title">Cobertura y dispersión real</h2>
+              <p class="ws-card-sub">Valoración comparable y extremos de P&amp;L</p>
+            </div>
+            <span class="ws-context-pill ${data.unvaluedCount === 0 && data.positions.length ? "pos" : "warn"}">${valued.length}/${data.positions.length} valoradas</span>
+          </div>
+          <div class="ws-list">
+            ${byCcy.map((g) => {
+              const pct = (g.value / sumVal) * 100;
+              return `<button type="button" class="ws-row" data-ws-an-ccy="${esc(g.key)}">
+                <div><strong>${g.key === "NONE" ? "Sin divisa" : esc(g.key)}</strong><div class="ws-card-sub">${g.count} pos. · Filtrar en Cartera →</div></div>
+                <div class="ws-mono"><strong>${pct.toFixed(1)}%</strong><div class="ws-card-sub">${esc(fmtMoney(g.value, data.currency))}</div></div>
+              </button>`;
+            }).join("") || `<div class="ws-chart-empty">Sin posiciones con valoración FX confirmada todavía.</div>`}
+            ${bestPos ? `<button type="button" class="ws-row" data-ws-an-asset="${esc(bestPos.ticker)}">
+              <div><span class="ws-card-sub">Mayor contribución</span><div><strong>${esc(bestPos.ticker)}</strong> · ${esc(bestPos.name)}</div></div>
+              <span class="ws-mono ${bestPos.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(bestPos.ppl, data.currency))}</span>
+            </button>` : ""}
+            ${worstPos ? `<button type="button" class="ws-row" data-ws-an-asset="${esc(worstPos.ticker)}">
+              <div><span class="ws-card-sub">Menor contribución</span><div><strong>${esc(worstPos.ticker)}</strong> · ${esc(worstPos.name)}</div></div>
+              <span class="ws-mono ${worstPos.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(worstPos.ppl, data.currency))}</span>
+            </button>` : ""}
+          </div>
         </section>
         <div class="ws-col-12 ws-mount-slot" id="ws-slot-intelligence"></div>
         <div class="ws-col-12 ws-mount-slot" id="ws-slot-performance"></div>
@@ -1198,6 +1315,13 @@
     mountRealInto("portfolio-intelligence-section", outlet.querySelector("#ws-slot-intelligence"));
     mountRealInto("performance-section", outlet.querySelector("#ws-slot-performance"));
     outlet.querySelector("#ws-btn-fs-bars")?.addEventListener("click", () => openFullscreen("Rentabilidad real por activo", buildReturnBarsSvg(data.positions)));
+    outlet.querySelectorAll("[data-ws-an-ccy]").forEach((b) => b.addEventListener("click", () => {
+      wsState.posCurrency = b.dataset.wsAnCcy || "ALL";
+      navigateWs("portfolio");
+    }));
+    outlet.querySelectorAll("[data-ws-an-asset]").forEach((b) => b.addEventListener("click", () => {
+      AetherContext.openAsset(b.dataset.wsAnAsset, "summary");
+    }));
   }
 
   function computeCompound(s) {
@@ -1286,29 +1410,38 @@
 
     outlet.innerHTML = `
       <div class="ws-head">
-        <div><h1>Mercados y Noticias · Globo 3D Dual-Mode</h1><p class="ws-sub">Cartografía offline local y radar contextual compartido (Global · Mi cartera · Mercados · Sectores · Macro)</p></div>
+        <div><h1>Mercados y Noticias · Globo 3D Dual-Mode</h1><p class="ws-sub">Cartografía offline sincronizada con el explorador contextual (Global · Mi cartera · Mercados · Sectores · Macro)</p></div>
       </div>
-      <section class="ws-card ws-mb-12">
+      <div class="ws-grid ws-mb-12">
+        <div class="ws-col-7 ws-mount-slot" id="ws-slot-globe"></div>
+        <section class="ws-card ws-col-5 ws-markets-news-card">
+          <div class="ws-card-head">
+            <div>
+              <h2 class="ws-card-title">Explorador contextual de noticias</h2>
+              <p class="ws-card-sub" id="ws-mk-news-status">Fuentes: Google News RSS · Yahoo Finance (caché 5 min)</p>
+            </div>
+            <div class="ws-toolbar">
+              ${marketNewsScope === "portfolio" && data.positions.length ? `<button type="button" class="ws-btn ws-btn-sm accent" id="ws-mk-open-asset">Ficha ${(esc(marketNewsSubKey || data.positions[0].ticker))} →</button>` : ""}
+              <button type="button" class="ws-btn ws-btn-sm" id="ws-mk-news-refresh">Actualizar</button>
+            </div>
+          </div>
+          <div class="ws-pills" role="tablist" aria-label="Ámbitos de noticias">
+            ${scopes.map((s) => `<button type="button" class="ws-pill ${marketNewsScope === s.id ? "active" : ""}" data-ws-mscope="${s.id}">${esc(s.label)}</button>`).join("")}
+          </div>
+          ${subChips ? `<div class="ws-pills">${subChips}</div>` : ""}
+          <div id="ws-mk-news-body" class="ws-markets-news-scroll"></div>
+        </section>
+      </div>
+      <section class="ws-card">
         <div class="ws-card-head">
           <div>
-            <h2 class="ws-card-title">Explorador contextual de noticias</h2>
-            <p class="ws-card-sub" id="ws-mk-news-status">Fuentes: Google News RSS · Yahoo Finance (caché en memoria 5 min)</p>
+            <h2 class="ws-card-title">Análisis IA de titulares (/api/analyze) y modo clásico</h2>
+            <p class="ws-card-sub">Panel de respaldo sincronizado con el selector clásico de activo/global y el resumen IA del servidor</p>
           </div>
-          <div class="ws-toolbar">
-            ${marketNewsScope === "portfolio" && data.positions.length ? `<button type="button" class="ws-btn ws-btn-sm accent" id="ws-mk-open-asset">Abrir ficha ${(esc(marketNewsSubKey || data.positions[0].ticker))} →</button>` : ""}
-            <button type="button" class="ws-btn ws-btn-sm" id="ws-mk-news-refresh">Actualizar</button>
-          </div>
+          <span class="ws-context-pill info">Sincronizado con el globo</span>
         </div>
-        <div class="ws-pills ws-mb-12" role="tablist" aria-label="Ámbitos de noticias">
-          ${scopes.map((s) => `<button type="button" class="ws-pill ${marketNewsScope === s.id ? "active" : ""}" data-ws-mscope="${s.id}">${esc(s.label)}</button>`).join("")}
-        </div>
-        ${subChips ? `<div class="ws-pills ws-mb-12">${subChips}</div>` : ""}
-        <div id="ws-mk-news-body"></div>
-      </section>
-      <div class="ws-grid">
-        <div class="ws-col-7 ws-mount-slot" id="ws-slot-globe"></div>
-        <div class="ws-col-5 ws-mount-slot" id="ws-slot-news"></div>
-      </div>`;
+        <div class="ws-mount-slot" id="ws-slot-news"></div>
+      </section>`;
     mountRealInto("pane-globe-col", outlet.querySelector("#ws-slot-globe"));
     mountRealInto("pane-news-col", outlet.querySelector("#ws-slot-news"));
     outlet.querySelectorAll("[data-ws-mscope]").forEach((b) => b.addEventListener("click", () => {
@@ -1319,6 +1452,10 @@
     outlet.querySelectorAll("[data-ws-msub]").forEach((b) => b.addEventListener("click", () => {
       marketNewsSubKey = b.dataset.wsMsub || "";
       outlet.querySelectorAll("[data-ws-msub]").forEach((x) => x.classList.toggle("active", x.dataset.wsMsub === marketNewsSubKey));
+      const openBtn = outlet.querySelector("#ws-mk-open-asset");
+      if (openBtn && marketNewsScope === "portfolio" && marketNewsSubKey) {
+        openBtn.textContent = `Ficha ${marketNewsSubKey} →`;
+      }
       loadMarketsContextualNews(outlet, data);
     }));
     outlet.querySelector("#ws-mk-news-refresh")?.addEventListener("click", () => loadMarketsContextualNews(outlet, data, true));
@@ -1586,7 +1723,7 @@
   }
 
   function navigateWs(viewId, options = {}) {
-    const nextView = VIEWS.some((v) => v.id === viewId) ? viewId : "overview";
+    const nextView = (viewId === "asset" || VIEWS.some((v) => v.id === viewId)) ? viewId : "overview";
     if (!options.skipPush && wsState.view && wsState.view !== nextView) {
       AetherContext.pushNav(wsState.view);
     }
