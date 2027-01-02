@@ -96,6 +96,21 @@
       }
     }
 
+    // 1b. Recently visited assets from shared AetherContext (session-only, generic for any asset)
+    const recents = window.AetherContext?.getRecentAssets?.() || [];
+    for (const tk of recents) {
+      items.push({
+        group: "Reciente",
+        title: `${tk} · Abrir ficha`,
+        badge: "REC",
+        run: () => {
+          if (window.AetherWorkspace?.openAsset) {
+            window.AetherWorkspace.openAsset(tk, "summary");
+          }
+        }
+      });
+    }
+
     // 2. Real quick assets already loaded in the app (never fictitious prototype assets)
     if (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList)) {
       quickAssetsList.forEach((asset, idx) => {
@@ -105,6 +120,10 @@
           title: `${asset.short ? asset.short + " · " : ""}${asset.label}`,
           badge: asset.source === "T212" ? "T212" : "REF",
           run: () => {
+            if (window.AetherWorkspace?.openAsset && asset.source === "T212") {
+              window.AetherWorkspace.openAsset(asset.short || asset.label, "chart");
+              return;
+            }
             if (typeof selectQuickAssetByIndex === "function") selectQuickAssetByIndex(idx);
             jumpToSection("pane-center-col", "CHART");
           }

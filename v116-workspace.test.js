@@ -26,7 +26,7 @@ test("index.html y sw.js enlazan v116-workspace.css y v116-workspace-browser.js 
   assert.match(html, /id="ws-notif-drawer"/);
   assert.match(sw, /"\.\/v116-workspace\.css"/);
   assert.match(sw, /"\.\/v116-workspace-browser\.js"/);
-  assert.equal((html.match(/class="side-icon/g) || []).length, 12, "Sidebar debe usar 8 iconos SVG de sección + 4 iconos SVG en pie");
+  assert.equal((html.match(/class="side-icon/g) || []).length, 16, "8 iconos SVG de sección + 4 en pie de sidebar + 4 en hoja móvil Más");
   assert.doesNotMatch(html, /class="side-code"/, "Sidebar no debe mostrar numeración secuencial en lugar de iconos");
   assert.doesNotMatch(html, /id="ws-btn-classic"/, "No debe existir botón Clásica en el topbar final");
 });
@@ -85,4 +85,20 @@ test("Fase B: extractBaseTicker y formatters null-safe verificados en ejecución
   assert.equal(run.extractBaseTicker("EXV1d_EQ"), "EXV1");
   assert.notEqual(run.extractBaseTicker("RIOl_EQ"), run.extractBaseTicker("O_US_EQ"));
   assert.notEqual(run.extractBaseTicker("STAG_US_EQ"), run.extractBaseTicker("T_US_EQ"));
+});
+
+test("Fase D: navegación contextual, breadcrumbs, Ctrl+K recientes, enlaces cruzados e iconos Lucide en hoja móvil Más", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  const nav = readFileSync(new URL("./navigation-v116-browser.js", import.meta.url), "utf8");
+  const moreMatch = html.match(/id="v116-more-sheet"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(moreMatch, "Debe existir #v116-more-sheet");
+  assert.doesNotMatch(moreMatch[0], /cmdk-row-badge">(?:04|06|07|08)<\/span>/, "La hoja móvil Más no debe mostrar códigos numéricos 04/06/07/08");
+  assert.equal((moreMatch[0].match(/class="side-icon"/g) || []).length, 4, "La hoja móvil Más debe usar 4 iconos Lucide");
+  assert.match(ws, /class="ws-breadcrumb"/, "Debe existir miga de pan contextual");
+  assert.match(ws, /goForward\(\)/, "AetherContext debe soportar navegación adelante");
+  assert.match(ws, /data-ws-div-asset=/, "Dividendos debe enlazar a la ficha del activo");
+  assert.match(ws, /openAsset\(it\.assetTicker, "history"\)/, "Historial debe enlazar órdenes a la ficha del activo");
+  assert.match(nav, /getRecentAssets/, "Ctrl+K debe mostrar activos recientes desde AetherContext");
+  assert.match(nav, /group:\s*"Reciente"/, "Ctrl+K debe agrupar activos recientes");
 });

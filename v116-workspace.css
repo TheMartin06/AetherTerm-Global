@@ -225,6 +225,28 @@ html[data-theme="light"] .ws-btn.danger:hover {
   height: 15px;
   flex-shrink: 0;
 }
+.ws-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ws-breadcrumb-sep {
+  opacity: 0.45;
+}
+.ws-breadcrumb-current {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+#v116-more-sheet .side-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
 /* Isolate TradingView chart inside Asset Detail -> Gráfico (hide duplicate legacy dossier & calculator) */
 .ws-chart-isolated #pane-center-col > :not(:first-child) {
   display: none !important;
