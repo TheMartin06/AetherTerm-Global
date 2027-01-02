@@ -97,7 +97,12 @@ const EXACT_ASSET_MAP = {
 };
 
 function cleanBaseTicker(rawTicker) {
-  let token = String(rawTicker || "").trim().toUpperCase().split("_")[0] || "";
+  const trimmed = String(rawTicker || "").trim();
+  const parts = trimmed.split("_");
+  const origHead = parts[0] || "";
+  const suffix = parts.slice(1).join("_").toUpperCase();
+  let token = origHead.toUpperCase();
+
   if (token === "IDRE") return "IDR";
   if (token === "MAPE") return "MAP";
   if (token === "SANE") return "SAN";
@@ -110,64 +115,137 @@ function cleanBaseTicker(rawTicker) {
 
   if (EXACT_ASSET_MAP[token]) return token;
 
+  // Strip lowercase single-letter T212 exchange marker generically (e.g. ALVd_EQ -> ALV, MCp_EQ -> MC, RIOl_EQ -> RIO)
+  if (suffix === "EQ" && origHead.length >= 2 && /[ledpas]$/.test(origHead)) {
+    return origHead.slice(0, -1).toUpperCase();
+  }
+
   if (token.length > 3 && (token.endsWith("L") || token.endsWith("D"))) {
-    const trimmed = token.slice(0, -1);
-    if (EXACT_ASSET_MAP[trimmed]) return trimmed;
+    const candidate = token.slice(0, -1);
+    if (EXACT_ASSET_MAP[candidate]) return candidate;
   }
 
   return token;
 }
 
-function mapT212TickerToMarkets(t212Ticker, instrumentName = "") {
-  const raw = String(t212Ticker || "").trim().toUpperCase();
+function detectListingMarket(rawTicker, currencyCode = "") {
+  const raw = String(rawTicker || "").trim().toUpperCase();
   const parts = raw.split("_");
+  const head = parts[0] || "";
   const suffix = parts.slice(1).join("_");
-  const base = cleanBaseTicker(raw);
-  const nameLower = String(instrumentName || "").toLowerCase();
+  const ccy = String(currencyCode || "").trim().toUpperCase();
 
-  if (EXACT_ASSET_MAP[base]) {
-    const m = EXACT_ASSET_MAP[base];
-    return {
-      base,
-      tvSymbol: m.tvSymbol,
-      yahooTicker: m.yahooTicker,
-      newsQuery: m.newsQuery
-    };
+  // Explicit T212 exchange/market suffix takes priority
+  if (suffix.includes("US_EQ")) return { market: "US", tvExchange: "NASDAQ", yahooSuffix: "", confidence: "suffix" };
+  if (suffix.includes("UK_EQ") || suffix.includes("L_EQ")) return { market: "UK", tvExchange: "LSE", yahooSuffix: ".L", confidence: "suffix" };
+  if (suffix.includes("ES_EQ")) return { market: "ES", tvExchange: "BME", yahooSuffix: ".MC", confidence: "suffix" };
+  if (suffix.includes("DE_EQ")) return { market: "DE", tvExchange: "XETR", yahooSuffix: ".DE", confidence: "suffix" };
+  if (suffix.includes("CH_EQ")) return { market: "CH", tvExchange: "SIX", yahooSuffix: ".SW", confidence: "suffix" };
+  if (suffix.includes("FR_EQ") || suffix.includes("NL_EQ")) return { market: "EU", tvExchange: "EURONEXT", yahooSuffix: ".PA", confidence: "suffix" };
+
+  // Lowercase exchange marker encoded in raw T212 head before "_EQ" (e.g. RIOl_EQ, VUSAl_EQ, BBVAe_EQ, EXV1d_EQ)
+  const origHead = String(rawTicker || "").trim().split("_")[0] || "";
+  if (suffix === "EQ" && origHead.length >= 2) {
+    const tail = origHead[origHead.length - 1];
+    if (tail === "l") return { market: "UK", tvExchange: "LSE", yahooSuffix: ".L", confidence: "suffix" };
+    if (tail === "e") return { market: "ES", tvExchange: "BME", yahooSuffix: ".MC", confidence: "suffix" };
+    if (tail === "d") return { market: "DE", tvExchange: "XETR", yahooSuffix: ".DE", confidence: "suffix" };
+    if (tail === "p") return { market: "EU", tvExchange: "EURONEXT", yahooSuffix: ".PA", confidence: "suffix" };
+    if (tail === "a") return { market: "EU", tvExchange: "EURONEXT", yahooSuffix: ".AS", confidence: "suffix" };
+    if (tail === "s") return { market: "CH", tvExchange: "SIX", yahooSuffix: ".SW", confidence: "suffix" };
   }
 
-  let tvSymbol = `NASDAQ:${base}`;
-  let yahooTicker = base;
+  // Cross-check unambiguous single-country currencies
+  if (ccy === "GBX" || ccy === "GBP") return { market: "UK", tvExchange: "LSE", yahooSuffix: ".L", confidence: "currency" };
+  if (ccy === "CHF") return { market: "CH", tvExchange: "SIX", yahooSuffix: ".SW", confidence: "currency" };
+  if (ccy === "USD") return { market: "US", tvExchange: "NASDAQ", yahooSuffix: "", confidence: "currency" };
+
+  // Unknown or multi-country currency (e.g. EUR without exchange suffix)
+  return { market: null, tvExchange: null, yahooSuffix: "", confidence: "none" };
+}
+
+function tvExchangeToMarket(tvSymbol) {
+  const ex = String(tvSymbol || "").split(":")[0].toUpperCase();
+  if (ex === "BME") return "ES";
+  if (ex === "LSE") return "UK";
+  if (ex === "XETR" || ex === "FWB") return "DE";
+  if (ex === "SIX") return "CH";
+  if (ex === "EURONEXT" || ex === "EPA" || ex === "AMS") return "EU";
+  if (ex === "NYSE" || ex === "NASDAQ" || ex === "AMEX") return "US";
+  return null;
+}
+
+export function mapT212TickerToMarkets(t212Ticker, instrumentName = "", currencyCode = "", instrumentType = "") {
+  const raw = String(t212Ticker || "").trim().toUpperCase();
+  const base = cleanBaseTicker(t212Ticker);
+  const nameLower = String(instrumentName || "").toLowerCase();
+  const listing = detectListingMarket(t212Ticker, currencyCode);
+  const ccy = String(currencyCode || "").trim().toUpperCase();
+
   let newsQuery = instrumentName && !/^[A-Z0-9_]{2,12}$/.test(instrumentName.trim())
     ? instrumentName.split("(")[0].trim()
     : base;
-
-  if (suffix.includes("ES_EQ")) {
-    tvSymbol = `BME:${base}`;
-    yahooTicker = `${base}.MC`;
-  } else if (suffix.includes("UK_EQ") || suffix.includes("L_EQ")) {
-    tvSymbol = `LSE:${base}`;
-    yahooTicker = `${base}.L`;
-  } else if (suffix.includes("DE_EQ")) {
-    tvSymbol = `XETR:${base}`;
-    yahooTicker = `${base}.DE`;
-  } else if (suffix.includes("CH_EQ")) {
-    tvSymbol = `SIX:${base}`;
-    yahooTicker = `${base}.SW`;
-  } else if (suffix.includes("FR_EQ") || suffix.includes("NL_EQ")) {
-    tvSymbol = `EURONEXT:${base}`;
-    yahooTicker = `${base}.PA`;
-  } else if (suffix.includes("US_EQ")) {
-    tvSymbol = `NASDAQ:${base}`;
-    yahooTicker = base.replace(".", "-");
-  }
-
   if (nameLower.includes("gold") || nameLower.includes("oro")) {
     newsQuery = "precio del oro mercado";
   } else if (nameLower.includes("silver") || nameLower.includes("plata")) {
     newsQuery = "precio de la plata mercado";
   }
 
-  return { base, tvSymbol, yahooTicker, newsQuery };
+  // Use EXACT_ASSET_MAP only when it does NOT contradict the detected listing market/currency
+  if (EXACT_ASSET_MAP[base]) {
+    const m = EXACT_ASSET_MAP[base];
+    const mappedMarket = tvExchangeToMarket(m.tvSymbol);
+    const matchesDetected = !listing.market || !mappedMarket || listing.market === mappedMarket;
+    if (matchesDetected) {
+      return {
+        base,
+        tvSymbol: m.tvSymbol,
+        yahooTicker: m.yahooTicker,
+        newsQuery: m.newsQuery || newsQuery,
+        market: mappedMarket || listing.market,
+        instrumentType: String(instrumentType || "").toUpperCase(),
+        mappingStatus: "confirmed"
+      };
+    }
+    // Dual-listed or cross-exchange instrument (e.g. RIOl_EQ GBX vs RIO_US_EQ USD)
+    if (listing.tvExchange) {
+      return {
+        base,
+        tvSymbol: `${listing.tvExchange}:${base}`,
+        yahooTicker: `${base}${listing.yahooSuffix}`,
+        newsQuery,
+        market: listing.market,
+        instrumentType: String(instrumentType || "").toUpperCase(),
+        mappingStatus: listing.confidence === "suffix" ? "confirmed" : "inferred"
+      };
+    }
+  }
+
+  // Generic deterministic mapping strictly from verified suffix/currency — NEVER guess US/NASDAQ by default!
+  if (listing.tvExchange) {
+    const yh = listing.market === "US" ? base.replace(".", "-") : `${base}${listing.yahooSuffix}`;
+    return {
+      base,
+      tvSymbol: `${listing.tvExchange}:${base}`,
+      yahooTicker: yh,
+      newsQuery,
+      market: listing.market,
+      instrumentType: String(instrumentType || "").toUpperCase(),
+      mappingStatus: listing.confidence === "suffix" ? "confirmed" : "inferred"
+    };
+  }
+
+  // Ambiguous / insufficient market metadata: do NOT fabricate a US exchange symbol
+  return {
+    base,
+    tvSymbol: null,
+    yahooTicker: base,
+    newsQuery,
+    market: null,
+    currency: ccy,
+    instrumentType: String(instrumentType || "").toUpperCase(),
+    mappingStatus: "ambiguous"
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1580,7 +1658,9 @@ export default async function handler(req, res) {
       const positions = rawPortfolio.map((pos) => {
         const meta = instrumentMap[pos.ticker] || {};
         const name = meta.shortName || meta.name || pos.ticker;
-        const mapped = mapT212TickerToMarkets(pos.ticker, name);
+        const posCurrency = String(meta.currencyCode || meta.currency || "").toUpperCase();
+        const posType = String(meta.type || meta.instrumentType || "").toUpperCase();
+        const mapped = mapT212TickerToMarkets(pos.ticker, name, posCurrency, posType);
         const qty = Number(pos.quantity || 0);
         const avgPrice = Number(pos.averagePrice || 0);
         const curPrice = Number(pos.currentPrice || avgPrice);
@@ -1591,12 +1671,15 @@ export default async function handler(req, res) {
           tvSymbol: mapped.tvSymbol,
           yahooTicker: mapped.yahooTicker,
           newsQuery: mapped.newsQuery,
+          mappingStatus: mapped.mappingStatus,
+          market: mapped.market || "",
+          instrumentType: posType || mapped.instrumentType || "STOCK",
           quantity: qty,
           averagePrice: avgPrice,
           currentPrice: curPrice,
           ppl: Number(pos.ppl || 0),
           fxPpl: Number(pos.fxPpl || 0),
-          currency: String(meta.currencyCode || meta.currency || "").toUpperCase(),
+          currency: posCurrency,
           frontend: pos.frontend || "API"
         };
       });
@@ -1611,8 +1694,10 @@ export default async function handler(req, res) {
         syncedAt: new Date(fetchedAt).toISOString()
       };
       portfolioLastUpstreamAt.set(fp, fetchedAt);
-      // Solo se cachean lecturas completas; las parciales siguen elegibles tras el enfriamiento de 5 s.
-      if (dataStatus === "complete") {
+      // Solo se cachean lecturas completas con metadatos de divisa en todas las posiciones;
+      // si /equity/metadata/instruments falló o devolvió 429 en frío, no envenenamos la caché de 45 s.
+      const hasAllPositionCurrencies = positions.every((p) => Boolean(p.currency));
+      if (dataStatus === "complete" && hasAllPositionCurrencies) {
         portfolioResponseCache.set(fp, { cachedAt: fetchedAt, data: coreData });
       }
       return { ok: true, coreData };

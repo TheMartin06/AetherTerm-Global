@@ -440,6 +440,106 @@
   "102": {
     type: "click",
     run: (event) => { exportPositionSnapshotComparisonCsv() }
+  },
+  "103": {
+    type: "click",
+    run: () => { if (typeof setGlobeSkin === "function") setGlobeSkin("realistic"); }
+  },
+  "104": {
+    type: "click",
+    run: () => { if (typeof setGlobeSkin === "function") setGlobeSkin("economic"); }
+  },
+  "105": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeFallback2D === "function") toggleGlobeFallback2D(); }
+  },
+  "106": {
+    type: "click",
+    run: () => { if (typeof zoomGlobeBy === "function") zoomGlobeBy(-0.55); }
+  },
+  "107": {
+    type: "click",
+    run: () => { if (typeof zoomGlobeBy === "function") zoomGlobeBy(0.55); }
+  },
+  "108": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("news"); }
+  },
+  "109": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("exchanges"); }
+  },
+  "110": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("flows"); }
+  },
+  "111": {
+    type: "click",
+    run: () => { if (typeof toggleGlobeLayer === "function") toggleGlobeLayer("geopolitics"); }
+  },
+  "112": {
+    type: "click",
+    run: () => { if (typeof toggleUiTheme === "function") toggleUiTheme(); }
+  },
+  "113": {
+    type: "click",
+    run: () => { if (typeof openUiPrefsModal === "function") openUiPrefsModal(); }
+  },
+  "114": {
+    type: "click",
+    run: () => { if (typeof closeUiPrefsModal === "function") closeUiPrefsModal(); }
+  },
+  "115": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("sm"); }
+  },
+  "116": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("md"); }
+  },
+  "117": {
+    type: "click",
+    run: () => { if (typeof setUiFontScale === "function") setUiFontScale("lg"); }
+  },
+  "118": {
+    type: "click",
+    run: () => { if (typeof toggleUiContrast === "function") toggleUiContrast(); }
+  },
+  "119": {
+    type: "click",
+    run: () => { if (typeof toggleUiMotion === "function") toggleUiMotion(); }
+  },
+  "120": {
+    type: "change",
+    run: () => { if (typeof updateCfdMarginEstimate === "function") updateCfdMarginEstimate(); }
+  },
+  "122": {
+    type: "click",
+    run: () => { if (typeof openSnapshotPreviewModal === "function") openSnapshotPreviewModal(); }
+  },
+  "123": {
+    type: "click",
+    run: () => { if (typeof closeSnapshotPreviewModal === "function") closeSnapshotPreviewModal(); }
+  },
+  "124": {
+    type: "click",
+    run: () => { if (typeof toggleSidebarCollapse === "function") toggleSidebarCollapse(); }
+  },
+  "125": {
+    type: "click",
+    run: () => { if (typeof openCmdkModal === "function") openCmdkModal(); }
+  },
+  "126": {
+    type: "click",
+    run: () => { if (typeof closeCmdkModal === "function") closeCmdkModal(); }
+  },
+  "127": {
+    type: "click",
+    run: () => { if (typeof openMobileMoreSheet === "function") openMobileMoreSheet(); }
+  },
+  "128": {
+    type: "click",
+    run: () => { if (typeof closeMobileMoreSheet === "function") closeMobileMoreSheet(); }
   }
   };
 

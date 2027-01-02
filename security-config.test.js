@@ -52,18 +52,15 @@ test("La CSP contempla los orígenes externos que usa la aplicación", () => {
   const policy = headers["content-security-policy-report-only"];
   const directive = (name) => policy.split(";").map((part) => part.trim()).find((part) => part.startsWith(name + " ")) || "";
 
-  for (const host of [
-    "https://cdnjs.cloudflare.com",
-    "https://cdn.jsdelivr.net",
-    "https://s3.tradingview.com"
-  ]) {
-    assert.ok(directive("script-src").includes(host), "script-src debe permitir " + host);
-  }
+  assert.ok(directive("script-src").includes("'self'"), "script-src debe permitir 'self'");
+  assert.ok(directive("script-src").includes("https://s3.tradingview.com"), "script-src debe permitir TradingView");
+  assert.doesNotMatch(directive("script-src"), /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/, "script-src no debe depender de CDN de Three.js ni TopoJSON");
   assert.ok(directive("style-src").includes("https://fonts.googleapis.com"));
   assert.ok(directive("font-src").includes("https://fonts.gstatic.com"));
-  assert.ok(directive("connect-src").includes("https://cdn.jsdelivr.net"));
+  assert.doesNotMatch(directive("connect-src"), /cdn\.jsdelivr\.net/, "connect-src no debe depender de jsDelivr");
   assert.ok(directive("connect-src").includes("https://*.tradingview.com"));
   assert.ok(directive("frame-src").includes("https://*.tradingview.com"));
+  assert.ok(directive("img-src").includes("'self'"));
   assert.ok(directive("img-src").includes("https://*.tradingview-widget.com"));
   assert.doesNotMatch(policy, /https:\/\/cdn\.tailwindcss\.com/);
 });
@@ -127,7 +124,7 @@ test("El HTML estático no contiene manejadores inline y todas sus acciones est�
   const htmlIds = new Set([...indexHtml.matchAll(/data-csp-action="(\d+)"/g)].map((match) => match[1]));
   const registryIds = new Set([...eventSource.matchAll(/^  "(\d+)": \{/gm)].map((match) => match[1]));
 
-  assert.equal(htmlIds.size, 101, "Debe conservar las 93 acciones funcionales originales, las 2 de Inteligencia, las 3 del histórico, la comparación y las dos exportaciones CSV");
+  assert.equal(htmlIds.size, 126, "Debe conservar las 121 acciones previas más las 5 acciones de Fase 4 (124-128)");
   assert.deepEqual([...htmlIds].sort((a, b) => Number(a) - Number(b)), [...registryIds].sort((a, b) => Number(a) - Number(b)));
 });
 
@@ -166,15 +163,17 @@ test("El service worker nunca cachea documentos HTML protegidos por sesión", ()
 });
 
 
-test("Las dependencias CDN versionables usan versiones exactas", () => {
+test("Three.js, TopoJSON y cartografía mundial se sirven localmente sin CDN externos", () => {
   const indexHtml = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const appSource = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const globeBrowser = readFileSync(new URL("./globe-dual-mode-browser.js", import.meta.url), "utf8");
 
-  assert.doesNotMatch(indexHtml, /cdn\.tailwindcss\.com/);
-  assert.match(indexHtml, /topojson-client@3\.1\.0/);
-  assert.match(appSource, /world-atlas@2\.0\.2/);
-  assert.doesNotMatch(indexHtml, /topojson-client@3(?:\/|\?)/);
-  assert.doesNotMatch(appSource, /world-atlas@2(?:\/|\?)/);
+  assert.doesNotMatch(indexHtml, /cdn\.tailwindcss\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/);
+  assert.doesNotMatch(appSource, /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|world-atlas@2/);
+  assert.match(indexHtml, /src="assets\/three\.min\.js"/);
+  assert.match(indexHtml, /src="assets\/topojson-client\.min\.js"/);
+  assert.match(globeBrowser, /\.\/assets\/countries-110m\.json/);
+  assert.doesNotMatch(globeBrowser, /\bon(?:click|input|change|submit|keydown|keyup|focus|blur)\s*=/i);
 });
 
 

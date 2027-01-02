@@ -907,7 +907,7 @@ async function fetchFreshNews(options = {}) {
     } else if (!bundle?.authorized) {
       currentGeminiCard = null;
       noGeminiKeyNotice = true;
-      geminiErrorNotice = String(bundle?.error || "El servicio de IA no ha respondido.").slice(0, 480);
+      geminiErrorNotice = formatUserFriendlyAiError(bundle?.error);
     } else {
       currentGeminiCard = null;
       noGeminiKeyNotice = false;
@@ -983,6 +983,20 @@ window.highlightNewsCard = function(newsId, scrollIntoView = false) {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 };
+
+function formatUserFriendlyAiError(rawError) {
+  const text = String(rawError || "");
+  if (/429|quota|exceeded|rate.?limit/i.test(text)) {
+    return "El servicio de análisis IA ha alcanzado temporalmente su límite de uso. Las noticias reales siguen disponibles.";
+  }
+  if (/503|demand|overloaded|unavailable/i.test(text)) {
+    return "El servicio de análisis IA está temporalmente saturado. Inténtalo de nuevo en unos minutos.";
+  }
+  if (/401|403|api.?key|unauthorized/i.test(text)) {
+    return "El análisis IA no está autorizado en este entorno.";
+  }
+  return "El análisis IA no está disponible en este momento. Se conservan las noticias reales.";
+}
 
 function renderGeminiCardHtml() {
   if (!currentGeminiCard) {

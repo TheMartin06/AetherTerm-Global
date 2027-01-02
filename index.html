@@ -10,10 +10,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png" />
 
-  <!-- Three.js r128 para el Globo Terráqueo 3D -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <!-- TopoJSON Client para silueta mundial real -->
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <!-- Three.js r128 local (sin CDN externo) para el Globo Terráqueo 3D Dual-Mode -->
+  <script src="assets/three.min.js"></script>
+  <!-- TopoJSON Client local para silueta y fronteras mundiales reales -->
+  <script src="assets/topojson-client.min.js"></script>
   <!-- TradingView Official Widget Script -->
   <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
@@ -24,6 +24,9 @@
 
   <link rel="stylesheet" href="tailwind.css" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="theme-tokens.css" />
+  <link rel="stylesheet" href="v116-workspace.css" />
+  <script src="theme-init-browser.js"></script>
 
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-amber-500/30 selection:text-amber-100">
@@ -31,7 +34,61 @@
   <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+  <!-- SIDEBAR CONTRAÍBLE (v1.16 FASE 4 · >=1280px) -->
+  <aside id="v116-sidebar" class="v116-sidebar" aria-label="Navegación lateral AetherTerm">
+    <div class="v116-side-brand">
+      <div class="v116-side-mark" aria-hidden="true">A</div>
+      <div class="side-brand-text">
+        <span class="side-brand-name">AetherTerm</span>
+        <span class="side-brand-sub">GLOBAL</span>
+      </div>
+    </div>
+    <nav class="v116-side-group" aria-label="Secciones principales">
+      <button type="button" class="v116-side-btn active" data-side-target="pane-center-col" data-side-tab="CHART" title="Inicio"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span class="side-label">Inicio</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-section" data-side-tab="PORTFOLIO" title="Cartera"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span class="side-label">Cartera</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS" title="Analítica"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span class="side-label">Analítica</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="performance-section" data-side-tab="PORTFOLIO" title="Dividendos"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg><span class="side-label">Dividendos</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-globe-col" data-side-tab="GLOBE" title="Mercados y Noticias"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.54 15H17a2 2 0 0 0-2 2v4.54"/><path d="M7 3.34V5a3 3 0 0 0 3 3a2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17"/><path d="M11 21.95V18a2 2 0 0 0-2-2a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05"/><circle cx="12" cy="12" r="10"/></svg><span class="side-label">Mercados y Noticias</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="closing-section" data-side-tab="PORTFOLIO" title="Herramientas"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg><span class="side-label">Herramientas</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="vigilance-section" data-side-tab="PORTFOLIO" title="Actividad e Historial"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span class="side-label">Actividad e Historial</span></button>
+      <button type="button" class="v116-side-btn" data-side-target="pane-news-col" data-side-tab="NEWS" title="Configuración"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="side-label">Configuración</span></button>
+    </nav>
+    <div class="v116-side-foot">
+      <button type="button" data-csp-action="125" class="v116-side-btn" title="Buscar (Ctrl+K)"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="side-label">Buscar · Ctrl+K</span></button>
+      <button type="button" data-csp-action="112" class="v116-side-btn" title="Alternar tema"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span class="side-label">Tema</span></button>
+      <button type="button" data-csp-action="113" class="v116-side-btn" title="Preferencias y estado"><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg><span class="side-label">Preferencias</span></button>
+      <button type="button" id="v116-sidebar-collapse-btn" data-csp-action="124" aria-expanded="true" class="v116-side-btn" title="Contraer o expandir menú"><svg class="side-icon side-icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="side-label" id="v116-sidebar-collapse-label">Contraer menú</span></button>
+    </div>
+  </aside>
+
   <!-- CINTA SUPERIOR DINÁMICA Y EDITABLE -->
+  <!-- v1.16 WORKSPACE TERMINAL SHELL (única interfaz visible) -->
+  <div id="ws-preview-strip" class="ws-preview-strip" role="status" aria-live="polite">
+    <span class="ws-preview-dot" aria-hidden="true"></span>
+    <span>PREVIEW · T212 LIVE (SOLO LECTURA)</span>
+  </div>
+  <header id="ws-topbar" class="ws-topbar" aria-label="Barra superior de AetherTerm v1.16">
+    <div class="ws-topbar-left">
+      <span id="ws-topbar-title" class="ws-topbar-title">Inicio</span>
+      <span id="ws-topbar-env" class="ws-context-pill pos">T212 · Sin cargar</span>
+      <button type="button" id="ws-topbar-active-asset" class="ws-context-pill info ws-active-asset-pill ws-hidden" aria-label="Volver al activo seleccionado"></button>
+    </div>
+    <div class="ws-topbar-right">
+      <button type="button" id="ws-btn-search" class="ws-search-trigger" aria-label="Abrir búsqueda global">
+        <span class="ws-search-text">Buscar sección o activo…</span>
+        <span class="ws-kbd">Ctrl+K</span>
+      </button>
+      <button type="button" id="ws-btn-gemini" class="ws-btn accent" aria-label="Abrir asistente Gemini contextual">
+        <svg class="ws-topbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg><span class="ws-hide-mob">Gemini</span>
+      </button>
+      <button type="button" id="ws-btn-notif" class="ws-btn" aria-label="Abrir centro de notificaciones">
+        <svg class="ws-topbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="ws-notif-badge" class="ws-bell-badge">0</span>
+      </button>
+      <button type="button" id="ws-btn-theme" class="ws-btn ws-hide-mob" aria-label="Cambiar tema claro u oscuro">
+        <span id="ws-topbar-theme-lbl">Claro</span>
+      </button>
+    </div>
+  </header>
   <div class="ticker-tape-bar bg-[#0e0d0b] border-b border-term-border flex items-center justify-between gap-2 px-2 sm:px-3 min-h-[46px]">
     <div id="dynamic-ticker-tape-host" class="flex-1 min-w-0 h-[44px] overflow-hidden select-none"></div>
     <div class="flex items-center gap-1 shrink-0 py-1">
@@ -47,6 +104,7 @@
   </div>
 
   <!-- CABECERA DE COMANDO (FASE C: JERARQUÍA EDITORIAL) -->
+  <section id="ws-shell-outlet" class="ws-shell-outlet" aria-label="Espacio de trabajo AetherTerm v1.16"></section>
   <header class="sticky top-0 z-40 editorial-header-bar">
     <div id="preview-env-banner" class="preview-env-banner hidden" role="status" aria-live="polite">
       <span class="preview-env-dot" aria-hidden="true"></span>
@@ -109,9 +167,9 @@
           </svg>
           <input id="universal-search-input" type="text"
             placeholder="Buscar o añadir activo (IBEX, Oro, Plata, Indra, BME:MAP)..."
-            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 md:pr-28 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
+            class="w-full bg-term-bg border border-term-border focus:border-amber-400 rounded-lg pl-9 pr-20 xl:pr-32 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition font-sans" />
           <div class="absolute right-1.5 flex items-center gap-1">
-            <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded">Ctrl+K</kbd>
+            <kbd class="hidden xl:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-term-card border border-term-border rounded pointer-events-none">Ctrl+K</kbd>
             <button type="submit" class="px-2.5 py-1 rounded-md bg-term-elevated hover:bg-term-card border border-amber-500/40 text-amber-300 font-bold text-[11px] transition">
               Enfocar
             </button>
@@ -136,6 +194,16 @@
         <button type="button" data-csp-action="7" title="Cerrar sesión"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-300 transition whitespace-nowrap">
           Cerrar sesión
+        </button>
+
+        <button type="button" data-csp-action="112" id="btn-theme-toggle" aria-pressed="false" title="Alternar tema oscuro o claro"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-300 transition whitespace-nowrap">
+          <span id="btn-theme-toggle-label">Claro</span>
+        </button>
+
+        <button type="button" data-csp-action="113" id="btn-ui-prefs" title="Preferencias visuales y accesibilidad"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-term-card hover:bg-term-elevated border border-term-border text-xs font-semibold text-slate-300 transition whitespace-nowrap">
+          UI
         </button>
 
         <button data-csp-action="8" title="Ver historial de versiones"
@@ -223,40 +291,76 @@
       <div class="lg:col-span-4 lg:relative">
         <section id="pane-globe-col" class="editorial-panel flex flex-col overflow-hidden relative min-h-[560px] lg:min-h-0 lg:absolute lg:inset-0">
 
-        <div class="px-4 py-2.5 editorial-panel-head flex items-center justify-between gap-2 z-10">
+        <div class="px-4 py-2.5 editorial-panel-head flex flex-wrap items-center justify-between gap-2 z-10">
           <div>
             <div class="flex items-center gap-2">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Mapa mundial</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-term-elevated text-amber-300 border border-amber-500/30">Globo 3D Dual-Mode</span>
               <h2 class="text-sm font-bold text-white">Focos del Activo</h2>
             </div>
-            <p class="text-[11px] text-slate-400">Sincronizado con el activo · Pulsa un pin</p>
+            <p class="text-[11px] text-slate-400">Datos reales · Pulsa un pin o hub</p>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button data-csp-action="19" id="btn-autorotate"
-              class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition">
+          <div class="globe-ctrl-group">
+            <div class="globe-skin-switch" role="group" aria-label="Estilo del globo 3D">
+              <button type="button" data-csp-action="103" id="btn-globe-skin-realistic" aria-pressed="true"
+                class="globe-mode-btn active">
+                Terrestre
+              </button>
+              <button type="button" data-csp-action="104" id="btn-globe-skin-economic" aria-pressed="false"
+                class="globe-mode-btn">
+                Económico
+              </button>
+            </div>
+            <button type="button" data-csp-action="105" id="btn-globe-fallback-2d" aria-pressed="false"
+              class="globe-tool-btn">
+              Vista 2D
+            </button>
+            <button type="button" data-csp-action="106" id="btn-globe-zoom-in" aria-label="Acercar globo"
+              class="globe-tool-btn">
+              +
+            </button>
+            <button type="button" data-csp-action="107" id="btn-globe-zoom-out" aria-label="Alejar globo"
+              class="globe-tool-btn">
+              −
+            </button>
+            <button type="button" data-csp-action="19" id="btn-autorotate" aria-pressed="true"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[11px] font-mono text-amber-300 transition globe-tool-btn">
               Auto
             </button>
-            <button data-csp-action="20"
-              class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition">
+            <button type="button" data-csp-action="20" aria-label="Restablecer vista del globo"
+              class="px-2.5 py-1.5 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-[11px] font-mono text-slate-300 transition globe-tool-btn">
               Reset
             </button>
           </div>
         </div>
 
-        <div id="globe-container" class="relative w-full flex-1 min-h-[480px] bg-[#121210] overflow-hidden">
-          <canvas id="globe-canvas"></canvas>
+        <div class="globe-layers-bar" role="group" aria-label="Capas del globo 3D">
+          <button type="button" data-csp-action="108" id="btn-glayer-news" aria-pressed="true" class="globe-layer-chip active">✓ Noticias</button>
+          <button type="button" data-csp-action="109" id="btn-glayer-exchanges" aria-pressed="true" class="globe-layer-chip active">✓ Hubs</button>
+          <button type="button" data-csp-action="110" id="btn-glayer-flows" aria-pressed="true" class="globe-layer-chip active">✓ Arcos</button>
+          <button type="button" data-csp-action="111" id="btn-glayer-geopolitics" aria-pressed="false" class="globe-layer-chip">○ Geopolítica</button>
+          <span class="globe-layer-chip unavailable" title="Sin feed macro conectado en backend">Macro · Sin dato</span>
+          <span class="globe-layer-chip unavailable" title="Sin dataset PIB real conectado en backend">PIB · Sin dato</span>
+        </div>
 
-          <div class="globe-overlay-row absolute top-2.5 left-2.5 right-2.5 z-10 pointer-events-none">
-            <div class="bg-term-panel/85 backdrop-blur-md border border-term-border rounded-xl px-3 py-2 text-[11px] space-y-1 pointer-events-none">
-              <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Impacto en Mercado</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#c95b5b]"></span> Crítico (Mueve precio)</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#d49b42]"></span> Alto (Catalizador)</div>
-              <div class="flex items-center gap-2 text-slate-200"><span class="w-2.5 h-2.5 rounded-full bg-[#a69f93]"></span> Medio / Seguimiento</div>
+        <div id="globe-container" class="relative w-full flex-1 min-h-[480px] bg-term-bg overflow-hidden">
+          <canvas id="globe-canvas" role="img" aria-label="Globo terráqueo financiero 3D interactivo"></canvas>
+          <div id="globe-hub-pin-layer" class="globe-hub-pin-layer" aria-hidden="false"></div>
+
+          <div class="globe-overlay-row absolute top-2 left-2 right-2 z-10 pointer-events-none flex flex-wrap items-center justify-between gap-1.5">
+            <div class="bg-term-panel/85 backdrop-blur-md border border-term-border rounded-lg px-2 py-1 text-[10px] flex items-center gap-2.5 pointer-events-none">
+              <span id="globe-legend-title" class="font-bold text-slate-300 uppercase tracking-wider hidden sm:inline">Impacto</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#c95b5b]"></span> Crítico</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#d49b42]"></span> Alto</span>
+              <span class="flex items-center gap-1 text-slate-200"><span class="w-2 h-2 rounded-full bg-[#4da373]"></span> Medio</span>
             </div>
-            <div id="globe-loading-badge" class="bg-term-panel/90 border border-amber-500/40 rounded-lg px-2.5 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none shrink-0">
+            <div id="globe-loading-badge" class="bg-term-panel/90 border border-amber-500/40 rounded-lg px-2 py-1 text-[10px] font-mono text-amber-300 flex items-center gap-1.5 pointer-events-none shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
               <span>Cargando fronteras mundiales...</span>
             </div>
+          </div>
+
+          <div id="globe-fallback-2d-panel" class="hidden globe-fallback-2d" role="region" aria-label="Vista lista accesible del mapa mundial">
+            <div id="globe-fallback-2d-list" class="globe-fallback-2d-list"></div>
           </div>
           <p id="globe-news-coverage-status" role="status" aria-live="polite"
             class="mb-2 text-[10px] font-mono text-slate-400">
@@ -268,8 +372,9 @@
             <div id="tooltip-title" class="text-xs font-bold text-white leading-snug mt-0.5"></div>
             <div id="tooltip-assets" class="text-[10px] font-mono text-amber-300 mt-1"></div>
           </div>
+        </div>
 
-          <div id="globe-focus-card" class="absolute bottom-3 left-3 right-3 bg-term-panel/95 backdrop-blur-md border border-term-border rounded-xl p-3.5 shadow-2xl">
+        <div id="globe-focus-card" class="globe-focus-card-flow">
             <div class="flex items-center justify-between gap-2 mb-1">
               <div class="flex items-center gap-1.5">
                 <span id="focus-badge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-term-elevated text-amber-300 border border-amber-500/40">En vivo</span>
@@ -294,7 +399,6 @@
                 </button>
               </div>
             </div>
-          </div>
         </div>
         </section>
       </div>
@@ -598,6 +702,33 @@
 
           <div id="account-mode-banner" class="px-3 py-1.5 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
             <span><strong>Modo Invest (Sin apalancamiento):</strong> Limita las acciones a tu saldo disponible y protege la operación con el Stop Loss sugerido.</span>
+          </div>
+
+          <div id="cfd-margin-panel" class="hidden cfd-margin-panel space-y-2 text-[11px] font-mono">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-amber-300">Estimador de margen CFD (orientativo · no modifica calc.js)</span>
+              <div class="flex items-center gap-1.5">
+                <label for="cfd-leverage-select" class="text-[10px] text-slate-400">Apalancamiento:</label>
+                <select id="cfd-leverage-select" data-csp-action="120"
+                  class="bg-term-card border border-term-border rounded px-1.5 py-0.5 text-[10px] font-mono text-amber-300 outline-none">
+                  <option value="2">2x (50% margen)</option>
+                  <option value="5" selected>5x (20% margen)</option>
+                  <option value="10">10x (10% margen)</option>
+                  <option value="20">20x (5% margen)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="bg-term-bg rounded-lg px-2.5 py-1.5 border border-term-border">
+                <span class="text-[10px] text-slate-400 block">Exposición nocional</span>
+                <strong id="cfd-out-notional" class="text-white">-- €</strong>
+              </div>
+              <div class="bg-term-bg rounded-lg px-2.5 py-1.5 border border-term-border">
+                <span class="text-[10px] text-slate-400 block">Margen est. requerido</span>
+                <strong id="cfd-out-margin" class="text-amber-300">-- €</strong>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-400">Producto apalancado con riesgo elevado de pérdida rápida. AetherTerm es solo lectura y nunca envía órdenes.</p>
           </div>
         </div>
 
@@ -1466,6 +1597,10 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-csp-action="122" id="btn-snapshot-preview"
+            class="px-3 py-1 rounded-lg bg-term-bg hover:bg-term-elevated border border-term-border text-xs font-mono text-slate-200 transition">
+            Ver último snapshot
+          </button>
           <button type="button" data-csp-action="65"
             class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold transition">
             Guardar foto diaria
@@ -1774,6 +1909,67 @@
     </div>
   </div>
 
+  <!-- MODAL PREFERENCIAS VISUALES Y ACCESIBILIDAD (v1.16 FASE 2) -->
+  <div id="ui-prefs-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="Preferencias visuales y accesibilidad">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Apariencia y accesibilidad</h3>
+          <p class="text-[11px] text-slate-400">Preferencias locales no financieras (se conservan al cerrar sesión).</p>
+        </div>
+        <button type="button" data-csp-action="114" aria-label="Cerrar preferencias" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white border border-term-border">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-slate-300">Tema visual</span>
+          <button type="button" data-csp-action="112" class="ui-pref-pill active">Alternar Oscuro / Claro</button>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-slate-300">Tamaño de texto</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="pref-scale-sm" data-csp-action="115" aria-pressed="false" class="ui-pref-pill">SM</button>
+            <button type="button" id="pref-scale-md" data-csp-action="116" aria-pressed="true" class="ui-pref-pill active">MD</button>
+            <button type="button" id="pref-scale-lg" data-csp-action="117" aria-pressed="false" class="ui-pref-pill">LG</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-slate-300">Contraste</span>
+          <button type="button" id="pref-contrast-toggle" data-csp-action="118" aria-pressed="false" class="ui-pref-pill">Alto contraste: OFF</button>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-slate-300">Animaciones</span>
+          <button type="button" id="pref-motion-toggle" data-csp-action="119" aria-pressed="false" class="ui-pref-pill">Movimiento reducido: OFF</button>
+        </div>
+      </div>
+      <div id="ui-prefs-tech-status" class="pt-3 border-t border-term-border space-y-2">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Estado técnico (solo lectura)</div>
+        <div id="ui-prefs-tech-rows" class="space-y-1.5 text-[11px] font-mono text-slate-300">
+          <div class="text-slate-400">Cargando estado desde el servidor…</div>
+        </div>
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="button" data-csp-action="114" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISTA PREVIA DE SNAPSHOT REAL (v1.16 FASE 3) -->
+  <div id="snapshot-preview-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="Detalle del último snapshot">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Último snapshot disponible (solo lectura)</h3>
+          <p class="text-[11px] text-slate-400">Datos reales presentes en memoria / historial local.</p>
+        </div>
+        <button type="button" data-csp-action="123" aria-label="Cerrar detalle de snapshot" class="p-1.5 rounded-lg bg-term-card text-slate-400 hover:text-white border border-term-border">✕</button>
+      </div>
+      <div id="snapshot-preview-body" class="space-y-2 text-xs font-mono text-slate-300"></div>
+      <div class="flex justify-end">
+        <button type="button" data-csp-action="123" class="px-4 py-2 rounded-xl bg-term-card text-xs font-semibold text-slate-300 border border-term-border">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
     <script type="module" src="dashboard-data-status-browser.js"></script>
     <script type="module" src="market-hours-browser.js"></script>
     <script type="module" src="dividend-history-browser.js"></script>
@@ -1782,9 +1978,68 @@
     <script src="performance-summary.js"></script>
     <script src="xirr.js"></script>
     <script src="t212-export-browser.js?v=1.15.1"></script>
+    <script src="globe-dual-mode-browser.js?v=1.15.1-globe1"></script>
     <script src="app.js?v=1.15.1"></script>
-  <script src="calc.js"></script>
+  <script src="navigation-v116-browser.js"></script>
   <script src="news.js"></script>
+  <script src="news-context-service.js"></script>
+  <script src="v116-workspace-browser.js"></script>
+  <script src="calc.js"></script>
 <script src="index-events.js"></script>
+
+  <!-- NAVEGACIÓN INFERIOR MÓVIL (v1.16 FASE 4 · <768px) -->
+  <nav id="v116-bottom-nav" class="v116-bottom-nav" aria-label="Navegación inferior móvil">
+    <button type="button" class="v116-mob-tab" data-ws-view="overview" data-side-target="pane-center-col" data-side-tab="CHART" aria-label="Inicio"><svg class="mob-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Inicio</span></button>
+    <button type="button" class="v116-mob-tab" data-ws-view="portfolio" data-side-target="portfolio-section" data-side-tab="PORTFOLIO" aria-label="Cartera"><svg class="mob-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>Cartera</span></button>
+    <button type="button" class="v116-mob-tab" data-ws-view="markets" data-side-target="pane-globe-col" data-side-tab="GLOBE" aria-label="Mercados"><svg class="mob-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.54 15H17a2 2 0 0 0-2 2v4.54"/><path d="M7 3.34V5a3 3 0 0 0 3 3a2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17"/><path d="M11 21.95V18a2 2 0 0 0-2-2a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05"/><circle cx="12" cy="12" r="10"/></svg><span>Mercados</span></button>
+    <button type="button" class="v116-mob-tab" data-ws-view="analytics" data-side-target="portfolio-intelligence-section" data-side-tab="ANALYSIS" aria-label="Analítica"><svg class="mob-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span>Analítica</span></button>
+    <button type="button" class="v116-mob-tab" data-csp-action="127" aria-label="Más secciones"><svg class="mob-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>Más</span></button>
+  </nav>
+
+  <!-- HOJA MÓVIL 'MÁS' (v1.16 FASE 4) -->
+  <div id="v116-more-sheet" class="fixed inset-0 z-50 hidden items-end bg-black/75 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Más secciones">
+    <div class="w-full bg-term-panel border-t border-term-border rounded-t-2xl p-4 space-y-2 max-h-[75vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-1">
+        <strong class="text-sm text-white">Más secciones y acciones</strong>
+        <button type="button" data-csp-action="128" aria-label="Cerrar menú Más" class="px-2.5 py-1.5 rounded-lg bg-term-card border border-term-border text-slate-300">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" class="cmdk-row" data-ws-view="dividends" data-side-target="performance-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Dividendos</span><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></button>
+        <button type="button" class="cmdk-row" data-ws-view="tools" data-side-target="closing-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Herramientas</span><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></button>
+        <button type="button" class="cmdk-row" data-ws-view="history" data-side-target="vigilance-section" data-side-tab="PORTFOLIO"><span class="cmdk-row-title">Historial</span><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
+        <button type="button" class="cmdk-row" data-ws-view="settings" data-side-target="pane-news-col" data-side-tab="NEWS"><span class="cmdk-row-title">Configuración</span><svg class="side-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        <button type="button" class="cmdk-row" data-csp-action="125"><span class="cmdk-row-title">Buscar</span><span class="cmdk-row-badge">Ctrl+K</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="112"><span class="cmdk-row-title">Tema</span><span class="cmdk-row-badge">◐</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="113"><span class="cmdk-row-title">Preferencias</span><span class="cmdk-row-badge">UI</span></button>
+        <button type="button" class="cmdk-row" data-csp-action="122"><span class="cmdk-row-title">Snapshot</span><span class="cmdk-row-badge">DATA</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PALETA DE COMANDOS CTRL+K (v1.16 FASE 4) -->
+  <div id="cmdk-modal" class="fixed inset-0 z-50 hidden items-start justify-center pt-16 bg-black/75 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-label="Paleta de búsqueda rápida Ctrl+K">
+    <div class="bg-term-panel border border-term-border rounded-2xl max-w-xl w-full p-4 shadow-2xl space-y-3">
+      <div class="flex items-center gap-2">
+        <input id="cmdk-input" type="text" placeholder="Buscar sección, activo real o acción..."
+          aria-label="Buscar en paleta de comandos"
+          class="flex-1 bg-term-bg border border-term-border focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none font-mono" />
+        <button type="button" data-csp-action="126" class="px-2.5 py-2 rounded-xl bg-term-card border border-term-border text-xs font-mono text-slate-300">Esc</button>
+      </div>
+      <div id="cmdk-results" class="space-y-1.5 max-h-[55vh] overflow-y-auto"></div>
+    </div>
+  </div>
+  <!-- DRAWERS Y MODAL PANTALLA COMPLETA (v1.16 WORKSPACE PARITY) -->
+  <div id="ws-asset-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Resumen rápido de activo">
+    <div id="ws-asset-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-gemini-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Asistente Gemini contextual">
+    <div id="ws-gemini-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-notif-drawer-backdrop" class="ws-backdrop" role="dialog" aria-modal="true" aria-label="Centro de notificaciones">
+    <div id="ws-notif-drawer" class="ws-drawer"></div>
+  </div>
+  <div id="ws-fullscreen-backdrop" class="ws-backdrop center" role="dialog" aria-modal="true" aria-label="Detalle o gráfico a pantalla completa">
+    <div id="ws-fullscreen-modal" class="ws-modal-box"></div>
+  </div>
 </body>
 </html>
