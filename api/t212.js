@@ -1611,8 +1611,10 @@ export default async function handler(req, res) {
         syncedAt: new Date(fetchedAt).toISOString()
       };
       portfolioLastUpstreamAt.set(fp, fetchedAt);
-      // Solo se cachean lecturas completas; las parciales siguen elegibles tras el enfriamiento de 5 s.
-      if (dataStatus === "complete") {
+      // Solo se cachean lecturas completas con metadatos de divisa en todas las posiciones;
+      // si /equity/metadata/instruments falló o devolvió 429 en frío, no envenenamos la caché de 45 s.
+      const hasAllPositionCurrencies = positions.every((p) => Boolean(p.currency));
+      if (dataStatus === "complete" && hasAllPositionCurrencies) {
         portfolioResponseCache.set(fp, { cachedAt: fetchedAt, data: coreData });
       }
       return { ok: true, coreData };

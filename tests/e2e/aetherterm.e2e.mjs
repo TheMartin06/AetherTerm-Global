@@ -402,12 +402,40 @@ try {
     const pfText = await pageDesk.locator("#ws-pf-tbody").innerText();
     assert.ok(pfText.includes("504.00 EUR") && pfText.includes("42.0%"), `FX parity bug in Workspace table: ${pfText}`);
     assert.ok(!pfText.includes("560.00 EUR"), `USD mislabeled as EUR in Workspace table: ${pfText}`);
-    await pageDesk.locator("#ws-pf-tbody tr").first().click();
+    await pageDesk.locator("#ws-pf-tbody tr").nth(1).click();
     await pageDesk.waitForTimeout(250);
     await pageDesk.locator("#ws-open-full-asset-btn").click();
     await pageDesk.waitForTimeout(250);
     const tabCount = await pageDesk.locator("[data-ws-atab]").count();
     assert.equal(tabCount, 6, `Expected 6 asset detail tabs, got ${tabCount}`);
+    const selectedAsset = await pageDesk.evaluate(() => window.AetherContext?.getActiveAsset?.());
+    assert.ok(selectedAsset && selectedAsset.tvSymbol, "AetherContext.getActiveAsset() must be populated");
+    await pageDesk.locator('[data-ws-atab="chart"]').click();
+    await pageDesk.waitForTimeout(300);
+    const chartSync = await pageDesk.evaluate(() => ({
+      activeSymbol: window.appState?.activeSymbol || "",
+      badge: (document.getElementById("active-tv-symbol-badge")?.textContent || "").trim(),
+      dossierHidden: getComputedStyle(document.getElementById("active-asset-dossier")).display === "none"
+    }));
+    assert.equal(chartSync.activeSymbol.toUpperCase(), selectedAsset.tvSymbol.toUpperCase(), `Chart did not sync to selected asset: ${JSON.stringify({ chartSync, selectedAsset })}`);
+    assert.equal(chartSync.dossierHidden, true, "Duplicate legacy dossier must be hidden inside .ws-chart-isolated");
+    await pageDesk.locator('[data-ws-atab="history"]').click();
+    await pageDesk.waitForTimeout(200);
+    const histTextAsset = (await pageDesk.locator("#ws-shell-outlet").textContent()) || "";
+    assert.ok(histTextAsset.includes("Snapshots globales de la cuenta"), "Asset History must separate global snapshots clearly");
+    await pageDesk.locator('[data-ws-atab="news"]').click();
+    await pageDesk.waitForTimeout(150);
+    await pageDesk.locator('[data-ws-atab="dividends"]').click();
+    await pageDesk.waitForTimeout(150);
+    await pageDesk.locator('[data-ws-atab="chart"]').click();
+    await pageDesk.waitForTimeout(200);
+    const stillSame = await pageDesk.evaluate(() => ({
+      ticker: window.AetherContext?.getActiveAsset?.()?.ticker,
+      activeSymbol: window.appState?.activeSymbol
+    }));
+    assert.equal(stillSame.ticker, selectedAsset.ticker, "Selected asset changed while cycling tabs");
+    assert.equal(stillSame.activeSymbol.toUpperCase(), selectedAsset.tvSymbol.toUpperCase(), "Chart symbol drifted while cycling tabs");
+    await pageDesk.screenshot({ path: path.join(EV_DIR, "28-asset-chart-isolated.png"), fullPage: false });
     await pageDesk.locator("#ws-btn-gemini").click();
     await pageDesk.waitForTimeout(200);
     assert.ok(await pageDesk.locator("#ws-gemini-drawer-backdrop.open").isVisible(), "Gemini drawer should open");
@@ -766,7 +794,8 @@ try {
     });
     await pageDesk.waitForTimeout(180);
     await pageDesk.locator("#ws-st-logout").click();
-    await pageDesk.waitForTimeout(600);
+    await pageDesk.waitForURL("**/logged-out.html", { timeout: 5000 });
+    await pageDesk.waitForTimeout(150);
     const ls = await pageDesk.evaluate(() => ({
       hist: localStorage.getItem("aetherterm_t212_history_progress_v1"),
       snaps: localStorage.getItem("aetherterm_daily_snapshots_v1"),
@@ -987,7 +1016,7 @@ try {
     ];
     for (const [w, h, expectMode] of matrix) {
       await pageWsResp.setViewportSize({ width: w, height: h });
-      await pageWsResp.waitForTimeout(180);
+      await pageWsResp.waitForTimeout(350);
       const r = await pageWsResp.evaluate(() => {
         const sb = document.getElementById("v116-sidebar");
         const bn = document.getElementById("v116-bottom-nav");

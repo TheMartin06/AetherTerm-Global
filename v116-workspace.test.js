@@ -46,3 +46,43 @@ test("WS-NAV-DEADZONE eliminado y modo clásico deshabilitado permanentemente", 
   assert.match(ws, /data-csp-action="7"/, "Cerrar sesión debe delegar en el handler existente de Auth0");
   assert.doesNotMatch(ws, /\/api\/auth\/logout/, "Workspace no debe duplicar la lógica de logout de Auth0");
 });
+
+test("Fase A+B: null no se convierte en 0.00 EUR, caché T212 exige divisas, AetherContext y emparejamiento exacto de ticker", () => {
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("./v116-workspace.css", import.meta.url), "utf8");
+  const t212Api = readFileSync(new URL("./api/t212.js", import.meta.url), "utf8");
+  assert.match(ws, /function isBlankNumeric\(/, "Debe existir guarda para valores null/vacíos");
+  assert.match(ws, /hasCurrency:\s*Boolean\(explicitUnitCcy\)/, "No debe inventar divisa EUR cuando falta en metadatos");
+  assert.match(ws, /window\.AetherContext\s*=\s*AetherContext/, "Debe exponerse AetherContext");
+  assert.match(ws, /syncChartToAsset\(p\)/, "Gráfico debe sincronizar automáticamente el activo seleccionado");
+  assert.match(ws, /extractBaseTicker\(d\.ticker/, "Dividendos debe usar coincidencia exacta de ticker base");
+  assert.match(ws, /Snapshots globales de la cuenta/, "Historial individual debe separarse de snapshots globales");
+  assert.match(ws, /portfolio-positions-grid/, "Debe re-renderizar al finalizar la carga de FX en cartera");
+  assert.match(css, /\.ws-chart-isolated #pane-center-col > :not\(:first-child\)/, "Debe aislar el gráfico en la pestaña Gráfico");
+  assert.match(t212Api, /hasAllPositionCurrencies/, "api/t212.js no debe cachear posiciones sin divisa");
+});
+
+test("Fase B: extractBaseTicker y formatters null-safe verificados en ejecución", () => {
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  const extractMatch = ws.match(/function extractBaseTicker\(raw\)\s*\{[\s\S]*?\n  \}/);
+  const blankMatch = ws.match(/function isBlankNumeric\(num\)\s*\{[\s\S]*?\n  \}/);
+  const fmtMoneyMatch = ws.match(/function fmtMoney\(num, ccy = "EUR", dec = 2\)\s*\{[\s\S]*?\n  \}/);
+  const fmtPctMatch = ws.match(/function fmtPct\(num\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(extractMatch && blankMatch && fmtMoneyMatch && fmtPctMatch, "Helpers deben existir en v116-workspace-browser.js");
+  const run = new Function(`${blankMatch[0]}\n${extractMatch[0]}\n${fmtMoneyMatch[0]}\n${fmtPctMatch[0]}\nreturn { extractBaseTicker, fmtMoney, fmtPct };`)();
+  assert.equal(run.fmtMoney(null, "EUR"), "—");
+  assert.equal(run.fmtMoney(undefined, "EUR"), "—");
+  assert.equal(run.fmtMoney("", "EUR"), "—");
+  assert.equal(run.fmtMoney(0, "EUR"), "0.00 EUR");
+  assert.equal(run.fmtPct(null), "—");
+  assert.equal(run.extractBaseTicker("O_US_EQ"), "O");
+  assert.equal(run.extractBaseTicker("RIOl_EQ"), "RIO");
+  assert.equal(run.extractBaseTicker("T_US_EQ"), "T");
+  assert.equal(run.extractBaseTicker("BKTe_EQ"), "BKT");
+  assert.equal(run.extractBaseTicker("BBVAe_EQ"), "BBVA");
+  assert.equal(run.extractBaseTicker("BME:BBVA"), "BBVA");
+  assert.equal(run.extractBaseTicker("VUSAl_EQ"), "VUSA");
+  assert.equal(run.extractBaseTicker("EXV1d_EQ"), "EXV1");
+  assert.notEqual(run.extractBaseTicker("RIOl_EQ"), run.extractBaseTicker("O_US_EQ"));
+  assert.notEqual(run.extractBaseTicker("STAG_US_EQ"), run.extractBaseTicker("T_US_EQ"));
+});

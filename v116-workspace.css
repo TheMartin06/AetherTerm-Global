@@ -225,6 +225,13 @@ html[data-theme="light"] .ws-btn.danger:hover {
   height: 15px;
   flex-shrink: 0;
 }
+/* Isolate TradingView chart inside Asset Detail -> Gráfico (hide duplicate legacy dossier & calculator) */
+.ws-chart-isolated #pane-center-col > :not(:first-child) {
+  display: none !important;
+}
+.ws-chart-isolated #pane-center-col > :first-child {
+  height: 500px;
+}
 
 .ws-bell-badge {
   display: inline-flex;

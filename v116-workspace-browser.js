@@ -101,32 +101,138 @@
     return String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
 
+  function isBlankNumeric(num) {
+    return num === null || num === undefined || (typeof num === "string" && num.trim() === "");
+  }
+
+  function extractBaseTicker(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    // Remove exchange prefix (e.g. "BME:BBVA") and Trading 212 suffixes (e.g. "BBVAe_EQ", "LTC_US_EQ", "VUSAl_EQ", "EXV1d_EQ")
+    const noPrefix = s.includes(":") ? s.split(":").pop() : s;
+    const stripped = noPrefix
+      .replace(/_(US_EQ|UK_EQ|DE_EQ|ES_EQ|NL_EQ|FR_EQ|CH_EQ|EQ|CFD)$/i, "")
+      .replace(/([A-Z0-9]{1,6})[a-z]$/, "$1");
+    return stripped.toUpperCase();
+  }
+
   function fmtEsMoney(num, ccy = "EUR", dec = 2) {
+    if (isBlankNumeric(num)) return "—";
     const n = Number(num);
     if (!Number.isFinite(n)) return "—";
+    const suffix = ccy ? ` ${ccy}` : "";
     try {
-      return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n)} ${ccy || "EUR"}`;
+      return `${new Intl.NumberFormat("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n)}${suffix}`;
     } catch {
-      return `${n.toFixed(dec)} ${ccy || "EUR"}`;
+      return `${n.toFixed(dec)}${suffix}`;
     }
   }
 
   function fmtMoney(num, ccy = "EUR", dec = 2) {
+    if (isBlankNumeric(num)) return "—";
     const n = Number(num);
     if (!Number.isFinite(n)) return "—";
-    return `${n.toFixed(dec)} ${ccy || "EUR"}`;
+    const suffix = ccy ? ` ${ccy}` : "";
+    return `${n.toFixed(dec)}${suffix}`;
   }
 
   function fmtSignedMoney(num, ccy = "EUR", dec = 2) {
+    if (isBlankNumeric(num)) return "—";
     const n = Number(num);
     if (!Number.isFinite(n)) return "—";
-    return `${n >= 0 ? "+" : ""}${n.toFixed(dec)} ${ccy || "EUR"}`;
+    const suffix = ccy ? ` ${ccy}` : "";
+    return `${n >= 0 ? "+" : ""}${n.toFixed(dec)}${suffix}`;
   }
 
   function fmtPct(num) {
+    if (isBlankNumeric(num)) return "—";
     const n = Number(num);
     if (!Number.isFinite(n)) return "—";
     return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+  }
+
+  // ===== SHARED SESSION CONTEXT (Zero financial amounts persisted in localStorage) =====
+  const AetherContext = {
+    activeAsset: null,
+    navigationStack: [],
+    recentAssets: [],
+    selectAsset(assetOrTicker, options = {}) {
+      const data = readRealState();
+      const ticker = typeof assetOrTicker === "string" ? assetOrTicker : (assetOrTicker?.ticker || assetOrTicker?.rawTicker || "");
+      const found = (typeof assetOrTicker === "object" && assetOrTicker && assetOrTicker.tvSymbol)
+        ? assetOrTicker
+        : data.positions.find((x) => x.ticker === ticker || x.rawTicker === ticker || extractBaseTicker(x.rawTicker) === extractBaseTicker(ticker));
+      if (!found) return null;
+      this.activeAsset = {
+        ticker: found.ticker,
+        rawTicker: found.rawTicker,
+        name: found.name,
+        tvSymbol: found.tvSymbol,
+        yahooTicker: found.yahooTicker || "",
+        newsQuery: found.newsQuery || found.name || found.ticker,
+        currency: found.currency || "",
+        hasCurrency: Boolean(found.hasCurrency),
+        broker: found.broker || "T212",
+        instrumentType: found.instrumentType || "STOCK"
+      };
+      wsState.assetTicker = found.ticker;
+      this.recentAssets = [found.ticker, ...this.recentAssets.filter((t) => t !== found.ticker)].slice(0, 6);
+      if (options.syncChart !== false) {
+        syncChartToAsset(this.activeAsset);
+      }
+      return this.activeAsset;
+    },
+    pushNav(view, meta = {}) {
+      const cur = { view, query: wsState.posQuery, sort: wsState.posSort, donutFilter: wsState.donutFilter, evoRange: wsState.evoRange, historyFilter: wsState.historyFilter, ...meta };
+      const top = this.navigationStack[this.navigationStack.length - 1];
+      if (!top || top.view !== cur.view) {
+        this.navigationStack.push(cur);
+        if (this.navigationStack.length > 10) this.navigationStack.shift();
+      }
+    },
+    goBack(fallbackView = "portfolio") {
+      const prev = this.navigationStack.pop();
+      if (!prev) {
+        navigateWs(fallbackView);
+        return fallbackView;
+      }
+      if (typeof prev.query === "string") wsState.posQuery = prev.query;
+      if (prev.sort) wsState.posSort = prev.sort;
+      if (prev.donutFilter !== undefined) wsState.donutFilter = prev.donutFilter;
+      if (prev.evoRange) wsState.evoRange = prev.evoRange;
+      if (prev.historyFilter) wsState.historyFilter = prev.historyFilter;
+      navigateWs(prev.view || fallbackView, { skipPush: true });
+      return prev.view || fallbackView;
+    },
+    getActiveAsset() { return this.activeAsset; },
+    getRecentAssets() { return [...this.recentAssets]; },
+    getNavigationStack() { return [...this.navigationStack]; }
+  };
+
+  function syncChartToAsset(asset) {
+    if (!asset || !asset.tvSymbol) return;
+    const targetSym = String(asset.tvSymbol).toUpperCase();
+    const currentSym = String(window.appState?.activeSymbol || "").toUpperCase();
+    if (currentSym === targetSym) return;
+    const meta = {
+      yahooTicker: asset.yahooTicker || "",
+      newsQuery: asset.newsQuery || asset.name || asset.ticker
+    };
+    if (typeof selectActiveAsset === "function") {
+      try {
+        selectActiveAsset(asset.tvSymbol, `${asset.name} (${asset.tvSymbol})`, meta);
+        return;
+      } catch {}
+    }
+    const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
+      ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === targetSym || String(a.short || "").toUpperCase() === String(asset.ticker || "").toUpperCase())
+      : -1;
+    if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
+      try { selectQuickAssetByIndex(idx); return; } catch {}
+    }
+    if (typeof loadTradingViewWidget === "function") {
+      try { loadTradingViewWidget(asset.tvSymbol, window.appState?.timeframe || "D"); } catch {}
+    }
   }
 
   // ===== REAL DATA READERS (Zero fictitious data, zero network calls) =====
@@ -178,12 +284,16 @@
         ? m.pct
         : (hasVal && avg > 0 ? ((price - avg) / avg) * 100 : null);
       const weightPct = (hasVal && totalInvested > 0 && hasAllValuations) ? (val / totalInvested) * 100 : null;
+      const explicitUnitCcy = (m && m.unitCcy) ? String(m.unitCcy).trim().toUpperCase() : String(p.currency || p.currencyCode || "").trim().toUpperCase();
       return {
         ticker: p.short || p.t212Ticker || "—",
         rawTicker: p.t212Ticker || p.short || "",
         name: p.label || p.short || "Activo",
         tvSymbol: p.tvSymbol || p.short || "",
-        currency: (m && m.unitCcy) ? m.unitCcy : (p.currency || currency),
+        yahooTicker: p.yahooTicker || "",
+        newsQuery: p.newsQuery || p.label || p.short || "",
+        currency: explicitUnitCcy,
+        hasCurrency: Boolean(explicitUnitCcy),
         broker: "T212",
         instrumentType: p.instrumentType || "STOCK",
         quantity: qty,
@@ -197,6 +307,9 @@
         weightPct
       };
     });
+
+    const unvaluedCount = positions.filter((x) => !x.hasVal).length;
+    const orders = Array.isArray(act.orders) ? act.orders : [];
 
     // Deduplicate real snapshots by captured_at / date
     const snapMap = new Map();
@@ -223,8 +336,8 @@
     const neonStatusLabel = neonConnected ? "Conectada · ramas aisladas" : (neonNotCfg ? "No configurada" : "Sin consultar");
 
     return {
-      status, acct, currency, positions, totalInvested, snapshots, neonConnected, neonStatusLabel,
-      dividends, totalDividends,
+      status, acct, currency, positions, totalInvested, unvaluedCount, hasAllValuations, snapshots, neonConnected, neonStatusLabel,
+      dividends, totalDividends, orders,
       doneDividends: Boolean(act.doneSections?.dividends),
       news, gemini, quick, triggered
     };
@@ -372,24 +485,27 @@
     const data = readRealState();
     const p = data.positions.find((x) => x.ticker === ticker || x.rawTicker === ticker);
     if (!p) return;
+    AetherContext.selectAsset(p, { syncChart: false });
     const bd = document.getElementById("ws-asset-drawer-backdrop");
     const el = document.getElementById("ws-asset-drawer");
     if (!bd || !el) return;
+    const ccyLabel = p.hasCurrency ? p.currency : "Sin divisa confirmada";
     el.innerHTML = `
       <div class="ws-drawer-head">
-        <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.instrumentType)} · ${esc(p.currency)}</div></div>
+        <div><strong>${esc(p.ticker)}</strong> · ${esc(p.name)}<div class="ws-card-sub">${esc(p.broker)} · ${esc(p.instrumentType)} · ${esc(ccyLabel)}</div></div>
         <button type="button" class="ws-btn ws-btn-sm" data-ws-close aria-label="Cerrar resumen de activo">✕</button>
       </div>
       <div class="ws-drawer-body">
         <div class="ws-kpi">
           <div class="ws-kpi-label">Valor posición</div>
-          <div class="ws-kpi-val">${esc(fmtMoney(p.valueEur, data.currency))}</div>
-          <div class="ws-kpi-meta ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} (${esc(fmtPct(p.returnPct))})</div>
+          <div class="ws-kpi-val">${p.hasVal ? esc(fmtMoney(p.valueEur, data.currency)) : "—"}</div>
+          <div class="ws-kpi-meta ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} ${p.returnPct !== null ? `(${esc(fmtPct(p.returnPct))})` : ""}</div>
         </div>
+        ${!p.hasVal ? `<div class="ws-honest-banner">Valoración no disponible todavía: ${!p.hasCurrency ? "falta divisa de instrumento en metadatos T212" : "falta tipo de cambio FX confirmado"}. No se muestra 0,00 EUR ni una divisa supuesta.</div>` : ""}
         <div class="ws-list">
           <div class="ws-row"><span>Cantidad</span><span class="ws-mono">${esc(p.quantity)}</span></div>
-          <div class="ws-row"><span>Precio medio</span><span class="ws-mono">${esc(fmtMoney(p.avgPrice, p.currency))}</span></div>
-          <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.currency))}</span></div>
+          <div class="ws-row"><span>Precio medio</span><span class="ws-mono">${esc(fmtMoney(p.avgPrice, p.hasCurrency ? p.currency : ""))}</span></div>
+          <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.hasCurrency ? p.currency : ""))}</span></div>
           <div class="ws-row"><span>Efecto FX</span><span class="ws-mono">${esc(fmtSignedMoney(p.fxPpl, data.currency))}</span></div>
           <div class="ws-row"><span>Peso cartera</span><span class="ws-mono">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</span></div>
         </div>
@@ -398,7 +514,8 @@
     el.querySelector("[data-ws-close]")?.addEventListener("click", closeWsOverlays);
     el.querySelector("#ws-open-full-asset-btn")?.addEventListener("click", () => {
       closeWsOverlays();
-      wsState.assetTicker = p.ticker;
+      AetherContext.pushNav(wsState.view);
+      AetherContext.selectAsset(p, { syncChart: true });
       wsState.assetTab = "summary";
       wsState.view = "asset";
       renderWorkspace();
@@ -603,7 +720,7 @@
             ${wsState.donutFilter ? `<button type="button" class="ws-btn ws-btn-sm" id="ws-btn-clear-donut">Limpiar</button>` : ""}
           </div>
           <div class="ws-donut-wrap">
-            ${buildDonutSvg(byCcy, fmtMoney(data.totalInvested, data.currency, 0))}
+            ${byCcy.length ? buildDonutSvg(byCcy, fmtMoney(data.totalInvested, data.currency, 0)) : `<div class="ws-chart-empty"><strong>${data.positions.length ? "Divisa/FX pendiente de confirmar" : "Sin posiciones abiertas"}</strong><span>${data.positions.length ? `${data.unvaluedCount} de ${data.positions.length} posiciones sin valoración comparable en ${esc(data.currency)}.` : "La distribución aparecerá al cargar la cartera real."}</span></div>`}
             <div class="ws-donut-legend">
               ${byCcy.map((g, i) => `
                 <button type="button" class="ws-legend-row ${wsState.donutFilter === g.key ? "active" : ""}" data-ws-donut="${esc(g.key)}">
@@ -623,8 +740,8 @@
           <div class="ws-list">
             ${topMovers.map((m) => `
               <button type="button" class="ws-row" data-ws-drawer="${esc(m.ticker)}">
-                <div><strong>${esc(m.ticker)}</strong> · <span class="ws-muted">${esc(m.name)}</span><div class="ws-card-sub">${esc(m.broker)} · ${esc(m.currency)}</div></div>
-                <div class="ws-mono ${m.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(m.ppl, data.currency))} (${esc(fmtPct(m.returnPct))})</div>
+                <div><strong>${esc(m.ticker)}</strong> · <span class="ws-muted">${esc(m.name)}</span><div class="ws-card-sub">${esc(m.broker)} · ${esc(m.hasCurrency ? m.currency : "Sin divisa")}</div></div>
+                <div class="ws-mono ${m.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(m.ppl, data.currency))} ${m.returnPct !== null ? `(${esc(fmtPct(m.returnPct))})` : ""}</div>
               </button>`).join("") || `<div class="ws-chart-empty">Sin posiciones cargadas todavía.</div>`}
           </div>
         </section>` : ""}
@@ -697,6 +814,7 @@
         </div>
         <span class="ws-context-pill warn">CFD: solo calculadora educativa · sin órdenes en T212</span>
       </div>
+      ${data.positions.length > 0 && data.unvaluedCount > 0 ? `<div class="ws-honest-banner ws-mb-12">${data.unvaluedCount} de ${data.positions.length} posiciones sin divisa de instrumento o tipo de cambio FX confirmado. No se inventa divisa EUR ni valor 0,00 EUR.</div>` : ""}
 
       <section class="ws-card ws-desktop-table">
         <div class="ws-table-wrap">
@@ -734,8 +852,8 @@
             <td><strong>${esc(p.ticker)}</strong><div class="ws-card-sub">${esc(p.name)}</div></td>
             <td><span class="ws-context-pill info">${esc(p.broker)}</span></td>
             <td class="num">${esc(p.quantity)}</td>
-            <td class="num">${esc(fmtMoney(p.avgPrice, p.currency))}</td>
-            <td class="num">${esc(fmtMoney(p.price, p.currency))}</td>
+            <td class="num">${esc(fmtMoney(p.avgPrice, p.hasCurrency ? p.currency : ""))}</td>
+            <td class="num">${esc(fmtMoney(p.price, p.hasCurrency ? p.currency : ""))}</td>
             <td class="num">${p.hasVal ? esc(fmtMoney(p.valueEur, data.currency)) : "—"}</td>
             <td class="num ${p.ppl >= 0 ? "ws-up" : "ws-down"}">${esc(fmtSignedMoney(p.ppl, data.currency))} ${p.returnPct !== null ? `(${esc(fmtPct(p.returnPct))})` : ""}</td>
             <td class="num">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</td>
@@ -759,6 +877,9 @@
   function renderAssetDetailView(outlet, data) {
     const p = data.positions.find((x) => x.ticker === wsState.assetTicker) || data.positions[0];
     if (!p) { wsState.view = "portfolio"; return renderPortfolioView(outlet, data); }
+    AetherContext.selectAsset(p, { syncChart: wsState.assetTab === "chart" });
+    const baseTarget = extractBaseTicker(p.rawTicker || p.ticker);
+    const ccyLabel = p.hasCurrency ? p.currency : "Sin divisa confirmada";
     const tabs = [
       ["summary", "Resumen"], ["chart", "Gráfico"], ["fundamentals", "Fundamentales"],
       ["news", "Noticias"], ["dividends", "Dividendos"], ["history", "Historial"]
@@ -766,11 +887,12 @@
     let body = "";
     if (wsState.assetTab === "summary") {
       body = `
+        ${!p.hasVal ? `<div class="ws-honest-banner ws-mb-12">Valoración pendiente de confirmar: ${!p.hasCurrency ? "los metadatos de divisa de Trading 212 no llegaron para este instrumento" : "falta el tipo de cambio FX en vivo"}. Se muestra «—» en lugar de 0,00 EUR.</div>` : ""}
         <div class="ws-kpi-grid ws-kpi-grid-4">
-          <div class="ws-kpi"><div class="ws-kpi-label">Valor posición</div><div class="ws-kpi-val">${esc(fmtMoney(p.valueEur, data.currency))}</div></div>
-          <div class="ws-kpi"><div class="ws-kpi-label">P&amp;L</div><div class="ws-kpi-val ${p.ppl >= 0 ? "up" : "down"}">${esc(fmtSignedMoney(p.ppl, data.currency))}</div><div class="ws-kpi-meta">${esc(fmtPct(p.returnPct))}</div></div>
-          <div class="ws-kpi"><div class="ws-kpi-label">Cantidad</div><div class="ws-kpi-val">${esc(p.quantity)}</div><div class="ws-kpi-meta">PM ${esc(fmtMoney(p.avgPrice, p.currency))}</div></div>
-          <div class="ws-kpi"><div class="ws-kpi-label">Peso cartera</div><div class="ws-kpi-val">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</div><div class="ws-kpi-meta">${esc(p.broker)} · ${esc(p.currency)}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Valor posición</div><div class="ws-kpi-val">${p.hasVal ? esc(fmtMoney(p.valueEur, data.currency)) : "—"}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">P&amp;L</div><div class="ws-kpi-val ${p.ppl >= 0 ? "up" : "down"}">${esc(fmtSignedMoney(p.ppl, data.currency))}</div><div class="ws-kpi-meta">${p.returnPct !== null ? esc(fmtPct(p.returnPct)) : "Rentabilidad % pendiente"}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Cantidad</div><div class="ws-kpi-val">${esc(p.quantity)}</div><div class="ws-kpi-meta">PM ${esc(fmtMoney(p.avgPrice, p.hasCurrency ? p.currency : ""))}</div></div>
+          <div class="ws-kpi"><div class="ws-kpi-label">Peso cartera</div><div class="ws-kpi-val">${p.weightPct !== null ? `${p.weightPct.toFixed(1)}%` : "—"}</div><div class="ws-kpi-meta">${esc(p.broker)} · ${esc(ccyLabel)}</div></div>
         </div>
         <div class="ws-grid">
           <section class="ws-card ws-col-6">
@@ -778,7 +900,7 @@
             <div class="ws-list">
               <div class="ws-row"><span>Ticker T212</span><span class="ws-mono">${esc(p.rawTicker)}</span></div>
               <div class="ws-row"><span>Tipo instrumento</span><span class="ws-mono">${esc(p.instrumentType)}</span></div>
-              <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.currency))}</span></div>
+              <div class="ws-row"><span>Precio actual</span><span class="ws-mono">${esc(fmtMoney(p.price, p.hasCurrency ? p.currency : ""))}</span></div>
               <div class="ws-row"><span>Efecto FX</span><span class="ws-mono">${esc(fmtSignedMoney(p.fxPpl, data.currency))}</span></div>
             </div>
           </section>
@@ -788,44 +910,57 @@
           </section>
         </div>`;
     } else if (wsState.assetTab === "chart") {
-      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico TradingView en vivo</h2><button type="button" class="ws-btn accent" id="ws-open-tv-chart">Cargar ${esc(p.tvSymbol)}</button></div><div class="ws-mount-slot" id="ws-slot-chart"></div></section>`;
+      body = `<section class="ws-card"><div class="ws-card-head"><h2 class="ws-card-title">${esc(p.ticker)} · Gráfico en vivo (${esc(p.tvSymbol)})</h2><button type="button" class="ws-btn ws-btn-sm accent" id="ws-open-tv-chart">Recargar ${esc(p.tvSymbol)}</button></div><div class="ws-mount-slot ws-chart-isolated" id="ws-slot-chart"></div></section>`;
     } else if (wsState.assetTab === "fundamentals") {
       body = `<section class="ws-card"><h2 class="ws-card-title">Fundamentales</h2><div class="ws-chart-empty"><strong>Sin dato real disponible</strong><span>Para evitar métricas inventadas, P/E, Beta, Cap. y rango 52s quedan reservados para un futuro proveedor fundamental autorizado.</span></div></section>`;
     } else if (wsState.assetTab === "news") {
       const matched = data.news.filter((n) => `${n.title || ""} ${n.summary || ""}`.toLowerCase().includes(p.ticker.toLowerCase()));
-      body = `<section class="ws-card"><h2 class="ws-card-title">Noticias vinculadas (${matched.length})</h2><div class="ws-list">${matched.map((n) => `<div class="ws-row"><div><strong>${esc(n.title)}</strong><div class="ws-card-sub">${esc(n.source || "Fuente")} · ${esc(n.region || "Global")}</div></div></div>`).join("") || `<div class="ws-chart-empty">No hay titulares cargados que mencionen ${esc(p.ticker)}.</div>`}</div></section>`;
+      body = `<section class="ws-card"><h2 class="ws-card-title">Noticias vinculadas (${matched.length})</h2><div class="ws-list">${matched.map((n) => `<div class="ws-row"><div><strong>${esc(n.title)}</strong><div class="ws-card-sub">${esc(n.source || "Fuente")} · ${esc(n.region || "Global")}</div></div></div>`).join("") || `<div class="ws-chart-empty">No hay titulares cargados en memoria que mencionen ${esc(p.ticker)}. La carga contextual dedicada se incorporará en la siguiente fase.</div>`}</div></section>`;
     } else if (wsState.assetTab === "dividends") {
-      const matched = data.dividends.filter((d) => String(d.ticker || d.instrument?.ticker || "").toUpperCase().includes(p.ticker.toUpperCase()));
-      body = `<section class="ws-card"><h2 class="ws-card-title">Dividendos de ${esc(p.ticker)} (${matched.length})</h2><div class="ws-list">${matched.map((d) => `<div class="ws-row"><span>${esc(String(d.paidOn || d.date || "—").slice(0, 10))}</span><span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin dividendos cargados para ${esc(p.ticker)} en esta sesión.</div>`}</div></section>`;
+      const matched = data.dividends.filter((d) => extractBaseTicker(d.ticker || d.instrument?.ticker || "") === baseTarget);
+      body = `<section class="ws-card"><h2 class="ws-card-title">Dividendos de ${esc(p.ticker)} (${matched.length})</h2><div class="ws-list">${matched.map((d) => `<div class="ws-row"><span>${esc(String(d.paidOn || d.date || "—").slice(0, 10))}</span><span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin dividendos con ticker exacto ${esc(baseTarget)} en los cobros cargados de esta sesión.</div>`}</div></section>`;
     } else {
-      body = `<section class="ws-card"><h2 class="ws-card-title">Snapshots con ${esc(p.ticker)}</h2><div class="ws-list">${data.snapshots.slice(-8).reverse().map((s) => `<div class="ws-row"><span class="ws-mono">${esc(s.ts.slice(0, 16).replace("T", " "))}</span><span class="ws-context-pill info">${esc(s.source)}</span><span class="ws-mono">${esc(fmtMoney(s.total, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin historial de snapshots disponible.</div>`}</div></section>`;
+      const matchedOrders = data.orders.filter((o) => extractBaseTicker(o.ticker || o.instrument?.ticker || "") === baseTarget);
+      body = `
+        <div class="ws-grid">
+          <section class="ws-card ws-col-12">
+            <h2 class="ws-card-title">Órdenes individuales de ${esc(p.ticker)} (${matchedOrders.length})</h2>
+            <div class="ws-list">${matchedOrders.slice(0, 20).map((o) => `<div class="ws-row"><div><strong>${esc(o.type || o.side || "ORDEN")}</strong> · <span class="ws-mono">${esc(String(o.filledAt || o.createdAt || o.dateCreated || "—").slice(0, 16).replace("T", " "))}</span><div class="ws-card-sub">Cant.: ${esc(o.quantity ?? o.filledQuantity ?? "—")}</div></div><span class="ws-context-pill info">${esc(o.status || "FILLED")}</span></div>`).join("") || `<div class="ws-chart-empty">Sin órdenes cargadas para ${esc(baseTarget)} en esta sesión. Abre Analítica → Rendimiento para consultar el historial real de Trading 212.</div>`}</div>
+          </section>
+          <section class="ws-card ws-col-12">
+            <div class="ws-card-head">
+              <h2 class="ws-card-title">Snapshots globales de la cuenta (no específicos de ${esc(p.ticker)})</h2>
+              <button type="button" class="ws-btn ws-btn-sm" id="ws-asset-goto-history">Ver historial global →</button>
+            </div>
+            <div class="ws-list">${data.snapshots.slice(-5).reverse().map((s) => `<div class="ws-row"><span class="ws-mono">${esc(s.ts.slice(0, 16).replace("T", " "))}</span><span class="ws-context-pill info">${esc(s.source)} · Global</span><span class="ws-mono">${esc(fmtMoney(s.total, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin snapshots globales disponibles.</div>`}</div>
+          </section>
+        </div>`;
     }
 
     outlet.innerHTML = `
       <div class="ws-head">
         <div>
-          <button type="button" class="ws-btn ws-btn-sm" id="ws-asset-back">← Volver a Cartera</button>
+          <button type="button" class="ws-btn ws-btn-sm" id="ws-asset-back">← Volver</button>
           <h1>${esc(p.ticker)} · ${esc(p.name)}</h1>
-          <p class="ws-sub">${esc(p.broker)} · ${esc(p.currency)} · ${esc(p.instrumentType)}</p>
+          <p class="ws-sub">${esc(p.broker)} · ${esc(ccyLabel)} · ${esc(p.instrumentType)}</p>
         </div>
         <span class="ws-context-pill info">Datos reales</span>
       </div>
       <div class="ws-pills ws-mb-12">${tabs.map(([k, lbl]) => `<button type="button" class="ws-pill ${wsState.assetTab === k ? "active" : ""}" data-ws-atab="${k}">${lbl}</button>`).join("")}</div>
       ${body}`;
 
-    outlet.querySelector("#ws-asset-back")?.addEventListener("click", () => navigateWs("portfolio"));
+    outlet.querySelector("#ws-asset-back")?.addEventListener("click", () => AetherContext.goBack("portfolio"));
+    outlet.querySelector("#ws-asset-goto-history")?.addEventListener("click", () => navigateWs("history"));
     outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
     if (wsState.assetTab === "chart") {
       mountRealInto("pane-center-col", outlet.querySelector("#ws-slot-chart"));
+      syncChartToAsset(p);
     }
     outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
-      const idx = (typeof quickAssetsList !== "undefined" && Array.isArray(quickAssetsList))
-        ? quickAssetsList.findIndex((a) => String(a.symbol || "").toUpperCase() === String(p.tvSymbol || "").toUpperCase() || String(a.short || "").toUpperCase() === String(p.ticker || "").toUpperCase())
-        : -1;
-      if (idx >= 0 && typeof selectQuickAssetByIndex === "function") {
-        try { selectQuickAssetByIndex(idx); } catch {}
+      if (typeof selectActiveAsset === "function") {
+        try { selectActiveAsset(p.tvSymbol, `${p.name} (${p.tvSymbol})`, { yahooTicker: p.yahooTicker, newsQuery: p.newsQuery }); } catch {}
       } else if (typeof loadTradingViewWidget === "function" && p.tvSymbol) {
-        try { loadTradingViewWidget(p.tvSymbol, "D"); } catch {}
+        try { loadTradingViewWidget(p.tvSymbol, window.appState?.timeframe || "D"); } catch {}
       }
       setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
     });
@@ -1164,9 +1299,13 @@
     renderWorkspace();
   }
 
-  function navigateWs(viewId) {
+  function navigateWs(viewId, options = {}) {
+    const nextView = VIEWS.some((v) => v.id === viewId) ? viewId : "overview";
+    if (!options.skipPush && wsState.view && wsState.view !== nextView) {
+      AetherContext.pushNav(wsState.view);
+    }
     wsState.mode = "workspace";
-    wsState.view = VIEWS.some((v) => v.id === viewId) ? viewId : "overview";
+    wsState.view = nextView;
     saveWsPrefs();
     applyShellMode();
     window.scrollTo(0, 0);
@@ -1256,16 +1395,18 @@
       }, true);
     });
 
-    // Re-render workspace smoothly when real portfolio strip updates asynchronously
+    // Re-render workspace smoothly when real portfolio strip OR FX-enriched portfolio grid updates asynchronously
     const stripTotal = document.getElementById("strip-total-val");
-    if (stripTotal && typeof MutationObserver !== "undefined") {
+    const pfGrid = document.getElementById("portfolio-positions-grid");
+    if (typeof MutationObserver !== "undefined") {
       let timer = null;
       const obs = new MutationObserver(() => {
         if (wsState.mode !== "workspace") return;
         clearTimeout(timer);
         timer = setTimeout(() => renderWorkspace(), 180);
       });
-      obs.observe(stripTotal, { childList: true, characterData: true, subtree: true });
+      if (stripTotal) obs.observe(stripTotal, { childList: true, characterData: true, subtree: true });
+      if (pfGrid) obs.observe(pfGrid, { childList: true, subtree: true });
     }
 
     // Apply initial mode (default: workspace!)
@@ -1278,6 +1419,7 @@
     initWorkspace();
   }
 
+  window.AetherContext = AetherContext;
   window.AetherWorkspace = {
     VIEWS,
     navigate: navigateWs,
@@ -1287,6 +1429,8 @@
     openAssetDrawer,
     openGeminiDrawer,
     openNotifDrawer,
-    closeOverlays: closeWsOverlays
+    closeOverlays: closeWsOverlays,
+    context: AetherContext,
+    helpers: { fmtMoney, fmtSignedMoney, fmtPct, extractBaseTicker }
   };
 })();
