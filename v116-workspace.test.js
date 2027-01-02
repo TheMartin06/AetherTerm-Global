@@ -102,3 +102,20 @@ test("Fase D: navegación contextual, breadcrumbs, Ctrl+K recientes, enlaces cru
   assert.match(nav, /getRecentAssets/, "Ctrl+K debe mostrar activos recientes desde AetherContext");
   assert.match(nav, /group:\s*"Reciente"/, "Ctrl+K debe agrupar activos recientes");
 });
+
+test("Auditoría integral v1.16: navegación a ficha, filtros Cartera, cobertura Analítica, sincronía Globo y mejoras P1/P2", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const ws = readFileSync(new URL("./v116-workspace-browser.js", import.meta.url), "utf8");
+  assert.match(ws, /viewId === "asset" \|\| VIEWS\.some/, "navigateWs debe permitir navegar directamente a la vista asset");
+  assert.match(ws, /data-ws-pf-ccy=/, "Cartera debe incluir filtros dinámicos por divisa");
+  assert.match(ws, /data-ws-pf-pnl=/, "Cartera debe incluir filtro por P&L");
+  assert.match(ws, /id="ws-btn-donut-portfolio"/, "Donut de Inicio debe permitir saltar a Cartera filtrado");
+  assert.match(ws, /Cobertura y dispersión real/, "Analítica debe sustituir la evolución duplicada por cobertura y dispersión");
+  assert.match(ws, /syncGlobeWithRealNews\(window\.AetherNewsService\.toGlobeNewsItems/, "Mercados debe sincronizar titulares contextuales con el Globo 3D");
+  assert.match(ws, /data-ws-divmode="grouped"/, "Dividendos debe ofrecer agrupación por activo");
+  assert.match(ws, /id="ws-div-search"/, "Dividendos debe permitir buscar cobros");
+  assert.match(ws, /Contexto y accesos rápidos/, "Ficha Resumen debe ofrecer contexto real y accesos rápidos sin duplicar Fundamentales");
+  assert.match(ws, /id="ws-c-prefill"/, "Herramientas debe permitir precargar precio desde cartera en solo lectura");
+  assert.match(ws, /id="ws-hist-search"/, "Actividad e Historial debe incluir buscador");
+  assert.match(html, /id="ws-topbar-active-asset"/, "Topbar debe incluir indicador discreto de activo activo");
+});

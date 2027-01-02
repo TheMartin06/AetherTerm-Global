@@ -256,9 +256,13 @@
       return next.view || "overview";
     },
     openAsset(assetOrTicker, tab = "summary") {
+      const prevView = wsState.view;
+      const prevTicker = wsState.assetTicker;
       const selected = this.selectAsset(assetOrTicker, { syncChart: tab === "chart" });
       if (!selected) return null;
-      this.pushNav(wsState.view);
+      if (!(prevView === "asset" && prevTicker === selected.ticker)) {
+        this.pushNav(prevView);
+      }
       assetNewsScope = "company";
       wsState.assetTab = tab;
       navigateWs("asset", { skipPush: true });
@@ -1134,6 +1138,11 @@
     ];
     let body = "";
     if (wsState.assetTab === "summary") {
+      const matchedDivs = data.dividends.filter((d) => extractBaseTicker(d.ticker || d.instrument?.ticker || "") === baseTarget);
+      const matchedDivSum = matchedDivs.reduce((acc, d) => acc + (Number(d.amount ?? d.amountInAccountCurrency ?? 0) || 0), 0);
+      const matchedOrders = data.orders.filter((o) => extractBaseTicker(o.ticker || o.instrument?.ticker || "") === baseTarget);
+      const costBase = (p.hasCurrency && p.quantity > 0 && p.avgPrice > 0) ? (p.quantity * p.avgPrice) : null;
+      const distAvgPct = p.avgPrice > 0 ? ((p.price - p.avgPrice) / p.avgPrice) * 100 : null;
       body = `
         ${!p.hasVal ? `<div class="ws-honest-banner ws-mb-12">Valoración pendiente de confirmar: ${!p.hasCurrency ? "los metadatos de divisa de Trading 212 no llegaron para este instrumento" : "falta el tipo de cambio FX en vivo"}. Se muestra «—» en lugar de 0,00 EUR.</div>` : ""}
         <div class="ws-kpi-grid ws-kpi-grid-4">
@@ -1153,8 +1162,19 @@
             </div>
           </section>
           <section class="ws-card ws-col-6">
-            <h2 class="ws-card-title">Fundamentales externos</h2>
-            <div class="ws-chart-empty"><strong>Sin fuente fundamental real conectada</strong><span>P/E, Beta, Dividend Yield y rango 52 semanas no están disponibles vía Trading 212 API.</span></div>
+            <h2 class="ws-card-title">Contexto y accesos rápidos</h2>
+            <div class="ws-list">
+              <div class="ws-row"><span>Coste base (divisa cotiz.)</span><span class="ws-mono">${costBase !== null ? esc(fmtMoney(costBase, p.currency)) : "—"}</span></div>
+              <div class="ws-row"><span>Variación vs precio medio</span><span class="ws-mono ${distAvgPct !== null ? (distAvgPct >= 0 ? "ws-up" : "ws-down") : ""}">${distAvgPct !== null ? esc(fmtPct(distAvgPct)) : "—"}</span></div>
+              <div class="ws-row"><span>Dividendos registrados</span><span class="ws-mono ${matchedDivs.length ? "ws-up" : "ws-muted"}">${matchedDivs.length ? `${matchedDivs.length} · ${esc(fmtMoney(matchedDivSum, data.currency))}` : "Sin cobros cargados"}</span></div>
+              <div class="ws-row"><span>Órdenes cargadas</span><span class="ws-mono">${matchedOrders.length} orden(es)</span></div>
+            </div>
+            <div class="ws-toolbar">
+              <button type="button" class="ws-btn ws-btn-sm accent" data-ws-ajump="chart">Gráfico →</button>
+              <button type="button" class="ws-btn ws-btn-sm" data-ws-ajump="news">Noticias →</button>
+              <button type="button" class="ws-btn ws-btn-sm" data-ws-ajump="dividends">Dividendos →</button>
+              <button type="button" class="ws-btn ws-btn-sm" data-ws-ajump="history">Historial →</button>
+            </div>
           </section>
         </div>`;
     } else if (wsState.assetTab === "chart") {
@@ -1232,6 +1252,7 @@
     outlet.querySelector("#ws-asset-fwd")?.addEventListener("click", () => AetherContext.goForward());
     outlet.querySelector("#ws-asset-goto-history")?.addEventListener("click", () => navigateWs("history"));
     outlet.querySelectorAll("[data-ws-atab]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAtab; renderWorkspace(); }));
+    outlet.querySelectorAll("[data-ws-ajump]").forEach((b) => b.addEventListener("click", () => { wsState.assetTab = b.dataset.wsAjump; renderWorkspace(); }));
     if (wsState.assetTab === "chart") {
       mountRealInto("pane-center-col", outlet.querySelector("#ws-slot-chart"));
       syncChartToAsset(p);
@@ -1335,26 +1356,65 @@
 
   function renderDividendsView(outlet, data) {
     const sim = computeCompound(wsState.divSim);
+    const groupedMap = new Map();
+    let latestDiv = null;
+    for (const d of data.dividends) {
+      const rawTk = d.ticker || d.instrument?.ticker || "";
+      const baseTk = extractBaseTicker(rawTk) || rawTk || "DIV";
+      const amt = Number(d.amount ?? d.amountInAccountCurrency ?? 0) || 0;
+      const dateStr = String(d.paidOn || d.date || "").slice(0, 10);
+      if (!latestDiv || (dateStr && dateStr > latestDiv.date)) {
+        latestDiv = { ticker: baseTk, date: dateStr || "—", amount: amt };
+      }
+      const prev = groupedMap.get(baseTk) || { baseTk, rawTk, total: 0, count: 0, lastDate: "" };
+      prev.total += amt;
+      prev.count += 1;
+      if (dateStr && dateStr > prev.lastDate) prev.lastDate = dateStr;
+      groupedMap.set(baseTk, prev);
+    }
+    const groupedList = Array.from(groupedMap.values()).sort((a, b) => b.total - a.total);
+
     outlet.innerHTML = `
       <div class="ws-head">
         <div><h1>Dividendos y simulador compuesto</h1><p class="ws-sub">Cobros reales consultados de Trading 212 y simulador ilustrativo local</p></div>
+        <div class="ws-toolbar">
+          <input id="ws-div-search" type="text" class="ws-input" placeholder="Filtrar por ticker o fecha..." value="${esc(wsState.divQuery)}" aria-label="Filtrar dividendos" />
+          <div class="ws-pills" role="tablist" aria-label="Modo de visualización de dividendos">
+            <button type="button" class="ws-pill ${wsState.divViewMode !== "grouped" ? "active" : ""}" data-ws-divmode="chronological">Cronológico</button>
+            <button type="button" class="ws-pill ${wsState.divViewMode === "grouped" ? "active" : ""}" data-ws-divmode="grouped">Por activo</button>
+          </div>
+        </div>
       </div>
+
+      <section class="ws-kpi-grid ws-kpi-grid-4" aria-label="Resumen de dividendos">
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Total cobrado</div>
+          <div class="ws-kpi-val up">${esc(data.doneDividends || data.dividends.length ? fmtMoney(data.totalDividends, data.currency) : "Pendiente")}</div>
+          <div class="ws-kpi-meta">Datos reales Trading 212</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">N.º de cobros</div>
+          <div class="ws-kpi-val">${data.dividends.length}</div>
+          <div class="ws-kpi-meta">Abonos registrados en sesión</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Activos pagadores</div>
+          <div class="ws-kpi-val">${groupedList.length}</div>
+          <div class="ws-kpi-meta">Tickers únicos con cobro</div>
+        </div>
+        <div class="ws-kpi">
+          <div class="ws-kpi-label">Último cobro</div>
+          <div class="ws-kpi-val">${latestDiv ? esc(fmtMoney(latestDiv.amount, data.currency)) : "—"}</div>
+          <div class="ws-kpi-meta">${latestDiv ? `${esc(latestDiv.ticker)} · ${esc(latestDiv.date)}` : "Sin abonos cargados"}</div>
+        </div>
+      </section>
+
       <div class="ws-grid">
         <section class="ws-card ws-col-7">
-          <h2 class="ws-card-title">Cobros reales registrados (${data.dividends.length})</h2>
-          <div class="ws-list">
-            ${data.dividends.slice(0, 15).map((d) => {
-              const rawTk = d.ticker || d.instrument?.ticker || "";
-              const baseTk = extractBaseTicker(rawTk);
-              const linked = data.positions.find((pos) => extractBaseTicker(pos.rawTicker || pos.ticker) === baseTk);
-              const amtHtml = `<span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span>`;
-              const sub = esc(String(d.paidOn || d.date || "—").slice(0, 10));
-              if (linked) {
-                return `<button type="button" class="ws-row" data-ws-div-asset="${esc(linked.ticker)}"><div><strong>${esc(linked.ticker)}</strong> · <span class="ws-muted">${esc(rawTk)}</span><div class="ws-card-sub">${sub} · Abrir dividendos de ${esc(linked.ticker)} →</div></div>${amtHtml}</button>`;
-              }
-              return `<div class="ws-row"><div><strong>${esc(rawTk || "Dividendo")}</strong><div class="ws-card-sub">${sub}</div></div>${amtHtml}</div>`;
-            }).join("") || `<div class="ws-chart-empty"><strong>Historial de dividendos pendiente</strong><span>Abre Analítica → Rendimiento para consultar los pagos reales desde Trading 212 (no se inventan datos).</span></div>`}
+          <div class="ws-card-head">
+            <h2 class="ws-card-title" id="ws-div-list-title">${wsState.divViewMode === "grouped" ? `Cobros agrupados por activo (${groupedList.length})` : `Cobros reales registrados (${data.dividends.length})`}</h2>
           </div>
+          <div class="ws-list" id="ws-div-list"></div>
         </section>
         <section class="ws-card ws-col-5">
           <h2 class="ws-card-title">Calendario futuro</h2>
@@ -1378,6 +1438,59 @@
         </section>
       </div>`;
 
+    const paintDivList = () => {
+      const listEl = outlet.querySelector("#ws-div-list");
+      const titleEl = outlet.querySelector("#ws-div-list-title");
+      if (!listEl) return;
+      const q = wsState.divQuery.trim().toLowerCase();
+      if (!data.dividends.length) {
+        listEl.innerHTML = `<div class="ws-chart-empty"><strong>Historial de dividendos pendiente</strong><span>Abre Analítica → Rendimiento para consultar los pagos reales desde Trading 212 (no se inventan datos).</span></div>`;
+        return;
+      }
+      if (wsState.divViewMode === "grouped") {
+        const rows = groupedList.filter((g) => !q || g.baseTk.toLowerCase().includes(q) || g.rawTk.toLowerCase().includes(q) || g.lastDate.includes(q));
+        if (titleEl) titleEl.textContent = `Cobros agrupados por activo (${rows.length})`;
+        listEl.innerHTML = rows.map((g) => {
+          const linked = data.positions.find((pos) => extractBaseTicker(pos.rawTicker || pos.ticker) === g.baseTk);
+          const amtHtml = `<span class="ws-mono ws-up">${esc(fmtMoney(g.total, data.currency))}</span>`;
+          const meta = `${g.count} cobro(s) · Último: ${esc(g.lastDate || "—")}`;
+          if (linked) {
+            return `<button type="button" class="ws-row" data-ws-div-asset="${esc(linked.ticker)}"><div><strong>${esc(linked.ticker)}</strong> · <span class="ws-muted">${esc(linked.name)}</span><div class="ws-card-sub">${meta} · Abrir dividendos de ${esc(linked.ticker)} →</div></div>${amtHtml}</button>`;
+          }
+          return `<div class="ws-row"><div><strong>${esc(g.baseTk)}</strong><div class="ws-card-sub">${meta}</div></div>${amtHtml}</div>`;
+        }).join("") || `<div class="ws-chart-empty">Sin activos de dividendos que coincidan con el filtro.</div>`;
+      } else {
+        const rows = data.dividends.filter((d) => {
+          if (!q) return true;
+          const rawTk = String(d.ticker || d.instrument?.ticker || "").toLowerCase();
+          const dt = String(d.paidOn || d.date || "").toLowerCase();
+          return rawTk.includes(q) || extractBaseTicker(rawTk).toLowerCase().includes(q) || dt.includes(q);
+        });
+        if (titleEl) titleEl.textContent = `Cobros reales registrados (${rows.length})`;
+        listEl.innerHTML = rows.slice(0, 25).map((d) => {
+          const rawTk = d.ticker || d.instrument?.ticker || "";
+          const baseTk = extractBaseTicker(rawTk);
+          const linked = data.positions.find((pos) => extractBaseTicker(pos.rawTicker || pos.ticker) === baseTk);
+          const amtHtml = `<span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span>`;
+          const sub = esc(String(d.paidOn || d.date || "—").slice(0, 10));
+          if (linked) {
+            return `<button type="button" class="ws-row" data-ws-div-asset="${esc(linked.ticker)}"><div><strong>${esc(linked.ticker)}</strong> · <span class="ws-muted">${esc(rawTk)}</span><div class="ws-card-sub">${sub} · Abrir dividendos de ${esc(linked.ticker)} →</div></div>${amtHtml}</button>`;
+          }
+          return `<div class="ws-row"><div><strong>${esc(rawTk || "Dividendo")}</strong><div class="ws-card-sub">${sub}</div></div>${amtHtml}</div>`;
+        }).join("") || `<div class="ws-chart-empty">Sin cobros que coincidan con el filtro.</div>`;
+      }
+      listEl.querySelectorAll("[data-ws-div-asset]").forEach((b) => b.addEventListener("click", () => AetherContext.openAsset(b.dataset.wsDivAsset, "dividends")));
+    };
+
+    paintDivList();
+    outlet.querySelector("#ws-div-search")?.addEventListener("input", (e) => { wsState.divQuery = e.target.value; paintDivList(); });
+    outlet.querySelectorAll("[data-ws-divmode]").forEach((b) => b.addEventListener("click", () => {
+      wsState.divViewMode = b.dataset.wsDivmode || "chronological";
+      saveWsPrefs();
+      outlet.querySelectorAll("[data-ws-divmode]").forEach((x) => x.classList.toggle("active", x.dataset.wsDivmode === wsState.divViewMode));
+      paintDivList();
+    }));
+
     const bind = (id, key) => outlet.querySelector(id)?.addEventListener("input", (e) => {
       wsState.divSim[key] = Number(e.target.value) || 0;
       const out = computeCompound(wsState.divSim);
@@ -1388,7 +1501,6 @@
       saveWsPrefs();
     });
     bind("#ws-ds-init", "initial"); bind("#ws-ds-mo", "monthly"); bind("#ws-ds-yld", "yieldPct"); bind("#ws-ds-yrs", "years");
-    outlet.querySelectorAll("[data-ws-div-asset]").forEach((b) => b.addEventListener("click", () => AetherContext.openAsset(b.dataset.wsDivAsset, "dividends")));
   }
 
   function renderMarketsView(outlet, data) {
@@ -1467,8 +1579,9 @@
     setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
   }
 
-  function renderToolsView(outlet) {
+  function renderToolsView(outlet, data) {
     const wl = loadWatchlist();
+    const positions = data?.positions || [];
     const isCfd = wsState.calc.mode === "cfd";
     const calcOut = () => {
       const r = (Number(wsState.calc.capital) || 0) * ((Number(wsState.calc.riskPct) || 0) / 100);
@@ -1493,12 +1606,13 @@
               <button type="button" class="ws-pill ${isCfd ? "active" : ""}" data-ws-cmode="cfd">CFD</button>
             </div>
           </div>
+          ${positions.length ? `<div class="ws-field"><label for="ws-c-prefill">Pre-cargar precio desde cartera (solo lectura)</label><select id="ws-c-prefill" class="ws-select"><option value="">Seleccionar activo de cartera...</option>${positions.map((pos) => `<option value="${esc(pos.ticker)}">${esc(pos.ticker)} · ${esc(pos.name)} (${esc(fmtMoney(pos.price, pos.hasCurrency ? pos.currency : ""))})</option>`).join("")}</select></div>` : ""}
           ${isCfd ? `<div class="ws-honest-banner">⚠ Estimación educativa CFD: no calcula costes overnight exactos ni ejecuta órdenes.</div>` : ""}
           <div class="ws-field-grid ws-field-grid-2">
             <div class="ws-field"><label>Capital (€)</label><input id="ws-c-cap" class="ws-input ws-mono" type="number" value="${wsState.calc.capital}" /></div>
             <div class="ws-field"><label>Riesgo (%)</label><input id="ws-c-rsk" class="ws-input ws-mono" type="number" step="0.1" value="${wsState.calc.riskPct}" /></div>
-            <div class="ws-field"><label>Entrada</label><input id="ws-c-ent" class="ws-input ws-mono" type="number" value="${wsState.calc.entry}" /></div>
-            <div class="ws-field"><label>Stop Loss</label><input id="ws-c-sl" class="ws-input ws-mono" type="number" value="${wsState.calc.sl}" /></div>
+            <div class="ws-field"><label>Entrada</label><input id="ws-c-ent" class="ws-input ws-mono" type="number" step="0.01" value="${wsState.calc.entry}" /></div>
+            <div class="ws-field"><label>Stop Loss</label><input id="ws-c-sl" class="ws-input ws-mono" type="number" step="0.01" value="${wsState.calc.sl}" /></div>
             ${isCfd ? `<div class="ws-field"><label>Apalancamiento</label><select id="ws-c-lev" class="ws-select ws-mono">${[2, 5, 10, 20].map((x) => `<option value="${x}" ${Number(wsState.calc.leverage) === x ? "selected" : ""}>${x}x</option>`).join("")}</select></div>` : ""}
           </div>
           <div class="ws-kpi-grid ws-kpi-grid-2">
@@ -1518,7 +1632,10 @@
             <button type="button" class="ws-btn accent" id="ws-wl-add">+ Añadir</button>
           </div>
           <div class="ws-list">
-            ${wl.map((w, i) => `<div class="ws-row"><div><strong>${esc(w.ticker)}</strong><div class="ws-card-sub">Guardado en localStorage · sin precio en vivo</div></div><button type="button" class="ws-btn ws-btn-sm" data-ws-wl-del="${i}" aria-label="Eliminar ${esc(w.ticker)}">✕</button></div>`).join("") || `<div class="ws-chart-empty">Tu lista de seguimiento local está vacía.</div>`}
+            ${wl.map((w, i) => {
+              const linked = positions.find((pos) => extractBaseTicker(pos.rawTicker || pos.ticker) === extractBaseTicker(w.ticker));
+              return `<div class="ws-row"><div><strong>${esc(w.ticker)}</strong><div class="ws-card-sub">${linked ? `En cartera (${esc(linked.name)})` : "Guardado en localStorage · sin precio en vivo"}</div></div><div class="ws-toolbar">${linked ? `<button type="button" class="ws-btn ws-btn-sm accent" data-ws-wl-open="${esc(linked.ticker)}">Ficha →</button>` : ""}<button type="button" class="ws-btn ws-btn-sm" data-ws-wl-del="${i}" aria-label="Eliminar ${esc(w.ticker)}">✕</button></div></div>`;
+            }).join("") || `<div class="ws-chart-empty">Tu lista de seguimiento local está vacía.</div>`}
           </div>
         </section>
       </div>`;
@@ -1536,6 +1653,17 @@
       if (m) m.textContent = fmtMoney(isCfd ? o.margin : o.notional, "EUR");
       saveWsPrefs();
     };
+    outlet.querySelector("#ws-c-prefill")?.addEventListener("change", (e) => {
+      const chosen = positions.find((pos) => pos.ticker === e.target.value);
+      if (!chosen || !(chosen.price > 0)) return;
+      wsState.calc.entry = Number(chosen.price.toFixed(2));
+      wsState.calc.sl = Number((chosen.price * 0.92).toFixed(2));
+      const entEl = outlet.querySelector("#ws-c-ent");
+      const slEl = outlet.querySelector("#ws-c-sl");
+      if (entEl) entEl.value = String(wsState.calc.entry);
+      if (slEl) slEl.value = String(wsState.calc.sl);
+      upd();
+    });
     const bind = (id, key) => outlet.querySelector(id)?.addEventListener("input", (e) => { wsState.calc[key] = Number(e.target.value) || 0; upd(); });
     bind("#ws-c-cap", "capital"); bind("#ws-c-rsk", "riskPct"); bind("#ws-c-ent", "entry"); bind("#ws-c-sl", "sl");
     outlet.querySelector("#ws-c-lev")?.addEventListener("change", (e) => { wsState.calc.leverage = Number(e.target.value) || 5; upd(); });
@@ -1551,6 +1679,7 @@
       }
       renderWorkspace();
     });
+    outlet.querySelectorAll("[data-ws-wl-open]").forEach((b) => b.addEventListener("click", () => AetherContext.openAsset(b.dataset.wsWlOpen, "summary")));
     outlet.querySelectorAll("[data-ws-wl-del]").forEach((b) => b.addEventListener("click", () => {
       const list = loadWatchlist();
       list.splice(Number(b.dataset.wsWlDel), 1);
@@ -1589,31 +1718,61 @@
     }
     entries.push({ type: "system", title: "Conciliación T-05", detail: "Estado Parcial · residual −0,27 EUR (sin ajuste artificial)", time: "Aud.", assetTicker: null, raw: { status: "PARCIAL", residual: "-0.27 EUR" } });
 
-    const items = entries.filter((e) => wsState.historyFilter === "all" || e.type === wsState.historyFilter);
+    const emptyHintByFilter = {
+      order: "Sin órdenes cargadas en esta sesión. Abre Analítica → Rendimiento para consultar el historial real.",
+      snapshot: "Sin capturas Neon o locales disponibles todavía.",
+      alert: "Sin alertas locales disparadas en este navegador.",
+      system: "Sin eventos del sistema para el filtro actual.",
+      all: "Sin registros que coincidan con el filtro."
+    };
 
     outlet.innerHTML = `
       <div class="ws-head">
         <div><h1>Actividad e Historial</h1><p class="ws-sub">Órdenes reales, capturas Neon/locales, alertas registradas y eventos de auditoría</p></div>
         <span class="ws-context-pill warn">Exportación CSV bloqueada por defecto</span>
       </div>
-      <div class="ws-pills ws-mb-12">
-        ${[["all", "Todo"], ["order", "Órdenes"], ["snapshot", "Snapshots"], ["alert", "Alertas"], ["system", "Sistema"]].map(([k, lbl]) => `<button type="button" class="ws-pill ${wsState.historyFilter === k ? "active" : ""}" data-ws-hf="${k}">${lbl}</button>`).join("")}
+      <div class="ws-toolbar ws-mb-12">
+        <div class="ws-pills">
+          ${[["all", "Todo"], ["order", "Órdenes"], ["snapshot", "Snapshots"], ["alert", "Alertas"], ["system", "Sistema"]].map(([k, lbl]) => `<button type="button" class="ws-pill ${wsState.historyFilter === k ? "active" : ""}" data-ws-hf="${k}">${lbl}</button>`).join("")}
+        </div>
+        <input id="ws-hist-search" type="text" class="ws-input" placeholder="Buscar por ticker, tipo o fecha..." value="${esc(wsState.historyQuery)}" aria-label="Buscar en historial" />
+        <span id="ws-hist-count" class="ws-card-sub ws-mono"></span>
       </div>
       <section class="ws-card">
-        <div class="ws-list">
-          ${items.map((it, idx) => `<button type="button" class="ws-row" data-ws-hidx="${idx}"><div><strong>${esc(it.title)}</strong><div class="ws-card-sub">${esc(it.detail)}${it.assetTicker ? ` · Ver historial de ${esc(it.assetTicker)} →` : ""}</div></div><span class="ws-context-pill info">${esc(it.time)}</span></button>`).join("") || `<div class="ws-chart-empty">Sin registros para este filtro.</div>`}
-        </div>
+        <div class="ws-list" id="ws-hist-list"></div>
       </section>`;
 
-    outlet.querySelectorAll("[data-ws-hf]").forEach((b) => b.addEventListener("click", () => { wsState.historyFilter = b.dataset.wsHf; saveWsPrefs(); renderWorkspace(); }));
-    outlet.querySelectorAll("[data-ws-hidx]").forEach((b) => b.addEventListener("click", () => {
-      const it = items[Number(b.dataset.wsHidx)];
-      if (!it) return;
-      if (it.assetTicker) {
-        AetherContext.openAsset(it.assetTicker, "history");
-        return;
-      }
-      openFullscreen(it.title, `<div class="ws-list"><div class="ws-row"><span>Resumen</span><span>${esc(it.detail)}</span></div><div class="ws-row"><span>Marca</span><span class="ws-mono">${esc(it.time)}</span></div></div><p class="ws-card-sub">Vista estrictamente de solo lectura. No modifica Neon ni Trading 212.</p>`);
+    const paintHistory = () => {
+      const q = wsState.historyQuery.trim().toLowerCase();
+      const items = entries.filter((e) => {
+        if (wsState.historyFilter !== "all" && e.type !== wsState.historyFilter) return false;
+        if (q && !`${e.title} ${e.detail} ${e.time} ${e.assetTicker || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const countEl = outlet.querySelector("#ws-hist-count");
+      const listEl = outlet.querySelector("#ws-hist-list");
+      if (countEl) countEl.textContent = `${items.length} registro(s)`;
+      if (!listEl) return;
+      listEl.innerHTML = items.map((it, idx) => `<button type="button" class="ws-row" data-ws-hidx="${idx}"><div><strong>${esc(it.title)}</strong><div class="ws-card-sub">${esc(it.detail)}${it.assetTicker ? ` · Ver historial de ${esc(it.assetTicker)} →` : ""}</div></div><span class="ws-context-pill info">${esc(it.time)}</span></button>`).join("")
+        || `<div class="ws-chart-empty"><strong>Sin registros</strong><span>${esc(emptyHintByFilter[wsState.historyFilter] || emptyHintByFilter.all)}</span></div>`;
+      listEl.querySelectorAll("[data-ws-hidx]").forEach((b) => b.addEventListener("click", () => {
+        const it = items[Number(b.dataset.wsHidx)];
+        if (!it) return;
+        if (it.assetTicker) {
+          AetherContext.openAsset(it.assetTicker, "history");
+          return;
+        }
+        openFullscreen(it.title, `<div class="ws-list"><div class="ws-row"><span>Resumen</span><span>${esc(it.detail)}</span></div><div class="ws-row"><span>Marca</span><span class="ws-mono">${esc(it.time)}</span></div></div><p class="ws-card-sub">Vista estrictamente de solo lectura. No modifica Neon ni Trading 212.</p>`);
+      }));
+    };
+
+    paintHistory();
+    outlet.querySelector("#ws-hist-search")?.addEventListener("input", (e) => { wsState.historyQuery = e.target.value; paintHistory(); });
+    outlet.querySelectorAll("[data-ws-hf]").forEach((b) => b.addEventListener("click", () => {
+      wsState.historyFilter = b.dataset.wsHf;
+      saveWsPrefs();
+      outlet.querySelectorAll("[data-ws-hf]").forEach((x) => x.classList.toggle("active", x.dataset.wsHf === wsState.historyFilter));
+      paintHistory();
     }));
   }
 
@@ -1761,6 +1920,15 @@
     if (themeLbl) {
       themeLbl.textContent = document.documentElement.dataset.theme === "light" ? "Oscuro" : "Claro";
     }
+    const activePill = document.getElementById("ws-topbar-active-asset");
+    const activeAsset = AetherContext.getActiveAsset();
+    if (activePill) {
+      const showPill = Boolean(activeAsset && activeAsset.ticker && wsState.view !== "asset");
+      activePill.classList.toggle("ws-hidden", !showPill);
+      if (showPill) {
+        activePill.textContent = `Activo: ${activeAsset.ticker} ↗`;
+      }
+    }
     syncTopbarBadge(data);
     syncSidebarLabels();
 
@@ -1783,6 +1951,10 @@
     document.getElementById("ws-btn-gemini")?.addEventListener("click", openGeminiDrawer);
     document.getElementById("ws-btn-notif")?.addEventListener("click", openNotifDrawer);
     document.getElementById("ws-btn-theme")?.addEventListener("click", () => { window.toggleUiTheme?.(); renderWorkspace(); });
+    document.getElementById("ws-topbar-active-asset")?.addEventListener("click", () => {
+      const a = AetherContext.getActiveAsset();
+      if (a && a.ticker) AetherContext.openAsset(a.ticker, wsState.assetTab || "summary");
+    });
 
     // Backdrop click + Escape close
     document.querySelectorAll(".ws-backdrop").forEach((bd) => {

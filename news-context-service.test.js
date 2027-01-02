@@ -83,3 +83,23 @@ test("Fase C: news.js sanitiza errores crudos de Gemini (429/503/JSON)", () => {
   assert.match(r429, /límite de uso/i);
   assert.match(r503, /saturado/i);
 });
+
+test("Auditoría integral v1.16: inferencia genérica para activos arbitrarios y mapeo geográfico al Globo 3D", () => {
+  const svc = loadNewsServiceWithFetch(async () => ({ ok: true, json: async () => ({ items: [] }) }));
+  const arbitraryDe = svc.getAssetNewsContexts({ ticker: "ALV", rawTicker: "ALVd_EQ", tvSymbol: "XETR:ALV", yahooTicker: "ALV.DE", newsQuery: "Allianz" });
+  assert.equal(arbitraryDe.market.label, "Europa · Euro Stoxx");
+  assert.equal(arbitraryDe.macro.label, "BCE y Eurozona");
+  assert.equal(arbitraryDe.sector.label, "Mercado bursátil");
+
+  const globeItems = svc.toGlobeNewsItems({
+    scopeLabel: "Mercado",
+    items: [
+      { title: "IBEX 35 lidera las subidas en Madrid", publisher: "EFE", link: "https://example.com/es", pubDate: "2027-01-02" },
+      { title: "FTSE 100 avanza en Londres tras datos del BoE", publisher: "Reuters", link: "https://example.com/uk", pubDate: "2027-01-02" }
+    ]
+  }, { scope: "markets", subKey: "es", label: "España · IBEX 35" });
+  assert.equal(globeItems.length, 2);
+  assert.equal(globeItems[0].region, "Madrid · España");
+  assert.equal(globeItems[1].region, "Londres · Reino Unido");
+  assert.equal(globeItems[1].hubKey, "LONDON");
+});

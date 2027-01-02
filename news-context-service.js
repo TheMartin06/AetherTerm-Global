@@ -314,21 +314,28 @@
     ch: { region: "Zúrich · Suiza", lat: 47.3769, lng: 8.5417, hubKey: "FRANKFURT" }
   };
 
-  function inferGlobePointForNews(item, req = {}) {
-    const text = `${item?.title || ""} ${item?.publisher || ""} ${req?.label || ""} ${req?.query || ""}`.toLowerCase();
+  function matchGeoText(text) {
     if (/(españa|espana|madrid|ibex|bme)/i.test(text)) return { ...GEO_HUBS.es, impactLevel: "high" };
-    if (/(londres|london|ftse|reino unido|bank of england|boe|lse|uk\b)/i.test(text)) return { ...GEO_HUBS.uk, impactLevel: "high" };
-    if (/(tokio|tokyo|nikkei|jap[oó]n|boj)/i.test(text)) return { ...GEO_HUBS.jp, impactLevel: "medium" };
+    if (/(londres|london|ftse|reino unido|bank of england|\bboe\b|lse|\buk\b)/i.test(text)) return { ...GEO_HUBS.uk, impactLevel: "high" };
+    if (/(tokio|tokyo|nikkei|jap[oó]n|\bboj\b)/i.test(text)) return { ...GEO_HUBS.jp, impactLevel: "medium" };
     if (/(china|shangh[aá]i|hong kong|asia|apac)/i.test(text)) return { ...GEO_HUBS.cn, impactLevel: "medium" };
     if (/(suiza|z[uú]rich|zurich)/i.test(text)) return { ...GEO_HUBS.ch, impactLevel: "medium" };
     if (/(wall street|nasdaq|s&p|federal reserve|\bfed\b|ee\.\s*uu\.|estados unidos|nyse|nueva york)/i.test(text)) return { ...GEO_HUBS.us, impactLevel: "high" };
-    if (/(europa|eurozona|bce|ecb|fr[aá]ncfort|frankfurt|dax|stoxx|xetra)/i.test(text)) return { ...GEO_HUBS.eu, impactLevel: "high" };
+    if (/(europa|eurozona|\bbce\b|\becb\b|fr[aá]ncfort|frankfurt|dax|stoxx|xetra)/i.test(text)) return { ...GEO_HUBS.eu, impactLevel: "high" };
+    return null;
+  }
+
+  function inferGlobePointForNews(item, req = {}) {
+    const headlineGeo = matchGeoText(`${item?.title || ""} ${item?.publisher || ""}`);
+    if (headlineGeo) return headlineGeo;
     if (req?.scope === "markets" && req?.subKey && GEO_HUBS[req.subKey]) return { ...GEO_HUBS[req.subKey], impactLevel: "high" };
     if (req?.scope === "macro") {
       if (req?.subKey === "ecb") return { ...GEO_HUBS.eu, impactLevel: "high" };
       if (req?.subKey === "boe") return { ...GEO_HUBS.uk, impactLevel: "high" };
       if (req?.subKey === "fed") return { ...GEO_HUBS.us, impactLevel: "high" };
     }
+    const reqGeo = matchGeoText(`${req?.label || ""} ${req?.query || ""}`);
+    if (reqGeo) return reqGeo;
     return { ...GEO_HUBS.us, impactLevel: "medium" };
   }
 
