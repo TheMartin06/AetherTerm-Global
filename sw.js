@@ -1,6 +1,7 @@
-const CACHE_NAME = "aetherterm-v1.15.1-v116p8";
+const CACHE_NAME = "aetherterm-v1.15.1-v116p9";
 const ASSETS_TO_CACHE = [
   "./tailwind.css",
+  "./news-context-service.js",
   "./styles.css",
   "./theme-tokens.css",
   "./v116-workspace.css",

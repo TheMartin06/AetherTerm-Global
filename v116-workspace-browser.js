@@ -874,6 +874,120 @@
     outlet.querySelector("#ws-pf-sort")?.addEventListener("change", (e) => { wsState.posSort = e.target.value; saveWsPrefs(); paintRows(); });
   }
 
+  let assetNewsScope = "company";
+  let assetNewsReqSeq = 0;
+  let marketNewsScope = "global";
+  let marketNewsSubKey = "";
+  let marketNewsReqSeq = 0;
+
+  function renderNewsItemsListHtml(result, opts = {}) {
+    const scopeBadge = `<span class="ws-context-pill info">${esc(result.scopeLabel || "Global")}</span>`;
+    if (result.state === "loading") {
+      return `<div class="ws-chart-empty"><strong>Consultando fuentes reales…</strong><span>Google News RSS · Yahoo Finance</span></div>`;
+    }
+    const banner = result.state === "error"
+      ? `<div class="ws-honest-banner ws-mb-12"><strong>Error al consultar noticias:</strong> ${esc(result.message)}${result.retained ? " Se muestran los últimos titulares válidos conservados." : ""}</div>`
+      : result.state === "partial"
+        ? `<div class="ws-honest-banner ws-mb-12">${esc(result.message)}</div>`
+        : "";
+    if (!result.items || !result.items.length) {
+      if (result.state === "error") return banner;
+      const altBtn = opts.onEmptyAltLabel
+        ? `<button type="button" class="ws-btn ws-btn-sm" data-ws-news-alt="${esc(opts.onEmptyAltScope || "sector")}">${esc(opts.onEmptyAltLabel)}</button>`
+        : "";
+      return `${banner}<div class="ws-chart-empty"><strong>Sin titulares encontrados</strong><span>${esc(result.message || "Las fuentes respondieron, pero no hay noticias para este ámbito y ventana temporal.")}</span>${altBtn}</div>`;
+    }
+    const rows = result.items.slice(0, opts.maxItems || 10).map((n) => {
+      const dateStr = n.pubDate ? String(n.pubDate).slice(0, 16) : "";
+      const href = window.AetherNewsService?.sanitizeHttpUrl?.(n.link) || "#";
+      const safeTitle = esc(n.title);
+      const linkHtml = href !== "#"
+        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="ws-btn ws-btn-sm">Leer ↗</a>`
+        : "";
+      return `<div class="ws-row">
+        <div>
+          <strong>${safeTitle}</strong>
+          <div class="ws-card-sub">${esc(n.publisher || "Fuente")}${dateStr ? ` · ${esc(dateStr)}` : ""}</div>
+        </div>
+        <div class="ws-toolbar">${scopeBadge}${linkHtml}</div>
+      </div>`;
+    }).join("");
+    const metaLine = result.providers ? `<div class="ws-card-sub ws-mb-12">Fuentes: ${esc(result.providers)}${result.fromCache ? " · Caché en memoria" : ""}</div>` : "";
+    return `${banner}${metaLine}<div class="ws-list">${rows}</div>`;
+  }
+
+  function loadAssetContextualNews(outlet, p, scope, force = false) {
+    const bodyEl = outlet.querySelector("#ws-asset-news-body");
+    const statusEl = outlet.querySelector("#ws-asset-news-status");
+    if (!bodyEl || !window.AetherNewsService) return;
+    const contexts = window.AetherNewsService.getAssetNewsContexts(p);
+    const req = contexts[scope] || contexts.company;
+    const seq = ++assetNewsReqSeq;
+    const activeTickerAtStart = p.ticker;
+    bodyEl.innerHTML = renderNewsItemsListHtml({ state: "loading", scopeLabel: req.scopeLabel });
+    if (statusEl) statusEl.textContent = `${req.scopeLabel} · ${req.label}`;
+    window.AetherNewsService.fetchScopedNews(req, { force }).then((res) => {
+      if (seq !== assetNewsReqSeq) return;
+      if (wsState.view !== "asset" || wsState.assetTab !== "news" || wsState.assetTicker !== activeTickerAtStart) return;
+      bodyEl.innerHTML = renderNewsItemsListHtml(res, {
+        maxItems: 10,
+        onEmptyAltScope: scope === "company" ? "sector" : (scope === "sector" ? "market" : ""),
+        onEmptyAltLabel: scope === "company" ? "Ver noticias del Sector →" : (scope === "sector" ? "Ver noticias del Mercado →" : "")
+      });
+      bodyEl.querySelector("[data-ws-news-alt]")?.addEventListener("click", (e) => {
+        assetNewsScope = e.currentTarget.getAttribute("data-ws-news-alt") || "sector";
+        outlet.querySelectorAll("[data-ws-anscope]").forEach((b) => b.classList.toggle("active", b.dataset.wsAnscope === assetNewsScope));
+        loadAssetContextualNews(outlet, p, assetNewsScope);
+      });
+    });
+  }
+
+  function resolveMarketNewsRequest(data) {
+    const svc = window.AetherNewsService;
+    if (!svc) return { scope: "global", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+    if (marketNewsScope === "portfolio") {
+      const target = data.positions.find((x) => x.ticker === marketNewsSubKey) || data.positions[0];
+      if (!target) return { scope: "portfolio", scopeLabel: "Mi cartera", label: "Sin posiciones", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+      const ctx = svc.getAssetNewsContexts(target).company;
+      return { ...ctx, scope: "portfolio", scopeLabel: `Cartera · ${target.ticker}` };
+    }
+    if (marketNewsScope === "markets") {
+      const key = svc.MARKET_DEFS[marketNewsSubKey] ? marketNewsSubKey : "es";
+      const def = svc.MARKET_DEFS[key];
+      return { scope: "markets", scopeLabel: "Mercado", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+    }
+    if (marketNewsScope === "sectors") {
+      const key = svc.SECTOR_DEFS[marketNewsSubKey] ? marketNewsSubKey : "banking";
+      const def = svc.SECTOR_DEFS[key];
+      return { scope: "sectors", scopeLabel: "Sector", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+    }
+    if (marketNewsScope === "macro") {
+      const key = svc.MACRO_DEFS[marketNewsSubKey] ? marketNewsSubKey : "ecb";
+      const def = svc.MACRO_DEFS[key];
+      return { scope: "macro", scopeLabel: "Macro", label: def.label, query: def.q, ticker: "", mode: "single", when: "7d" };
+    }
+    return { scope: "global", scopeLabel: "Global", label: "Mercados globales", query: "mercados globales", ticker: "", mode: "mix", when: "2d" };
+  }
+
+  function loadMarketsContextualNews(outlet, data, force = false) {
+    const bodyEl = outlet.querySelector("#ws-mk-news-body");
+    const statusEl = outlet.querySelector("#ws-mk-news-status");
+    if (!bodyEl || !window.AetherNewsService) return;
+    const req = resolveMarketNewsRequest(data);
+    if (marketNewsScope === "portfolio" && !data.positions.length) {
+      bodyEl.innerHTML = `<div class="ws-chart-empty"><strong>Cartera sin cargar</strong><span>Carga tus posiciones reales de Trading 212 para consultar noticias por activo de cartera.</span></div>`;
+      if (statusEl) statusEl.textContent = "Sin posiciones";
+      return;
+    }
+    const seq = ++marketNewsReqSeq;
+    bodyEl.innerHTML = renderNewsItemsListHtml({ state: "loading", scopeLabel: req.scopeLabel });
+    if (statusEl) statusEl.textContent = `${req.scopeLabel} · ${req.label}`;
+    window.AetherNewsService.fetchScopedNews(req, { force }).then((res) => {
+      if (seq !== marketNewsReqSeq || wsState.view !== "markets") return;
+      bodyEl.innerHTML = renderNewsItemsListHtml(res, { maxItems: 8 });
+    });
+  }
+
   function renderAssetDetailView(outlet, data) {
     const p = data.positions.find((x) => x.ticker === wsState.assetTicker) || data.positions[0];
     if (!p) { wsState.view = "portfolio"; return renderPortfolioView(outlet, data); }
@@ -914,8 +1028,27 @@
     } else if (wsState.assetTab === "fundamentals") {
       body = `<section class="ws-card"><h2 class="ws-card-title">Fundamentales</h2><div class="ws-chart-empty"><strong>Sin dato real disponible</strong><span>Para evitar métricas inventadas, P/E, Beta, Cap. y rango 52s quedan reservados para un futuro proveedor fundamental autorizado.</span></div></section>`;
     } else if (wsState.assetTab === "news") {
-      const matched = data.news.filter((n) => `${n.title || ""} ${n.summary || ""}`.toLowerCase().includes(p.ticker.toLowerCase()));
-      body = `<section class="ws-card"><h2 class="ws-card-title">Noticias vinculadas (${matched.length})</h2><div class="ws-list">${matched.map((n) => `<div class="ws-row"><div><strong>${esc(n.title)}</strong><div class="ws-card-sub">${esc(n.source || "Fuente")} · ${esc(n.region || "Global")}</div></div></div>`).join("") || `<div class="ws-chart-empty">No hay titulares cargados en memoria que mencionen ${esc(p.ticker)}. La carga contextual dedicada se incorporará en la siguiente fase.</div>`}</div></section>`;
+      const contexts = window.AetherNewsService ? window.AetherNewsService.getAssetNewsContexts(p) : null;
+      const scopeBtns = [
+        ["company", `Empresa (${p.ticker})`],
+        ["sector", contexts ? `Sector: ${contexts.sector.label}` : "Sector"],
+        ["market", contexts ? `Mercado: ${contexts.market.label}` : "Mercado"],
+        ["macro", contexts ? `Macro: ${contexts.macro.label}` : "Macro"]
+      ];
+      body = `
+        <section class="ws-card">
+          <div class="ws-card-head">
+            <div>
+              <h2 class="ws-card-title">Noticias contextuales de ${esc(p.ticker)}</h2>
+              <p class="ws-card-sub" id="ws-asset-news-status">Ámbito independiente · sin mezclar titulares globales como noticias de empresa</p>
+            </div>
+            <button type="button" class="ws-btn ws-btn-sm" id="ws-asset-news-refresh">Actualizar</button>
+          </div>
+          <div class="ws-pills ws-mb-12">
+            ${scopeBtns.map(([k, lbl]) => `<button type="button" class="ws-pill ${assetNewsScope === k ? "active" : ""}" data-ws-anscope="${k}">${esc(lbl)}</button>`).join("")}
+          </div>
+          <div id="ws-asset-news-body"></div>
+        </section>`;
     } else if (wsState.assetTab === "dividends") {
       const matched = data.dividends.filter((d) => extractBaseTicker(d.ticker || d.instrument?.ticker || "") === baseTarget);
       body = `<section class="ws-card"><h2 class="ws-card-title">Dividendos de ${esc(p.ticker)} (${matched.length})</h2><div class="ws-list">${matched.map((d) => `<div class="ws-row"><span>${esc(String(d.paidOn || d.date || "—").slice(0, 10))}</span><span class="ws-mono ws-up">${esc(fmtMoney(d.amount ?? d.amountInAccountCurrency, data.currency))}</span></div>`).join("") || `<div class="ws-chart-empty">Sin dividendos con ticker exacto ${esc(baseTarget)} en los cobros cargados de esta sesión.</div>`}</div></section>`;
@@ -955,6 +1088,15 @@
     if (wsState.assetTab === "chart") {
       mountRealInto("pane-center-col", outlet.querySelector("#ws-slot-chart"));
       syncChartToAsset(p);
+    }
+    if (wsState.assetTab === "news") {
+      outlet.querySelectorAll("[data-ws-anscope]").forEach((b) => b.addEventListener("click", () => {
+        assetNewsScope = b.dataset.wsAnscope || "company";
+        outlet.querySelectorAll("[data-ws-anscope]").forEach((x) => x.classList.toggle("active", x.dataset.wsAnscope === assetNewsScope));
+        loadAssetContextualNews(outlet, p, assetNewsScope);
+      }));
+      outlet.querySelector("#ws-asset-news-refresh")?.addEventListener("click", () => loadAssetContextualNews(outlet, p, assetNewsScope, true));
+      loadAssetContextualNews(outlet, p, assetNewsScope);
     }
     outlet.querySelector("#ws-open-tv-chart")?.addEventListener("click", () => {
       if (typeof selectActiveAsset === "function") {
@@ -1048,17 +1190,59 @@
     bind("#ws-ds-init", "initial"); bind("#ws-ds-mo", "monthly"); bind("#ws-ds-yld", "yieldPct"); bind("#ws-ds-yrs", "years");
   }
 
-  function renderMarketsView(outlet) {
+  function renderMarketsView(outlet, data) {
+    const svc = window.AetherNewsService;
+    const scopes = svc ? svc.GLOBAL_SCOPES : [{ id: "global", label: "Global" }];
+    let subChips = "";
+    if (svc && marketNewsScope === "portfolio") {
+      subChips = data.positions.slice(0, 12).map((pos) => `<button type="button" class="ws-pill ${((marketNewsSubKey || data.positions[0]?.ticker) === pos.ticker) ? "active" : ""}" data-ws-msub="${esc(pos.ticker)}">${esc(pos.ticker)}</button>`).join("");
+    } else if (svc && marketNewsScope === "markets") {
+      const cur = svc.MARKET_DEFS[marketNewsSubKey] ? marketNewsSubKey : "es";
+      subChips = Object.entries(svc.MARKET_DEFS).map(([k, d]) => `<button type="button" class="ws-pill ${cur === k ? "active" : ""}" data-ws-msub="${k}">${esc(d.label)}</button>`).join("");
+    } else if (svc && marketNewsScope === "sectors") {
+      const cur = svc.SECTOR_DEFS[marketNewsSubKey] ? marketNewsSubKey : "banking";
+      subChips = Object.entries(svc.SECTOR_DEFS).slice(0, 8).map(([k, d]) => `<button type="button" class="ws-pill ${cur === k ? "active" : ""}" data-ws-msub="${k}">${esc(d.label)}</button>`).join("");
+    } else if (svc && marketNewsScope === "macro") {
+      const cur = svc.MACRO_DEFS[marketNewsSubKey] ? marketNewsSubKey : "ecb";
+      subChips = Object.entries(svc.MACRO_DEFS).map(([k, d]) => `<button type="button" class="ws-pill ${cur === k ? "active" : ""}" data-ws-msub="${k}">${esc(d.label)}</button>`).join("");
+    }
+
     outlet.innerHTML = `
       <div class="ws-head">
-        <div><h1>Mercados y Noticias · Globo 3D Dual-Mode</h1><p class="ws-sub">Cartografía offline local, modos Terrestre/Económico, capas honestas y radar real de noticias</p></div>
+        <div><h1>Mercados y Noticias · Globo 3D Dual-Mode</h1><p class="ws-sub">Cartografía offline local y radar contextual compartido (Global · Mi cartera · Mercados · Sectores · Macro)</p></div>
       </div>
+      <section class="ws-card ws-mb-12">
+        <div class="ws-card-head">
+          <div>
+            <h2 class="ws-card-title">Explorador contextual de noticias</h2>
+            <p class="ws-card-sub" id="ws-mk-news-status">Fuentes: Google News RSS · Yahoo Finance (caché en memoria 5 min)</p>
+          </div>
+          <button type="button" class="ws-btn ws-btn-sm" id="ws-mk-news-refresh">Actualizar</button>
+        </div>
+        <div class="ws-pills ws-mb-12" role="tablist" aria-label="Ámbitos de noticias">
+          ${scopes.map((s) => `<button type="button" class="ws-pill ${marketNewsScope === s.id ? "active" : ""}" data-ws-mscope="${s.id}">${esc(s.label)}</button>`).join("")}
+        </div>
+        ${subChips ? `<div class="ws-pills ws-mb-12">${subChips}</div>` : ""}
+        <div id="ws-mk-news-body"></div>
+      </section>
       <div class="ws-grid">
         <div class="ws-col-7 ws-mount-slot" id="ws-slot-globe"></div>
         <div class="ws-col-5 ws-mount-slot" id="ws-slot-news"></div>
       </div>`;
     mountRealInto("pane-globe-col", outlet.querySelector("#ws-slot-globe"));
     mountRealInto("pane-news-col", outlet.querySelector("#ws-slot-news"));
+    outlet.querySelectorAll("[data-ws-mscope]").forEach((b) => b.addEventListener("click", () => {
+      marketNewsScope = b.dataset.wsMscope || "global";
+      marketNewsSubKey = "";
+      renderWorkspace();
+    }));
+    outlet.querySelectorAll("[data-ws-msub]").forEach((b) => b.addEventListener("click", () => {
+      marketNewsSubKey = b.dataset.wsMsub || "";
+      outlet.querySelectorAll("[data-ws-msub]").forEach((x) => x.classList.toggle("active", x.dataset.wsMsub === marketNewsSubKey));
+      loadMarketsContextualNews(outlet, data);
+    }));
+    outlet.querySelector("#ws-mk-news-refresh")?.addEventListener("click", () => loadMarketsContextualNews(outlet, data, true));
+    loadMarketsContextualNews(outlet, data);
     setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch {} }, 80);
   }
 

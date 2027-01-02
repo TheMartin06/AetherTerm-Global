@@ -1016,7 +1016,19 @@ try {
     ];
     for (const [w, h, expectMode] of matrix) {
       await pageWsResp.setViewportSize({ width: w, height: h });
-      await pageWsResp.waitForTimeout(350);
+      if (expectMode === "compact") {
+        await pageWsResp.waitForFunction(() => {
+          const sb = document.getElementById("v116-sidebar");
+          return sb && Math.round(sb.getBoundingClientRect().width) <= 72;
+        }, { timeout: 3000 });
+      } else if (expectMode === "full") {
+        await pageWsResp.waitForFunction(() => {
+          const sb = document.getElementById("v116-sidebar");
+          return sb && Math.round(sb.getBoundingClientRect().width) >= 180;
+        }, { timeout: 3000 });
+      } else {
+        await pageWsResp.waitForTimeout(300);
+      }
       const r = await pageWsResp.evaluate(() => {
         const sb = document.getElementById("v116-sidebar");
         const bn = document.getElementById("v116-bottom-nav");
